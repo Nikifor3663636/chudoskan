@@ -16,5 +16,10 @@ class AutoScanTest {
         assertTrue(AutoScan.due(now = AutoScan.MIN_GAP_MS, last = 0, subnet = net, lastSubnet = net))
     }
 
+    @Test fun godexIsNotAddedAutomatically() {
+        assertFalse(LabelKind.STICKY in AutoScan.KINDS)
+        assertTrue(LabelKind.PLAIN in AutoScan.KINDS)
+    }
+
     @Test fun otherNetworkScansRightAway() = assertTrue(AutoScan.due(now = 1_000, last = 0, subnet = "10.0.0.0/24", lastSubnet = net))
 }

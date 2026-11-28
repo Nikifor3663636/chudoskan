@@ -251,7 +251,7 @@ class PrintService(context: Context) {
     @Volatile private var lastAutoScan = 0L
     @Volatile private var lastAutoSubnet: String? = null
 
-    /** Телефон підключився до Wi-Fi — тихо шукаємо принтери (Godex, A4) у цій мережі й додаємо в реєстр магазину. */
+    /** Телефон підключився до Wi-Fi — тихо шукаємо принтери A4 у цій мережі й додаємо в реєстр магазину (Godex — лише через ПК за кодом). */
     private fun watchWifi() {
         if (wifiWatch != null) return
         val cm = app.getSystemService(ConnectivityManager::class.java) ?: return
@@ -273,7 +273,7 @@ class PrintService(context: Context) {
                 if (!AutoScan.due(now, lastAutoScan, subnet, lastAutoSubnet)) return@withLock
                 lastAutoScan = now
                 lastAutoSubnet = subnet
-                runCatching { adminScan() }
+                runCatching { adminScan(AutoScan.KINDS) } // Godex — лише за кодом із програми «ЧудоСкан Друк»
             }
         }
     }
@@ -295,14 +295,14 @@ class PrintService(context: Context) {
             }.mapNotNull { (r, ok) -> if (ok) { runCatching { registry?.touch(r) }; null } else r }
             if (dead.isEmpty() && tcp.isNotEmpty()) return@launch
             // Кого-то нет на месте (или реестр пуст) — один поиск по всем подсетям.
-            runCatching { adminScan() }
+            runCatching { adminScan(AutoScan.KINDS) }
         }
     }
 
     /** Полный поиск: узнанные пишем в реестр, неопознанные возвращаем (их видит только администратор). */
-    suspend fun adminScan(): List<Discovered> {
+    suspend fun adminScan(kinds: Set<LabelKind> = LabelKind.entries.toSet()): List<Discovered> {
         val found = discovery.discoverAll(_subnets.value)
-        found.forEach { d -> record(d)?.let { r -> runCatching { registry?.upsert(r, uid) } } }
+        found.filter { it.kind in kinds }.forEach { d -> record(d)?.let { r -> runCatching { registry?.upsert(r, uid) } } }
         return found.filter { it.kind == null }
     }
 
@@ -346,6 +346,9 @@ class PrintService(context: Context) {
 
 /** Коли шукати принтери автоматично після підключення до Wi-Fi. */
 object AutoScan {
+    /** Сам по Wi-Fi додаємо лише A4 (Brother); Godex підключається за кодом із програми «ЧудоСкан Друк» на ПК. */
+    val KINDS: Set<LabelKind> = setOf(LabelKind.PLAIN)
+
     /** Та сама мережа — не частіше ніж раз на 2 хв (Wi-Fi буває «мигає»). */
     const val MIN_GAP_MS = 2 * 60 * 1000L
     /** Пауза після підключення: телефон ще отримує IP. */
