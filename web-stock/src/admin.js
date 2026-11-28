@@ -8,6 +8,14 @@ export const adminSections = {
     title: 'Товари', sub: 'Назви й коди — з 1С, кількість — по всій мережі', placeholder: 'Назва товару', table: 'stock', search: 'name', order: 'barcode',
     columns: [by('name', 'Товар'), by('article', 'Артикул'), by('barcode', 'Штрихкод'), by('code', 'Код 1С'), by('q', 'У мережі', total)],
   },
+  // «Товари» з чипом «Акції» / «Новинки»: чинні списки з імпорту (product_highlights); у меню не показується.
+  highlights: {
+    title: 'Товари', sub: 'Чинні акції й новинки з імпорту 1С', placeholder: 'Назва товару', table: 'product_highlights',
+    search: 'name', order: 'name', tie: 'barcode', hidden: true,
+    columns: [by('name', 'Товар'), by('article', 'Артикул'), by('barcode', 'Штрихкод'), by('promo_price', 'Акційна ціна'),
+      extra('period', 'Період', periodText), extra('q', 'У мережі', row => (row.q == null ? null : total(row)))],
+    fields: ['kind', 'starts_on', 'ends_on'],
+  },
   shops: {
     title: 'Магазини', sub: 'Магазини мережі й склади 1С', placeholder: 'Адреса магазину', table: 'shops', search: 'address', order: 'id',
     columns: [by('address', 'Адреса'), extra('city', 'Місто'), by('code1c', 'Склад 1С'),
@@ -68,8 +76,21 @@ export function canViewSection(key, account) {
   return account.canImport || account.shopAdmin;
 }
 
+/** Чип «Акції» / «Новинки» у «Товари» читає іншу таблицю. */
+export function sectionKey(key, status = '') {
+  return key === 'products' && ['promo', 'new'].includes(status) ? 'highlights' : key;
+}
+
+/** «від 01.12 до 31.12», «до 31.12», «від 01.12»; дати з бази — РРРР-ММ-ДД. */
+export function periodText(row) {
+  const day = value => (/^\d{4}-\d{2}-\d{2}/.test(value ?? '') ? `${value.slice(8, 10)}.${value.slice(5, 7)}` : '');
+  const from = day(row.starts_on);
+  const to = day(row.ends_on);
+  return [from && `від ${from}`, to && `до ${to}`].filter(Boolean).join(' ') || 'Без строку';
+}
+
 export function adminQuery(client, key, search, offset, status = '') {
-  const section = adminSections[key];
+  const section = adminSections[sectionKey(key, status)];
   const keys = [...section.columns.filter(column => !column.virtual).map(column => column.key), ...(section.fields ?? [])];
   let query = client.from(section.table).select([...new Set(keys)].join(','));
   if (search) {
@@ -81,6 +102,7 @@ export function adminQuery(client, key, search, offset, status = '') {
   }
   if (key === 'staff' && ['pending', 'approved'].includes(status)) query = query.eq('approved', status === 'approved');
   if (key === 'deviceAccess' && ['pending', 'approved', 'blocked'].includes(status)) query = query.eq('status', status);
+  if (sectionKey(key, status) === 'highlights') query = query.eq('kind', status);
   query = query.order(section.order, { ascending: !section.descending });
   if (section.tie) query = query.order(section.tie);
   return query.range(offset, offset + PAGE_SIZE);
@@ -168,6 +190,12 @@ export async function enrichRows(client, key, rows, now = Date.now()) {
       client.from('stores').select('shop_id,city').in('shop_id', ids).then(data),
     ]);
     return shopStats(rows, users, printers, stores);
+  }
+  if (key === 'highlights' && rows.length) {
+    const barcodes = [...new Set(rows.map(row => row.barcode).filter(Boolean))];
+    const stock = barcodes.length ? data(await client.from('stock').select('barcode,q').in('barcode', barcodes)) : [];
+    const byBarcode = new Map(stock.map(item => [item.barcode, item.q]));
+    return rows.map(row => ({ ...row, q: byBarcode.get(row.barcode) ?? null }));
   }
   if (key === 'printers' && rows.length) {
     const ids = [...new Set(rows.filter(row => row.transport === 'agent' && row.agent_id).map(row => row.agent_id))];

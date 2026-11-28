@@ -8,7 +8,7 @@ import {
 } from 'firebase/firestore';
 import { match, parseReport, plan, storesToWrite, StockFileError } from './report.js';
 import {
-  adminQuery, adminSections, canViewSection, commandMatches, enrichRows, importDrop, navCount, PAGE_SIZE, shopLines, toCsv,
+  adminQuery, adminSections, canViewSection, sectionKey, commandMatches, enrichRows, importDrop, navCount, PAGE_SIZE, shopLines, toCsv,
 } from './admin.js';
 import { highlightReport } from './highlights.js';
 import { readXlsx } from './xlsx.js';
@@ -367,13 +367,15 @@ async function homeView(note = '') {
 }
 
 const STAFF_FILTERS = [['', 'Усі'], ['pending', 'Очікують'], ['approved', 'Активні']];
+const PRODUCT_FILTERS = [['', 'Усі'], ['promo', 'Акції'], ['new', 'Новинки']];
 
 async function adminView(key, search = '', offset = 0, status = '') {
-  const section = adminSections[key];
+  const section = adminSections[sectionKey(key, status)];
   if (!me || !canViewSection(key, me)) return;
   const staff = key === 'staff';
   const manageDevices = key === 'deviceAccess';
-  const filters = staff ? STAFF_FILTERS : manageDevices ? [...STAFF_FILTERS, ['blocked', 'Заблоковані']] : [];
+  const filters = staff ? STAFF_FILTERS : manageDevices ? [...STAFF_FILTERS, ['blocked', 'Заблоковані']]
+    : key === 'products' ? PRODUCT_FILTERS : [];
   const filterCount = value => staff ? { '': counts.staffAll, pending: counts.pending, approved: counts.approved }[value] : null;
   const pendingWord = n => n % 10 === 1 && n % 100 !== 11 ? 'анкета чекає' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'анкети чекають' : 'анкет чекають';
   const banner = staff && counts.pending && status !== 'pending'
@@ -401,7 +403,7 @@ async function adminView(key, search = '', offset = 0, status = '') {
     button.onclick = () => adminView(key, search, 0, button.dataset.filter);
   });
   try {
-    const rows = await timed(adminQuery(sb, key, search, offset, status).then(must).then(found => enrichRows(sb, key, found)),
+    const rows = await timed(adminQuery(sb, key, search, offset, status).then(must).then(found => enrichRows(sb, sectionKey(key, status), found)),
       READ_TIMEOUT, section.title);
     if (!result.isConnected) return;
     const cell = (column, row) => {
@@ -436,16 +438,18 @@ async function adminView(key, search = '', offset = 0, status = '') {
       if (key === 'products' && column.key === 'name') {
         return `<div class="product-cell"><span class="thumb" aria-hidden="true">${navIcon('products')}</span><span class="cell-title">${esc(value)}</span></div>`;
       }
+      if (column.key === 'promo_price') return esc(new Intl.NumberFormat('uk-UA', { style: 'currency', currency: 'UAH' }).format(value));
       if (key === 'products' && column.key === 'q') return `${esc(fmt(value))} шт`;
       return esc(typeof value === 'number' ? fmt(value) : value);
     };
     const page = rows.slice(0, PAGE_SIZE);
     const columnClass = column => {
-      if (['q', 'staff', 'printers', 'queue'].includes(column.key)) return 'num';
+      if (['q', 'staff', 'printers', 'queue', 'promo_price'].includes(column.key)) return 'num';
       if (['barcode', 'code', 'code1c'].includes(column.key)) return 'mono';
       return '';
     };
-    const columns = section.columns.filter(column => !manageDevices || column.key !== 'id');
+    const columns = section.columns.filter(column => (!manageDevices || column.key !== 'id')
+      && (status !== 'new' || column.key !== 'promo_price'));
     const canApproveStaff = staff && (me.superAdmin || me.shopAdmin);
     const rowButtons = row => {
       if (canApproveStaff) {

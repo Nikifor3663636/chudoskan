@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   adminQuery, adminSections, AGENT_STALE_MS, canViewSection, commandMatches, enrichRows, importDrop, navCount, PAGE_SIZE,
-  printerState, shopLines, shopStats, toCsv,
+  periodText, printerState, sectionKey, shopLines, shopStats, toCsv,
 } from '../src/admin.js';
 
 test('admin navigation follows the employee roles', () => {
@@ -150,4 +150,38 @@ test('import warning only when the new report is at least 30% smaller', () => {
   assert.equal(importDrop([{ rows_total: 20000 }, { rows_total: 21000 }]), null);
   assert.equal(importDrop([{ rows_total: 100 }]), null);
   assert.equal(importDrop([{ rows_total: 5 }, { rows_total: 0 }]), null);
+});
+
+test('products chips «Акції» / «Новинки» read active highlights of that kind', () => {
+  const calls = [];
+  const client = {};
+  for (const method of ['from', 'select', 'ilike', 'eq', 'order', 'range']) {
+    client[method] = (...args) => { calls.push([method, ...args]); return client; };
+  }
+  assert.equal(sectionKey('products', 'promo'), 'highlights');
+  assert.equal(sectionKey('products', ''), 'products');
+  assert.equal(sectionKey('staff', 'new'), 'staff');
+  adminQuery(client, 'products', 'крем', 0, 'promo');
+  assert.deepEqual(calls, [
+    ['from', 'product_highlights'],
+    ['select', 'name,article,barcode,promo_price,kind,starts_on,ends_on'],
+    ['ilike', 'name', '%крем%'],
+    ['eq', 'kind', 'promo'],
+    ['order', 'name', { ascending: true }],
+    ['order', 'barcode'],
+    ['range', 0, PAGE_SIZE],
+  ]);
+});
+
+test('highlight period text and network quantity from stock', async () => {
+  assert.equal(periodText({ starts_on: '2026-12-01', ends_on: '2026-12-31' }), 'від 01.12 до 31.12');
+  assert.equal(periodText({ ends_on: '2026-12-31' }), 'до 31.12');
+  assert.equal(periodText({}), 'Без строку');
+  const seen = [];
+  const client = { from: () => ({ select: () => ({ in: (field, values) => { seen.push(values); return Promise.resolve({ data: [{ barcode: '4820000000017', q: { 22: 3, 31: 2 } }], error: null }); } }) }) };
+  const rows = await enrichRows(client, 'highlights', [{ barcode: '4820000000017' }, { barcode: '', article: 'A1' }]);
+  assert.deepEqual(seen, [['4820000000017']]);
+  const column = adminSections.highlights.columns.find(item => item.key === 'q');
+  assert.equal(column.get(rows[0]), 5);
+  assert.equal(column.get(rows[1]), null);
 });
