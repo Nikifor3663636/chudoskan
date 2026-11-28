@@ -192,3 +192,61 @@ fun localDate(epochMs: Long, offsetMinutes: Int): String {
     val y = yoe + era * 400 + if (m <= 2) 1 else 0
     return "$y-${m.toString().padStart(2, '0')}-${d.toString().padStart(2, '0')}"
 }
+
+/** Товар у вибраному магазині: штрихкод, дані 1С і кількість саме там. */
+data class StoreItem(val barcode: String, val item: NetItem, val qty: Double)
+
+object StockSearch {
+    private val CODE = Regex("^[A-Za-z]{3}\\d{6}$")
+
+    /** «BOC022446» — код 1С (BOC/BUK/DPK/ODR…). */
+    fun isCode(q: String) = CODE.matches(q.trim())
+
+    /** «лего  поліція» → «*лего*поліція*» для ilike (слова в тому самому порядку; * і , прибираємо). */
+    fun namePattern(q: String): String =
+        "*" + q.trim().split(Regex("\\s+")).map { it.replace(Regex("[*,()%]"), "") }.filter(String::isNotEmpty).joinToString("*") + "*"
+
+    /**
+     * Магазини, залишки яких можна переглядати: співробітник і адмін магазину — лише свій;
+     * адмін мережі й адмін залишків — свій першим, далі своє місто, далі решта за номером ЧО.
+     */
+    fun visibleStores(stores: Map<String, StoreDoc>, ownCode: String?, seesAll: Boolean): List<Pair<String, StoreDoc>> {
+        if (!seesAll) return listOfNotNull(ownCode?.let { c -> c to (stores[c] ?: StoreDoc("ЧО $c", "", null)) })
+        val ownCity = ownCode?.let { stores[it]?.city }?.trim()?.lowercase()
+        return stores.entries.sortedWith(
+            compareByDescending<Map.Entry<String, StoreDoc>> { it.key == ownCode }
+                .thenByDescending { ownCity != null && it.value.city.trim().lowercase() == ownCity }
+                .thenBy { it.key.toIntOrNull() ?: Int.MAX_VALUE }.thenBy { it.key },
+        ).map { it.key to it.value }
+    }
+}
+
+/** Рядок списку «Залишки»: однаково для знімка свого магазину й запиту по іншому магазину. */
+data class StoreLine(val barcode: String, val name: String, val article: String, val code: String, val qty: Double) {
+    companion object {
+        fun of(i: StoreItem) = StoreLine(i.barcode, i.item.name, i.item.article, i.item.code, i.qty)
+        fun of(i: OfflineItem) = StoreLine(i.barcode, i.name, i.article, i.code, i.qty)
+    }
+}
+
+object StockRows {
+    /** Скільки рядків малювати за раз — щоб список у браузері не гальмував. */
+    const val PAGE = 300
+
+    /** Свій магазин: лише товари з кількістю > 0, найбільші залишки першими, далі за назвою. */
+    fun own(rows: List<OfflineItem>): List<StoreLine> =
+        rows.filter { it.qty > 0 }.map(StoreLine::of).sortedWith(compareByDescending<StoreLine> { it.qty }.thenBy { it.name.lowercase() })
+
+    /**
+     * Пошук у списку: точний штрихкод, код 1С або артикул (без назви фото) — першими;
+     * далі назва, що містить усі слова запиту.
+     */
+    fun filter(lines: List<StoreLine>, query: String): List<StoreLine> {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) return lines
+        val words = q.split(Regex("\\s+"))
+        val exact = lines.filter { it.barcode == q || it.code.lowercase() == q || cleanArticle(it.article).lowercase() == q }
+        val byName = lines.filter { l -> l !in exact && words.all { w -> l.name.lowercase().contains(w) || cleanArticle(l.article).lowercase().contains(w) } }
+        return exact + byName
+    }
+}

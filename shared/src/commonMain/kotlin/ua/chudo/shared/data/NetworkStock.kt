@@ -4,6 +4,8 @@ import io.ktor.http.encodeURLParameter
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import ua.chudo.shared.auth.AuthRepository
 import ua.chudo.shared.localOffsetMinutes
 import kotlin.time.Clock
@@ -71,6 +73,31 @@ class NetworkStock(private val auth: AuthRepository) {
         ).firstOrNull() ?: return null
         return availability(shopId, row)
     }
+
+    /** «Що в магазині ЧО NN»: товари з кількістю > 0, найбільші залишки першими (rpc stock_in_store). */
+    suspend fun storeItems(code: String, limit: Int = 100): List<StoreItem> =
+        json.decodeFromString<List<StockRow>>(auth.supabaseRpc("stock_in_store", buildJsonObject { put("p_code", code); put("p_limit", limit) }))
+            .map { StoreItem(it.barcode, it.item(), it.q[code] ?: 0.0) }
+
+    /**
+     * Пошук у залишках 1С: штрихкод — один запит; код 1С (BOC…) і артикул — точний збіг;
+     * інакше — назва містить слова запиту (до 30 товарів).
+     */
+    suspend fun search(shopId: String, query: String): List<NetAvailability> {
+        val q = query.trim()
+        if (q.isEmpty()) return emptyList()
+        if (q.all(Char::isDigit) && q.length >= 8) return listOfNotNull(byBarcode(shopId, q))
+        val select = "stock?select=barcode,name,code,article,q"
+        val rows = when {
+            StockSearch.isCode(q) -> rows("$select&code=eq.${q.uppercase().encodeURLParameter()}&limit=10")
+            else -> rows("$select&article=eq.${q.encodeURLParameter()}&limit=10").ifEmpty {
+                rows("$select&name=ilike.${StockSearch.namePattern(q).encodeURLParameter()}&order=name&limit=30")
+            }
+        }
+        return rows.map { availability(shopId, it) }
+    }
+
+    private suspend fun rows(path: String): List<StockRow> = json.decodeFromString(auth.supabaseGet(path))
 
     /** «Залишки з 1С на сьогодні, 09:30». */
     @OptIn(ExperimentalTime::class)

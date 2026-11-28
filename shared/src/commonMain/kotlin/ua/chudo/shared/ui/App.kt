@@ -43,6 +43,8 @@ class AppGraph {
     val auth = AuthRepository(http, kv)
     val offlineStock = OfflineStock(auth, large)
     val stock = ua.chudo.shared.data.NetworkStock(auth)
+    /** Фото з сайту для рядків 1С (за артикулом, штрихкодом або назвою фото). */
+    val images = ua.chudo.shared.data.SiteImages { q -> repo.search(q, 10) }
 }
 
 val LocalGraph = staticCompositionLocalOf<AppGraph> { error("AppGraph не задано") }
@@ -58,6 +60,9 @@ sealed interface Screen {
 
     /** Після скану: залишок свого магазину, ціна, «Картка товару» / «Сканувати далі». */
     data class ScanResult(val code: String) : Screen
+
+    /** Вкладка «Залишки»: товари свого магазину (адміни мережі — будь-якого). */
+    data object Stock : Screen
     data class Product(val urlKey: String, val barcode: String?, val scanned: String? = null) : Screen
 
     /** Товар із залишків свого магазину (працює без мережі). */
@@ -140,6 +145,7 @@ private fun Screens(nav: Navigator, employee: Employee) {
             is Screen.ScanResult -> ScanResultScreen(screen.code, employee, nav)
             is Screen.Product -> ProductScreen(screen.urlKey, screen.barcode, nav, screen.scanned)
             is Screen.StockItem -> StockItemScreen(screen.barcode, nav)
+            Screen.Stock -> StockScreen(employee, nav)
             Screen.Profile -> ProfileScreen(employee, nav)
             Screen.Highlights -> HighlightsScreen(nav)
             Screen.Layout -> LayoutScreen(employee, nav)

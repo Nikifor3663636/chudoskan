@@ -245,9 +245,14 @@ fun HomeScreen(nav: Navigator) {
                 keyboardActions = KeyboardActions(onSearch = { submit() }),
             )
         }
+        item {
+            OutlinedButton(onClick = { nav.go(Screen.Stock) }, modifier = Modifier.fillMaxWidth().height(56.dp)) {
+                Text("Залишки магазину", fontSize = 17.sp)
+            }
+        }
         if (graph.auth.hasHighlights) item {
-            OutlinedButton(onClick = { nav.go(Screen.Highlights) }, modifier = Modifier.fillMaxWidth()) {
-                Text("Новинки й акції")
+            OutlinedButton(onClick = { nav.go(Screen.Highlights) }, modifier = Modifier.fillMaxWidth().height(56.dp)) {
+                Text("Новинки й акції", fontSize = 17.sp)
             }
         }
         if (history.isNotEmpty()) {
