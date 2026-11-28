@@ -25,8 +25,8 @@ export const adminSections = {
   staff: {
     title: 'Співробітники', placeholder: 'Ім’я, телефон, магазин', table: 'users', search: 'name', order: 'uid',
     columns: [by('name', 'Співробітник'), by('shop', 'Магазин'), by('admin', 'Роль', staffRole),
-      by('approved', 'Статус', row => row.approved ? 'Активний' : 'Очікує')],
-    fields: ['uid', 'phone', 'stock_admin', 'super_admin'],
+      by('approved', 'Статус', staffStatus), extra('seen', 'Останній вхід', row => (row.seen === undefined ? null : lastSeenText(row.seen)))],
+    fields: ['uid', 'phone', 'stock_admin', 'super_admin', 'blocked'],
   },
   printers: {
     title: 'Принтери', sub: 'Мережеві принтери магазинів і Godex через комп’ютер', placeholder: 'Модель принтера', table: 'printers', search: 'model', order: 'shop_id', tie: 'id',
@@ -61,6 +61,51 @@ export const adminSections = {
 export const PAGE_SIZE = 30;
 
 const TRANSPORTS = { tcp: 'Мережа', agent: 'Через комп’ютер', usb: 'USB' };
+
+function staffStatus(row) {
+  if (row.blocked) return 'Заблоковано';
+  return row.approved ? 'Активний' : 'Очікує';
+}
+
+/**
+ * Дії меню «⋯» для рядка «Співробітники». me — {uid, superAdmin}.
+ * Себе не змінюють; адміна мережі змінює лише адмін мережі; роль адміна — лише підтвердженим.
+ */
+export function staffActions(row, me) {
+  if (!row || row.uid === me.uid || (row.super_admin && !me.superAdmin)) return [];
+  if (row.blocked) return ['unblock'];
+  const actions = [];
+  if (!row.approved) actions.push('approve');
+  else if (!row.super_admin) actions.push(row.admin ? 'dropAdmin' : 'makeAdmin');
+  actions.push('block');
+  return actions;
+}
+
+/** Що записати в users для дії зі staffActions; changedAt — ISO-час. */
+export function staffPatch(action, meUid, changedAt) {
+  const approve = { approved: true, approved_by: meUid, changed_at: changedAt };
+  return {
+    approve,
+    unblock: { ...approve, blocked: false },
+    block: { blocked: true, approved: false, admin: false, changed_at: changedAt },
+    makeAdmin: { admin: true, changed_at: changedAt },
+    dropAdmin: { admin: false, changed_at: changedAt },
+  }[action];
+}
+
+/** «Останній вхід»: «щойно», «N хв тому», «сьогодні о 09:15», «вчора», дата або «Не входив». */
+export function lastSeenText(value, now = Date.now()) {
+  const at = Date.parse(value ?? '');
+  if (!Number.isFinite(at)) return 'Не входив';
+  const minutes = Math.floor((now - at) / 60000);
+  if (minutes < 1) return 'щойно';
+  if (minutes < 60) return `${minutes} хв тому`;
+  const day = date => new Date(date).toLocaleDateString('uk-UA', { timeZone: 'Europe/Kyiv' });
+  const time = new Date(at).toLocaleTimeString('uk-UA', { timeZone: 'Europe/Kyiv', hour: '2-digit', minute: '2-digit' });
+  if (day(at) === day(now)) return `сьогодні о ${time}`;
+  if (day(at) === day(now - 86400000)) return `вчора о ${time}`;
+  return new Date(at).toLocaleDateString('uk-UA', { timeZone: 'Europe/Kyiv', day: '2-digit', month: '2-digit', year: 'numeric' });
+}
 
 function staffRole(row) {
   if (row.super_admin) return 'Адмін мережі';
@@ -100,7 +145,9 @@ export function adminQuery(client, key, search, offset, status = '') {
       query = query.or(['name', 'phone', 'shop'].map(field => field + '.ilike.' + operand).join(','));
     } else query = query.ilike(section.search, pattern);
   }
-  if (key === 'staff' && ['pending', 'approved'].includes(status)) query = query.eq('approved', status === 'approved');
+  if (key === 'staff' && status === 'approved') query = query.eq('approved', true);
+  if (key === 'staff' && status === 'pending') query = query.eq('approved', false).eq('blocked', false);
+  if (key === 'staff' && status === 'blocked') query = query.eq('blocked', true);
   if (key === 'deviceAccess' && ['pending', 'approved', 'blocked'].includes(status)) query = query.eq('status', status);
   if (sectionKey(key, status) === 'highlights') query = query.eq('kind', status);
   query = query.order(section.order, { ascending: !section.descending });
@@ -190,6 +237,14 @@ export async function enrichRows(client, key, rows, now = Date.now()) {
       client.from('stores').select('shop_id,city').in('shop_id', ids).then(data),
     ]);
     return shopStats(rows, users, printers, stores);
+  }
+  if (key === 'staff' && rows.length) {
+    // «Останній вхід» — додаткове: якщо не вдалося, таблиця все одно показується (колонка «—»).
+    const seen = await client.rpc('staff_last_seen', { p_uids: rows.map(row => row.uid) })
+      .then(data, () => null).catch(() => null);
+    if (!Array.isArray(seen)) return rows;
+    const byUid = new Map(seen.map(item => [item.uid, item.seen_at]));
+    return rows.map(row => ({ ...row, seen: byUid.get(row.uid) ?? null }));
   }
   if (key === 'highlights' && rows.length) {
     const barcodes = [...new Set(rows.map(row => row.barcode).filter(Boolean))];

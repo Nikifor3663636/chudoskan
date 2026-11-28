@@ -8,7 +8,7 @@ import {
 } from 'firebase/firestore';
 import { match, parseReport, plan, storesToWrite, StockFileError } from './report.js';
 import {
-  adminQuery, adminSections, canViewSection, sectionKey, commandMatches, enrichRows, importDrop, navCount, PAGE_SIZE, shopLines, toCsv,
+  adminQuery, adminSections, canViewSection, sectionKey, staffActions, staffPatch, commandMatches, enrichRows, importDrop, navCount, PAGE_SIZE, shopLines, toCsv,
 } from './admin.js';
 import { highlightReport } from './highlights.js';
 import { readXlsx } from './xlsx.js';
@@ -186,14 +186,15 @@ async function loadCounts() {
   };
   const meta = (await timed(sb.from('meta_stock').select('items, stores').maybeSingle(), READ_TIMEOUT, 'лічильники').catch(() => null))?.data;
   const staffVisible = canViewSection('staff', me);
-  const [shops, printers, pending, staffAll, approved] = await Promise.all([
+  const [shops, printers, pending, staffAll, approved, blocked] = await Promise.all([
     canViewSection('shops', me) ? count('shops') : null,
     canViewSection('printers', me) ? count('printers') : null,
-    staffVisible ? count('users', q => q.eq('approved', false).neq('shop', '')) : null,
+    staffVisible ? count('users', q => q.eq('approved', false).eq('blocked', false).neq('shop', '')) : null,
     staffVisible ? count('users') : null,
     staffVisible ? count('users', q => q.eq('approved', true)) : null,
+    staffVisible ? count('users', q => q.eq('blocked', true)) : null,
   ]);
-  counts = { products: meta?.items ?? null, stores: meta?.stores ?? null, shops, printers, pending, staffAll, approved };
+  counts = { products: meta?.items ?? null, stores: meta?.stores ?? null, shops, printers, pending, staffAll, approved, blocked };
 }
 
 function navItems() {
@@ -368,15 +369,16 @@ async function homeView(note = '') {
 
 const STAFF_FILTERS = [['', 'Усі'], ['pending', 'Очікують'], ['approved', 'Активні']];
 const PRODUCT_FILTERS = [['', 'Усі'], ['promo', 'Акції'], ['new', 'Новинки']];
+const STAFF_ACTION_LABELS = { unblock: 'Розблокувати', block: 'Заблокувати', makeAdmin: 'Зробити адміном магазину', dropAdmin: 'Зняти права адміна' };
 
 async function adminView(key, search = '', offset = 0, status = '') {
   const section = adminSections[sectionKey(key, status)];
   if (!me || !canViewSection(key, me)) return;
   const staff = key === 'staff';
   const manageDevices = key === 'deviceAccess';
-  const filters = staff ? STAFF_FILTERS : manageDevices ? [...STAFF_FILTERS, ['blocked', 'Заблоковані']]
+  const filters = staff || manageDevices ? [...STAFF_FILTERS, ['blocked', 'Заблоковані']]
     : key === 'products' ? PRODUCT_FILTERS : [];
-  const filterCount = value => staff ? { '': counts.staffAll, pending: counts.pending, approved: counts.approved }[value] : null;
+  const filterCount = value => staff ? { '': counts.staffAll, pending: counts.pending, approved: counts.approved, blocked: counts.blocked }[value] : null;
   const pendingWord = n => n % 10 === 1 && n % 100 !== 11 ? 'анкета чекає' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'анкети чекають' : 'анкет чекають';
   const banner = staff && counts.pending && status !== 'pending'
     ? `<div class="banner warn" role="status">${navIcon('clock')}<span><b>${counts.pending} ${pendingWord(counts.pending)} підтвердження.</b> Виберіть рядки й натисніть «Підтвердити».</span><button type="button" class="link" data-filter="pending">Показати</button></div>`
@@ -420,7 +422,7 @@ async function adminView(key, search = '', offset = 0, status = '') {
         return `<div class="cell-2"><span>${esc(shopName)}</span>${mall ? `<small>${esc(mall)}</small>` : ''}</div>`;
       }
       if (staff && column.key === 'approved') {
-        return `<span class="status-pill ${row.approved ? 'approved' : 'pending'}">${esc(value)}</span>`;
+        return `<span class="status-pill ${row.blocked ? 'blocked' : row.approved ? 'approved' : 'pending'}">${esc(value)}</span>`;
       }
       if (manageDevices && column.key === 'status') {
         const state = ['approved', 'pending', 'blocked', 'replaced'].includes(row.status) ? row.status : '';
@@ -453,15 +455,18 @@ async function adminView(key, search = '', offset = 0, status = '') {
     const canApproveStaff = staff && (me.superAdmin || me.shopAdmin);
     const rowButtons = row => {
       if (canApproveStaff) {
-        return !row.approved && row.uid !== me.uid
-          ? '<button type="button" data-decision="approveStaff">Підтвердити</button>' : '';
+        const actions = staffActions(row, me);
+        const more = actions.filter(action => action !== 'approve');
+        return (actions.includes('approve') ? '<button type="button" data-decision="staff:approve">Підтвердити</button> ' : '')
+          + (more.length ? `<details class="row-menu"><summary aria-label="Ще дії: ${esc(row.name || 'співробітник')}" title="Ще дії">⋯</summary><div class="menu">${more.map(action =>
+            `<button type="button" data-decision="staff:${action}"${action === 'block' ? ' class="danger"' : ''}>${STAFF_ACTION_LABELS[action]}</button>`).join('')}</div></details>` : '');
       }
       if (row.status === 'pending') return '<button type="button" data-decision="approve">Підтвердити</button> <button type="button" data-decision="block">Заблокувати</button>';
       if (row.status === 'approved') return '<button type="button" data-decision="block">Заблокувати</button>';
       return '';
     };
     const hasActions = manageDevices || canApproveStaff;
-    const selectable = row => canApproveStaff && !row.approved && row.uid !== me.uid;
+    const selectable = row => canApproveStaff && staffActions(row, me).includes('approve');
     const bulk = canApproveStaff && page.some(selectable);
     result.innerHTML = `${bulk ? `<div class="bulkbar" hidden><b>Вибрано: <span id="bulk-count">0</span></b>
       <button type="button" id="bulk-approve">Підтвердити</button><button type="button" id="bulk-clear">Скасувати вибір</button></div>` : ''}
@@ -474,14 +479,32 @@ async function adminView(key, search = '', offset = 0, status = '') {
       <span>Сторінка ${offset / PAGE_SIZE + 1}</span>
       ${rows.length > PAGE_SIZE ? '<button type="button" id="next-page">Далі</button>' : ''}
     </div>` : ''}`;
+    // Відкрите меню «⋯» — лише одне.
+    result.querySelectorAll('.row-menu').forEach(menu => {
+      menu.ontoggle = () => {
+        if (!menu.open) return;
+        result.querySelectorAll('.row-menu[open]').forEach(other => { if (other !== menu) other.open = false; });
+        // Над таблицею з прокруткою: меню прив'язане до вікна, щоб не обрізалось в останніх рядках.
+        const anchor = menu.querySelector('summary').getBoundingClientRect();
+        const box = menu.querySelector('.menu');
+        box.style.top = `${Math.max(8, Math.min(anchor.bottom + 4, innerHeight - box.offsetHeight - 8))}px`;
+        box.style.left = `${Math.max(8, anchor.right - box.offsetWidth)}px`;
+        addEventListener('scroll', () => { menu.open = false; }, { once: true, capture: true });
+      };
+    });
     if (hasActions) {
       result.querySelectorAll('[data-decision]').forEach(button => {
         button.onclick = async () => {
           const cell = button.closest('[data-action-row]');
           const row = page[Number(cell.dataset.actionRow)];
           const action = button.dataset.decision;
+          const who = row.name || 'співробітника';
           const question = {
-            approveStaff: `Підтвердити доступ для ${row.name || 'співробітника'}?`,
+            'staff:approve': `Підтвердити доступ для ${who}?`,
+            'staff:unblock': `Розблокувати ${who}? Доступ відкриється знову.`,
+            'staff:block': `Заблокувати ${who}? Вхід закриється на всіх пристроях одразу. Історію дій буде збережено.`,
+            'staff:makeAdmin': `Зробити ${who} адміном магазину? З’явиться доступ до співробітників і принтерів магазину.`,
+            'staff:dropAdmin': `Зняти з ${who} права адміна магазину?`,
             approve: 'Підтвердити цей пристрій? Попередній пристрій цього типу втратить доступ.',
             block: 'Заблокувати цей пристрій? Його активні сеанси завершаться.',
           }[action];
@@ -489,9 +512,9 @@ async function adminView(key, search = '', offset = 0, status = '') {
           cell.querySelectorAll('button').forEach(control => { control.disabled = true; });
           cell.querySelector('[role="alert"]')?.remove();
           try {
-            const request = action === 'approveStaff'
-              ? sb.from('users').update({ approved: true, approved_by: me.uid, changed_at: new Date().toISOString() })
-                .eq('uid', row.uid).eq('approved', false).select('uid').maybeSingle()
+            const request = action.startsWith('staff:')
+              ? sb.from('users').update(staffPatch(action.slice(6), me.uid, new Date().toISOString()))
+                .eq('uid', row.uid).eq('blocked', action === 'staff:unblock').select('uid').maybeSingle()
               : sb.rpc('decide_device_access', { p_id: row.id, p_action: action });
             const changed = must(await timed(request, WRITE_TIMEOUT, 'підтвердження доступу'));
             if (result.isConnected) {
