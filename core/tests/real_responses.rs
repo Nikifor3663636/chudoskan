@@ -112,7 +112,10 @@ fn site_menu_like_mobile_site() {
     let by_type = k.groups.iter().find(|g| g.name == "Конструктори за типом").unwrap();
     assert_eq!(by_type.path, "", "заголовок без посилання");
     assert!(by_type.items.len() > 5);
-    assert_eq!(age.items.iter().map(|i| i.name.as_str()).collect::<Vec<_>>(), ["до 2 років", "2-4 роки", "5-7 років", "8-13 років", "14+"]);
+    assert_eq!(
+        age.items.iter().map(|i| i.name.as_str()).collect::<Vec<_>>(),
+        ["до 2 років", "2-4 роки", "5-7 років", "8-13 років", "14+"]
+    );
     let t = menu_target(&age.items[1].path);
     assert_eq!(t.category.as_deref(), Some("konstruktory.html"));
     assert_eq!(t.filters[0].code, "vozrastnaya_gruppa");

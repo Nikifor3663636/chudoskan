@@ -76,7 +76,10 @@ fn clean(s: &str) -> String {
 /// у заголовка групи без посилання шлях порожній.
 fn heading(a: ElementRef) -> Option<MenuLink> {
     let path = a.value().attr("href").and_then(|h| h.strip_prefix(PREFIX)).unwrap_or_default().to_string();
-    let name = a.select(&sel("span.name")).next().map(|n| n.text().collect::<String>())
+    let name = a
+        .select(&sel("span.name"))
+        .next()
+        .map(|n| n.text().collect::<String>())
         .unwrap_or_else(|| a.text().collect());
     let name = clean(&name);
     (!name.is_empty()).then_some(MenuLink { name, path })
@@ -109,7 +112,9 @@ pub fn parse_site_menu(html: &str) -> Vec<MenuSection> {
         let popular = top.select(&sel("a.popular-categories-link")).filter_map(link).collect();
         let mut groups = Vec::new();
         for li in items_with_class(top, "level1") {
-            let Some(g) = li.select(&sel(".advancedmenu-link.level1")).next().and_then(heading) else { continue };
+            let Some(g) = li.select(&sel(".advancedmenu-link.level1")).next().and_then(heading) else {
+                continue;
+            };
             if is_all_items(&g.name) {
                 continue;
             }
@@ -142,8 +147,10 @@ pub fn menu_target(path: &str) -> MenuTarget {
         .split('/')
         .filter_map(|part| {
             let (code, values) = part.split_once(':')?;
-            let slugs: Vec<String> = values.split(';').filter(|v| !v.is_empty() && *v != "-").map(String::from).collect();
-            let code_ok = !code.is_empty() && code.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
+            let slugs: Vec<String> =
+                values.split(';').filter(|v| !v.is_empty() && *v != "-").map(String::from).collect();
+            let code_ok = !code.is_empty()
+                && code.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
             (code_ok && !slugs.is_empty()).then(|| MenuFilter { code: code.to_string(), slugs })
         })
         .collect();
@@ -155,10 +162,35 @@ pub fn slugify(label: &str) -> String {
     let mut out = String::new();
     for c in label.to_lowercase().chars() {
         let t = match c {
-            'а' => "a", 'б' => "b", 'в' => "v", 'г' | 'ґ' => "g", 'д' => "d", 'е' | 'ё' | 'є' | 'э' => "e",
-            'ж' => "zh", 'з' => "z", 'и' | 'і' | 'ї' => "i", 'й' => "j", 'к' => "k", 'л' => "l", 'м' => "m",
-            'н' => "n", 'о' => "o", 'п' => "p", 'р' => "r", 'с' => "s", 'т' => "t", 'у' => "u", 'ф' => "f",
-            'х' => "h", 'ц' => "c", 'ч' => "ch", 'ш' => "sh", 'щ' => "sch", 'ы' => "y", 'ю' => "ju", 'я' => "ja",
+            'а' => "a",
+            'б' => "b",
+            'в' => "v",
+            'г' | 'ґ' => "g",
+            'д' => "d",
+            'е' | 'ё' | 'є' | 'э' => "e",
+            'ж' => "zh",
+            'з' => "z",
+            'и' | 'і' | 'ї' => "i",
+            'й' => "j",
+            'к' => "k",
+            'л' => "l",
+            'м' => "m",
+            'н' => "n",
+            'о' => "o",
+            'п' => "p",
+            'р' => "r",
+            'с' => "s",
+            'т' => "t",
+            'у' => "u",
+            'ф' => "f",
+            'х' => "h",
+            'ц' => "c",
+            'ч' => "ch",
+            'ш' => "sh",
+            'щ' => "sch",
+            'ы' => "y",
+            'ю' => "ju",
+            'я' => "ja",
             'ъ' | 'ь' | '\'' | '’' | 'ʼ' => "",
             c if c.is_ascii_alphanumeric() => {
                 out.push(c);
@@ -302,14 +334,21 @@ pub fn resolve_menu_filters(jsons: Vec<String>, filters: Vec<MenuFilter>) -> Opt
 
 /// Товари категорії з фільтрами; `total_count` — для заголовка «Перші 60 з …».
 #[uniffi::export]
-pub fn build_filtered_products_body(category_uid: &str, filters: Vec<ResolvedFilter>, page_size: u32) -> String {
+pub fn build_filtered_products_body(
+    category_uid: &str,
+    filters: Vec<ResolvedFilter>,
+    page_size: u32,
+) -> String {
     let mut parts = vec!["category_uid:{eq:$c}".to_string()];
     for f in &filters {
         // Код уже перевірено в menu_target, але запит збираємо рядком — тож ще раз.
-        if f.code.is_empty() || !f.code.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_') {
+        if f.code.is_empty()
+            || !f.code.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+        {
             continue;
         }
-        let values: Vec<String> = f.values.iter().map(|v| serde_json::Value::String(v.clone()).to_string()).collect();
+        let values: Vec<String> =
+            f.values.iter().map(|v| serde_json::Value::String(v.clone()).to_string()).collect();
         parts.push(format!("{}:{{in:[{}]}}", f.code, values.join(",")));
     }
     let query = format!(
@@ -351,7 +390,10 @@ mod tests {
     fn target_with_filters() {
         let t = menu_target("rolovi-ta-sjuzhetni-nabori/f/brend:-/torgovaya_marka:limotoy.html");
         assert_eq!(t.category.as_deref(), Some("rolovi-ta-sjuzhetni-nabori.html"));
-        assert_eq!(t.filters, vec![MenuFilter { code: "torgovaya_marka".into(), slugs: vec!["limotoy".into()] }]);
+        assert_eq!(
+            t.filters,
+            vec![MenuFilter { code: "torgovaya_marka".into(), slugs: vec!["limotoy".into()] }]
+        );
         let t = menu_target("a/b/f/tip_tovara:gejmpad;konsol.html");
         assert_eq!(t.category.as_deref(), Some("a/b.html"));
         assert_eq!(t.filters[0].slugs, vec!["gejmpad", "konsol"]);
@@ -384,16 +426,36 @@ mod tests {
         ]}}}).to_string();
         let ua = json!({"data":{"products":{"aggregations":[
             {"attribute_code":"seriya","options":[{"label":"LEGO Ninjago","value":"6760"}]}
-        ]}}}).to_string();
-        let r = resolve_menu_filters(vec![ru.clone(), ua.clone()], menu_target("k/f/vozrastnaya_gruppa:2-4-goda.html").filters).unwrap();
-        assert_eq!(r, vec![ResolvedFilter { code: "vozrastnaya_gruppa".into(), values: vec!["31078".into()] }]);
-        let r = resolve_menu_filters(vec![ru.clone(), ua.clone()], menu_target("k/f/seriya:lego-ninjago.html").filters).unwrap();
+        ]}}})
+        .to_string();
+        let r = resolve_menu_filters(
+            vec![ru.clone(), ua.clone()],
+            menu_target("k/f/vozrastnaya_gruppa:2-4-goda.html").filters,
+        )
+        .unwrap();
+        assert_eq!(
+            r,
+            vec![ResolvedFilter { code: "vozrastnaya_gruppa".into(), values: vec!["31078".into()] }]
+        );
+        let r = resolve_menu_filters(
+            vec![ru.clone(), ua.clone()],
+            menu_target("k/f/seriya:lego-ninjago.html").filters,
+        )
+        .unwrap();
         assert_eq!(r[0].values, vec!["6760"]);
-        let r = resolve_menu_filters(vec![ru.clone()], menu_target("k/f/tip_tovara:gejmpad;konsol.html").filters).unwrap();
+        let r =
+            resolve_menu_filters(vec![ru.clone()], menu_target("k/f/tip_tovara:gejmpad;konsol.html").filters)
+                .unwrap();
         assert_eq!(r[0].values, vec!["1", "2"]);
         // Немає такого значення або атрибута — None.
-        assert!(resolve_menu_filters(vec![ru.clone()], menu_target("k/f/tip_tovara:gejmpad;nema.html").filters).is_none());
-        assert!(resolve_menu_filters(vec!["<html>".into()], menu_target("k/f/seriya:x.html").filters).is_none());
+        assert!(resolve_menu_filters(
+            vec![ru.clone()],
+            menu_target("k/f/tip_tovara:gejmpad;nema.html").filters
+        )
+        .is_none());
+        assert!(
+            resolve_menu_filters(vec!["<html>".into()], menu_target("k/f/seriya:x.html").filters).is_none()
+        );
     }
 
     #[test]
@@ -412,7 +474,10 @@ mod tests {
 
     #[test]
     fn route_and_total() {
-        let r = parse_route_category(r#"{"data":{"route":{"__typename":"CategoryTree","uid":"MjM0","product_count":1982}}}"#).unwrap();
+        let r = parse_route_category(
+            r#"{"data":{"route":{"__typename":"CategoryTree","uid":"MjM0","product_count":1982}}}"#,
+        )
+        .unwrap();
         assert_eq!(r, Some(RouteCategory { uid: "MjM0".into(), count: 1982 }));
         assert_eq!(parse_route_category(r#"{"data":{"route":null}}"#).unwrap(), None);
         assert!(parse_route_category(r#"{"errors":[{"message":"x"}]}"#).is_err());
@@ -437,7 +502,10 @@ mod tests {
         assert_eq!(m.len(), 1);
         assert_eq!(m[0].name, "Конструктори");
         assert_eq!(m[0].path, "konstruktory.html");
-        assert_eq!(m[0].popular, vec![MenuLink { name: "Магнітні".into(), path: "konstruktory/magnitnye.html".into() }]);
+        assert_eq!(
+            m[0].popular,
+            vec![MenuLink { name: "Магнітні".into(), path: "konstruktory/magnitnye.html".into() }]
+        );
         assert_eq!(m[0].groups.len(), 1);
         assert_eq!(m[0].groups[0].name, "Конструктори LEGO");
         assert_eq!(m[0].groups[0].items[0].path, "konstruktory/f/seriya:lego-duplo.html");
