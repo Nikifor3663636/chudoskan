@@ -48,7 +48,16 @@ actual fun createHttpClient(): HttpClient = HttpClient(Js).also { client ->
             val target = request.url.buildString().substringAfter("://")
             request.url.takeFrom("$proxy/$target")
         }
-        execute(request)
+        try {
+            execute(request)
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            throw e
+        } catch (e: Throwable) {
+            // fetch без мережі кидає JS Error («Fail to fetch»), а не Exception — інакше його ніхто не зловить.
+            throw ua.chudo.shared.data.NetworkException(e.message ?: "Немає мережі", e)
+        }
     }
 }
 
@@ -88,3 +97,11 @@ actual fun BarcodeScannerView(modifier: Modifier, onCode: (String) -> Unit, onUn
         Text(hint, color = Color.White, modifier = Modifier.padding(top = 16.dp))
     }
 }
+
+@JsFun(
+    """(ms) => { const d = new Date(ms); const p = (n) => String(n).padStart(2, '0');
+        return p(d.getDate()) + '.' + p(d.getMonth() + 1) + ' о ' + p(d.getHours()) + ':' + p(d.getMinutes()); }""",
+)
+private external fun jsFormatDateTime(ms: Double): String
+
+actual fun formatDateTime(epochMs: Long): String = jsFormatDateTime(epochMs.toDouble())

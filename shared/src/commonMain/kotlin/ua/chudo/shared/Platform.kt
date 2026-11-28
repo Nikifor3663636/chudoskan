@@ -25,3 +25,6 @@ expect val platformName: String
  */
 @Composable
 expect fun BarcodeScannerView(modifier: Modifier, onCode: (String) -> Unit, onUnavailable: (String) -> Unit)
+
+/** «28.11 о 14:30» за місцевим часом пристрою. */
+expect fun formatDateTime(epochMs: Long): String

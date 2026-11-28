@@ -127,3 +127,8 @@ actual fun BarcodeScannerView(modifier: Modifier, onCode: (String) -> Unit, onUn
     }
     UIKitView(factory = { PreviewView(session) }, modifier = modifier)
 }
+
+actual fun formatDateTime(epochMs: Long): String = platform.Foundation.NSDateFormatter().run {
+    dateFormat = "dd.MM 'о' HH:mm"
+    stringFromDate(platform.Foundation.NSDate.dateWithTimeIntervalSince1970(epochMs / 1000.0))
+}

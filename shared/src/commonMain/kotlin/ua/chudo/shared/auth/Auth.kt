@@ -33,10 +33,13 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import ua.chudo.shared.KeyValueStore
+import ua.chudo.shared.data.HttpException
+import ua.chudo.shared.data.isNetworkFailure
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
 /** Сотрудник: к какому магазину привязан. Магазин меняет только администратор. */
+@kotlinx.serialization.Serializable
 data class Employee(
     val uid: String,
     val name: String,
@@ -63,6 +66,7 @@ data class NewProfile(val name: String, val region: String, val shop: String)
 class AuthException(val code: String) : Exception(code)
 
 fun Throwable.authMessage(): String = when (this) {
+    is ua.chudo.shared.data.NetworkException -> "Немає інтернету."
     is AuthException -> when {
         code.startsWith("INVALID_LOGIN_CREDENTIALS") || code.startsWith("INVALID_PASSWORD") || code.startsWith("EMAIL_NOT_FOUND") -> "Невірний номер або пароль."
         code.startsWith("EMAIL_EXISTS") -> "Цей номер уже зареєстровано. Увійди з паролем або попроси адміністратора скинути пароль."
@@ -89,6 +93,15 @@ class AuthRepository(private val http: HttpClient, private val kv: KeyValueStore
 
     private val _state = MutableStateFlow<AuthState>(if (configured) AuthState.Loading else AuthState.NotConfigured)
     val state: StateFlow<AuthState> = _state.asStateFlow()
+
+    /** Працюємо зі збереженою анкетою, бо мережі немає; коли мережа повернеться — [refresh]. */
+    private val _offline = MutableStateFlow(false)
+    val offline: StateFlow<Boolean> = _offline.asStateFlow()
+
+    /** Перечитати анкету з сервера (мережа повернулася). */
+    fun refresh() {
+        if (_offline.value) scope.launch { loadProfile() }
+    }
 
     private val identity = "https://identitytoolkit.googleapis.com/v1/accounts"
     private val firestore get() = "https://firestore.googleapis.com/v1/projects/${FirebaseConfig.PROJECT_ID}/databases/(default)/documents"
@@ -145,7 +158,8 @@ class AuthRepository(private val http: HttpClient, private val kv: KeyValueStore
 
     fun signOut() {
         pollJob?.cancel()
-        listOf(K_ID, K_REFRESH, K_UID, K_EMAIL, K_EXP).forEach { kv.put(it, null) }
+        listOf(K_ID, K_REFRESH, K_UID, K_EMAIL, K_EXP, K_PROFILE).forEach { kv.put(it, null) }
+        _offline.value = false
         _state.value = AuthState.SignedOut
     }
 
@@ -188,8 +202,18 @@ class AuthRepository(private val http: HttpClient, private val kv: KeyValueStore
             }
             AuthState.Failed(e.authMessage())
         } catch (e: Exception) {
+            // Немає мережі — відкриваємо застосунок зі збереженою анкетою (лише підтвердженою).
+            val cached = if (e.isNetworkFailure()) cachedEmployee(kv.get(K_PROFILE), kv.get(K_UID)) else null
+            if (cached != null) {
+                _offline.value = true
+                _state.value = AuthState.Ready(cached)
+                return
+            }
             AuthState.Failed(e.authMessage())
         }
+        _offline.value = false
+        (_state.value as? AuthState.Ready)?.let { kv.put(K_PROFILE, json.encodeToString(Employee.serializer(), it.employee)) }
+        if (_state.value !is AuthState.Ready) kv.put(K_PROFILE, null)
         if (_state.value is AuthState.Pending && pollJob?.isActive != true) {
             pollJob = scope.launch {
                 while (isActive && _state.value is AuthState.Pending) { delay(15_000); loadProfile() }
@@ -261,6 +285,13 @@ class AuthRepository(private val http: HttpClient, private val kv: KeyValueStore
         val response = rest("POST", "rpc/$function", params)
         if (response.status.value !in 200..299) throw AuthException("HIGHLIGHTS_${response.status.value}")
         return json.decodeFromString(response.bodyAsText())
+    }
+
+    /** Читання таблиці Supabase від імені співробітника (доступ вирішують RLS): `stock?select=…`. */
+    suspend fun restGet(path: String): String {
+        val r = rest("GET", path)
+        if (r.status.value >= 400) throw HttpException(r.status.value)
+        return r.bodyAsText()
     }
 
     private suspend fun rest(method: String, path: String, body: JsonObject? = null): HttpResponse =
@@ -357,6 +388,12 @@ class AuthRepository(private val http: HttpClient, private val kv: KeyValueStore
         private const val K_UID = "auth_uid"
         private const val K_EMAIL = "auth_email"
         private const val K_EXP = "auth_exp"
+        private const val K_PROFILE = "auth_profile"
+
+        /** Збережена підтверджена анкета того самого входу; інша чи пошкоджена — `null`. */
+        fun cachedEmployee(saved: String?, uid: String?): Employee? = runCatching {
+            Json { ignoreUnknownKeys = true }.decodeFromString(Employee.serializer(), saved ?: return null)
+        }.getOrNull()?.takeIf { it.uid == uid && it.approved }
 
         /** Чи є в Firebase ID token claim role = "authenticated" (підпис перевіряє сервер). */
         @OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
