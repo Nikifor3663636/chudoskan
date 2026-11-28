@@ -245,7 +245,11 @@ create trigger admin_log_origin before insert on public.admin_log
 create or replace view public.device_access with (security_barrier = true) as
 select e.id, e.uid, u.name, e.purpose, e.status, e.requested_at,
   host(e.request_ip) as request_ip, host(b.last_ip) as last_ip, b.last_seen_at as seen_at,
-  coalesce(b.device, e.device) as device, app.device_required_for(e.uid) as enforced
+  coalesce(b.device, e.device) as device,
+  -- Те саме, що app.device_required_for: функції у view виконуються з правами клієнта, таблиці — власника.
+  (exists (select 1 from app.device_required r where r.uid = e.uid)
+    or (coalesce((select p.enforce_all from app.device_policy p), false) and u.approved
+        and not exists (select 1 from app.device_exempt x where x.uid = e.uid))) as enforced
 from app.device_enrollments e
 join public.users u on u.uid = e.uid
 left join app.device_bindings b on b.uid = e.uid and b.purpose = e.purpose and b.public_key = e.public_key
