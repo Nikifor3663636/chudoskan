@@ -90,6 +90,7 @@ import ua.chudo.shared.core.StockStatus
 import ua.chudo.shared.data.BlockedException
 import ua.chudo.shared.data.HistoryItem
 import ua.chudo.shared.data.HttpException
+import ua.chudo.shared.data.NetworkAvailability
 import ua.chudo.shared.data.LookupResult
 import ua.chudo.shared.data.Via
 import ua.chudo.shared.data.isNetworkFailure
@@ -473,7 +474,7 @@ fun ProductScreen(urlKey: String, barcode: String?, nav: Navigator, scanned: Str
                 }
                 net?.let { n ->
                     n.own?.let { own -> item { OwnStockCard(own) } }
-                    item { CityStores(n, employee?.shop.orEmpty()) }
+                    if (employee != null && NetworkAvailability.seesNetwork(employee)) item { CityStores(n, employee.shop) }
                     graph.stock.stamp(n.updatedAt)?.let { s ->
                         item { Text(s, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
