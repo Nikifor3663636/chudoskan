@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { adminQuery, adminSections, canViewSection, commandMatches, navCount, PAGE_SIZE, shopLines, toCsv } from '../src/admin.js';
+import {
+  adminQuery, adminSections, AGENT_STALE_MS, canViewSection, commandMatches, enrichRows, importDrop, navCount, PAGE_SIZE,
+  printerState, shopLines, shopStats, toCsv,
+} from '../src/admin.js';
 
 test('admin navigation follows the employee roles', () => {
   const stock = { canImport: true, shopAdmin: false, superAdmin: false };
@@ -30,7 +33,7 @@ test('admin search uses one whitelisted field, escaped text and stable paginatio
   adminQuery(client, 'printers', '100%_test', PAGE_SIZE);
   assert.deepEqual(calls, [
     ['from', 'printers'],
-    ['select', 'name,model,kind,transport'],
+    ['select', 'name,model,shop_id,kind,transport,id,agent_id,last_seen'],
     ['ilike', 'model', '%100\\%\\_test%'],
     ['order', 'shop_id', { ascending: true }],
     ['order', 'id'],
@@ -78,4 +81,71 @@ test('command palette filters sections by name', () => {
   const items = [{ key: 'staff', label: 'Співробітники' }, { key: 'shops', label: 'Магазини' }];
   assert.deepEqual(commandMatches(items, 'маг').map(item => item.key), ['shops']);
   assert.equal(commandMatches(items, '').length, 2);
+});
+
+test('virtual columns are not requested from the database', () => {
+  const calls = [];
+  const client = {};
+  for (const method of ['from', 'select', 'order', 'range']) {
+    client[method] = (...args) => { calls.push([method, ...args]); return client; };
+  }
+  adminQuery(client, 'shops', '', 0);
+  assert.deepEqual(calls[1], ['select', 'address,code1c,id,region']);
+});
+
+test('printer state: Godex computer online, stale, missing; network printer by last print', () => {
+  const now = Date.parse('2026-11-29T10:00:00Z');
+  const agentPrinter = { transport: 'agent', agent_id: 'pc1' };
+  const beat = at => new Date(now - at).toISOString();
+  assert.deepEqual(printerState(agentPrinter, { online: true, last_seen: beat(60_000), queue: 2 }, now),
+    { kind: 'online', text: 'Онлайн', queue: 2 });
+  assert.equal(printerState(agentPrinter, { online: true, last_seen: beat(AGENT_STALE_MS + 1), queue: 0 }, now).text, 'Офлайн · 3 хв тому');
+  assert.equal(printerState(agentPrinter, { online: false, last_seen: beat(5 * 3600_000), queue: 0 }, now).text, 'Офлайн · 5 год тому');
+  assert.equal(printerState(agentPrinter, { online: true, last_seen: beat(1000), queue: 0, last_error: 'Немає паперу' }, now).kind, 'error');
+  assert.equal(printerState(agentPrinter, undefined, now).text, 'Комп’ютер не підключено');
+  assert.equal(printerState({ transport: 'tcp', last_seen: beat(3 * 86400_000) }, undefined, now).text, 'Друкував 3 дн тому');
+  assert.equal(printerState({ transport: 'tcp' }, undefined, now).text, '—');
+});
+
+test('shop stats count approved staff and printers, city comes from the linked 1C store', () => {
+  const rows = shopStats(
+    [{ id: 's1', region: 'Одеська' }, { id: 's2', region: 'Київ' }],
+    [{ shop_id: 's1', approved: true }, { shop_id: 's1', approved: true }, { shop_id: 's1', approved: false }],
+    [{ shop_id: 's2' }],
+    [{ shop_id: 's1', city: 'Одеса' }],
+  );
+  assert.deepEqual(rows.map(row => [row.city, row.staff, row.printers]), [['Одеса', 2, 0], ['Київ', 0, 1]]);
+});
+
+test('enrichRows reads extra data only for the current page', async () => {
+  const calls = [];
+  const tables = {
+    users: [{ shop_id: 's1', approved: true }], printers: [], stores: [],
+    agents: [{ uid: 'pc1', online: true, last_seen: new Date().toISOString(), queue: 4 }],
+  };
+  const client = {
+    from(table) {
+      const q = {
+        select: () => q,
+        in: (field, values) => { calls.push([table, field, values]); return Promise.resolve({ data: tables[table], error: null }); },
+      };
+      return q;
+    },
+  };
+  const shops = await enrichRows(client, 'shops', [{ id: 's1', region: '' }]);
+  assert.equal(shops[0].staff, 1);
+  assert.deepEqual(calls.map(call => call[0]), ['users', 'printers', 'stores']);
+  calls.length = 0;
+  const printers = await enrichRows(client, 'printers', [
+    { transport: 'agent', agent_id: 'pc1' }, { transport: 'agent', agent_id: 'pc1' }, { transport: 'tcp' }]);
+  assert.deepEqual(calls, [['agents', 'uid', ['pc1']]]);
+  assert.equal(adminSections.printers.columns.find(column => column.key === 'queue').get(printers[0]), 4);
+  assert.deepEqual(await enrichRows(client, 'products', [{ a: 1 }]), [{ a: 1 }]);
+});
+
+test('import warning only when the new report is at least 30% smaller', () => {
+  assert.equal(importDrop([{ rows_total: 8000 }, { rows_total: 21000 }]), 62);
+  assert.equal(importDrop([{ rows_total: 20000 }, { rows_total: 21000 }]), null);
+  assert.equal(importDrop([{ rows_total: 100 }]), null);
+  assert.equal(importDrop([{ rows_total: 5 }, { rows_total: 0 }]), null);
 });
