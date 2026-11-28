@@ -73,7 +73,8 @@ sealed interface Screen {
     /** Товар із залишків свого магазину (працює без мережі). */
     data class StockItem(val barcode: String) : Screen
     data object Profile : Screen
-    data object Highlights : Screen
+    /** «Новинки» / «Акції»: [kind] — new | promo. */
+    data class Highlights(val kind: String = "new") : Screen
     data object Layout : Screen
 
     /** Сканер для «Планування»: код возвращается через [Navigator.layoutCode]. */
@@ -91,6 +92,9 @@ class Navigator(start: Screen) {
     fun replace(s: Screen) { stack[stack.lastIndex] = s }
     fun back(): Boolean = if (stack.size > 1) { stack.removeAt(stack.lastIndex); true } else false
     fun home() { while (stack.size > 1) stack.removeAt(stack.lastIndex) }
+
+    /** Вкладка нижньої панелі: стек починається з неї (як на Android). */
+    fun tab(t: MainTab) { stack.clear(); stack.add(t.screen) }
 }
 
 /** Точка входа общего UI: iOS — MainViewController, Android — setContent { App() }. */
@@ -142,7 +146,9 @@ private fun MainScreens(employee: Employee) {
 
 @Composable
 private fun Screens(nav: Navigator, employee: Employee) {
-    AnimatedContent(nav.current, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "nav") { screen ->
+    val tab = MainTab.of(nav.current)
+    androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
+    AnimatedContent(nav.current, Modifier.weight(1f), transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "nav") { screen ->
         when (screen) {
             Screen.Home -> HomeScreen(nav)
             Screen.Scan -> ScanScreen(nav)
@@ -154,9 +160,11 @@ private fun Screens(nav: Navigator, employee: Employee) {
             Screen.Catalog -> CatalogScreen(nav)
             is Screen.CatalogProducts -> CatalogProductsScreen(screen.title, screen.path, nav)
             Screen.Profile -> ProfileScreen(employee, nav)
-            Screen.Highlights -> HighlightsScreen(nav)
+            is Screen.Highlights -> HighlightsScreen(nav, screen.kind)
             Screen.Layout -> LayoutScreen(employee, nav)
             Screen.ScanLayout -> ScanScreen(nav) { code -> nav.layoutCode = code; nav.back() }
         }
+    }
+    if (tab != null) BottomBar(tab, onTab = nav::tab, onScan = { nav.go(Screen.Scan) })
     }
 }

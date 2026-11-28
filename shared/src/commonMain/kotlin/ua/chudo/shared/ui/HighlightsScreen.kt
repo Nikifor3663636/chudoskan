@@ -34,9 +34,9 @@ import ua.chudo.shared.auth.ProductHighlight
 import ua.chudo.shared.data.LookupResult
 
 @Composable
-internal fun HighlightsScreen(nav: Navigator) {
+internal fun HighlightsScreen(nav: Navigator, initial: String = "new") {
     val graph = LocalGraph.current
-    var kind by rememberSaveable { mutableStateOf("new") }
+    var kind by rememberSaveable { mutableStateOf(initial) }
     var query by rememberSaveable { mutableStateOf("") }
     var rows by remember { mutableStateOf(emptyList<ProductHighlight>()) }
     var selected by remember { mutableStateOf<ProductHighlight?>(null) }

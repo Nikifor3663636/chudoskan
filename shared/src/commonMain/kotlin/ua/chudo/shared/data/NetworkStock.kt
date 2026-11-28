@@ -40,6 +40,9 @@ class NetworkStock(private val auth: AuthRepository) {
         updatedAt
     }
 
+    /** Коли востаннє завантажували залишки мережі (timestamptz як є); `null` — ще ні. */
+    suspend fun lastUpdated(): String? = updatedAt()
+
     /** Код «ЧО NN» магазину [shopId]; `null` — магазин не прив'язано до складу 1С. */
     suspend fun storeCode(shopId: String): String? {
         val all = stores()

@@ -90,7 +90,7 @@ fun StockScreen(employee: Employee, nav: Navigator) {
     val shown = lines?.let { StockRows.filter(it, query) }
 
     LazyColumn(Modifier.fillMaxSize().safeDrawingPadding(), contentPadding = PaddingValues(bottom = 32.dp)) {
-        item { TopBar("Залишки", onBack = { nav.back() }) }
+        item { TopBar("Залишки", onBack = null) }
         item {
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 val name = choices.firstOrNull { it.first == code }?.second?.name?.ifBlank { null }

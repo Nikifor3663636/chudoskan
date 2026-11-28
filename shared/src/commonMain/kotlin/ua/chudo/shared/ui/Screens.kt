@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -100,9 +101,11 @@ import ua.chudo.shared.res.logo_wordmark
 // ---------- Общие элементы ----------
 
 @Composable
-internal fun TopBar(title: String, onBack: () -> Unit, actions: @Composable () -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Назад") }
+/** Шапка 64 dp; [onBack] = null — екран-вкладка, без стрілки «Назад». */
+internal fun TopBar(title: String, onBack: (() -> Unit)?, actions: @Composable () -> Unit = {}) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (onBack != null) IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Назад") }
+        else Spacer(Modifier.width(12.dp))
         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
         actions()
     }
@@ -188,100 +191,8 @@ fun RegionPicker(selected: String, onPick: (String) -> Unit, onDismiss: () -> Un
     )
 }
 
-// ---------- Главная ----------
-
 @Composable
-fun HomeScreen(nav: Navigator) {
-    val graph = LocalGraph.current
-    val region by graph.prefs.region.collectAsStateWithLifecycle()
-    val history by graph.prefs.history.collectAsStateWithLifecycle()
-    var query by rememberSaveable { mutableStateOf("") }
-    var pickRegion by remember { mutableStateOf(false) }
-    fun submit() { if (query.isNotBlank()) nav.go(if (isBarcode(query)) Screen.ScanResult(query.trim()) else Screen.Results(query.trim())) }
-
-    LazyColumn(
-        Modifier.fillMaxSize().safeDrawingPadding(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Image(painterResource(Res.drawable.logo_wordmark), "Чудо Острів", Modifier.height(44.dp))
-                    Text("Наявність іграшок у магазинах", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                IconButton(onClick = { nav.go(Screen.Layout) }) { Icon(Icons.Rounded.Map, "Планування") }
-                IconButton(onClick = { openUrl("https://chudo-ostriv.com.ua/ua/") }) { Icon(Icons.Rounded.Store, "Сайт") }
-                IconButton(onClick = { nav.go(Screen.Profile) }) { Icon(Icons.Rounded.Person, "Профіль") }
-            }
-        }
-        item { OfflineBanner() }
-        item {
-            AssistChip(onClick = { pickRegion = true }, label = { Text(region.name) }, leadingIcon = { Icon(Icons.Rounded.LocationOn, null, Modifier.size(18.dp)) })
-        }
-        item {
-            Surface(
-                onClick = { nav.go(Screen.Scan) }, modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.primary,
-            ) {
-                Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.QrCodeScanner, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onPrimary)
-                    Spacer(Modifier.width(16.dp))
-                    Column {
-                        Text("Сканувати штрихкод", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onPrimary)
-                        Text("Наведи камеру на упаковку", color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f))
-                    }
-                }
-            }
-        }
-        item {
-            OutlinedTextField(
-                query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
-                placeholder = { Text("Артикул, штрихкод або назва") },
-                leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Rounded.Close, "Очистити") } },
-                shape = MaterialTheme.shapes.large,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { submit() }),
-            )
-        }
-        item {
-            OutlinedButton(onClick = { nav.go(Screen.Stock) }, modifier = Modifier.fillMaxWidth().height(56.dp)) {
-                Text("Залишки магазину", fontSize = 17.sp)
-            }
-        }
-        item {
-            OutlinedButton(onClick = { nav.go(Screen.Catalog) }, modifier = Modifier.fillMaxWidth().height(56.dp)) {
-                Text("Каталог", fontSize = 17.sp)
-            }
-        }
-        if (graph.auth.hasHighlights) item {
-            OutlinedButton(onClick = { nav.go(Screen.Highlights) }, modifier = Modifier.fillMaxWidth().height(56.dp)) {
-                Text("Новинки й акції", fontSize = 17.sp)
-            }
-        }
-        if (history.isNotEmpty()) {
-            item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Нещодавні", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    TextButton(onClick = graph.prefs::clearHistory) { Text("Очистити") }
-                }
-            }
-            items(history, key = { it.urlKey }) { h -> HistoryRow(h) { nav.go(Screen.Product(h.urlKey, null)) } }
-        } else {
-            item {
-                Text(
-                    "Порада: на ціннику артикул зазвичай у дужках у назві. Штрихкод сайт не знає — застосунок шукає його у відкритій базі.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
-    if (pickRegion) RegionPicker(region.code, onPick = { graph.prefs.setRegion(it); pickRegion = false }, onDismiss = { pickRegion = false })
-}
-
-@Composable
-private fun HistoryRow(h: HistoryItem, onClick: () -> Unit) {
+internal fun HistoryRow(h: HistoryItem, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(onClick = onClick).padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
         AsyncImage(h.image, null, Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)).background(Color.White), contentScale = ContentScale.Fit)
         Spacer(Modifier.width(12.dp))
@@ -618,7 +529,7 @@ fun ProfileScreen(employee: Employee, nav: Navigator) {
     var confirmLogout by remember { mutableStateOf(false) }
     val theme by graph.prefs.theme.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp)) {
-        TopBar("Профіль", onBack = { nav.back() })
+        TopBar("Профіль", onBack = null)
         Spacer(Modifier.height(8.dp))
         Text(employee.name, style = MaterialTheme.typography.headlineMedium)
         Text("Співробітник підтверджений", color = InStockGreen, style = MaterialTheme.typography.bodySmall)
