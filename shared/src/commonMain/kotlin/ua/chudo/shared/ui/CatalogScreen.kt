@@ -65,7 +65,7 @@ fun CatalogScreen(nav: Navigator) {
     }
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         val page = menu?.let { Catalog.page(it, section, group) }
-        TopBar(page?.title ?: "Каталог", onBack = up)
+        TopBar(page?.title ?: "Каталог", onBack = if (section == null) null else up)
         when {
             error != null -> Retry(error!!) { attempt++ }
             page == null -> LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp))

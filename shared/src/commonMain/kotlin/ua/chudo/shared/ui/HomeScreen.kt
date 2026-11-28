@@ -1,0 +1,175 @@
+package ua.chudo.shared.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Map
+import androidx.compose.material.icons.rounded.Percent
+import androidx.compose.material.icons.rounded.QrCodeScanner
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Store
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import ua.chudo.shared.auth.Employee
+import ua.chudo.shared.localOffsetMinutes
+import ua.chudo.shared.openUrl
+import kotlin.time.Clock
+import kotlin.time.ExperimentalTime
+
+/** Година за місцевим часом (0–23) для привітання. */
+@OptIn(ExperimentalTime::class)
+internal fun localHour(epochMs: Long = Clock.System.now().toEpochMilliseconds(), offsetMinutes: Int = localOffsetMinutes()): Int =
+    ((epochMs / 60_000 + offsetMinutes).mod(24 * 60L) / 60).toInt()
+
+/**
+ * Головна: привітання на ім'я, свій магазин (тап — місто пошуку), коли оновлено залишки,
+ * нещодавні товари, великі плитки й пошук унизу — під великий палець.
+ */
+@Composable
+fun HomeScreen(nav: Navigator) {
+    val graph = LocalGraph.current
+    val employee = LocalEmployee.current
+    val region by graph.prefs.region.collectAsStateWithLifecycle()
+    val history by graph.prefs.history.collectAsStateWithLifecycle()
+    val online = rememberOnline()
+    var query by rememberSaveable { mutableStateOf("") }
+    var pickRegion by remember { mutableStateOf(false) }
+    fun submit() {
+        val q = query.trim()
+        if (q.isNotEmpty()) nav.go(if (isBarcode(q)) Screen.ScanResult(q) else Screen.Results(q))
+    }
+    val stamp by produceState<String?>(null, online) {
+        if (online && graph.stock.available) value = optional { graph.stock.stamp(graph.stock.lastUpdated()) }
+    }
+    val greet = remember(employee?.name) { greeting(employee?.name.orEmpty(), localHour()) }
+
+    Column(Modifier.fillMaxSize().imePadding()) {
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+            Text(
+                greet, Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp),
+                fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp)
+                    .clickable(onClickLabel = "Змінити місто пошуку") { pickRegion = true },
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.Store, null, Modifier.size(24.dp))
+                Text(
+                    employee?.shop?.ifBlank { null } ?: region.name, Modifier.weight(1f, fill = false),
+                    fontSize = 19.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                Icon(Icons.Rounded.KeyboardArrowDown, null, Modifier.size(22.dp))
+            }
+            Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(10.dp).background(if (stamp == null) OutOfStockGrey else InStockGreen, CircleShape))
+                Text(stamp ?: if (online) "Час оновлення залишків невідомий" else "Без мережі", fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            OfflineBanner(Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+
+            if (history.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Нещодавні", Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    TextButton(onClick = graph.prefs::clearHistory, modifier = Modifier.heightIn(min = 48.dp)) { Text("Очистити", fontSize = 17.sp) }
+                }
+                HorizontalDivider()
+                history.take(3).forEach { h ->
+                    HistoryRow(h) { nav.go(Screen.Product(h.urlKey, null)) }
+                    HorizontalDivider()
+                }
+            }
+
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (graph.auth.hasHighlights) TileRow {
+                    QuickAction(Icons.Rounded.AutoAwesome, "Новинки", "Нові товари мережі", Modifier.weight(1f)) { nav.go(Screen.Highlights("new")) }
+                    QuickAction(Icons.Rounded.Percent, "Акції", "Акції мережі", Modifier.weight(1f)) { nav.go(Screen.Highlights("promo")) }
+                }
+                TileRow {
+                    QuickAction(Icons.Rounded.Map, "Планування", "Де товар у магазині", Modifier.weight(1f)) { nav.go(Screen.Layout) }
+                    QuickAction(Icons.Rounded.Language, "Сайт", "chudo-ostriv.com.ua", Modifier.weight(1f)) { openUrl("https://chudo-ostriv.com.ua/ua/") }
+                }
+            }
+        }
+        // Пошук — унизу, над навігацією: туди дістає великий палець однією рукою.
+        OutlinedTextField(
+            query, { query = it }, Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp), singleLine = true,
+            placeholder = { Text("Штрихкод, артикул або назва", fontSize = 17.sp) },
+            leadingIcon = { Icon(Icons.Rounded.Search, null) },
+            trailingIcon = {
+                if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Rounded.Close, "Очистити") }
+                else IconButton(onClick = { nav.go(Screen.Scan) }) { Icon(Icons.Rounded.QrCodeScanner, "Сканувати") }
+            },
+            shape = RoundedCornerShape(28.dp),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { submit() }),
+        )
+    }
+    if (pickRegion) RegionPicker(region.code, onPick = { graph.prefs.setRegion(it); pickRegion = false }, onDismiss = { pickRegion = false })
+}
+
+@Composable
+private fun TileRow(content: @Composable RowScope.() -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), content = content)
+}
+
+/** Плитка швидкої дії: картка 20 dp, велика іконка в тональному колі, назва й підпис. */
+@Composable
+private fun QuickAction(icon: ImageVector, title: String, detail: String, modifier: Modifier, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick, modifier = modifier.heightIn(min = 132.dp), shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+    ) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.size(56.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f), CircleShape), contentAlignment = Alignment.Center) {
+                Icon(icon, null, Modifier.size(30.dp), tint = MaterialTheme.colorScheme.primary)
+            }
+            Text(title, fontSize = 21.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(detail, fontSize = 16.sp, lineHeight = 21.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+        }
+    }
+}
+
