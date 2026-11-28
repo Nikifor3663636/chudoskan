@@ -44,6 +44,7 @@ class AppGraph {
     val offlineStock = OfflineStock(auth, large)
     val promoSheet = ua.chudo.shared.data.PromoSheet(http, large)
     val stock = ua.chudo.shared.data.NetworkStock(auth)
+    val shopAdmin = ua.chudo.shared.data.ShopAdmin(auth)
     /** Фото з сайту для рядків 1С (за артикулом, штрихкодом або назвою фото). */
     val images = ua.chudo.shared.data.SiteImages { q -> repo.search(q, 10) }
 }
@@ -64,6 +65,9 @@ sealed interface Screen {
 
     /** Вкладка «Залишки»: товари свого магазину (адміни мережі — будь-якого). */
     data object Stock : Screen
+
+    /** «Мій магазин» — для адміна магазину й адміна мережі. */
+    data object MyShop : Screen
 
     /** Каталог за меню сайту й товари пункту меню. */
     data object Catalog : Screen
@@ -157,6 +161,7 @@ private fun Screens(nav: Navigator, employee: Employee) {
             is Screen.Product -> ProductScreen(screen.urlKey, screen.barcode, nav, screen.scanned)
             is Screen.StockItem -> StockItemScreen(screen.barcode, nav)
             Screen.Stock -> StockScreen(employee, nav)
+            Screen.MyShop -> MyShopScreen(employee, nav)
             Screen.Catalog -> CatalogScreen(nav)
             is Screen.CatalogProducts -> CatalogProductsScreen(screen.title, screen.path, nav)
             Screen.Profile -> ProfileScreen(employee, nav)
