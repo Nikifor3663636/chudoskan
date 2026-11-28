@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -123,7 +124,12 @@ internal fun ScannerSettingsContent(
         Setting("Вібрація", "Відчутно, коли телефон у кишені", options.vibrate) { onOptions(options.copy(vibrate = it)) }
         Setting("Сканувати підряд", "Камера не закривається після скану", options.continuous) { onOptions(options.copy(continuous = it)) }
         if (offline != null) {
-            ProfileSection("Офлайн")
+            Row(Modifier.padding(start = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ProfileSection("Офлайн")
+                Box(
+                    Modifier.padding(top = 8.dp).background(m.infoTint, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 2.dp),
+                ) { Text("Нове", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = m.info) }
+            }
             HorizontalDivider(color = m.line)
             Setting(
                 "Зберігати залишки свого магазину",
