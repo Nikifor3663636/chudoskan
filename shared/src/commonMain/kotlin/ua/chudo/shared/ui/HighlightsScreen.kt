@@ -48,6 +48,7 @@ internal fun HighlightsScreen(nav: Navigator) {
     var attempt by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(kind, query, offset, attempt) {
+        if (kind == "promo") return@LaunchedEffect
         if (offset == 0) {
             rows = emptyList()
             more = false
@@ -84,15 +85,21 @@ internal fun HighlightsScreen(nav: Navigator) {
         else nav.go(Screen.Results(code))
     }
 
+    val tabs: @Composable () -> Unit = {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(kind == "new", { kind = "new"; offset = 0 }, { Text("Новинки") })
+            FilterChip(kind == "promo", { kind = "promo"; offset = 0 }, { Text("Акції") })
+        }
+    }
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         TopBar("Новинки й акції", onBack = { nav.back() })
+        // Акції — текстові кампанії з таблиці мережі (як на Android), лише для свого магазину.
+        if (kind == "promo") {
+            PromoList(tabs)
+            return@Column
+        }
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(kind == "new", { kind = "new"; offset = 0 }, { Text("Новинки") })
-                    FilterChip(kind == "promo", { kind = "promo"; offset = 0 }, { Text("Акції") })
-                }
-            }
+            item { tabs() }
             item {
                 OutlinedTextField(query, { query = it; offset = 0 }, Modifier.fillMaxWidth(), singleLine = true,
                     label = { Text("Назва, штрихкод або артикул") })

@@ -42,6 +42,7 @@ class AppGraph {
     val repo = ChudoRepository(SiteClient(http), prefs, large)
     val auth = AuthRepository(http, kv)
     val offlineStock = OfflineStock(auth, large)
+    val promoSheet = ua.chudo.shared.data.PromoSheet(http, large)
     val stock = ua.chudo.shared.data.NetworkStock(auth)
 }
 

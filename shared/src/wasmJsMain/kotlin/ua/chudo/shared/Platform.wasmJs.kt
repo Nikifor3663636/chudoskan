@@ -109,3 +109,8 @@ actual fun formatDateTime(epochMs: Long): String = jsFormatDateTime(epochMs.toDo
 private external fun jsOffsetMinutes(): Int
 
 actual fun localOffsetMinutes(): Int = jsOffsetMinutes()
+
+@JsFun("() => { const d = new Date(); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); }")
+private external fun jsTodayYmd(): Int
+
+actual fun todayYmd(): Int = jsTodayYmd()
