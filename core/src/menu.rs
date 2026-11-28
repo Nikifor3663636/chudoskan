@@ -12,14 +12,14 @@ use serde_json::json;
 use crate::error::CoreError;
 
 /// Пункт меню: назва й шлях після `/ua/` (`konstruktory/konstruktory-klassicheskie.html`).
-#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, uniffi::Record, serde::Serialize, Deserialize)]
 pub struct MenuLink {
     pub name: String,
     pub path: String,
 }
 
 /// Група другого рівня («Конструктори LEGO») з підпунктами; без підпунктів — просте посилання.
-#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, uniffi::Record, serde::Serialize, Deserialize)]
 pub struct MenuGroup {
     pub name: String,
     pub path: String,
@@ -27,7 +27,7 @@ pub struct MenuGroup {
 }
 
 /// Розділ верхнього рівня («Конструктори»): популярні категорії й групи.
-#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, uniffi::Record, serde::Serialize, Deserialize)]
 pub struct MenuSection {
     pub name: String,
     pub path: String,
@@ -36,27 +36,27 @@ pub struct MenuSection {
 }
 
 /// Фільтр із посилання: код атрибута й значення-слаги (`seriya` · [`lego-ninjago`]).
-#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, uniffi::Record, serde::Serialize, Deserialize)]
 pub struct MenuFilter {
     pub code: String,
     pub slugs: Vec<String>,
 }
 
 /// Куди веде пункт меню. `category` — шлях категорії для GraphQL `route` (`None` для брендів).
-#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, uniffi::Record, serde::Serialize, Deserialize)]
 pub struct MenuTarget {
     pub category: Option<String>,
     pub filters: Vec<MenuFilter>,
 }
 
 /// Фільтр, готовий для запиту товарів: код атрибута й id значень.
-#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, uniffi::Record, serde::Serialize, Deserialize)]
 pub struct ResolvedFilter {
     pub code: String,
     pub values: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, uniffi::Record, serde::Serialize, Deserialize)]
 pub struct RouteCategory {
     pub uid: String,
     pub count: u32,

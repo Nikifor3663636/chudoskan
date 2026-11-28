@@ -26,14 +26,20 @@ class BlockedException(val kind: BlockKind) : Exception("Сайт заблоку
 
 /** HTTP к сайту chudo-ostriv.com.ua (GraphQL + наличие по магазинам) и к UPCitemdb. */
 class SiteClient(private val http: HttpClient) {
-    suspend fun graphql(body: String): String {
+    suspend fun graphql(body: String, lang: ua.chudo.shared.core.Lang = ua.chudo.shared.core.Lang.UA): String {
         val r = http.post(Core.graphqlUrl()) {
             header("Content-Type", "application/json")
             header("Accept", "application/json")
-            header("Store", Core.storeHeader())
+            header("Store", Core.storeHeader(lang))
             header("User-Agent", UA)
             setBody(body)
         }
+        return checked(r.status, r.bodyAsText())
+    }
+
+    /** Сторінка сайту (меню каталогу — з головної). */
+    suspend fun getHtml(url: String): String {
+        val r = http.get(url) { header("Accept", "text/html"); header("User-Agent", UA) }
         return checked(r.status, r.bodyAsText())
     }
 
@@ -135,6 +141,36 @@ class ChudoRepository(private val client: SiteClient, private val prefs: Prefs, 
     private fun now() = kotlin.time.Clock.System.now().toEpochMilliseconds()
 
     suspend fun search(query: String, pageSize: Int = 20): List<ProductSummary> = searchLoaded(query, pageSize).value
+
+    private var menuCache: List<ua.chudo.shared.core.MenuSection>? = null
+
+    /** Меню каталогу з головної сторінки сайту (розділ → група → пункт); тримаємо до кінця сесії. */
+    suspend fun siteMenu(): List<ua.chudo.shared.core.MenuSection> = menuCache ?: run {
+        val menu = Core.parseSiteMenu(client.getHtml(Core.homeUrl()))
+        if (menu.isEmpty()) throw IllegalStateException("Сайт не віддав меню каталогу")
+        menu.also { menuCache = it }
+    }
+
+    /**
+     * Товари пункту меню, як на сайті: категорія, категорія з фільтрами (`/f/seriya:lego-ninjago`) або бренд.
+     * Що не вдалось зіставити — шукаємо за назвою пункту. Друге значення — скільки всього товарів.
+     */
+    suspend fun menuProducts(path: String, title: String, pageSize: Int = 60): Pair<List<ProductSummary>, Int?> {
+        val target = Core.menuTarget(path)
+        val category = target.category?.let { Core.parseRouteCategory(client.graphql(Core.buildRouteBody(it))) }
+            ?: return search(title, pageSize) to null
+        if (target.filters.isEmpty()) {
+            return Core.parseSearch(client.graphql(Core.buildCategoryProductsBody(category.uid, pageSize)), "") to category.count
+        }
+        val options = Core.buildFilterOptionsBody(category.uid)
+        // Слаги сайт будує з російських назв значень, тому спершу — відповідь магазину ru.
+        val ru = client.graphql(options, ua.chudo.shared.core.Lang.RU)
+        val filters = Core.resolveMenuFilters(listOf(ru), target.filters)
+            ?: Core.resolveMenuFilters(listOf(ru, client.graphql(options)), target.filters)
+            ?: return search(title, pageSize) to null
+        val body = client.graphql(Core.buildFilteredProductsBody(category.uid, filters, pageSize))
+        return Core.parseSearch(body, "") to Core.parseTotalCount(body)
+    }
 
     /** Пошук на сайті; немає мережі — збережена відповідь на той самий запит, якщо є. */
     suspend fun searchLoaded(query: String, pageSize: Int = 20): Loaded<List<ProductSummary>> {
