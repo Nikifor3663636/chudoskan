@@ -45,6 +45,7 @@ class AppGraph {
     val promoSheet = ua.chudo.shared.data.PromoSheet(http, large)
     val stock = ua.chudo.shared.data.NetworkStock(auth)
     val shopAdmin = ua.chudo.shared.data.ShopAdmin(auth)
+    val cart = ua.chudo.shared.data.CartRepository(kv, repo, stock)
     /** Фото з сайту для рядків 1С (за артикулом, штрихкодом або назвою фото). */
     val images = ua.chudo.shared.data.SiteImages { q -> repo.search(q, 10) }
 }
@@ -68,6 +69,10 @@ sealed interface Screen {
 
     /** «Мій магазин» — для адміна магазину й адміна мережі. */
     data object MyShop : Screen
+
+    /** Кошик покупця й сканер для нього (код одразу в кошик). */
+    data object Cart : Screen
+    data object ScanCart : Screen
 
     /** Каталог за меню сайту й товари пункту меню. */
     data object Catalog : Screen
@@ -133,6 +138,7 @@ private fun MainScreens(employee: Employee) {
     // Залишки свого магазину на пристрої: одразу зі сховища, далі — оновлення, поки є мережа.
     // Мережа повернулася після запуску без неї — перечитуємо анкету.
     LaunchedEffect(employee.uid, employee.shopId) {
+        graph.cart.attach(employee.shopId)
         graph.offlineStock.load(employee.shopId)
         var wasOnline = false
         while (true) {
@@ -150,6 +156,7 @@ private fun MainScreens(employee: Employee) {
 
 @Composable
 private fun Screens(nav: Navigator, employee: Employee) {
+    val graph = LocalGraph.current
     val tab = MainTab.of(nav.current)
     androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
     AnimatedContent(nav.current, Modifier.weight(1f), transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "nav") { screen ->
@@ -162,6 +169,8 @@ private fun Screens(nav: Navigator, employee: Employee) {
             is Screen.StockItem -> StockItemScreen(screen.barcode, nav)
             Screen.Stock -> StockScreen(employee, nav)
             Screen.MyShop -> MyShopScreen(employee, nav)
+            Screen.Cart -> CartScreen(nav)
+            Screen.ScanCart -> ScanScreen(nav) { code -> graph.cart.add(code); nav.back() }
             Screen.Catalog -> CatalogScreen(nav)
             is Screen.CatalogProducts -> CatalogProductsScreen(screen.title, screen.path, nav)
             Screen.Profile -> ProfileScreen(employee, nav)
