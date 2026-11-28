@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -64,6 +65,16 @@ fun storeOrder(stores: Map<String, StoreDoc>, own: String?): List<Pair<String, S
             .thenBy { num(it.key) }.thenBy { it.key },
     ).map { it.key to it.value }
 }
+
+/**
+ * Які магазини показувати в «Залишки по магазинах»: співробітник і адмін магазину — лише свій;
+ * адмін мережі й адмін залишків ([seesAll]) — усі. Свій магазин не прив'язано — порожньо.
+ */
+fun visibleStores(order: List<Pair<String, StoreDoc>>, own: String?, seesAll: Boolean): List<Pair<String, StoreDoc>> =
+    if (seesAll) order else order.filter { it.first == own }
+
+/** Хто бачить залишки всіх магазинів мережі. */
+val ua.chudo.scanner.data.Employee.seesAllStores: Boolean get() = superAdmin || stockAdmin
 
 /** «Оновлено сьогодні о 09:30» / «Оновлено 25.11 о 09:30». */
 fun updatedTitle(at: Date?): String {
@@ -141,7 +152,7 @@ fun StoreChips(stores: List<Pair<String, StoreDoc>>, own: String?, selected: Str
 
 /** Товар у вибраному магазині: назва, артикул і кількість великим праворуч. */
 @Composable
-fun StoreItemRow(item: StoreItem, onClick: () -> Unit) {
+fun StoreItemRow(item: StoreItem, image: String? = null, onClick: () -> Unit) {
     val m = Mine.colors
     Row(
         Modifier.fillMaxWidth().background(m.card).clickable(onClick = onClick).heightIn(min = 64.dp)
@@ -151,7 +162,10 @@ fun StoreItemRow(item: StoreItem, onClick: () -> Unit) {
         Box(
             Modifier.size(48.dp).background(m.surface, RoundedCornerShape(12.dp)).border(1.dp, m.line, RoundedCornerShape(12.dp)),
             contentAlignment = Alignment.Center,
-        ) { Icon(painterResource(R.drawable.ic_redesign_package), null, Modifier.size(22.dp), tint = m.textTertiary) }
+        ) {
+            if (image != null) ua.chudo.scanner.ui.common.ProductImage(image, Modifier.fillMaxSize())
+            else Icon(painterResource(R.drawable.ic_redesign_package), null, Modifier.size(22.dp), tint = m.textTertiary)
+        }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(item.item.name.ifBlank { item.barcode }, fontSize = 15.sp, lineHeight = 19.5.sp, fontWeight = FontWeight.Medium, color = m.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(

@@ -216,11 +216,11 @@ fun ProfileContent(
     Column(
         Modifier.fillMaxSize().background(m.bg).statusBarsPadding().verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
-            "Профіль", Modifier.padding(top = 4.dp),
-            style = MaterialTheme.typography.headlineSmall, color = m.text,
+            "Профіль", Modifier.padding(top = 8.dp),
+            style = MaterialTheme.typography.headlineMedium, color = m.text,
         )
         // Хто я: велика картка, натискання — змінити ім’я.
         Surface(
@@ -228,22 +228,22 @@ fun ProfileContent(
             color = m.card, contentColor = m.text,
         ) {
             Row(
-                Modifier.padding(horizontal = 14.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                Modifier.padding(horizontal = 16.dp, vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.size(44.dp).background(m.accentTone, CircleShape), contentAlignment = Alignment.Center) {
-                    Text(initials(ui.name), style = MaterialTheme.typography.titleMedium, color = m.link)
+                Box(Modifier.size(60.dp).background(m.accentTone, CircleShape), contentAlignment = Alignment.Center) {
+                    Text(initials(ui.name), fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = m.link)
                 }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Text(ui.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(ui.name, fontSize = 21.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     // Посада й права — одним рядком кольором посилання (компактно, як у «Колективі»).
-                    if (ui.role.isNotBlank()) Text(ui.role, fontSize = 13.sp, lineHeight = 17.sp, color = m.link, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (ui.role.isNotBlank()) Text(ui.role, fontSize = 16.sp, lineHeight = 21.sp, color = m.link, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     ui.shop.ifBlank { ui.city }.takeIf(String::isNotBlank)?.let {
-                        Text(it, fontSize = 13.sp, color = m.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(it, fontSize = 16.sp, lineHeight = 21.sp, color = m.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
-                    if (ui.phone.isNotBlank()) Text(ui.phone, fontSize = 13.sp, color = m.textTertiary)
+                    if (ui.phone.isNotBlank()) Text(ui.phone, fontSize = 16.sp, color = m.textTertiary)
                 }
-                Icon(painterResource(R.drawable.ic_redesign_chevron_right), "Змінити ім’я", Modifier.size(20.dp), tint = m.textTertiary)
+                Icon(painterResource(R.drawable.ic_redesign_chevron_right), "Змінити ім’я", Modifier.size(24.dp), tint = m.textTertiary)
             }
         }
 
@@ -276,9 +276,9 @@ fun ProfileContent(
         }
 
         ProfileSection("Тема")
-        // Сегментована кнопка M3: 40 dp, пігулка, вибраний сегмент — тональний з галочкою.
+        // Сегментована кнопка M3: 52 dp, пігулка, вибраний сегмент — тональний з галочкою.
         Row(
-            Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(50)).border(1.dp, m.outline, RoundedCornerShape(50))
+            Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(50)).border(1.dp, m.outline, RoundedCornerShape(50))
                 .selectableGroup(),
         ) {
             listOf(ThemeMode.SYSTEM, ThemeMode.LIGHT, ThemeMode.DARK).forEachIndexed { i, mode ->
@@ -289,26 +289,26 @@ fun ProfileContent(
                         .selectable(active, role = Role.Tab, onClick = { onTheme(mode) }),
                     horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (active) Icon(Icons.Rounded.Check, null, Modifier.padding(end = 6.dp).size(18.dp), tint = m.link)
-                    Text(mode.title, style = MaterialTheme.typography.labelLarge, color = if (active) m.link else m.textSecondary, maxLines = 1)
+                    if (active) Icon(Icons.Rounded.Check, null, Modifier.padding(end = 6.dp).size(22.dp), tint = m.link)
+                    Text(mode.title, fontSize = 17.sp, fontWeight = FontWeight.Medium, color = if (active) m.link else m.textSecondary, maxLines = 1)
                 }
             }
         }
 
-        ui.message?.let { Text(it, fontSize = 14.sp, color = m.textSecondary) }
+        ui.message?.let { Text(it, fontSize = 16.sp, color = m.textSecondary) }
         // «Вийти» — окремо й унизу, щоб не натиснути випадково.
         OutlinedButton(
-            onClick = onLogout, modifier = Modifier.padding(top = 4.dp).fillMaxWidth().height(48.dp),
+            onClick = onLogout, modifier = Modifier.padding(top = 4.dp).fillMaxWidth().height(56.dp),
             shape = RoundedCornerShape(50), border = BorderStroke(1.dp, m.outline),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = m.logout),
         ) {
-            Icon(painterResource(R.drawable.ic_redesign_log_out), null, Modifier.size(20.dp))
+            Icon(painterResource(R.drawable.ic_redesign_log_out), null, Modifier.size(24.dp))
             Spacer(Modifier.width(8.dp))
-            Text("Вийти", style = MaterialTheme.typography.titleSmall)
+            Text("Вийти", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
         }
         Text(
-            "Магазин і місто змінює адміністратор.", Modifier.padding(bottom = 12.dp),
-            fontSize = 13.sp, color = m.textTertiary,
+            "Магазин і місто змінює адміністратор.", Modifier.padding(bottom = 16.dp),
+            fontSize = 15.sp, color = m.textTertiary,
         )
     }
 }
@@ -316,8 +316,8 @@ fun ProfileContent(
 @Composable
 internal fun ProfileSection(label: String) {
     Text(
-        label, Modifier.padding(start = 4.dp, top = 4.dp),
-        style = MaterialTheme.typography.titleSmall, color = Mine.colors.textSecondary,
+        label, Modifier.padding(start = 4.dp, top = 8.dp),
+        fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Mine.colors.textSecondary,
     )
 }
 
@@ -330,9 +330,9 @@ private fun ProfileGroup(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun ProfileDivider() = HorizontalDivider(Modifier.padding(start = 58.dp), color = Mine.colors.line)
+private fun ProfileDivider() = HorizontalDivider(Modifier.padding(start = 76.dp), color = Mine.colors.line)
 
-/** Рядок профілю (компактний): від 52 dp, іконка в колі 32 dp, назва 15 sp, підпис 13 sp в один рядок. */
+/** Рядок профілю (крупний, під палець): від 72 dp, іконка в колі 44 dp, назва 18 sp, підпис 15 sp. */
 @Composable
 private fun ProfileRow(
     @DrawableRes icon: Int,
@@ -344,19 +344,19 @@ private fun ProfileRow(
     val m = Mine.colors
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick)
-            .heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+            .heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(32.dp).background(m.accentTone, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(painterResource(icon), null, Modifier.size(18.dp), tint = m.link)
+        Box(Modifier.size(44.dp).background(m.accentTone, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(painterResource(icon), null, Modifier.size(24.dp), tint = m.link)
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text(label, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, color = m.text)
-            value?.let { Text(it, fontSize = 13.sp, lineHeight = 17.sp, color = m.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(label, fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.Medium, color = m.text)
+            value?.let { Text(it, fontSize = 15.sp, lineHeight = 20.sp, color = m.textTertiary, maxLines = 2, overflow = TextOverflow.Ellipsis) }
         }
         if (chevron) Icon(
-            painterResource(R.drawable.ic_redesign_chevron_right), null, Modifier.size(20.dp), tint = m.textTertiary,
+            painterResource(R.drawable.ic_redesign_chevron_right), null, Modifier.size(24.dp), tint = m.textTertiary,
         )
     }
 }

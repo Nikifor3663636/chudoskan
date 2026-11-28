@@ -110,13 +110,13 @@ internal fun ScannerSettingsContent(
     val m = Mine.colors
     Column(Modifier.fillMaxSize().background(m.bg).statusBarsPadding().verticalScroll(rememberScrollState())) {
         Row(
-            Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 4.dp),
+            Modifier.fillMaxWidth().height(72.dp).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                Icon(painterResource(R.drawable.ic_redesign_chevron_left), "Назад", Modifier.size(24.dp), tint = m.textSecondary)
+            IconButton(onClick = onBack, modifier = Modifier.size(52.dp)) {
+                Icon(painterResource(R.drawable.ic_redesign_chevron_left), "Назад", Modifier.size(28.dp), tint = m.textSecondary)
             }
-            Text("Налаштування сканера", Modifier.padding(start = 8.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = m.text)
+            Text("Налаштування сканера", Modifier.padding(start = 8.dp), fontSize = 21.sp, fontWeight = FontWeight.SemiBold, color = m.text)
         }
         HorizontalDivider(color = m.line)
         Setting("Звук при успішному скані", "Короткий сигнал", options.sound) { onOptions(options.copy(sound = it)) }
@@ -138,8 +138,8 @@ internal fun ScannerSettingsContent(
             )
             if (offline.rows != null) TextButton(
                 onClick = { onOffline(true) }, enabled = !offline.loading, modifier = Modifier.padding(horizontal = 8.dp),
-            ) { Text("Оновити копію", color = if (offline.loading) m.textTertiary else m.link) }
-            offline.error?.let { Text(it, Modifier.padding(16.dp), fontSize = 13.sp, color = m.warningText) }
+            ) { Text("Оновити копію", fontSize = 17.sp, color = if (offline.loading) m.textTertiary else m.link) }
+            offline.error?.let { Text(it, Modifier.padding(16.dp), fontSize = 16.sp, color = m.warningText) }
         }
     }
 }
@@ -149,21 +149,21 @@ private fun Setting(title: String, detail: String, checked: Boolean, enabled: Bo
     val m = Mine.colors
     Row(
         Modifier.fillMaxWidth().background(m.card).toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
-            .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+            .heightIn(min = 76.dp).padding(horizontal = 16.dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, fontWeight = FontWeight.Medium, color = m.text, fontSize = 15.sp, lineHeight = 19.5.sp)
-            Text(detail, color = m.textTertiary, fontSize = 13.sp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, fontWeight = FontWeight.Medium, color = m.text, fontSize = 18.sp, lineHeight = 23.sp)
+            Text(detail, color = m.textTertiary, fontSize = 15.sp, lineHeight = 20.sp)
         }
-        val offset by animateDpAsState(if (checked) 21.dp else 3.dp, tween(200), label = "settingSwitch")
+        val offset by animateDpAsState(if (checked) 27.dp else 3.dp, tween(200), label = "settingSwitch")
         val track = if (checked) m.text else m.outline
         Box(
-            Modifier.size(width = 44.dp, height = 26.dp).background(track.copy(alpha = if (enabled) 1f else 0.5f), CircleShape),
+            Modifier.size(width = 56.dp, height = 32.dp).background(track.copy(alpha = if (enabled) 1f else 0.5f), CircleShape),
         ) {
             Box(
-                Modifier.align(Alignment.CenterStart).offset { IntOffset(offset.roundToPx(), 0) }.size(20.dp)
+                Modifier.align(Alignment.CenterStart).offset { IntOffset(offset.roundToPx(), 0) }.size(26.dp)
                     .shadow(1.dp, CircleShape).background(Color.White, CircleShape),
             )
         }

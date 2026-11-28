@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
@@ -48,6 +49,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -254,11 +256,17 @@ fun HomeContent(
     val m = Mine.colors
     // Пошук — унизу, над навігацією: туди дістає великий палець однією рукою.
     Column(Modifier.fillMaxSize().background(m.bg).statusBarsPadding().imePadding()) {
-    LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = Mine.spacing16)) {
-        item {
+    // Вміст займає всю висоту над пошуком: вільне місце дістається плиткам, на малому екрані — прокрутка.
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+    val viewport = maxHeight
+    androidx.compose.ui.layout.Layout(
+        modifier = Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()),
+        content = {
+        Column {
             if (ui.greeting.isNotBlank()) Text(
                 ui.greeting, Modifier.padding(start = Mine.spacing16, end = Mine.spacing16, top = Mine.spacing16),
-                style = MaterialTheme.typography.headlineSmall, color = m.text, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold, color = m.text,
+                maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
             Row(
                 Modifier.fillMaxWidth().padding(start = Mine.spacing16, end = Mine.spacing8, top = Mine.spacing4),
@@ -266,64 +274,65 @@ fun HomeContent(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Row(
-                    Modifier.weight(1f).heightIn(min = 48.dp).clickable(onClickLabel = "Змінити місто пошуку", onClick = onRegion),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    Modifier.weight(1f).heightIn(min = 56.dp).clickable(onClickLabel = "Змінити місто пошуку", onClick = onRegion),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    HomeIcon(R.drawable.ic_redesign_store, 20)
+                    HomeIcon(R.drawable.ic_redesign_store, 24)
                     Text(
                         ui.shop.ifBlank { ui.region }, Modifier.weight(1f, fill = false),
-                        style = MaterialTheme.typography.titleMedium,
+                        fontSize = 19.sp, fontWeight = FontWeight.Medium,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
-                    HomeIcon(R.drawable.ic_redesign_chevron_down, 18)
+                    HomeIcon(R.drawable.ic_redesign_chevron_down, 22)
                 }
-                IconButton(onClick = onNotifications, modifier = Modifier.size(48.dp)) {
-                    Icon(painterResource(R.drawable.ic_redesign_bell), "Сповіщення", Modifier.size(24.dp), tint = m.textSecondary)
+                IconButton(onClick = onNotifications, modifier = Modifier.size(56.dp)) {
+                    Icon(painterResource(R.drawable.ic_redesign_bell), "Сповіщення", Modifier.size(28.dp), tint = m.textSecondary)
                 }
             }
             Column(Modifier.padding(horizontal = Mine.spacing16)) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    StatusDot(if (ui.stockAt == null) m.outline else m.success, Modifier.size(8.dp))
+                    StatusDot(if (ui.stockAt == null) m.outline else m.success, Modifier.size(10.dp))
                     Text(
                         updatedText(ui.stockAt) ?: "Час оновлення залишків невідомий",
-                        fontSize = 13.sp, color = m.textTertiary,
+                        fontSize = 16.sp, color = m.textTertiary,
                     )
                 }
                 banner()
             }
-        }
         if (ui.history.isNotEmpty()) {
-            item {
                 Row(
-                    Modifier.fillMaxWidth().padding(start = Mine.spacing16, end = Mine.spacing4, top = Mine.spacing8),
+                    Modifier.fillMaxWidth().padding(start = Mine.spacing16, end = Mine.spacing4, top = Mine.spacing12),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Нещодавні", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = m.textSecondary)
-                    androidx.compose.material3.TextButton(onClick = onHistory) {
-                        Text("Історія", style = MaterialTheme.typography.labelLarge, color = m.link)
+                    Text("Нещодавні", Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = m.textSecondary)
+                    androidx.compose.material3.TextButton(onClick = onHistory, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text("Історія", fontSize = 17.sp, fontWeight = FontWeight.Medium, color = m.link)
                     }
                 }
                 HorizontalDivider(color = m.line)
-            }
-            itemsIndexed(ui.history.take(4), key = { _, product -> product.urlKey }) { _, product ->
-                RecentProductRow(product, onOpenProduct, compact = true)
-                HorizontalDivider(color = m.line)
+            ui.history.take(3).forEach { product ->
+                androidx.compose.runtime.key(product.urlKey) {
+                    RecentProductRow(product, onOpenProduct, compact = true)
+                    HorizontalDivider(color = m.line)
+                }
             }
         }
-        item {
+        }
             val cartDetail = if (ui.cartUnits == 0) "Порожній" else buildString {
                 append("${ui.cartUnits} шт")
                 ui.cartTotal?.let { append(" · ${Cart.money(it)}") }
             }
+            // Плитки забирають усе вільне місце до пошуку (висоту задає Layout нижче).
             Column(
-                Modifier.padding(start = Mine.spacing16, end = Mine.spacing16, top = Mine.spacing20, bottom = Mine.spacing16),
+                Modifier.fillMaxSize()
+                    .padding(start = Mine.spacing16, end = Mine.spacing16, top = Mine.spacing16, bottom = Mine.spacing12),
                 verticalArrangement = Arrangement.spacedBy(Mine.spacing12),
             ) {
-                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Mine.spacing12)) {
+                Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Mine.spacing12)) {
                     QuickAction(
                         R.drawable.ic_redesign_clipboard_list, "Замовлення", orderDetail(ui), onOrders,
                         Modifier.weight(1f), accent = ui.newOrders > 0, badge = ui.newOrders,
@@ -331,7 +340,7 @@ fun HomeContent(
                     QuickAction(R.drawable.ic_redesign_shopping_cart, "Кошик", cartDetail, onCart, Modifier.weight(1f))
                 }
                 onHighlights?.let { open ->
-                    Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Mine.spacing12)) {
+                    Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Mine.spacing12)) {
                         QuickAction(
                             R.drawable.ic_redesign_sparkles, "Новинки", ui.newCount?.let { "$it товарів" },
                             { open(HighlightKind.NEW) }, Modifier.weight(1f),
@@ -343,7 +352,23 @@ fun HomeContent(
                     }
                 }
             }
+        },
+    ) { measurables, constraints ->
+        // Шапка й «Нещодавні» — своєї висоти; плитки — решта екрана, але не менші за свій мінімум
+        // (тоді з'являється прокрутка, а підписи не обрізаються).
+        val header = measurables[0].measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
+        // Мінімум — за вмістом плиток (крупний системний шрифт робить їх вищими), але не менше макетного.
+        val minTiles = maxOf(
+            (if (onHighlights != null) HOME_TILES_MIN_TWO_ROWS else HOME_TILES_MIN_ONE_ROW).roundToPx(),
+            measurables[1].minIntrinsicHeight(constraints.maxWidth),
+        )
+        val tilesHeight = maxOf(minTiles, viewport.roundToPx() - header.height)
+        val tiles = measurables[1].measure(Constraints.fixed(constraints.maxWidth, tilesHeight))
+        layout(constraints.maxWidth, header.height + tilesHeight) {
+            header.place(0, 0)
+            tiles.place(0, header.height)
         }
+    }
     }
         Box(Modifier.fillMaxWidth().background(m.bg).padding(start = Mine.spacing16, end = Mine.spacing16, top = Mine.spacing8, bottom = Mine.spacing12)) {
             MineSearchField(
@@ -353,6 +378,10 @@ fun HomeContent(
         }
     }
 }
+
+/** Мінімум блоку плиток: відступи 16 + 12, плитки по 132 dp, між рядами 12. */
+private val HOME_TILES_MIN_TWO_ROWS = 304.dp
+private val HOME_TILES_MIN_ONE_ROW = 160.dp
 
 private fun orderDetail(ui: HomeUi): String {
     if (ui.ordersDemo) return "Демо · ${ui.newOrders}"
@@ -372,7 +401,7 @@ private fun HomeIcon(@DrawableRes icon: Int, size: Int, tint: Color = Mine.color
     Icon(painterResource(icon), null, Modifier.size(size.dp), tint = tint)
 }
 
-/** Плитка швидкої дії: картка 16 dp, іконка в тональному колі, назва й підпис; уся площа — для натискання. */
+/** Плитка швидкої дії: картка 20 dp, велика іконка в тональному колі, назва й підпис; уся площа — для натискання. */
 @Composable
 private fun QuickAction(
     @DrawableRes icon: Int,
@@ -385,55 +414,55 @@ private fun QuickAction(
 ) {
     val m = Mine.colors
     Surface(
-        onClick = onClick, modifier = modifier.fillMaxHeight().heightIn(min = 104.dp),
-        shape = RoundedCornerShape(16.dp), color = m.card, contentColor = m.text,
+        onClick = onClick, modifier = modifier.fillMaxHeight().heightIn(min = 132.dp),
+        shape = RoundedCornerShape(20.dp), color = m.card, contentColor = m.text,
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Box {
-                Box(Modifier.size(44.dp).background(m.accentTone, CircleShape), contentAlignment = Alignment.Center) {
-                    HomeIcon(icon, 24, m.link)
+                Box(Modifier.size(56.dp).background(m.accentTone, CircleShape), contentAlignment = Alignment.Center) {
+                    HomeIcon(icon, 30, m.link)
                 }
                 if (badge > 0) androidx.compose.material3.Badge(Modifier.align(Alignment.TopEnd)) { Text("$badge") }
             }
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (detail != null) Text(detail, fontSize = 13.sp, color = if (accent) m.link else m.textTertiary, maxLines = 2)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(title, fontSize = 21.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (detail != null) Text(detail, fontSize = 16.sp, lineHeight = 21.sp, color = if (accent) m.link else m.textTertiary, maxLines = 2)
             }
         }
     }
 }
 
-/** Рядок нещодавнього товару; [compact] — щільний варіант для головної: один рядок назви, менше фото. */
+/** Рядок нещодавнього товару; [compact] — для головної: назва в один рядок, щоб плиткам лишилось місце. */
 @Composable
 private fun RecentProductRow(product: HistoryItem, onOpenProduct: (String) -> Unit, compact: Boolean = false) {
     val m = Mine.colors
     Row(
         Modifier.fillMaxWidth().background(m.card).clickable { onOpenProduct(product.urlKey) }
-            .padding(horizontal = Mine.spacing16, vertical = if (compact) 6.dp else 10.dp),
+            .padding(horizontal = Mine.spacing16, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(Mine.spacing12),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Surface(
-            Modifier.size(if (compact) 36.dp else 48.dp), shape = RoundedCornerShape(if (compact) 10.dp else 12.dp),
+            Modifier.size(48.dp), shape = RoundedCornerShape(12.dp),
             color = m.surface, border = BorderStroke(1.dp, m.line),
         ) {
             if (product.image.isNullOrBlank()) {
                 Box(contentAlignment = Alignment.Center) {
-                    HomeIcon(R.drawable.ic_redesign_package, if (compact) 18 else 22, m.textTertiary)
+                    HomeIcon(R.drawable.ic_redesign_package, 24, m.textTertiary)
                 }
             } else {
                 ProductImage(product.image, Modifier.fillMaxSize())
             }
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (compact) 0.dp else 2.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 product.name,
-                fontSize = if (compact) 14.sp else 15.sp, lineHeight = if (compact) 18.sp else 19.5.sp,
+                fontSize = 17.sp, lineHeight = 22.sp,
                 fontWeight = FontWeight.Medium, maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis,
             )
             product.article?.let {
                 Text(
-                    "арт. $it", fontSize = if (compact) 12.sp else 13.sp, color = m.textTertiary,
+                    "арт. $it", fontSize = 15.sp, color = m.textTertiary,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }

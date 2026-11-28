@@ -410,15 +410,15 @@ fun PrintersContent(ui: PrintersUi, a: PrintersActions) {
     LazyColumn(Modifier.fillMaxSize().background(m.bg).statusBarsPadding()) {
         item {
             Row(
-                Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 4.dp),
+                Modifier.fillMaxWidth().height(72.dp).padding(horizontal = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = a.onBack, modifier = Modifier.size(40.dp)) {
-                    Icon(painterResource(R.drawable.ic_redesign_chevron_left), "Назад", Modifier.size(24.dp), tint = m.textSecondary)
+                IconButton(onClick = a.onBack, modifier = Modifier.size(52.dp)) {
+                    Icon(painterResource(R.drawable.ic_redesign_chevron_left), "Назад", Modifier.size(28.dp), tint = m.textSecondary)
                 }
-                Text("Принтери", Modifier.weight(1f).padding(start = 4.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = m.text)
-                IconButton(onClick = a.onRefresh, enabled = !ui.scanning, modifier = Modifier.size(40.dp)) {
-                    Icon(painterResource(R.drawable.ic_redesign_refresh_cw), "Знайти знову", Modifier.size(20.dp), tint = m.textSecondary)
+                Text("Принтери", Modifier.weight(1f).padding(start = 4.dp), fontSize = 21.sp, fontWeight = FontWeight.SemiBold, color = m.text)
+                IconButton(onClick = a.onRefresh, enabled = !ui.scanning, modifier = Modifier.size(52.dp)) {
+                    Icon(painterResource(R.drawable.ic_redesign_refresh_cw), "Знайти знову", Modifier.size(26.dp), tint = m.textSecondary)
                 }
             }
             if (ui.scanning) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth(), color = m.accent, trackColor = m.line)
@@ -444,7 +444,7 @@ fun PrintersContent(ui: PrintersUi, a: PrintersActions) {
         item {
             Text(
                 "Принтери знаходяться автоматично й спільні для всіх телефонів магазину.",
-                Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp), fontSize = 12.sp, color = m.textTertiary,
+                Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp), fontSize = 15.sp, color = m.textTertiary,
             )
         }
     }
@@ -454,7 +454,7 @@ fun PrintersContent(ui: PrintersUi, a: PrintersActions) {
 private fun SectionTitle(text: String) {
     val m = Mine.colors
     Column {
-        Text(text, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = m.textSecondary)
+        Text(text, Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = m.textSecondary)
         HorizontalDivider(color = m.line)
     }
 }
@@ -463,7 +463,7 @@ private fun SectionTitle(text: String) {
 private fun Empty(text: String) {
     val m = Mine.colors
     Column(Modifier.fillMaxWidth().background(m.card)) {
-        Text(text, Modifier.padding(horizontal = 16.dp, vertical = 10.dp), fontSize = 13.sp, color = m.textSecondary)
+        Text(text, Modifier.padding(horizontal = 16.dp, vertical = 14.dp), fontSize = 16.sp, color = m.textSecondary)
         HorizontalDivider(color = m.line)
     }
 }
@@ -480,12 +480,12 @@ private fun PrinterRow(
     val m = Mine.colors
     Row(
         Modifier.fillMaxWidth().background(m.card).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+            .heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(painterResource(icon), null, Modifier.size(20.dp), tint = m.textSecondary)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(0.dp)) {
-            Text(title, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, color = m.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Icon(painterResource(icon), null, Modifier.size(26.dp), tint = m.textSecondary)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.Medium, color = m.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             sub()
         }
         trailing()
@@ -496,8 +496,8 @@ private fun PrinterRow(
 @Composable
 private fun RowSub(text: String, color: Color = Mine.colors.textTertiary, dot: Color? = null) {
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        dot?.let { StatusDot(it, Modifier.size(8.dp)) }
-        Text(text, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = color)
+        dot?.let { StatusDot(it, Modifier.size(10.dp)) }
+        Text(text, fontSize = 15.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = color)
     }
 }
 
@@ -506,14 +506,14 @@ private fun RowSub(text: String, color: Color = Mine.colors.textTertiary, dot: C
 private fun SmallButton(text: String, onClick: () -> Unit, enabled: Boolean = true, busy: Boolean = false, danger: Boolean = false) {
     val m = Mine.colors
     Surface(
-        onClick = onClick, enabled = enabled && !busy, modifier = Modifier.height(32.dp),
+        onClick = onClick, enabled = enabled && !busy, modifier = Modifier.height(44.dp),
         shape = RoundedCornerShape(50), color = if (danger) Color.Transparent else m.card,
         contentColor = if (danger) m.danger else m.text,
         border = if (danger) null else BorderStroke(1.dp, m.outline),
     ) {
-        Box(Modifier.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
-            if (busy) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = m.accent)
-            else Text(text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        Box(Modifier.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+            if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = m.accent)
+            else Text(text, fontSize = 16.sp, fontWeight = FontWeight.Medium)
         }
     }
 }
@@ -549,7 +549,7 @@ private fun RecordRow(r: PrinterRecord, ui: PrintersUi, a: PrintersActions) {
 @Composable
 private fun LinkRow(@DrawableRes icon: Int, title: String, sub: String, onClick: () -> Unit) {
     PrinterRow(icon, title, onClick, sub = { RowSub(sub) }) {
-        Icon(painterResource(R.drawable.ic_redesign_chevron_right), null, Modifier.size(18.dp), tint = Mine.colors.textTertiary)
+        Icon(painterResource(R.drawable.ic_redesign_chevron_right), null, Modifier.size(24.dp), tint = Mine.colors.textTertiary)
     }
 }
 
@@ -711,16 +711,16 @@ private fun PairCodeRow(connected: Boolean, onClick: () -> Unit) {
         shape = RoundedCornerShape(16.dp), color = if (connected) m.card else m.accentTone, contentColor = m.text,
         border = if (connected) androidx.compose.foundation.BorderStroke(1.dp, m.line) else null,
     ) {
-        Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(painterResource(R.drawable.ic_redesign_laptop), null, Modifier.size(20.dp), tint = m.link)
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(R.drawable.ic_redesign_laptop), null, Modifier.size(26.dp), tint = m.link)
             Column(Modifier.weight(1f)) {
                 Text(
                     if (connected) "Підключити ще один ПК" else "Код підключення ПК",
-                    style = androidx.compose.material3.MaterialTheme.typography.titleSmall, color = m.text,
+                    fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = m.text,
                 )
-                Text("6 цифр із програми «ЧудоСкан Друк» на ПК", fontSize = 12.sp, lineHeight = 16.sp, color = m.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("6 цифр із програми «ЧудоСкан Друк» на ПК", fontSize = 15.sp, lineHeight = 20.sp, color = m.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            Icon(painterResource(R.drawable.ic_redesign_chevron_right), null, Modifier.size(20.dp), tint = m.textTertiary)
+            Icon(painterResource(R.drawable.ic_redesign_chevron_right), null, Modifier.size(24.dp), tint = m.textTertiary)
         }
     }
 }
