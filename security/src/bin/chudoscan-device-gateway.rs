@@ -318,6 +318,13 @@ impl Gateway {
             ip,
         )?;
         transaction.commit()?;
+        gateway::label_enrollment(
+            db,
+            uid,
+            DeviceUse::AndroidSignIn,
+            &attested.leaf_pubkey_sec1,
+            device_label(&data).as_deref(),
+        );
         Ok(json!({"status": match status {
             Enrollment::Pending | Enrollment::Approved => "pending",
             Enrollment::Blocked => "blocked",
@@ -341,6 +348,13 @@ impl Gateway {
         if !gateway::session_valid(db, uid, DeviceUse::AndroidSignIn, &session)? {
             return Err(Failure::Denied);
         }
+        gateway::label_session(
+            db,
+            uid,
+            DeviceUse::AndroidSignIn,
+            &session,
+            device_label(&data).as_deref(),
+        );
         Ok(json!({"status": "approved", "session": session}))
     }
 
@@ -405,6 +419,10 @@ fn decode_field(value: Option<&Value>, max: usize) -> Result<Vec<u8>, Failure> {
         return Err(Failure::BadRequest);
     }
     Ok(bytes)
+}
+
+fn device_label(data: &Value) -> Option<String> {
+    gateway::device_label(data.get("device").and_then(Value::as_str))
 }
 
 fn unix_now() -> Result<u64, Failure> {

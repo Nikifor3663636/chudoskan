@@ -58,6 +58,15 @@ export const adminSections = {
   },
 };
 
+// Телефон і IP (міграція device_trust): модель — із застосунку з підтвердженим ключем, IP — із сесії телефону.
+{
+  const { deviceAccess, security, audit } = adminSections;
+  deviceAccess.columns.splice(3, 0, by('device', 'Телефон'));
+  deviceAccess.columns.push(by('enforced', 'Лише з телефону', row => row.enforced ? 'Так' : 'Ні'));
+  security.columns.splice(security.columns.findIndex(column => column.key === 'ip') + 1, 0, by('device', 'Телефон'));
+  audit.columns.push(by('ip', 'IP'), by('device', 'Телефон'));
+}
+
 export const PAGE_SIZE = 30;
 
 const TRANSPORTS = { tcp: 'Мережа', agent: 'Через комп’ютер', usb: 'USB' };

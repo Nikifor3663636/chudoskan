@@ -27,6 +27,17 @@ import java.util.UUID
 
 internal enum class DeviceAccess { Approved, Pending, Blocked }
 
+/**
+ * Назва телефону для адміна мережі («Доступ пристроїв»): «Samsung SM-A525F, Android 14, 3.3.22».
+ * Виробник не дублюється, якщо модель уже з нього починається.
+ */
+internal fun deviceLabel(manufacturer: String, model: String, android: String, app: String): String {
+    val maker = manufacturer.trim().replaceFirstChar { it.titlecase() }
+    val name = model.trim().let { if (maker.isEmpty() || it.startsWith(maker, ignoreCase = true)) it else "$maker $it" }
+    return listOf(name, "Android ${android.trim()}".takeIf { android.isNotBlank() }, app.trim())
+        .filterNot { it.isNullOrBlank() }.joinToString(", ").take(80)
+}
+
 internal object DeviceGateway {
     val enabled: Boolean get() = BuildConfig.DEVICE_GATEWAY_URL.isNotEmpty()
 
@@ -41,6 +52,10 @@ internal object DeviceGateway {
     private const val PURPOSE: Byte = 1
     private const val ENCODING = Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
     private val domain = "chudoscan/device-proof/v1\u0000".encodeToByteArray()
+    private val device = deviceLabel(
+        android.os.Build.MANUFACTURER.orEmpty(), android.os.Build.MODEL.orEmpty(),
+        android.os.Build.VERSION.RELEASE.orEmpty(), BuildConfig.VERSION_NAME,
+    )
     private val json = "application/json".toMediaType()
     private val http = OkHttpClient.Builder()
         .followRedirects(false).followSslRedirects(false)
@@ -82,7 +97,8 @@ internal object DeviceGateway {
         val chain = checkNotNull(store.getCertificateChain(alias))
         val submitted = post(token, "enroll", JSONObject()
             .put("nonce", encode(challenge))
-            .put("certificates", JSONArray(chain.map { encode(it.encoded) })))
+            .put("certificates", JSONArray(chain.map { encode(it.encoded) }))
+            .put("device", device))
         return when (submitted.getString("status")) {
             "pending", "another_pending" -> DeviceAccess.Pending
             "blocked" -> DeviceAccess.Blocked
@@ -103,7 +119,7 @@ internal object DeviceGateway {
             sign()
         }
         val verified = post(token, "prove", JSONObject()
-            .put("nonce", encode(nonce)).put("signature", encode(proof)))
+            .put("nonce", encode(nonce)).put("signature", encode(proof)).put("device", device))
         return when (verified.getString("status")) {
             "approved" -> {
                 val id = UUID.fromString(verified.getString("session")).toString()

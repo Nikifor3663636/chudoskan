@@ -144,3 +144,74 @@ pub fn open_session(
 fn deadline(value: i64) -> Result<u64, GatewayError> {
     u64::try_from(value).map_err(|_| GatewayError::Unavailable)
 }
+
+/// Phone model reported by the attested app, for administrators only.
+/// Control characters become spaces; at most 80 characters remain.
+pub fn device_label(value: Option<&str>) -> Option<String> {
+    let mut label = String::new();
+    for ch in value?.chars() {
+        let ch = if ch.is_control() { ' ' } else { ch };
+        if ch == ' ' && (label.is_empty() || label.ends_with(' ')) {
+            continue;
+        }
+        label.push(ch);
+    }
+    let label: String = label.trim_end().chars().take(80).collect();
+    let label = label.trim_end().to_owned();
+    (!label.is_empty()).then_some(label)
+}
+
+/// Best effort: a missing label never blocks enrollment.
+pub fn label_enrollment(
+    db: &mut impl GenericClient,
+    account: &str,
+    purpose: DeviceUse,
+    attested_key: &[u8],
+    label: Option<&str>,
+) {
+    if let Some(label) = label {
+        if let Err(error) = db.execute(
+            "select app.label_device_enrollment($1,$2,$3,$4)",
+            &[&account, &(purpose as i32), &attested_key, &label],
+        ) {
+            eprintln!("Device label not saved (SQLSTATE {:?})", error.code());
+        }
+    }
+}
+
+/// Best effort: the session is already verified; the label only describes it.
+pub fn label_session(
+    db: &mut impl GenericClient,
+    account: &str,
+    purpose: DeviceUse,
+    session: &str,
+    label: Option<&str>,
+) {
+    if let Some(label) = label {
+        if let Err(error) = db.execute(
+            "select app.label_device_session($1,$2,$3::text::uuid,$4)",
+            &[&account, &(purpose as i32), &session, &label],
+        ) {
+            eprintln!("Device label not saved (SQLSTATE {:?})", error.code());
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::device_label;
+
+    #[test]
+    fn device_label_removes_control_characters_and_limits_length() {
+        assert_eq!(
+            device_label(Some("  Samsung SM-A525F\n\t, Android 14 ")).as_deref(),
+            Some("Samsung SM-A525F , Android 14")
+        );
+        assert_eq!(
+            device_label(Some(&"я".repeat(200))).map(|l| l.chars().count()),
+            Some(80)
+        );
+        assert_eq!(device_label(Some("\u{0}\n ")), None);
+        assert_eq!(device_label(None), None);
+    }
+}
