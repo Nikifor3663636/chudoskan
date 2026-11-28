@@ -48,7 +48,16 @@ data class Employee(
     val shop: String,
     val shopId: String,
     val approved: Boolean,
-)
+    /** Адмін магазину (users.admin). */
+    val admin: Boolean = false,
+    /** Завантажує залишки мережі (users.stock_admin; лише в консолі). */
+    val stockAdmin: Boolean = false,
+    /** Адмін мережі (users.super_admin; лише в консолі). */
+    val superAdmin: Boolean = false,
+) {
+    /** Залишки всіх магазинів мережі бачать лише адмін мережі й адмін залишків; решта — свій магазин. */
+    val seesAllStores: Boolean get() = superAdmin || stockAdmin
+}
 
 sealed interface AuthState {
     data object NotConfigured : AuthState
@@ -330,10 +339,13 @@ class AuthRepository(private val http: HttpClient, private val kv: KeyValueStore
         token()
     }
 
+    private fun flag(o: JsonObject, k: String) = o[k]?.jsonPrimitive?.contentOrNull == "true"
+
     private fun fromRow(uid: String, o: JsonObject): Employee {
         fun s(k: String) = o[k]?.jsonPrimitive?.contentOrNull.orEmpty()
         return Employee(uid, s("name"), s("phone").ifEmpty { phone() }, s("region"), s("shop"), s("shop_id"),
-            approved = o["approved"]?.jsonPrimitive?.contentOrNull == "true")
+            approved = flag(o, "approved"), admin = flag(o, "admin"),
+            stockAdmin = flag(o, "stock_admin"), superAdmin = flag(o, "super_admin"))
     }
 
     private fun toEmployee(uid: String, doc: JsonObject): Employee {
