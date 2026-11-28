@@ -45,3 +45,5 @@ actual fun BarcodeScannerView(modifier: Modifier, onCode: (String) -> Unit, onUn
 actual fun formatDateTime(epochMs: Long): String =
     java.text.SimpleDateFormat("dd.MM 'о' HH:mm", java.util.Locale.ROOT).format(java.util.Date(epochMs))
 actual fun localOffsetMinutes(): Int = java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60_000
+
+actual fun todayYmd(): Int = java.time.LocalDate.now().let { it.year * 10000 + it.monthValue * 100 + it.dayOfMonth }

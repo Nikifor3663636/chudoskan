@@ -67,6 +67,24 @@ class OfflineStock(private val auth: AuthRepository, private val store: TextStor
         snapshot
     }
 
+    private val codes = HashMap<String, String?>()
+
+    /**
+     * Код «ЧО NN» свого магазину (для акцій окремих магазинів): з мережею — з бази, раз на сесію;
+     * без мережі — із збережених залишків. Не вдалося — `null` (тоді показуємо лише акції всієї мережі).
+     */
+    suspend fun ownStoreCode(shopId: String): String? {
+        if (shopId in codes) return codes[shopId]
+        val code = try {
+            storeCode(shopId)
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            return load(shopId)?.storeCode
+        }
+        codes[shopId] = code
+        return code
+    }
+
     /** Код «ЧО NN»: прив'язка stores.shop_id, інакше shops.code1c (як на Android). */
     private suspend fun storeCode(shopId: String): String? {
         if (shopId.isEmpty()) return null

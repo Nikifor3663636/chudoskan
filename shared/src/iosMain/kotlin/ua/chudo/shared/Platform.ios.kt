@@ -133,3 +133,8 @@ actual fun formatDateTime(epochMs: Long): String = platform.Foundation.NSDateFor
     stringFromDate(platform.Foundation.NSDate.dateWithTimeIntervalSince1970(epochMs / 1000.0))
 }
 actual fun localOffsetMinutes(): Int = (platform.Foundation.NSTimeZone.localTimeZone.secondsFromGMT / 60).toInt()
+
+actual fun todayYmd(): Int = platform.Foundation.NSDateFormatter().run {
+    dateFormat = "yyyyMMdd"
+    stringFromDate(platform.Foundation.NSDate()).toInt()
+}
