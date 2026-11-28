@@ -85,7 +85,7 @@ class DesignSnapshots {
                         status = mapOf("pc" to PrinterStatus(true, "Онлайн через комп'ютер"), "mfc" to PrinterStatus(false, "Не відповідає. Перевір, що принтер увімкнений, і натисни «Знайти знову».")),
                         main = mapOf(LabelKind.STICKY to "pc", LabelKind.PLAIN to null), scanning = false, testing = null,
                     ),
-                    PrintersActions(onBatch = {}),
+                    PrintersActions(),
                 )
             }
         }
@@ -253,17 +253,38 @@ class DesignSnapshots {
             }
         }
     }
-    private val demoCategories = listOf(
-        "Конструктори" to 2234, "Ляльки і пупси" to 1554, "Дитячий транспорт" to 1965, "М’які іграшки" to 1601,
-        "Іграшки для творчості" to 2111, "Настільні ігри та пазли" to 1632, "Для активного відпочинку" to 1143, "Для малюків" to 2422,
-    ).mapIndexed { i, (name, n) -> uniffi.chudo_core.Category("c$i", name, "k$i", n.toUInt(), emptyList()) }
-
-    private fun catalog(state: ua.chudo.scanner.ui.results.CatalogState, dark: Boolean = false) = paparazzi.snapshot {
-        ChudoTheme(dark = dark) { ua.chudo.scanner.ui.results.CatalogContent(state, {}, {}, {}) }
+    /** Меню як на chudo-ostriv.com.ua (28.11.2026): розділи, у «Конструкторах» — популярні й групи. */
+    private val demoMenu = run {
+        fun l(name: String) = uniffi.chudo_core.MenuLink(name, "k/${name.length}.html")
+        val konstruktory = uniffi.chudo_core.MenuSection(
+            "Конструктори", "konstruktory.html",
+            listOf("Конструктори класичні", "Магнітні конструктори", "Конструктори з великих блоків", "Конструктори-квіти").map(::l),
+            listOf(
+                uniffi.chudo_core.MenuGroup("Конструктори LEGO", "brands/lego", listOf("LEGO Ninjago", "LEGO Duplo", "LEGO Technic").map(::l)),
+                uniffi.chudo_core.MenuGroup("Конструктори Sluban", "k/sluban.html", listOf("Для хлопчиків", "Для дівчаток").map(::l)),
+                uniffi.chudo_core.MenuGroup("Конструктори на радіокеруванні iM.Master", "brands/im_master", emptyList()),
+                uniffi.chudo_core.MenuGroup("Конструктори за типом", "", listOf("Класичні конструктори").map(::l)),
+                uniffi.chudo_core.MenuGroup("Конструктори за віком", "", listOf("до 2 років", "2-4 роки").map(::l)),
+                uniffi.chudo_core.MenuGroup("ТОП Бренди", "", listOf("LEGO", "Sluban").map(::l)),
+            ),
+        )
+        listOf(konstruktory) + listOf(
+            "Для малюків", "Дитячий транспорт", "Ігрові фігурки", "Ляльки і пупси", "Машинки та техніка",
+            "Автокрісла та візочки", "Рольові та сюжетні набори", "Творчість", "Настільні ігри та пазли", "М’які іграшки",
+            "Для активного відпочинку", "Прикраси та косметика",
+        ).map { konstruktory.copy(name = it) }
     }
 
-    @Test fun catalogRedesign() = catalog(ua.chudo.scanner.ui.results.CatalogState.Done(demoCategories))
-    @Test fun catalogRedesignDark() = catalog(ua.chudo.scanner.ui.results.CatalogState.Done(demoCategories), dark = true)
+    private fun catalog(
+        state: ua.chudo.scanner.ui.results.CatalogState, dark: Boolean = false, section: Int? = null, group: Int? = null,
+    ) = paparazzi.snapshot {
+        ChudoTheme(dark = dark) { ua.chudo.scanner.ui.results.CatalogContent(state, section, group, {}, {}, {}, {}) }
+    }
+
+    @Test fun catalogRedesign() = catalog(ua.chudo.scanner.ui.results.CatalogState.Done(demoMenu))
+    @Test fun catalogRedesignDark() = catalog(ua.chudo.scanner.ui.results.CatalogState.Done(demoMenu), dark = true)
+    @Test fun catalogSection() = catalog(ua.chudo.scanner.ui.results.CatalogState.Done(demoMenu), section = 0)
+    @Test fun catalogGroup() = catalog(ua.chudo.scanner.ui.results.CatalogState.Done(demoMenu), section = 0, group = 0)
     @Test fun catalogOffline() = catalog(
         ua.chudo.scanner.ui.results.CatalogState.Failed(ua.chudo.scanner.ui.common.UiError("Немає інтернету", "Перевір підключення і спробуй ще раз.")),
     )

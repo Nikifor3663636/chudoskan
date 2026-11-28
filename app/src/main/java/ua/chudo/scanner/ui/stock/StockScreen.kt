@@ -195,6 +195,8 @@ class StockViewModel(
     /** «Що в магазині ЧО NN». */
     fun pickStore(code: String) {
         val n = net ?: return
+        // Чужий магазин — лише адміну мережі / залишків.
+        if (!employee.seesAllStores && code != _ownCode.value) return
         _storeCode.value = code
         _storeItems.value = null
         _storeLoading.value = true
@@ -205,7 +207,7 @@ class StockViewModel(
     }
 
     /** Товар зі списку магазину → картка з розподілом по мережі (одне читання stock/{штрихкод}). */
-    fun openStoreItem(it: StoreItem) = launchState {
+    fun openStoreItem(it: StoreItem) = launchState(rememberReturn = true) {
         last = null
         _state.value = StockState.Loading("Відкриваю товар…")
         netTry { n -> n.byBarcode(employee.shopId, it.barcode) }?.let { av -> StockState.Ready(null, null, null, null, av) }
@@ -310,6 +312,16 @@ class StockViewModel(
 
     private var job: Job? = null
     private var last: Pair<String, String?>? = null // urlKey, barcode
+    /** Звідки відкрили товар — «Назад» повертає туди (список магазину, вибір товару). */
+    private val returnTo = StockBackStack()
+
+    /** «Назад» з товару чи результату пошуку; `false` — вже на списку, далі виходимо з вкладки. */
+    fun back(): Boolean {
+        if (_state.value is StockState.Idle) return false
+        job?.cancel(); last = null
+        _state.value = returnTo.pop()
+        return true
+    }
 
     init {
         refreshInfo()
@@ -326,7 +338,7 @@ class StockViewModel(
 
     fun search(raw: String) {
         val q = raw.trim().ifEmpty { return }
-        launchState {
+        launchState(clearReturn = true) {
             _state.value = StockState.Loading("Шукаємо…")
             // Код 1С (BOC022446) — одразу в залишках мережі: на сайті його немає.
             if (NetworkAvailability.isCode(q)) netResult(q, netTry { it.byCode(employee.shopId, q) }.orEmpty())?.let { return@launchState it }
@@ -355,7 +367,7 @@ class StockViewModel(
         else -> StockState.NetPick(q, found)
     }
 
-    fun openNet(av: NetAvailability) { job?.cancel(); last = null; _state.value = StockState.Ready(null, null, null, null, av) }
+    fun openNet(av: NetAvailability) { returnTo.push(_state.value); job?.cancel(); last = null; _state.value = StockState.Ready(null, null, null, null, av) }
 
     /** Помилка читання залишків мережі не заважає показати старі дані. */
     private suspend fun <T> netTry(block: suspend (NetworkStockLookup) -> T?): T? {
@@ -364,7 +376,8 @@ class StockViewModel(
     }
 
     /** Скан: ОДНЕ читання stock/{штрихкод}; немає там — як раніше, stock/bc_{код} свого магазину. */
-    fun scanned(code: String) = launchState {
+    /** [keepBack] — гортання сусідніх товарів: «Назад» і далі веде до списку. */
+    fun scanned(code: String, keepBack: Boolean = false) = launchState(clearReturn = !keepBack) {
         last = null
         _state.value = StockState.Loading("Перевіряємо залишки…")
         netTry { it.byBarcode(employee.shopId, code) }?.let { return@launchState StockState.Ready(null, null, null, null, it) }
@@ -378,10 +391,10 @@ class StockViewModel(
         }
     }
 
-    fun open(key: String, barcode: String? = null) = launchState { load(key, barcode) }
+    fun open(key: String, barcode: String? = null) = launchState(rememberReturn = true) { load(key, barcode) }
 
     fun clear() {
-        job?.cancel(); last = null; _state.value = StockState.Idle
+        returnTo.clear(); job?.cancel(); last = null; _state.value = StockState.Idle
     }
 
     private suspend fun load(key: String, barcode: String?): StockState {
@@ -446,7 +459,9 @@ class StockViewModel(
 
     fun dismissImport() { _import.value = ImportState.Idle }
 
-    private fun launchState(block: suspend () -> StockState) {
+    private fun launchState(rememberReturn: Boolean = false, clearReturn: Boolean = false, block: suspend () -> StockState) {
+        if (clearReturn) returnTo.clear()
+        if (rememberReturn) returnTo.push(_state.value)
         job?.cancel()
         job = viewModelScope.launch {
             _state.value = try {
@@ -533,6 +548,15 @@ fun StockScreen(
 
     val m = Mine.colors
     val app = ctx.chudoApp
+    // «Назад» з товару — до списку, на те саме місце прокрутки.
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    var savedScroll by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    val goBack: () -> Unit = { vm.back(); if (vm.state.value is StockState.Idle) query = "" }
+    androidx.activity.compose.BackHandler(enabled = s !is StockState.Idle, onBack = goBack)
+    LaunchedEffect(s is StockState.Idle) {
+        if (s is StockState.Idle) savedScroll?.let { (index, offset) -> listState.scrollToItem(index, offset); savedScroll = null }
+        else if (savedScroll != null) listState.scrollToItem(0)
+    }
     val supabase = ua.chudo.scanner.data.Backend.isSupabase
     val allStores by androidx.compose.runtime.produceState<Map<String, ua.chudo.scanner.data.StoreDoc>>(emptyMap()) {
         value = try { app.networkLookup.stores() } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyMap() }
@@ -540,6 +564,7 @@ fun StockScreen(
 
     LazyColumn(
         Modifier.fillMaxSize().background(m.bg).statusBarsPadding(),
+        state = listState,
         contentPadding = PaddingValues(bottom = 32.dp),
     ) {
         item { StockTitle(employee.shop) }
@@ -556,11 +581,18 @@ fun StockScreen(
             StockState.Idle -> {
                 // Залишки по магазинах: свій першим, далі місто, далі решта мережі.
                 item { StockSection("Залишки по магазинах") }
-                val order = storeOrder(stores, ownCode)
+                val order = visibleStores(storeOrder(stores, ownCode), ownCode, employee.seesAllStores)
                 if (order.isEmpty()) item {
-                    StockListMessage(if (supabase) "Залишки мережі ще не завантажували." else "", loading = supabase && allStores.isEmpty() && info == null)
+                    StockListMessage(
+                        when {
+                            stores.isNotEmpty() && !employee.seesAllStores -> "Ваш магазин ще не прив'язано до складу 1С. Зверніться до адміна мережі."
+                            supabase -> "Залишки мережі ще не завантажували."
+                            else -> ""
+                        },
+                        loading = supabase && allStores.isEmpty() && info == null,
+                    )
                 } else {
-                    item { StoreChips(order, ownCode, storeCode, vm::pickStore, Modifier.padding(top = 12.dp, bottom = 12.dp)) }
+                    if (order.size > 1) item { StoreChips(order, ownCode, storeCode, vm::pickStore, Modifier.padding(top = 12.dp, bottom = 12.dp)) }
                     val chosen = order.firstOrNull { it.first == storeCode }
                     chosen?.let { (code, store) ->
                         item {
@@ -581,7 +613,16 @@ fun StockScreen(
                         storeCode == null -> Unit
                         storeLoading || list == null -> item { StockListMessage("", loading = true) }
                         list.isEmpty() -> item { StockListMessage("У цьому магазині товарів із залишком немає.") }
-                        else -> items(list, key = { "store-" + storeCode + "-" + it.barcode }) { row -> StoreItemRow(row) { vm.openStoreItem(row) } }
+                        else -> items(list, key = { "store-" + storeCode + "-" + it.barcode }) { row ->
+                            // Фото — з сайту за артикулом / штрихкодом, лише для видимих рядків.
+                            val image by androidx.compose.runtime.produceState(app.siteImages.cached(row.barcode), row.barcode) {
+                                value = app.siteImages.image(row.barcode, row.item.article)
+                            }
+                            StoreItemRow(row, image) {
+                                savedScroll = listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
+                                vm.openStoreItem(row)
+                            }
+                        }
                     }
                 }
             }
@@ -590,6 +631,7 @@ fun StockScreen(
                     Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
+                    if (st !is StockState.Loading) StockBackRow(goBack)
                     StockResult(
                         st, employee, vm, info != null, catalog, selected, stores, ownCode,
                         onQuery = { query = it }, onOpenCatalogProduct = onOpenCatalogProduct, retry = { vm.search(query) },
@@ -666,7 +708,7 @@ private fun StockResult(
                             distance > 64.dp.toPx() -> catalog.getOrNull(index - 1)
                             else -> null
                         }
-                        neighbor?.let { onQuery(it.barcode); vm.scanned(it.barcode) }
+                        neighbor?.let { onQuery(it.barcode); vm.scanned(it.barcode, keepBack = true) }
                     },
                 ) { change, amount -> change.consume(); distance += amount }
             } else Modifier

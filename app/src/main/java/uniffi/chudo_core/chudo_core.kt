@@ -698,6 +698,22 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_chudo_core_checksum_func_detect_block(
     ): Int
+    external fun uniffi_chudo_core_checksum_func_build_filter_options_body(
+    ): Int
+    external fun uniffi_chudo_core_checksum_func_build_filtered_products_body(
+    ): Int
+    external fun uniffi_chudo_core_checksum_func_build_route_body(
+    ): Int
+    external fun uniffi_chudo_core_checksum_func_menu_target(
+    ): Int
+    external fun uniffi_chudo_core_checksum_func_parse_route_category(
+    ): Int
+    external fun uniffi_chudo_core_checksum_func_parse_site_menu(
+    ): Int
+    external fun uniffi_chudo_core_checksum_func_parse_total_count(
+    ): Int
+    external fun uniffi_chudo_core_checksum_func_resolve_menu_filters(
+    ): Int
     external fun uniffi_chudo_core_checksum_func_default_region(
     ): Int
     external fun uniffi_chudo_core_checksum_func_regions(
@@ -709,6 +725,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_chudo_core_checksum_func_upc_title(
     ): Int
     external fun uniffi_chudo_core_checksum_func_graphql_url(
+    ): Int
+    external fun uniffi_chudo_core_checksum_func_home_url(
     ): Int
     external fun uniffi_chudo_core_checksum_func_product_url(
     ): Int
@@ -759,6 +777,22 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_chudo_core_fn_func_detect_block(`status`: Short,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_chudo_core_fn_func_build_filter_options_body(`categoryUid`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_chudo_core_fn_func_build_filtered_products_body(`categoryUid`: RustBuffer.ByValue,`filters`: RustBuffer.ByValue,`pageSize`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_chudo_core_fn_func_build_route_body(`url`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_chudo_core_fn_func_menu_target(`path`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_chudo_core_fn_func_parse_route_category(`json`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_chudo_core_fn_func_parse_site_menu(`html`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_chudo_core_fn_func_parse_total_count(`json`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_chudo_core_fn_func_resolve_menu_filters(`jsons`: RustBuffer.ByValue,`filters`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_chudo_core_fn_func_default_region(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_chudo_core_fn_func_regions(uniffi_out_err: UniffiRustCallStatus, 
@@ -770,6 +804,8 @@ internal object UniffiLib {
     external fun uniffi_chudo_core_fn_func_upc_title(`json`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_chudo_core_fn_func_graphql_url(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_chudo_core_fn_func_home_url(`lang`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_chudo_core_fn_func_product_url(`lang`: RustBuffer.ByValue,`urlKey`: RustBuffer.ByValue,`urlSuffix`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -936,6 +972,30 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_chudo_core_checksum_func_detect_block() and 0xFFFF) != 59972) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_chudo_core_checksum_func_build_filter_options_body() and 0xFFFF) != 32994) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_chudo_core_checksum_func_build_filtered_products_body() and 0xFFFF) != 62782) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_chudo_core_checksum_func_build_route_body() and 0xFFFF) != 34638) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_chudo_core_checksum_func_menu_target() and 0xFFFF) != 47648) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_chudo_core_checksum_func_parse_route_category() and 0xFFFF) != 48400) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_chudo_core_checksum_func_parse_site_menu() and 0xFFFF) != 44873) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_chudo_core_checksum_func_parse_total_count() and 0xFFFF) != 49391) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_chudo_core_checksum_func_resolve_menu_filters() and 0xFFFF) != 27089) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_chudo_core_checksum_func_default_region() and 0xFFFF) != 294) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -952,6 +1012,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_chudo_core_checksum_func_graphql_url() and 0xFFFF) != 45788) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_chudo_core_checksum_func_home_url() and 0xFFFF) != 47751) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_chudo_core_checksum_func_product_url() and 0xFFFF) != 29634) {
@@ -1340,6 +1403,226 @@ public object FfiConverterTypeClassifiedQuery: FfiConverterRustBuffer<Classified
 
 
 
+/**
+ * Фільтр із посилання: код атрибута й значення-слаги (`seriya` · [`lego-ninjago`]).
+ */
+data class MenuFilter (
+    var `code`: kotlin.String
+    , 
+    var `slugs`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeMenuFilter: FfiConverterRustBuffer<MenuFilter> {
+    override fun read(buf: ByteBuffer): MenuFilter {
+        return MenuFilter(
+            FfiConverterString.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: MenuFilter) = (
+            FfiConverterString.allocationSize(value.`code`) +
+            FfiConverterSequenceString.allocationSize(value.`slugs`)
+    )
+
+    override fun write(value: MenuFilter, buf: ByteBuffer) {
+            FfiConverterString.write(value.`code`, buf)
+            FfiConverterSequenceString.write(value.`slugs`, buf)
+    }
+}
+
+
+
+/**
+ * Група другого рівня («Конструктори LEGO») з підпунктами; без підпунктів — просте посилання.
+ */
+data class MenuGroup (
+    var `name`: kotlin.String
+    , 
+    var `path`: kotlin.String
+    , 
+    var `items`: List<MenuLink>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeMenuGroup: FfiConverterRustBuffer<MenuGroup> {
+    override fun read(buf: ByteBuffer): MenuGroup {
+        return MenuGroup(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterSequenceTypeMenuLink.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: MenuGroup) = (
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterString.allocationSize(value.`path`) +
+            FfiConverterSequenceTypeMenuLink.allocationSize(value.`items`)
+    )
+
+    override fun write(value: MenuGroup, buf: ByteBuffer) {
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterString.write(value.`path`, buf)
+            FfiConverterSequenceTypeMenuLink.write(value.`items`, buf)
+    }
+}
+
+
+
+/**
+ * Пункт меню: назва й шлях після `/ua/` (`konstruktory/konstruktory-klassicheskie.html`).
+ */
+data class MenuLink (
+    var `name`: kotlin.String
+    , 
+    var `path`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeMenuLink: FfiConverterRustBuffer<MenuLink> {
+    override fun read(buf: ByteBuffer): MenuLink {
+        return MenuLink(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: MenuLink) = (
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterString.allocationSize(value.`path`)
+    )
+
+    override fun write(value: MenuLink, buf: ByteBuffer) {
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterString.write(value.`path`, buf)
+    }
+}
+
+
+
+/**
+ * Розділ верхнього рівня («Конструктори»): популярні категорії й групи.
+ */
+data class MenuSection (
+    var `name`: kotlin.String
+    , 
+    var `path`: kotlin.String
+    , 
+    var `popular`: List<MenuLink>
+    , 
+    var `groups`: List<MenuGroup>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeMenuSection: FfiConverterRustBuffer<MenuSection> {
+    override fun read(buf: ByteBuffer): MenuSection {
+        return MenuSection(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterSequenceTypeMenuLink.read(buf),
+            FfiConverterSequenceTypeMenuGroup.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: MenuSection) = (
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterString.allocationSize(value.`path`) +
+            FfiConverterSequenceTypeMenuLink.allocationSize(value.`popular`) +
+            FfiConverterSequenceTypeMenuGroup.allocationSize(value.`groups`)
+    )
+
+    override fun write(value: MenuSection, buf: ByteBuffer) {
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterString.write(value.`path`, buf)
+            FfiConverterSequenceTypeMenuLink.write(value.`popular`, buf)
+            FfiConverterSequenceTypeMenuGroup.write(value.`groups`, buf)
+    }
+}
+
+
+
+/**
+ * Куди веде пункт меню. `category` — шлях категорії для GraphQL `route` (`None` для брендів).
+ */
+data class MenuTarget (
+    var `category`: kotlin.String?
+    , 
+    var `filters`: List<MenuFilter>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeMenuTarget: FfiConverterRustBuffer<MenuTarget> {
+    override fun read(buf: ByteBuffer): MenuTarget {
+        return MenuTarget(
+            FfiConverterOptionalString.read(buf),
+            FfiConverterSequenceTypeMenuFilter.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: MenuTarget) = (
+            FfiConverterOptionalString.allocationSize(value.`category`) +
+            FfiConverterSequenceTypeMenuFilter.allocationSize(value.`filters`)
+    )
+
+    override fun write(value: MenuTarget, buf: ByteBuffer) {
+            FfiConverterOptionalString.write(value.`category`, buf)
+            FfiConverterSequenceTypeMenuFilter.write(value.`filters`, buf)
+    }
+}
+
+
+
 data class Price (
     var `finalPrice`: kotlin.Double
     , 
@@ -1586,6 +1869,85 @@ public object FfiConverterTypeRegion: FfiConverterRustBuffer<Region> {
     override fun write(value: Region, buf: ByteBuffer) {
             FfiConverterString.write(value.`code`, buf)
             FfiConverterString.write(value.`name`, buf)
+    }
+}
+
+
+
+/**
+ * Фільтр, готовий для запиту товарів: код атрибута й id значень.
+ */
+data class ResolvedFilter (
+    var `code`: kotlin.String
+    , 
+    var `values`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeResolvedFilter: FfiConverterRustBuffer<ResolvedFilter> {
+    override fun read(buf: ByteBuffer): ResolvedFilter {
+        return ResolvedFilter(
+            FfiConverterString.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ResolvedFilter) = (
+            FfiConverterString.allocationSize(value.`code`) +
+            FfiConverterSequenceString.allocationSize(value.`values`)
+    )
+
+    override fun write(value: ResolvedFilter, buf: ByteBuffer) {
+            FfiConverterString.write(value.`code`, buf)
+            FfiConverterSequenceString.write(value.`values`, buf)
+    }
+}
+
+
+
+data class RouteCategory (
+    var `uid`: kotlin.String
+    , 
+    var `count`: kotlin.UInt
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRouteCategory: FfiConverterRustBuffer<RouteCategory> {
+    override fun read(buf: ByteBuffer): RouteCategory {
+        return RouteCategory(
+            FfiConverterString.read(buf),
+            FfiConverterUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: RouteCategory) = (
+            FfiConverterString.allocationSize(value.`uid`) +
+            FfiConverterUInt.allocationSize(value.`count`)
+    )
+
+    override fun write(value: RouteCategory, buf: ByteBuffer) {
+            FfiConverterString.write(value.`uid`, buf)
+            FfiConverterUInt.write(value.`count`, buf)
     }
 }
 
@@ -2020,6 +2382,38 @@ public object FfiConverterTypeStockStatus: FfiConverterRustBuffer<StockStatus> {
 /**
  * @suppress
  */
+public object FfiConverterOptionalUInt: FfiConverterRustBuffer<kotlin.UInt?> {
+    override fun read(buf: ByteBuffer): kotlin.UInt? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterUInt.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.UInt?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterUInt.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.UInt?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterUInt.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalDouble: FfiConverterRustBuffer<kotlin.Double?> {
     override fun read(buf: ByteBuffer): kotlin.Double? {
         if (buf.get().toInt() == 0) {
@@ -2116,6 +2510,38 @@ public object FfiConverterOptionalTypePrice: FfiConverterRustBuffer<Price?> {
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeRouteCategory: FfiConverterRustBuffer<RouteCategory?> {
+    override fun read(buf: ByteBuffer): RouteCategory? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeRouteCategory.read(buf)
+    }
+
+    override fun allocationSize(value: RouteCategory?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeRouteCategory.allocationSize(value)
+        }
+    }
+
+    override fun write(value: RouteCategory?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeRouteCategory.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeBlockKind: FfiConverterRustBuffer<BlockKind?> {
     override fun read(buf: ByteBuffer): BlockKind? {
         if (buf.get().toInt() == 0) {
@@ -2138,6 +2564,38 @@ public object FfiConverterOptionalTypeBlockKind: FfiConverterRustBuffer<BlockKin
         } else {
             buf.put(1)
             FfiConverterTypeBlockKind.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalSequenceTypeResolvedFilter: FfiConverterRustBuffer<List<ResolvedFilter>?> {
+    override fun read(buf: ByteBuffer): List<ResolvedFilter>? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterSequenceTypeResolvedFilter.read(buf)
+    }
+
+    override fun allocationSize(value: List<ResolvedFilter>?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterSequenceTypeResolvedFilter.allocationSize(value)
+        }
+    }
+
+    override fun write(value: List<ResolvedFilter>?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterSequenceTypeResolvedFilter.write(value, buf)
         }
     }
 }
@@ -2232,6 +2690,118 @@ public object FfiConverterSequenceTypeCategory: FfiConverterRustBuffer<List<Cate
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeMenuFilter: FfiConverterRustBuffer<List<MenuFilter>> {
+    override fun read(buf: ByteBuffer): List<MenuFilter> {
+        val len = buf.getInt()
+        return List<MenuFilter>(len) {
+            FfiConverterTypeMenuFilter.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<MenuFilter>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeMenuFilter.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<MenuFilter>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeMenuFilter.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeMenuGroup: FfiConverterRustBuffer<List<MenuGroup>> {
+    override fun read(buf: ByteBuffer): List<MenuGroup> {
+        val len = buf.getInt()
+        return List<MenuGroup>(len) {
+            FfiConverterTypeMenuGroup.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<MenuGroup>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeMenuGroup.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<MenuGroup>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeMenuGroup.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeMenuLink: FfiConverterRustBuffer<List<MenuLink>> {
+    override fun read(buf: ByteBuffer): List<MenuLink> {
+        val len = buf.getInt()
+        return List<MenuLink>(len) {
+            FfiConverterTypeMenuLink.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<MenuLink>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeMenuLink.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<MenuLink>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeMenuLink.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeMenuSection: FfiConverterRustBuffer<List<MenuSection>> {
+    override fun read(buf: ByteBuffer): List<MenuSection> {
+        val len = buf.getInt()
+        return List<MenuSection>(len) {
+            FfiConverterTypeMenuSection.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<MenuSection>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeMenuSection.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<MenuSection>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeMenuSection.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeProductSummary: FfiConverterRustBuffer<List<ProductSummary>> {
     override fun read(buf: ByteBuffer): List<ProductSummary> {
         val len = buf.getInt()
@@ -2278,6 +2848,34 @@ public object FfiConverterSequenceTypeRegion: FfiConverterRustBuffer<List<Region
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeRegion.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeResolvedFilter: FfiConverterRustBuffer<List<ResolvedFilter>> {
+    override fun read(buf: ByteBuffer): List<ResolvedFilter> {
+        val len = buf.getInt()
+        return List<ResolvedFilter>(len) {
+            FfiConverterTypeResolvedFilter.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ResolvedFilter>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeResolvedFilter.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ResolvedFilter>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeResolvedFilter.write(it, buf)
         }
     }
 }
@@ -2498,6 +3096,125 @@ public object FfiConverterSequenceTypeSubcategory: FfiConverterRustBuffer<List<S
     )
     }
     
+
+        /**
+         * Значення фільтрів категорії (aggregations) — щоб знайти id за слагом.
+         */ fun `buildFilterOptionsBody`(`categoryUid`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_chudo_core_fn_func_build_filter_options_body(
+    
+        
+        FfiConverterString.lower(`categoryUid`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Товари категорії з фільтрами; `total_count` — для заголовка «Перші 60 з …».
+         */ fun `buildFilteredProductsBody`(`categoryUid`: kotlin.String, `filters`: List<ResolvedFilter>, `pageSize`: kotlin.UInt): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_chudo_core_fn_func_build_filtered_products_body(
+    
+        
+        FfiConverterString.lower(`categoryUid`),
+        FfiConverterSequenceTypeResolvedFilter.lower(`filters`),
+        FfiConverterUInt.lower(`pageSize`),_status)
+}
+    )
+    }
+    
+ fun `buildRouteBody`(`url`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_chudo_core_fn_func_build_route_body(
+    
+        
+        FfiConverterString.lower(`url`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Шлях пункту → категорія й фільтри.
+         * `konstruktory/f/seriya:lego-ninjago.html` → `konstruktory.html` + `seriya` = [`lego-ninjago`];
+         * `a/f/tip_tovara:x;y.html` — кілька значень; `brend:-` (порожнє значення) пропускаємо;
+         * `brands/lego` → без категорії: застосунок шукає товари за назвою пункту.
+         */ fun `menuTarget`(`path`: kotlin.String): MenuTarget {
+            return FfiConverterTypeMenuTarget.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_chudo_core_fn_func_menu_target(
+    
+        
+        FfiConverterString.lower(`path`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Відповідь `route` → категорія; не категорія чи 404 — `None`.
+         */
+    @Throws(CoreException::class) fun `parseRouteCategory`(`json`: kotlin.String): RouteCategory? {
+            return FfiConverterOptionalTypeRouteCategory.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_chudo_core_fn_func_parse_route_category(
+    
+        
+        FfiConverterString.lower(`json`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * HTML головної сторінки (або лише `<nav class="navigation">`) → розділи меню в порядку сайту.
+         * Пункт «Всі товари категорії» пропускаємо: застосунок показує його сам першим рядком.
+         */ fun `parseSiteMenu`(`html`: kotlin.String): List<MenuSection> {
+            return FfiConverterSequenceTypeMenuSection.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_chudo_core_fn_func_parse_site_menu(
+    
+        
+        FfiConverterString.lower(`html`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * `total_count` відповіді на пошук товарів (якщо є).
+         */ fun `parseTotalCount`(`json`: kotlin.String): kotlin.UInt? {
+            return FfiConverterOptionalUInt.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_chudo_core_fn_func_parse_total_count(
+    
+        
+        FfiConverterString.lower(`json`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Слаги фільтрів → id значень. `jsons` — відповіді aggregations у різних мовах магазину
+         * (слаги сайт будує з російських назв, тому першою варто давати відповідь `ru`).
+         * Хоч одне значення не знайдено — `None`: тоді застосунок шукає за назвою пункту.
+         */ fun `resolveMenuFilters`(`jsons`: List<kotlin.String>, `filters`: List<MenuFilter>): List<ResolvedFilter>? {
+            return FfiConverterOptionalSequenceTypeResolvedFilter.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_chudo_core_fn_func_resolve_menu_filters(
+    
+        
+        FfiConverterSequenceString.lower(`jsons`),
+        FfiConverterSequenceTypeMenuFilter.lower(`filters`),_status)
+}
+    )
+    }
+    
  fun `defaultRegion`(): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
@@ -2568,6 +3285,20 @@ public object FfiConverterSequenceTypeSubcategory: FfiConverterRustBuffer<List<S
     UniffiLib.uniffi_chudo_core_fn_func_graphql_url(
     
         _status)
+}
+    )
+    }
+    
+
+        /**
+         * Головна сторінка сайту — з неї беремо меню каталогу.
+         */ fun `homeUrl`(`lang`: Lang): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_chudo_core_fn_func_home_url(
+    
+        
+        FfiConverterTypeLang.lower(`lang`),_status)
 }
     )
     }

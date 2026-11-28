@@ -117,7 +117,7 @@ private const val CART_MODE = "cart"
 private object Routes {
     const val HOME = "home"
     const val SCAN = "scan?mode={mode}"
-    const val RESULTS = "results?q={q}&cat={cat}&n={n}"
+    const val RESULTS = "results?q={q}&cat={cat}&n={n}&link={link}"
     const val CATALOG = "catalog"
     const val PRODUCT = "product/{urlKey}?bc={bc}&scanned={scanned}&print={print}"
     const val STOCK = "stock"
@@ -148,7 +148,7 @@ private object Routes {
 
     fun scan(price: Boolean = false) = if (price) "scan?mode=price" else "scan?mode=barcode"
     fun results(q: String) = if (q.isEmpty()) "results" else "results?q=${Uri.encode(q)}"
-    fun category(uid: String, title: String, total: UInt) = "results?q=${Uri.encode(title)}&cat=${Uri.encode(uid)}&n=$total"
+    fun menu(title: String, path: String) = "results?q=${Uri.encode(title)}&link=${Uri.encode(path)}"
     fun product(urlKey: String, bc: String?, scanned: String? = null, print: Boolean = false): String {
         val query = listOfNotNull(
             bc?.let { "bc=${Uri.encode(it)}" }, scanned?.let { "scanned=${Uri.encode(it)}" }, "print=true".takeIf { print },
@@ -330,6 +330,7 @@ private fun AppNavHost(
             val kind = HighlightKind.entries.firstOrNull { it.key == entry.arguments?.getString("kind") } ?: HighlightKind.NEW
             if (Backend.isSupabase) HighlightsScreen(
                 canUpload = employee.stockAdmin || employee.superAdmin,
+                shopId = employee.shopId,
                 initialKind = kind,
                 onBack = { nav.popBackStack() },
                 onProduct = { key, barcode -> nav.navigate(Routes.product(key, null, barcode)) },
@@ -339,7 +340,7 @@ private fun AppNavHost(
         }
         // «Принтери» — только администратору: сотрудник принтер не выбирает и не настраивает.
         // «Профіль → Принтери»: підключає й налаштовує будь-який співробітник свого магазину.
-        composable(Routes.PRINTERS) { PrintersScreen(employee, onBack = { nav.popBackStack() }, onBatch = { nav.navigate(Routes.LABELS) }) }
+        composable(Routes.PRINTERS) { PrintersScreen(employee, onBack = { nav.popBackStack() }) }
         composable(Routes.LABELS) { entry ->
             val homeEntry = remember(entry) { nav.getBackStackEntry(Routes.HOME) }
             LabelBatchScreen(
@@ -450,7 +451,7 @@ private fun AppNavHost(
             )
         }
         composable(Routes.CATALOG) {
-            CatalogScreen(onBack = { nav.popBackStack() }, onCategory = { nav.navigate(Routes.category(it.uid, it.name, it.count)) })
+            CatalogScreen(onBack = { nav.popBackStack() }, onOpen = { nav.navigate(Routes.menu(it.name, it.path)) })
         }
         composable(
             Routes.RESULTS,
@@ -458,6 +459,7 @@ private fun AppNavHost(
                 navArgument("q") { type = NavType.StringType; defaultValue = "" },
                 navArgument("cat") { type = NavType.StringType; nullable = true; defaultValue = null },
                 navArgument("n") { type = NavType.StringType; nullable = true; defaultValue = null },
+                navArgument("link") { type = NavType.StringType; nullable = true; defaultValue = null },
             ),
             // З головної поле пошуку «піднімається» знизу вгору.
             enterTransition = {

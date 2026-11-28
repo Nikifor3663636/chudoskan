@@ -8,6 +8,7 @@ pub mod error;
 pub mod ffi_c;
 pub mod graphql;
 pub mod guard;
+pub mod menu;
 pub mod model;
 pub mod regions;
 pub mod shops;

@@ -192,34 +192,61 @@ class LabelRenderer(context: Context) {
     }
 
     /**
-     * A) Етикетка 40×24 по Label40x25.dc.html: поля 8/14/6 (в макете 10/14/8 при высоте 200), штрихкод 248×74 по центру.
+     * A) Етикетка 40×24 — як справжня липка етикетка магазину (рулон Godex):
+     * зверху EAN-13 трохи лівіше центру, цифри за стандартом (перша — ліворуч від штрихів, далі 6 + 6),
+     * під ним ліворуч бренд і «арт.…», праворуч «ТМ бренд, назва» до 3 рядків, унизу «1 259,00 грн».
      */
     private fun label40x24(c: Canvas, item: LabelItem, k: Scale) {
         val w = k.d(320f)
-        val padX = k.d(14f)
-        ean13Box(c, item.barcode, k, k.i(36f), k.i(8f), k.i(248f), k.i(74f), vertical = false)
+        Ean13.normalize(item.barcode)?.let { code -> labelEan(c, code, k, barsX = k.i(44f), top = k.i(14f), barH = k.i(62f)) }
 
-        // Середина: слева бренд и «арт …» (Golos 600), справа «ТМ бренд, назва» до 3 строк (Golos 500).
-        val midTop = k.d(8f + 74f + 5f)
-        val small = k.d(11f)
-        val left = listOf(item.brand, item.article.takeIf { it.isNotEmpty() }?.let { "арт $it" }.orEmpty())
-            .filter { it.isNotEmpty() }.joinToString("\n")
-        block(c, left, text(golos600, small), padX, midTop, k.d(84f), lineHeight = small * 1.25f, maxLines = 2)
-        val rightX = padX + k.d(84f + 10f)
-        block(c, item.title(), text(golos500, small), rightX, midTop, w - padX - rightX, lineHeight = small * 1.25f, maxLines = 3)
+        // Середина: обидві колонки одним шрифтом, рядки через 16 точок.
+        val small = k.d(11.5f)
+        val line = k.d(16f)
+        val midTop = k.d(103f)
+        val body = text(golos500, small)
+        val leftX = k.d(8f)
+        val leftW = k.d(88f)
+        listOf(item.brand.trim(), item.article.trim().takeIf { it.isNotEmpty() }?.let { "арт.$it" }.orEmpty())
+            .filter { it.isNotEmpty() }
+            .forEachIndexed { i, s -> c.drawText(fit(s, body, leftW), leftX, baseline(body, midTop + i * line, line), body) }
+        val rightX = k.d(103f)
+        block(c, item.title(), body, rightX, midTop, w - k.d(8f) - rightX, lineHeight = line, maxLines = 3)
 
-        // Низ: «649,00» Montserrat 800 + «грн» Golos 600, по центру, общая базовая линия.
+        // Низ: «1 259,00» Montserrat 700 + «грн» Golos 500, по центру, спільна базова лінія.
         val v = item.price ?: return
-        val price = text(mont800, k.d(26f))
-        val unit = text(golos600, k.d(15f))
+        val price = text(mont700, k.d(26f))
+        val unit = text(golos500, k.d(20f))
         val s = PriceFormat.label(v)
-        val gap = k.d(8f)
+        val gap = k.d(16f)
         val total = price.measureText(s) + gap + unit.measureText("грн")
         val x = (w - total) / 2
-        val boxBottom = k.d(192f - 6f)
-        val base = baseline(price, boxBottom - k.d(26f), k.d(26f))
+        val base = k.d(179f)
         c.drawText(s, x, base, price)
         c.drawText("грн", x + price.measureText(s) + gap, base, unit)
+    }
+
+    /**
+     * EAN-13 як на етикетках з 1С: штрихи від [barsX], обмежувальні (краї й середина) довші на 5 точок,
+     * під штрихами цифри: перша — у лівій тихій зоні, 2–7 під лівою половиною, 8–13 під правою.
+     */
+    private fun labelEan(c: Canvas, code: String, k: Scale, barsX: Int, top: Int, barH: Int) {
+        val m = k.module
+        val ink = Paint().apply { color = Color.BLACK; isAntiAlias = false; style = Paint.Style.FILL }
+        val guardExtra = k.i(5f)
+        val x0 = barsX - Ean13.QUIET * m
+        for (r in Ean13.bars(code, m)) {
+            val index = r.first / m - Ean13.QUIET
+            val guard = index < 3 || index in 45..49 || index >= 92
+            c.drawRect((x0 + r.first).toFloat(), top.toFloat(), (x0 + r.last + 1).toFloat(), (top + barH + if (guard) guardExtra else 0).toFloat(), ink)
+        }
+        val digits = text(golos500, k.d(13f)).apply { textAlign = Paint.Align.CENTER }
+        val base = top + barH + k.d(13f)
+        c.drawText(code.substring(0, 1), barsX - k.d(9f), base, digits)
+        for (j in 1..12) {
+            val module = if (j <= 6) 3 + (j - 1) * 7 else 50 + (j - 7) * 7
+            c.drawText(code.substring(j, j + 1), barsX + (module + 3.5f) * m, base, digits)
+        }
     }
 
     /** B) Цінник 68×38 (Tag68x38.dc.html, Tag68x38Promo.dc.html): пунктир по краю, вертикальный EAN-13 справа. */

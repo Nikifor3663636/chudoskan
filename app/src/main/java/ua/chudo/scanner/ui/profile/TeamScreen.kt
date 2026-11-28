@@ -84,18 +84,18 @@ fun TeamContent(shop: String, meUid: String, ui: TeamUi, onBack: () -> Unit = {}
     LazyColumn(Modifier.fillMaxSize().background(m.bg).statusBarsPadding()) {
         item {
             Row(
-                Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 4.dp),
+                Modifier.fillMaxWidth().height(72.dp).padding(horizontal = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                    Icon(painterResource(R.drawable.ic_redesign_chevron_left), "Назад", Modifier.size(24.dp), tint = m.textSecondary)
+                IconButton(onClick = onBack, modifier = Modifier.size(52.dp)) {
+                    Icon(painterResource(R.drawable.ic_redesign_chevron_left), "Назад", Modifier.size(28.dp), tint = m.textSecondary)
                 }
                 Column(Modifier.weight(1f).padding(start = 4.dp)) {
                     Text(
                         "Колектив" + ((ui as? TeamUi.Ready)?.count?.takeIf { it > 0 }?.let { " · $it" } ?: ""),
-                        fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = m.text,
+                        fontSize = 21.sp, fontWeight = FontWeight.SemiBold, color = m.text,
                     )
-                    if (shop.isNotBlank()) Text(shop, fontSize = 12.sp, lineHeight = 14.sp, color = m.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (shop.isNotBlank()) Text(shop, fontSize = 15.sp, lineHeight = 19.sp, color = m.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -107,15 +107,15 @@ fun TeamContent(shop: String, meUid: String, ui: TeamUi, onBack: () -> Unit = {}
             }
             is TeamUi.Failed -> item {
                 Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Text(ui.message, fontSize = 15.sp, color = m.warningText)
-                    Surface(onClick = onRetry, modifier = Modifier.height(48.dp), shape = RoundedCornerShape(50), color = m.accent, contentColor = m.onAccent) {
-                        Box(Modifier.padding(horizontal = 24.dp), contentAlignment = Alignment.Center) { Text("Повторити", fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+                    Text(ui.message, fontSize = 17.sp, color = m.warningText)
+                    Surface(onClick = onRetry, modifier = Modifier.height(56.dp), shape = RoundedCornerShape(50), color = m.accent, contentColor = m.onAccent) {
+                        Box(Modifier.padding(horizontal = 24.dp), contentAlignment = Alignment.Center) { Text("Повторити", fontSize = 17.sp, fontWeight = FontWeight.SemiBold) }
                     }
                 }
             }
             is TeamUi.Ready -> {
                 if (ui.groups.isEmpty()) item {
-                    Text("У магазині ще немає підтверджених співробітників.", Modifier.padding(24.dp), fontSize = 15.sp, color = m.textSecondary)
+                    Text("У магазині ще немає підтверджених співробітників.", Modifier.padding(24.dp), fontSize = 17.sp, color = m.textSecondary)
                 }
                 ui.groups.forEach { g ->
                     item(key = "g-" + g.title) { Section(g.title + if (g.members.size > 1) " · ${g.members.size}" else "") }
@@ -130,7 +130,7 @@ fun TeamContent(shop: String, meUid: String, ui: TeamUi, onBack: () -> Unit = {}
 private fun Section(text: String) {
     val m = Mine.colors
     Column {
-        Text(text, Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = m.textSecondary)
+        Text(text, Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = m.textSecondary)
         HorizontalDivider(color = m.line)
     }
 }
@@ -139,23 +139,23 @@ private fun Section(text: String) {
 private fun MemberRow(p: TeamMember, me: Boolean) {
     val m = Mine.colors
     Row(
-        Modifier.fillMaxWidth().background(m.card).heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+        Modifier.fillMaxWidth().background(m.card).heightIn(min = 68.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         val lead = p.job == ua.chudo.scanner.data.JobTitle.MANAGER || p.job == ua.chudo.scanner.data.JobTitle.SENIOR
         Box(
-            Modifier.size(40.dp).background(if (lead) m.accentTone else m.surface, CircleShape)
+            Modifier.size(44.dp).background(if (lead) m.accentTone else m.surface, CircleShape)
                 .border(1.dp, if (lead) m.accentTone else m.line, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Text(initials(p.name), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (lead) m.link else m.textSecondary)
+            Text(initials(p.name), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = if (lead) m.link else m.textSecondary)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 p.name.ifBlank { "Без імені" } + if (me) " (ви)" else "",
-                fontSize = 15.sp, fontWeight = FontWeight.Medium, color = m.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.Medium, color = m.text, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
-            Text(Team.subtitle(p.job, p.admin), fontSize = 13.sp, color = if (lead) m.link else m.textTertiary, maxLines = 1)
+            Text(Team.subtitle(p.job, p.admin), fontSize = 15.sp, lineHeight = 20.sp, color = if (lead) m.link else m.textTertiary, maxLines = 1)
         }
     }
     HorizontalDivider(color = m.line)

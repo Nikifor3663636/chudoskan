@@ -9,7 +9,7 @@ use serde_json::json;
 use crate::error::CoreError;
 use crate::model::{Category, Price, ProductDetails, ProductSummary, StockStatus, Subcategory};
 
-const SUMMARY_FIELDS: &str = "id external_id name url_key url_suffix stock_status \
+pub(crate) const SUMMARY_FIELDS: &str = "id external_id name url_key url_suffix stock_status \
     price_range{minimum_price{regular_price{value currency} final_price{value currency} discount{percent_off}}} \
     small_image{url}";
 

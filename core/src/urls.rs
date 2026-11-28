@@ -12,6 +12,12 @@ pub fn store_header(lang: Lang) -> String {
     lang.code().to_string()
 }
 
+/// Головна сторінка сайту — з неї беремо меню каталогу.
+#[uniffi::export]
+pub fn home_url(lang: Lang) -> String {
+    format!("{BASE}/{}/", lang.code())
+}
+
 #[uniffi::export]
 pub fn product_url(lang: Lang, url_key: &str, url_suffix: &str) -> String {
     format!("{BASE}/{}/{url_key}{url_suffix}", lang.code())
@@ -51,6 +57,7 @@ mod tests {
         assert_eq!(product_url(Lang::Ru, "abc", ".html"), "https://chudo-ostriv.com.ua/ru/abc.html");
         assert!(shops_url(Lang::Ua, 36501, "odesa")
             .ends_with("/ua/multiwarehouse/shops/index/?id=36501&region=odesa"));
+        assert_eq!(home_url(Lang::Ua), "https://chudo-ostriv.com.ua/ua/");
         assert!(site_search_url(Lang::Ua, "м 1").ends_with("query=%D0%BC%201"));
     }
 }

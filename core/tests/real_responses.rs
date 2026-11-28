@@ -89,3 +89,42 @@ fn category_products_parse_as_search() {
     assert!(r.iter().all(|p| !p.exact_match));
     assert!(r[0].price.is_some());
 }
+
+/// Меню з головної chudo-ostriv.com.ua/ua/ (лише `<nav class="navigation">`), знято 28.11.2026.
+#[test]
+fn site_menu_like_mobile_site() {
+    use chudo_core::menu::{menu_target, parse_site_menu};
+    let menu = parse_site_menu(&fixture("menu_ua.html"));
+    let names: Vec<&str> = menu.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names.len(), 17, "{names:?}");
+    assert_eq!(names[0], "Конструктори");
+    assert_eq!(names[16], "Іграшки для тварин");
+    let k = &menu[0];
+    assert_eq!(k.path, "konstruktory.html");
+    assert_eq!(k.popular.len(), 4);
+    assert_eq!(k.popular[0].name, "Конструктори класичні");
+    let lego = &k.groups[0];
+    assert_eq!(lego.name, "Конструктори LEGO");
+    assert_eq!(lego.path, "brands/lego");
+    assert_eq!(lego.items[0].name, "LEGO Ninjago");
+    assert!(k.groups.iter().all(|g| !g.name.starts_with("Всі товари")));
+    let age = k.groups.iter().find(|g| g.name == "Конструктори за віком").unwrap();
+    let by_type = k.groups.iter().find(|g| g.name == "Конструктори за типом").unwrap();
+    assert_eq!(by_type.path, "", "заголовок без посилання");
+    assert!(by_type.items.len() > 5);
+    assert_eq!(
+        age.items.iter().map(|i| i.name.as_str()).collect::<Vec<_>>(),
+        ["до 2 років", "2-4 роки", "5-7 років", "8-13 років", "14+"]
+    );
+    let t = menu_target(&age.items[1].path);
+    assert_eq!(t.category.as_deref(), Some("konstruktory.html"));
+    assert_eq!(t.filters[0].code, "vozrastnaya_gruppa");
+    // Кожен пункт кудись веде.
+    for s in &menu {
+        for g in &s.groups {
+            for i in &g.items {
+                assert!(!i.path.is_empty() && !i.name.is_empty(), "{} / {}", g.name, i.name);
+            }
+        }
+    }
+}

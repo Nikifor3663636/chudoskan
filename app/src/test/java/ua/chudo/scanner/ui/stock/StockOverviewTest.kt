@@ -17,6 +17,21 @@ class StockOverviewTest {
         assertEquals(listOf("22", "7", "62", "41", "3"), storeOrder(all, "22").map { it.first })
     }
 
+    @Test fun employeeSeesOnlyOwnStore() {
+        val order = storeOrder(stores, "22")
+        assertEquals(listOf("22"), visibleStores(order, "22", seesAll = false).map { it.first })
+        assertEquals(emptyList<String>(), visibleStores(order, null, seesAll = false).map { it.first })
+        assertEquals(listOf("22", "62", "41"), visibleStores(order, "22", seesAll = true).map { it.first })
+    }
+
+    @Test fun onlyNetworkAndStockAdminsSeeAllStores() {
+        val e = ua.chudo.scanner.data.Employee("u", "Олена", "", "", "", "s22", approved = true)
+        assertEquals(false, e.seesAllStores)
+        assertEquals(false, e.copy(admin = true).seesAllStores)
+        assertEquals(true, e.copy(superAdmin = true).seesAllStores)
+        assertEquals(true, e.copy(stockAdmin = true).seesAllStores)
+    }
+
     @Test fun storeOrderWithoutOwnSortsByCityAndNumber() {
         assertEquals(listOf("41", "22", "62"), storeOrder(stores, null).map { it.first })
     }

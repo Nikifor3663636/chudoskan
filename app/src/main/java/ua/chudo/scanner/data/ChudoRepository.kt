@@ -19,6 +19,19 @@ import uniffi.chudo_core.shopsUrl
 import uniffi.chudo_core.upcCandidates
 import uniffi.chudo_core.upcLookupUrl
 import uniffi.chudo_core.upcTitle
+import uniffi.chudo_core.MenuSection
+import uniffi.chudo_core.buildFilterOptionsBody
+import uniffi.chudo_core.buildFilteredProductsBody
+import uniffi.chudo_core.buildRouteBody
+import uniffi.chudo_core.homeUrl
+import uniffi.chudo_core.menuTarget
+import uniffi.chudo_core.parseRouteCategory
+import uniffi.chudo_core.parseSiteMenu
+import uniffi.chudo_core.parseTotalCount
+import uniffi.chudo_core.resolveMenuFilters
+
+/** Товари пункту меню; `total` — скільки всього (якщо сайт сказав). */
+data class MenuProducts(val items: List<ProductSummary>, val total: Int?)
 
 /** Как нашли товар — показываем пользователю, чтобы было понятно, чему верить. */
 sealed interface Via {
@@ -75,6 +88,37 @@ class ChudoRepository(
     /** Товари категорії у порядку сайту. */
     suspend fun categoryProducts(uid: String, pageSize: Int = 60): List<ProductSummary> =
         parseSearch(client.graphql(buildCategoryProductsBody(uid, pageSize.toUInt()), lang), "")
+
+    @Volatile private var menuCache: List<MenuSection>? = null
+
+    /** Меню каталогу з головної сторінки сайту (розділ → група → пункт); тримаємо до кінця сесії. */
+    suspend fun siteMenu(): List<MenuSection> = menuCache ?: run {
+        val html = client.getHtml(homeUrl(lang))
+        // Сторінка ~0,5 МБ — розбираємо не в головному потоці.
+        val menu = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { parseSiteMenu(html) }
+        if (menu.isEmpty()) throw IllegalStateException("Сайт не віддав меню каталогу")
+        menu.also { menuCache = it }
+    }
+
+    /**
+     * Товари пункту меню, як на сайті: категорія (`route`), категорія з фільтрами
+     * (`/f/seriya:lego-ninjago`: значення шукаємо за слагом у фільтрах категорії) або бренд.
+     * Що не вдалось зіставити — шукаємо за назвою пункту.
+     */
+    suspend fun menuProducts(path: String, title: String, pageSize: Int = 60): MenuProducts {
+        val target = menuTarget(path)
+        val category = target.category?.let { parseRouteCategory(client.graphql(buildRouteBody(it), lang)) }
+            ?: return MenuProducts(search(title, pageSize), null)
+        if (target.filters.isEmpty()) return MenuProducts(categoryProducts(category.uid, pageSize), category.count.toInt())
+        val options = buildFilterOptionsBody(category.uid)
+        // Слаги сайт будує з російських назв значень, тому спершу — відповідь магазину ru.
+        val ru = client.graphql(options, Lang.RU)
+        val filters = resolveMenuFilters(listOf(ru), target.filters)
+            ?: resolveMenuFilters(listOf(ru, client.graphql(options, lang)), target.filters)
+            ?: return MenuProducts(search(title, pageSize), null)
+        val json = client.graphql(buildFilteredProductsBody(category.uid, filters, pageSize.toUInt()), lang)
+        return MenuProducts(parseSearch(json, ""), parseTotalCount(json)?.toInt())
+    }
 
     suspend fun shops(productId: Long, region: String): List<ShopAvailability> =
         parseShops(client.getJson(shopsUrl(lang, productId, region)))

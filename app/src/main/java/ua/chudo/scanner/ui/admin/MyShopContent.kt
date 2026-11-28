@@ -77,15 +77,15 @@ fun MyShopContent(
     LazyColumn(Modifier.fillMaxSize().background(m.bg).statusBarsPadding()) {
         item {
             Row(
-                Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 4.dp),
+                Modifier.fillMaxWidth().height(72.dp).padding(horizontal = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                    Icon(painterResource(R.drawable.ic_redesign_chevron_left), "Назад", Modifier.size(24.dp), tint = m.textSecondary)
+                IconButton(onClick = onBack, modifier = Modifier.size(52.dp)) {
+                    Icon(painterResource(R.drawable.ic_redesign_chevron_left), "Назад", Modifier.size(28.dp), tint = m.textSecondary)
                 }
                 Column(Modifier.weight(1f).padding(start = 4.dp)) {
-                    Text("Мій магазин", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = m.text)
-                    if (shop.isNotBlank()) Text(shop, fontSize = 12.sp, lineHeight = 14.sp, color = m.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("Мій магазин", fontSize = 21.sp, fontWeight = FontWeight.SemiBold, color = m.text)
+                    if (shop.isNotBlank()) Text(shop, fontSize = 15.sp, lineHeight = 18.sp, color = m.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -107,8 +107,8 @@ fun MyShopContent(
                         Initials(s.name)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(s.name.ifBlank { maskPhone(formatPhone(s.phone)) }, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = m.text)
-                                Text(maskPhone(formatPhone(s.phone)), fontSize = 13.sp, color = m.textTertiary)
+                                Text(s.name.ifBlank { maskPhone(formatPhone(s.phone)) }, fontSize = 18.sp, fontWeight = FontWeight.Medium, color = m.text)
+                                Text(maskPhone(formatPhone(s.phone)), fontSize = 16.sp, color = m.textTertiary)
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 SmallAction("Підтвердити", primary = true, enabled = !busy) { onApprove(s) }
@@ -127,16 +127,16 @@ fun MyShopContent(
             if (team.isEmpty()) item { Note("Підтверджених співробітників ще немає.", m.textSecondary) }
             items(team, key = { "t-" + it.uid }) { s ->
                 Row(
-                    Modifier.fillMaxWidth().background(m.card).clickable { onOpen(s) }.heightIn(min = 56.dp)
+                    Modifier.fillMaxWidth().background(m.card).clickable { onOpen(s) }.heightIn(min = 72.dp)
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Initials(s.name)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(s.name.ifBlank { maskPhone(formatPhone(s.phone)) }, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = m.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("${staffRole(s)} · ${maskPhone(formatPhone(s.phone))}", fontSize = 13.sp, color = m.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(s.name.ifBlank { maskPhone(formatPhone(s.phone)) }, fontSize = 18.sp, fontWeight = FontWeight.Medium, color = m.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("${staffRole(s)} · ${maskPhone(formatPhone(s.phone))}", fontSize = 16.sp, color = m.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    Icon(painterResource(R.drawable.ic_redesign_chevron_right), null, Modifier.size(18.dp), tint = m.textTertiary)
+                    Icon(painterResource(R.drawable.ic_redesign_chevron_right), null, Modifier.size(24.dp), tint = m.textTertiary)
                 }
                 HorizontalDivider(color = m.line)
             }
@@ -159,17 +159,17 @@ private fun ResetRow(r: PasswordRequest, busy: Boolean, onReset: (PasswordReques
         Modifier.fillMaxWidth().background(m.card).padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(Modifier.size(36.dp).background(m.surface, CircleShape).border(1.dp, m.line, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(painterResource(R.drawable.ic_redesign_lock), null, Modifier.size(18.dp), tint = m.textSecondary)
+        Box(Modifier.size(44.dp).background(m.surface, CircleShape).border(1.dp, m.line, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(painterResource(R.drawable.ic_redesign_lock), null, Modifier.size(24.dp), tint = m.textSecondary)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(r.name ?: phone, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = m.text)
+                Text(r.name ?: phone, fontSize = 18.sp, fontWeight = FontWeight.Medium, color = m.text)
                 Text(
                     listOfNotNull(phone.takeIf { r.name != null }, r.createdAt?.let { resetTime(it) }).joinToString(" · "),
-                    fontSize = 13.sp, color = m.textTertiary,
+                    fontSize = 16.sp, color = m.textTertiary,
                 )
-                if (r.uid == null) Text("Цього номера немає серед співробітників магазину", fontSize = 13.sp, color = m.warningText)
+                if (r.uid == null) Text("Цього номера немає серед співробітників магазину", fontSize = 16.sp, color = m.warningText)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (r.uid != null) SmallAction("Скинути", primary = true, enabled = !busy) { onReset(r) }
@@ -190,17 +190,17 @@ private fun LogRow(line: ua.chudo.scanner.data.ShopLogLine, at: java.util.Date?)
         else -> R.drawable.ic_redesign_users
     }
     Row(
-        Modifier.fillMaxWidth().background(m.card).heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().background(m.card).heightIn(min = 76.dp).padding(horizontal = 16.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(36.dp).background(m.surface, CircleShape).border(1.dp, m.line, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(painterResource(icon), null, Modifier.size(18.dp), tint = m.textSecondary)
+        Box(Modifier.size(44.dp).background(m.surface, CircleShape).border(1.dp, m.line, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(painterResource(icon), null, Modifier.size(24.dp), tint = m.textSecondary)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(line.title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = m.text)
-            Text(line.detail, fontSize = 13.sp, color = m.textTertiary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(line.title, fontSize = 18.sp, fontWeight = FontWeight.Medium, color = m.text)
+            Text(line.detail, fontSize = 16.sp, color = m.textTertiary, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        at?.let { Text(resetTime(it), fontSize = 13.sp, color = m.textTertiary) }
+        at?.let { Text(resetTime(it), fontSize = 16.sp, color = m.textTertiary) }
     }
     HorizontalDivider(color = m.line)
 }
@@ -224,11 +224,11 @@ fun TempPasswordDialog(r: PasswordRequest, password: String, onDone: () -> Unit)
         onDismissRequest = {},
         containerColor = m.card,
         shape = RoundedCornerShape(28.dp),
-        title = { Text("Тимчасовий пароль", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = m.text) },
+        title = { Text("Тимчасовий пароль", fontSize = 21.sp, fontWeight = FontWeight.SemiBold, color = m.text) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    "Для: ${r.name ?: maskPhone(formatPhone(r.phone))}", fontSize = 14.sp, color = m.textSecondary,
+                    "Для: ${r.name ?: maskPhone(formatPhone(r.phone))}", fontSize = 17.sp, color = m.textSecondary,
                 )
                 Box(
                     Modifier.fillMaxWidth().background(m.surface, RoundedCornerShape(12.dp)).border(1.dp, m.line, RoundedCornerShape(12.dp))
@@ -242,7 +242,7 @@ fun TempPasswordDialog(r: PasswordRequest, password: String, onDone: () -> Unit)
                 }
                 Text(
                     "Передайте пароль співробітнику особисто. Після закриття вікна його більше не буде видно. При вході застосунок попросить співробітника задати свій пароль.",
-                    fontSize = 13.sp, lineHeight = 18.sp, color = m.textTertiary,
+                    fontSize = 16.sp, lineHeight = 22.sp, color = m.textTertiary,
                 )
             }
         },
@@ -254,22 +254,22 @@ fun TempPasswordDialog(r: PasswordRequest, password: String, onDone: () -> Unit)
 private fun Section(text: String) {
     val m = Mine.colors
     Column {
-        Text(text, Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = m.textSecondary)
+        Text(text, Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = m.textSecondary)
         HorizontalDivider(color = m.line)
     }
 }
 
 @Composable
 private fun Note(text: String, color: Color) {
-    Text(text, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), fontSize = 14.sp, color = color)
+    Text(text, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), fontSize = 17.sp, color = color)
 }
 
 /** `.ava`: кругла плашка з ініціалами. */
 @Composable
 private fun Initials(name: String) {
     val m = Mine.colors
-    Box(Modifier.size(36.dp).background(m.surface, CircleShape).border(1.dp, m.line, CircleShape), contentAlignment = Alignment.Center) {
-        Text(initials(name), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = m.textSecondary)
+    Box(Modifier.size(44.dp).background(m.surface, CircleShape).border(1.dp, m.line, CircleShape), contentAlignment = Alignment.Center) {
+        Text(initials(name), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = m.textSecondary)
     }
 }
 
@@ -278,7 +278,7 @@ private fun SmallAction(text: String, primary: Boolean, enabled: Boolean, onClic
     val m = Mine.colors
     // M3: filled (основна дія) або text button, 40 dp, пігулка.
     Surface(
-        onClick = onClick, enabled = enabled, modifier = Modifier.height(40.dp), shape = RoundedCornerShape(50),
+        onClick = onClick, enabled = enabled, modifier = Modifier.height(48.dp), shape = RoundedCornerShape(50),
         color = if (primary) m.accent else Color.Transparent, contentColor = if (primary) m.onAccent else m.link,
     ) {
         Box(Modifier.padding(horizontal = if (primary) 24.dp else 12.dp), contentAlignment = Alignment.Center) {

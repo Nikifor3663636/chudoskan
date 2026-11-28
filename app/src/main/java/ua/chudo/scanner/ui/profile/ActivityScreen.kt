@@ -94,26 +94,26 @@ fun ActivityContent(
     LazyColumn(Modifier.fillMaxSize().background(m.bg).statusBarsPadding()) {
         item {
             Row(
-                Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 4.dp),
+                Modifier.fillMaxWidth().height(72.dp).padding(horizontal = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                    Icon(painterResource(R.drawable.ic_redesign_chevron_left), "Назад", Modifier.size(24.dp), tint = m.textSecondary)
+                IconButton(onClick = onBack, modifier = Modifier.size(52.dp)) {
+                    Icon(painterResource(R.drawable.ic_redesign_chevron_left), "Назад", Modifier.size(28.dp), tint = m.textSecondary)
                 }
                 Text(
                     if (notifications) "Сповіщення" else "Історія операцій", Modifier.weight(1f).padding(start = 4.dp),
-                    fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = m.text, maxLines = 1,
+                    fontSize = 21.sp, fontWeight = FontWeight.SemiBold, color = m.text, maxLines = 1,
                 )
                 if (notifications) Box(
-                    Modifier.height(36.dp).clickable(enabled = unread, onClick = onReadAll).padding(horizontal = 12.dp),
+                    Modifier.height(48.dp).clickable(enabled = unread, onClick = onReadAll).padding(horizontal = 12.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("Прочитати всі", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = if (unread) m.text else m.textTertiary)
+                    Text("Прочитати всі", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = if (unread) m.text else m.textTertiary)
                 }
             }
             if (!notifications) Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 listOf(null, ActivityKind.PRINT, ActivityKind.ORDER, ActivityKind.SCAN).forEach { option ->
                     FilterChip(option?.title ?: "Усе", filter == option) { filter = option }
@@ -129,7 +129,7 @@ fun ActivityContent(
                         else -> day.format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))
                     },
                     Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp),
-                    color = m.textSecondary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp,
+                    color = m.textSecondary, fontWeight = FontWeight.SemiBold, fontSize = 16.sp,
                 )
                 HorizontalDivider(color = m.line)
             }
@@ -137,18 +137,18 @@ fun ActivityContent(
                 val fresh = notifications && event.time > readAt
                 Row(
                     Modifier.fillMaxWidth().background(if (fresh) m.info.copy(alpha = 0.05f).compositeOver(m.card) else m.card)
-                        .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        .heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalAlignment = if (notifications) Alignment.Top else Alignment.CenterVertically,
                 ) {
-                    Icon(painterResource(activityIcon(event.kind)), null, Modifier.size(20.dp), tint = m.text)
+                    Icon(painterResource(activityIcon(event.kind)), null, Modifier.size(26.dp), tint = m.text)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(event.title, fontSize = 15.sp, lineHeight = 19.5.sp, fontWeight = FontWeight.Medium, color = m.text)
-                        if (event.detail.isNotBlank()) Text(event.detail, fontSize = 13.sp, color = m.textTertiary)
+                        Text(event.title, fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.Medium, color = m.text)
+                        if (event.detail.isNotBlank()) Text(event.detail, fontSize = 15.sp, lineHeight = 20.sp, color = m.textTertiary)
                     }
                     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(Instant.ofEpochMilli(event.time).atZone(zone).format(DateTimeFormatter.ofPattern("HH:mm")), color = m.textTertiary, fontSize = 13.sp)
-                        if (fresh) Box(Modifier.size(8.dp).background(m.info, CircleShape))
+                        Text(Instant.ofEpochMilli(event.time).atZone(zone).format(DateTimeFormatter.ofPattern("HH:mm")), color = m.textTertiary, fontSize = 15.sp)
+                        if (fresh) Box(Modifier.size(10.dp).background(m.info, CircleShape))
                     }
                 }
                 HorizontalDivider(color = m.line)
@@ -160,17 +160,17 @@ fun ActivityContent(
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Box(
-                    Modifier.size(48.dp).background(m.surface, CircleShape).border(1.dp, m.line, CircleShape),
+                    Modifier.size(64.dp).background(m.surface, CircleShape).border(1.dp, m.line, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         painterResource(if (notifications) R.drawable.ic_redesign_bell else R.drawable.ic_redesign_history), null,
-                        Modifier.size(20.dp), tint = m.textSecondary,
+                        Modifier.size(28.dp), tint = m.textSecondary,
                     )
                 }
                 Text(
                     if (notifications) "Сповіщень поки немає" else "Операцій поки немає",
-                    Modifier.widthIn(max = 260.dp), fontSize = 14.sp, color = m.textSecondary, textAlign = TextAlign.Center,
+                    Modifier.widthIn(max = 300.dp), fontSize = 17.sp, color = m.textSecondary, textAlign = TextAlign.Center,
                 )
             }
         }
@@ -182,11 +182,11 @@ private fun FilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
     val m = Mine.colors
     val shape = RoundedCornerShape(12.dp)
     Box(
-        Modifier.height(32.dp).background(if (selected) m.text else m.card, shape)
+        Modifier.height(44.dp).background(if (selected) m.text else m.card, shape)
             .border(1.dp, if (selected) m.text else m.outline, shape)
-            .toggleable(selected, role = Role.Tab, onValueChange = { onClick() }).padding(horizontal = 12.dp),
+            .toggleable(selected, role = Role.Tab, onValueChange = { onClick() }).padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = if (selected) m.card else m.textSecondary)
+        Text(label, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = if (selected) m.card else m.textSecondary)
     }
 }

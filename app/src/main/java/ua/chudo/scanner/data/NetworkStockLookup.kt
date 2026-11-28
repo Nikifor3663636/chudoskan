@@ -148,6 +148,9 @@ class NetworkStockLookup(private val db: FirebaseFirestore) {
             .sortedBy { it.item.name }
     }
 
+    /** Код «ЧО NN» магазину [shopId]; `null` — магазин не прив'язано до складу 1С. */
+    suspend fun storeCode(shopId: String): String? = ownCode(shopId)
+
     private suspend fun ownCode(shopId: String): String? {
         val all = stores()
         all.entries.firstOrNull { it.value.shopId == shopId }?.let { return it.key }

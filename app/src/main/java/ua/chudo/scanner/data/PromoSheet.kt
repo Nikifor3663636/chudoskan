@@ -51,7 +51,21 @@ data class PromoCampaign(
     val endsOn: String,
     val status: String,
     val details: List<Pair<String, String>>,
+    /** «Канали і магазини»: `null` — уся мережа; інакше лише ці коди «ЧО NN» (без нулів попереду). */
+    val stores: Set<String>? = null,
+    /** Лише онлайн — у магазинах не діє. */
+    val onlineOnly: Boolean = false,
 ) {
+    /** Акція лише для окремих магазинів. */
+    val limitedToStores: Boolean get() = stores != null
+
+    /** Чи діє акція в магазині [storeCode] («ЧО 22» → "22"); код невідомий — лише акції для всієї мережі. */
+    fun appliesTo(storeCode: String?): Boolean = when {
+        onlineOnly -> false
+        stores == null -> true
+        else -> storeCode?.let(::normalizeStoreCode) in stores
+    }
+
     fun isActive(today: LocalDate = LocalDate.now(ZoneId.of("Europe/Kyiv"))): Boolean {
         if (status == "Діє") {
             val start = runCatching { LocalDate.parse(startsOn, promoDate) }.getOrNull()
@@ -62,7 +76,28 @@ data class PromoCampaign(
     }
 }
 
-private val promoDate = DateTimeFormatter.ofPattern("dd.MM.uuuu").withResolverStyle(ResolverStyle.STRICT)
+/** Список номерів після «ЧО»: «ЧО 13, 14, 16», «ЧО 17, ЧО 74». */
+private val storeList = Regex("Ч[ОO]\\s*(\\d{1,4}(?:\\s*,\\s*(?:Ч[ОO]\\s*)?\\d{1,4}(?!\\d))*)", RegexOption.IGNORE_CASE)
+private val storeNumber = Regex("\\d{1,4}")
+
+internal fun normalizeStoreCode(code: String): String = code.trim().trimStart('0').ifEmpty { "0" }
+
+/**
+ * «Канали і магазини» → коди магазинів: «лише магазини ЧО 13, 14, 16» → {13, 14, 16};
+ * «10 магазинів ЧО (… ЧО 17, 74, 76)» → {17, 74, 76}. Без номерів («Офлайн та онлайн», «усі магазини») — `null`.
+ */
+internal fun promoStores(channels: String): Set<String>? =
+    storeList.findAll(channels)
+        .flatMap { m -> storeNumber.findAll(m.groupValues[1]).map { normalizeStoreCode(it.value) } }
+        .toSet().ifEmpty { null }
+
+/** «Онлайн» без «офлайн» і без магазинів — акція лише на сайті. */
+internal fun promoOnlineOnly(channels: String): Boolean {
+    val t = channels.lowercase()
+    return "онлайн" in t && "офлайн" !in t && "магазин" !in t && "чо " !in t
+}
+
+private val promoDate =DateTimeFormatter.ofPattern("dd.MM.uuuu").withResolverStyle(ResolverStyle.STRICT)
 
 internal fun parsePromoSheet(csv: String): List<PromoCampaign> {
     val records = readPromoCsv(csv.removePrefix("\uFEFF"))
@@ -75,8 +110,10 @@ internal fun parsePromoSheet(csv: String): List<PromoCampaign> {
         fun cell(column: String) = row.getOrNull(columns.indexOf(column)).orEmpty().trim()
         val title = cell("Тема акції")
         if (title.isBlank()) return@mapNotNull null
+        val channels = cell("Канали і магазини")
         PromoCampaign(title, cell("ТМ"), cell("Постачальник"), cell("Початок"), cell("Кінець"),
-            cell("Статус"), extra.mapNotNull { key -> cell(key).takeIf(String::isNotBlank)?.let { key to it } })
+            cell("Статус"), extra.mapNotNull { key -> cell(key).takeIf(String::isNotBlank)?.let { key to it } },
+            promoStores(channels), promoOnlineOnly(channels))
     }
 }
 

@@ -72,6 +72,7 @@ import java.util.Locale
 @Composable
 fun HighlightsScreen(
     canUpload: Boolean,
+    shopId: String,
     onBack: () -> Unit,
     onProduct: (String, String?) -> Unit,
     onSearch: (String) -> Unit,
@@ -94,7 +95,9 @@ fun HighlightsScreen(
         var force = campaignRefresh > 0
         while (true) {
             try {
-                campaigns = sheet.read(force)
+                // Акції для окремих магазинів показуємо лише там, де вони діють.
+                val code = runCatching { ctx.chudoApp.networkLookup.storeCode(shopId) }.getOrNull()
+                campaigns = sheet.read(force).filter { it.appliesTo(code) }
                 campaignError = false
             } catch (e: CancellationException) {
                 throw e
@@ -388,6 +391,7 @@ internal fun PromoCampaignRow(campaign: PromoCampaign, modifier: Modifier = Modi
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (dates.isNotBlank()) Text(dates, Modifier.weight(1f), fontSize = 13.sp, color = m.textTertiary)
                 else Box(Modifier.weight(1f))
+                if (campaign.limitedToStores) HighlightBadge("Ваш магазин", m.accentTone, m.link)
                 if (campaign.status.isNotBlank()) {
                     val active = campaign.isActive()
                     HighlightBadge(
