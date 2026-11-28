@@ -29,17 +29,25 @@ import ua.chudo.shared.createHttpClient
 import ua.chudo.shared.data.ChudoRepository
 import ua.chudo.shared.data.Prefs
 import ua.chudo.shared.data.SiteClient
+import ua.chudo.shared.data.LargeStore
+import ua.chudo.shared.data.OfflineStock
+import ua.chudo.shared.data.deviceOnline
 
 /** Всё приложение — один контейнер (как ChudoApp на Android). */
 class AppGraph {
     val kv = KeyValueStore()
     val http = createHttpClient()
     val prefs = Prefs(kv)
-    val repo = ChudoRepository(SiteClient(http), prefs)
+    val large = LargeStore()
+    val repo = ChudoRepository(SiteClient(http), prefs, large)
     val auth = AuthRepository(http, kv)
+    val offlineStock = OfflineStock(auth, large)
 }
 
 val LocalGraph = staticCompositionLocalOf<AppGraph> { error("AppGraph не задано") }
+
+/** Співробітник, що увійшов (для залишків свого магазину). */
+val LocalEmployee = staticCompositionLocalOf<Employee?> { null }
 
 /** Экраны приложения; навигация — простой стек (одинаково на Android и iOS). */
 sealed interface Screen {
@@ -47,6 +55,9 @@ sealed interface Screen {
     data object Scan : Screen
     data class Results(val query: String) : Screen
     data class Product(val urlKey: String, val barcode: String?, val scanned: String? = null) : Screen
+
+    /** Товар із залишків свого магазину (працює без мережі). */
+    data class StockItem(val barcode: String) : Screen
     data object Profile : Screen
     data object Highlights : Screen
     data object Layout : Screen
@@ -97,12 +108,33 @@ private fun MainScreens(employee: Employee) {
     LaunchedEffect(employee.uid) {
         if (employee.region.isNotEmpty() && graph.prefs.region.value.code != employee.region) graph.prefs.setRegion(employee.region)
     }
+    // Залишки свого магазину на пристрої: одразу зі сховища, далі — оновлення, поки є мережа.
+    // Мережа повернулася після запуску без неї — перечитуємо анкету.
+    LaunchedEffect(employee.uid, employee.shopId) {
+        graph.offlineStock.load(employee.shopId)
+        var wasOnline = false
+        while (true) {
+            val online = deviceOnline()
+            if (online && !wasOnline) {
+                graph.auth.refresh()
+                graph.offlineStock.refreshIfStale(employee.shopId)
+            }
+            wasOnline = online
+            kotlinx.coroutines.delay(15_000)
+        }
+    }
+    CompositionLocalProvider(LocalEmployee provides employee) { Screens(nav, employee) }
+}
+
+@Composable
+private fun Screens(nav: Navigator, employee: Employee) {
     AnimatedContent(nav.current, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "nav") { screen ->
         when (screen) {
             Screen.Home -> HomeScreen(nav)
             Screen.Scan -> ScanScreen(nav)
             is Screen.Results -> ResultsScreen(screen.query, nav)
             is Screen.Product -> ProductScreen(screen.urlKey, screen.barcode, nav, screen.scanned)
+            is Screen.StockItem -> StockItemScreen(screen.barcode, nav)
             Screen.Profile -> ProfileScreen(employee, nav)
             Screen.Highlights -> HighlightsScreen(nav)
             Screen.Layout -> LayoutScreen(employee, nav)

@@ -124,11 +124,59 @@ sealed interface LookupResult {
 }
 
 /** Поиск товара — та же цепочка, что в Android-версии. */
-class ChudoRepository(private val client: SiteClient, private val prefs: Prefs) {
-    suspend fun search(query: String, pageSize: Int = 20): List<ProductSummary> =
-        Core.parseSearch(client.graphql(Core.buildSearchBody(query, pageSize)), query)
+/** Дані з мережі ([savedAt] = null) або збережені раніше, коли мережі немає ([savedAt] — коли збережено). */
+data class Loaded<T>(val value: T, val savedAt: Long? = null)
 
-    suspend fun details(urlKey: String): ProductDetails = Core.parseDetails(client.graphql(Core.buildDetailsBody(urlKey)))
+@OptIn(kotlin.time.ExperimentalTime::class)
+class ChudoRepository(private val client: SiteClient, private val prefs: Prefs, cache: TextStore? = null) {
+    // Картки й пошук, які вже бачили, — щоб без мережі товар було видно.
+    private val detailsCache = cache?.let { ResponseCache(it, "details", 300) }
+    private val searchCache = cache?.let { ResponseCache(it, "search", 200) }
+    private fun now() = kotlin.time.Clock.System.now().toEpochMilliseconds()
+
+    suspend fun search(query: String, pageSize: Int = 20): List<ProductSummary> = searchLoaded(query, pageSize).value
+
+    /** Пошук на сайті; немає мережі — збережена відповідь на той самий запит, якщо є. */
+    suspend fun searchLoaded(query: String, pageSize: Int = 20): Loaded<List<ProductSummary>> {
+        val key = query.trim().lowercase()
+        return try {
+            val body = client.graphql(Core.buildSearchBody(query, pageSize))
+            val list = Core.parseSearch(body, query)
+            runCatching { searchCache?.put(key, body, now()) }
+            Loaded(list)
+        } catch (e: Exception) {
+            val saved = if (e.isNetworkFailure()) runCatching { searchCache?.get(key) }.getOrNull() else null
+            saved?.let { Loaded(Core.parseSearch(it.body, query), it.savedAt) } ?: throw e
+        }
+    }
+
+    suspend fun details(urlKey: String): ProductDetails = detailsLoaded(urlKey).value
+
+    /** Картка товару; немає мережі — збережена картка, якщо товар уже відкривали. */
+    suspend fun detailsLoaded(urlKey: String): Loaded<ProductDetails> = try {
+        val body = client.graphql(Core.buildDetailsBody(urlKey))
+        val p = Core.parseDetails(body)
+        runCatching { detailsCache?.put(urlKey, body, now()) }
+        Loaded(p)
+    } catch (e: Exception) {
+        val saved = if (e.isNetworkFailure()) runCatching { detailsCache?.get(urlKey) }.getOrNull() else null
+        saved?.let { Loaded(Core.parseDetails(it.body), it.savedAt) } ?: throw e
+    }
+
+    /**
+     * Без мережі: збережена картка для рядка залишків — за прив'язаним штрихкодом
+     * або за артикулом із пошуку, який уже робили.
+     */
+    suspend fun savedProductFor(barcode: String, article: String): Loaded<ProductDetails>? {
+        val urlKey = prefs.rememberedProduct(barcode)
+            ?: article.takeIf { it.isNotBlank() }?.let { a ->
+                runCatching { searchCache?.get(a.trim().lowercase()) }.getOrNull()
+                    ?.let { saved -> Core.parseSearch(saved.body, a).filter { it.exactMatch }.singleOrNull()?.urlKey }
+            }
+            ?: return null
+        val saved = runCatching { detailsCache?.get(urlKey) }.getOrNull() ?: return null
+        return Loaded(Core.parseDetails(saved.body), saved.savedAt)
+    }
 
     suspend fun shops(productId: Long, region: String): List<ShopAvailability> =
         Core.parseShops(client.getJson(Core.shopsUrl(productId, region)))

@@ -90,6 +90,7 @@ import ua.chudo.shared.data.HistoryItem
 import ua.chudo.shared.data.HttpException
 import ua.chudo.shared.data.LookupResult
 import ua.chudo.shared.data.Via
+import ua.chudo.shared.data.isNetworkFailure
 import ua.chudo.shared.data.ThemePreference
 import ua.chudo.shared.openUrl
 import ua.chudo.shared.res.Res
@@ -213,6 +214,7 @@ fun HomeScreen(nav: Navigator) {
                 IconButton(onClick = { nav.go(Screen.Profile) }) { Icon(Icons.Rounded.Person, "Профіль") }
             }
         }
+        item { OfflineBanner() }
         item {
             AssistChip(onClick = { pickRegion = true }, label = { Text(region.name) }, leadingIcon = { Icon(Icons.Rounded.LocationOn, null, Modifier.size(18.dp)) })
         }
@@ -317,18 +319,38 @@ fun ResultsScreen(query: String, nav: Navigator) {
     var result by remember { mutableStateOf<LookupResult?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var attempt by remember { mutableStateOf(0) }
+    // Без мережі — пошук у залишках свого магазину на телефоні.
+    var offline by remember { mutableStateOf<List<ua.chudo.shared.data.OfflineItem>?>(null) }
+    val employee = LocalEmployee.current
+    val snapshot by graph.offlineStock.snapshot.collectAsStateWithLifecycle()
     LaunchedEffect(query, attempt) {
-        result = null; error = null
+        result = null; error = null; offline = null
+        suspend fun goOffline() {
+            val snap = employee?.let { graph.offlineStock.load(it.shopId) }
+            val code = query.trim()
+            // Штрихкод уже прив'язали й картку бачили — відкриваємо збережену.
+            graph.prefs.rememberedProduct(code)?.let { nav.replace(Screen.Product(it, null, code)); return }
+            val matches = snap?.search(code).orEmpty()
+            val exact = matches.singleOrNull { it.barcode == code }
+            if (exact != null) nav.replace(Screen.StockItem(exact.barcode)) else offline = matches
+        }
+        if (!ua.chudo.shared.data.deviceOnline()) { goOffline(); return@LaunchedEffect }
         try {
             val r = graph.repo.lookup(query) { step = it }
             if (r is LookupResult.Single) {
                 val bc = r.barcode.takeIf { r.via is Via.UpcArticle || r.via is Via.UpcTitle }
                 nav.replace(Screen.Product(r.urlKey, bc, r.barcode))
             } else result = r
-        } catch (e: CancellationException) { throw e } catch (e: Exception) { error = e.uiMessage() }
+        } catch (e: CancellationException) { throw e } catch (e: Exception) {
+            if (e.isNetworkFailure()) goOffline() else error = e.uiMessage()
+        }
     }
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         TopBar(query, onBack = { nav.back() })
+        offline?.let { matches ->
+            OfflineResults(query, matches, snapshot, nav) { attempt++ }
+            return@Column
+        }
         when (val r = result) {
             null -> if (error != null) Message(Icons.Rounded.SearchOff, "Не вдалося знайти", error!!, "Спробувати ще" to { attempt++ })
             else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -341,6 +363,13 @@ fun ResultsScreen(query: String, nav: Navigator) {
             is LookupResult.Many -> SearchResults(r, nav)
             is LookupResult.NotFound -> Column {
                 HighlightMatches(r.query, r.barcode)
+                // Сайт не знає, а в залишках магазину товар є — показуємо їх.
+                snapshot?.search(r.query)?.take(5)?.takeIf { it.isNotEmpty() }?.let { own ->
+                    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Є в залишках вашого магазину", style = MaterialTheme.typography.titleMedium)
+                        own.forEach { item -> OfflineItemRow(item) { nav.go(Screen.StockItem(item.barcode)) } }
+                    }
+                }
                 Message(
                     Icons.Rounded.SearchOff, "Не знайшли «${r.query}»",
                     "Спробуй ввести артикул з цінника — він зазвичай у дужках у назві." +
@@ -453,15 +482,21 @@ fun ProductScreen(urlKey: String, barcode: String?, nav: Navigator, scanned: Str
     var pickRegion by remember { mutableStateOf(false) }
     var attempt by remember { mutableStateOf(0) }
 
+    // Збережена картка без мережі: коли саме її збережено.
+    var savedAt by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(urlKey, attempt) {
         error = null
         try {
-            val p = graph.repo.details(urlKey)
+            val loaded = graph.repo.detailsLoaded(urlKey)
+            val p = loaded.value
             product = p
+            savedAt = loaded.savedAt
             graph.prefs.addToHistory(HistoryItem(p.urlKey, p.name, p.article, p.images.firstOrNull()))
-        } catch (e: CancellationException) { throw e } catch (e: Exception) { error = e.uiMessage() }
+        } catch (e: CancellationException) { throw e } catch (e: Exception) {
+            error = if (e.isNetworkFailure()) "Немає мережі, а цей товар на телефоні ще не відкривали. Знайдіть його в залишках магазину або спробуйте з інтернетом." else e.uiMessage()
+        }
     }
-    LaunchedEffect(product?.id, region.code) {
+    LaunchedEffect(product?.id, region.code, savedAt) {
         val p = product ?: return@LaunchedEffect
         shops = null; shopsError = false
         runCatching { graph.repo.shops(p.id, region.code) }.onSuccess { shops = it }.onFailure { shopsError = true }
@@ -481,9 +516,14 @@ fun ProductScreen(urlKey: String, barcode: String?, nav: Navigator, scanned: Str
             error != null -> Message(Icons.Rounded.SearchOff, "Не вдалося завантажити товар", error!!, "Спробувати ще" to { attempt++ })
             p == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             else -> LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                item { OfflineBanner() }
+                savedAt?.let { at ->
+                    item { Text("Збережена картка від ${ua.chudo.shared.formatDateTime(at)} — ціна й наявність на сайті могли змінитися.", style = MaterialTheme.typography.bodySmall) }
+                }
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(p.name, style = MaterialTheme.typography.titleLarge)
+                        OwnShopLine(p.article)
                         highlights.forEach { highlight ->
                             Text(highlight.label, color = MaterialTheme.colorScheme.primary)
                         }
@@ -511,7 +551,13 @@ fun ProductScreen(urlKey: String, barcode: String?, nav: Navigator, scanned: Str
                 }
                 val list = shops
                 when {
-                    shopsError -> item { Text("Не вдалося завантажити наявність.", color = MaterialTheme.colorScheme.error) }
+                    shopsError -> item {
+                        Text(
+                            if (!ua.chudo.shared.data.deviceOnline() || savedAt != null) "Без мережі наявність у магазинах міста недоступна."
+                            else "Не вдалося завантажити наявність.",
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
                     list == null -> item { CircularProgressIndicator(Modifier.size(28.dp)) }
                     list.isEmpty() -> item { Text("У цьому місті магазинів не знайдено.") }
                     else -> items(list.sortedByDescending { it.available }) { s ->
@@ -559,6 +605,8 @@ fun ProfileScreen(employee: Employee, nav: Navigator) {
             }
         }
         Text("Магазин змінює адміністратор.", Modifier.padding(start = 4.dp, top = 6.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(16.dp))
+        OfflineStockSection(employee.shopId)
         Spacer(Modifier.height(16.dp))
         Text("Тема оформлення", style = MaterialTheme.typography.titleMedium)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

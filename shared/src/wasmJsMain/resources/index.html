@@ -36,6 +36,18 @@
     <div id="loading-text">Завантаження ЧудоСкан…</div>
   </div>
   <script>
+    // Робота без мережі: service worker зберігає файли застосунку й фото товарів.
+    // Файли, завантажені до його появи (wasm, шрифти), передаємо йому, щоб і вони були в кеші.
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("sw.js").then(() => navigator.serviceWorker.ready).then((reg) => {
+          const urls = [location.href].concat(performance.getEntriesByType("resource").map((e) => e.name));
+          if (reg.active) reg.active.postMessage({ type: "cache", urls });
+        }).catch(() => {});
+      });
+    }
+  </script>
+  <script>
     // Kotlin/Wasm потребує WebAssembly GC: Safari 18.2+ (iOS 18.2+), Chrome 119+.
     const gcOk = (() => { try { return WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,0,0,1,5,1,95,1,120,0])); } catch { return false; } })();
     if (!gcOk) {

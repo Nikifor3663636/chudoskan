@@ -41,3 +41,6 @@ actual fun BarcodeScannerView(modifier: Modifier, onCode: (String) -> Unit, onUn
     LaunchedEffect(Unit) { onUnavailable("Сканер у цій збірці недоступний") }
     Box(modifier, contentAlignment = Alignment.Center) { Text("Сканер недоступний") }
 }
+
+actual fun formatDateTime(epochMs: Long): String =
+    java.text.SimpleDateFormat("dd.MM 'о' HH:mm", java.util.Locale.ROOT).format(java.util.Date(epochMs))
