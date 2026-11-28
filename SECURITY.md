@@ -72,7 +72,7 @@ Postgres LOGIN лише з членством у `chudoscan_device_gateway`. В�
 
 Порядок увімкнення. Не змінюйте його, бо інакше співробітники втратять доступ:
 
-1. Застосувати міграції Supabase (`20261129120000_device_trust.sql`).
+1. Застосувати міграції Supabase (`20261129140000_device_trust.sql`).
 2. Розгорнути шлюз (`render.yaml`, секрети `DEVICE_DATABASE_URL`, `ANDROID_SIGNING_SHA256`).
 3. Випустити APK зі шлюзом (`android.yml`, параметр `device_gateway_url`) і дочекатися,
    поки всі співробітники оновляться.

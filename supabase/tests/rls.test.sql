@@ -752,6 +752,7 @@ select is((select count(*)::int from security_events where action = 'session.all
 select is((select device from security_events where action = 'session.allowed' and by_uid = 'emp62' order by id desc limit 1),
   'Samsung SM-A525F, Android 15, 3.3.22', 'у записі входу — модель телефону');
 
+update users set phone = '' where uid = 'emp62';
 update app.device_policy set enforce_all = true;
 insert into app.device_exempt (uid, reason) values ('sup', 'вебадмінка в браузері');
 
