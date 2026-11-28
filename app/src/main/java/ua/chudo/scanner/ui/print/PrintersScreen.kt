@@ -341,7 +341,7 @@ fun PrintersScreen(employee: Employee, onBack: () -> Unit) {
     }
     Box(Modifier.fillMaxSize()) {
         PrintersContent(
-            PrintersUi(list, usb, agents, unknown, status, main, scanning, testing, pcs, canPairPc = employee.managesShop),
+            PrintersUi(list, usb, agents, unknown, status, main, scanning, testing, pcs, canPairPc = employee.approved, canUnpairPc = employee.managesShop),
             PrintersActions(
                 onBack = onBack, onHelp = { guide = true }, onRefresh = vm::scan,
                 onTest = vm::test, onFindAgain = { vm.scan() }, onEdit = { editing = it.id },
@@ -385,6 +385,8 @@ data class PrintersUi(
     val pcs: List<PcCard> = emptyList(),
     /** Комп’ютер («ЧудоСкан Друк») підключає лише адмін магазину — так дозволяє база. */
     val canPairPc: Boolean = true,
+    /** Відключити ПК — лише адмін магазину / мережі. */
+    val canUnpairPc: Boolean = true,
 )
 
 class PrintersActions(
@@ -429,11 +431,13 @@ fun PrintersContent(ui: PrintersUi, a: PrintersActions) {
         if (ui.usb.isNotEmpty()) item(key = "h-usb") { SectionTitle("USB") }
         items(ui.usb, key = { it.id }) { r -> RecordRow(r, ui, a) }
 
-        item(key = "h-pc") { SectionTitle("Через комп’ютер") }
-        items(ui.pcs, key = { "card" + it.uid }) { pc -> PcRow(pc, a.onUnpairPc) }
+        // Godex друкує лише через ПК з програмою «ЧудоСкан Друк»: підключаємо за 6-значним кодом із її вікна.
+        item(key = "h-pc") { SectionTitle("Godex · через комп’ютер") }
+        if (ui.canPairPc) item(key = "pair-code") { PairCodeRow(connected = ui.pcs.isNotEmpty(), onClick = a.onPairPc) }
+        items(ui.pcs, key = { "card" + it.uid }) { pc -> PcRow(pc, a.onUnpairPc.takeIf { ui.canUnpairPc }) }
         items(viaPc, key = { "pc" + it.id }) { r -> RecordRow(r, ui, a) }
         item(key = "pair") {
-            if (ui.canPairPc) LinkRow(R.drawable.ic_redesign_plus, "Підключити комп’ютер", "Код з програми «ЧудоСкан Друк»", a.onPairPc)
+            SectionTitle("Інше")
             LinkRow(R.drawable.ic_redesign_plus, "Додати за IP", "Мережевий принтер, порт 9100", a.onManual)
             LinkRow(R.drawable.ic_redesign_settings, "Допомога", "Як підключити принтер", a.onHelp)
         }
@@ -653,7 +657,7 @@ private fun ManualDialog(onDismiss: () -> Unit, onAdd: (String, LabelKind) -> Un
 
 /** ПК з «ЧудоСкан Друк»: на зв'язку, Godex і стан, черга, остання помилка; «Відключити». */
 @Composable
-private fun PcRow(pc: PcCard, onUnpair: (PcCard) -> Unit) {
+private fun PcRow(pc: PcCard, onUnpair: ((PcCard) -> Unit)?) {
     val m = Mine.colors
     val ok = pc.online && pc.printerOk && pc.printer != null
     PrinterRow(
@@ -668,7 +672,7 @@ private fun PcRow(pc: PcCard, onUnpair: (PcCard) -> Unit) {
             if (pc.lastError.isNotBlank()) RowSub("Остання помилка: ${pc.lastError}", color = m.warningText)
         },
     ) {
-        SmallButton("Відключити", { onUnpair(pc) }, danger = true)
+        onUnpair?.let { SmallButton("Відключити", { it(pc) }, danger = true) }
     }
 }
 
@@ -693,4 +697,30 @@ private fun PairDialog(busy: Boolean, error: String?, onDismiss: () -> Unit, onP
         confirmButton = { TextButton(onClick = { onPair(code) }, enabled = !busy && code.length == 6) { Text(if (busy) "Підключаю…" else "Підключити") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Скасувати") } },
     )
+}
+
+/**
+ * «Код підключення ПК»: відкрити на комп'ютері з Godex програму «ЧудоСкан Друк» і ввести 6 цифр із її вікна.
+ * Поки жодного ПК немає — помітна тональна кнопка; є — звичайний рядок «Підключити ще один ПК».
+ */
+@Composable
+private fun PairCodeRow(connected: Boolean, onClick: () -> Unit) {
+    val m = Mine.colors
+    Surface(
+        onClick = onClick, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+        shape = RoundedCornerShape(16.dp), color = if (connected) m.card else m.accentTone, contentColor = m.text,
+        border = if (connected) androidx.compose.foundation.BorderStroke(1.dp, m.line) else null,
+    ) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(R.drawable.ic_redesign_laptop), null, Modifier.size(20.dp), tint = m.link)
+            Column(Modifier.weight(1f)) {
+                Text(
+                    if (connected) "Підключити ще один ПК" else "Код підключення ПК",
+                    style = androidx.compose.material3.MaterialTheme.typography.titleSmall, color = m.text,
+                )
+                Text("6 цифр із програми «ЧудоСкан Друк» на ПК", fontSize = 12.sp, lineHeight = 16.sp, color = m.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Icon(painterResource(R.drawable.ic_redesign_chevron_right), null, Modifier.size(20.dp), tint = m.textTertiary)
+        }
+    }
 }

@@ -72,7 +72,8 @@ import java.util.Locale
 @Composable
 fun HomeScreen(
     employee: Employee,
-    onSearch: () -> Unit,
+    /** Пошук прямо на головній: набрали й натиснули «Пошук» на клавіатурі — результати за запитом. */
+    onSearch: (String) -> Unit,
     onScan: () -> Unit,
     onLabels: () -> Unit,
     onOpenProduct: (String) -> Unit,
@@ -111,6 +112,7 @@ fun HomeScreen(
         }
     }
     var showRegions by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
     var stockAt by remember(employee.shopId) { mutableStateOf<Date?>(null) }
 
     LaunchedEffect(employee.shopId) {
@@ -124,7 +126,7 @@ fun HomeScreen(
             region = region.name,
             shop = employee.shop,
             stockAt = stockAt,
-            query = "",
+            query = query,
             history = history,
             newOrders = orders.count { it.stage == OrderStage.NEW },
             cartUnits = Cart.units(cart),
@@ -138,7 +140,8 @@ fun HomeScreen(
         ),
         onRegion = { showRegions = true },
         onScan = onScan,
-        onOpenSearch = onSearch,
+        onQuery = { query = it },
+        onSubmit = { homeQuery(query)?.let { q -> onSearch(q); query = "" } },
         onLabels = onLabels,
         onHistory = onHistory,
         onNotifications = onNotifications,
@@ -514,3 +517,6 @@ internal fun HistoryContent(
         }
     }
 }
+
+/** Що шукати з поля на головній: без пробілів по краях; порожнє — нічого. */
+internal fun homeQuery(raw: String): String? = raw.trim().takeIf { it.isNotEmpty() }

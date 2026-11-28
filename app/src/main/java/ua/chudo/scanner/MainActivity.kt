@@ -366,7 +366,7 @@ private fun AppNavHost(
                 employee,
                 onScan = { nav.navigate(Routes.scan()) },
                 onLabels = { nav.navigate(Routes.LABELS) },
-                onSearch = { nav.navigate(Routes.results("")) },
+                onSearch = { q -> nav.navigate(Routes.results(q)) },
                 onOpenProduct = { nav.navigate(Routes.product(it, null)) },
                 onHistory = { nav.navigate(Routes.HISTORY) },
                 onNotifications = { nav.navigate(Routes.NOTIFICATIONS) },
