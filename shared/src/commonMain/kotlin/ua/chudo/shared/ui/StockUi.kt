@@ -268,7 +268,7 @@ fun ScanResultScreen(code: String, employee: Employee, nav: Navigator) {
             when {
                 net?.own != null -> {
                     item { OwnStockCard(net.own) }
-                    item { CityStores(net, employee.shop) }
+                    if (NetworkAvailability.seesNetwork(employee)) item { CityStores(net, employee.shop) }
                 }
                 net != null -> item {
                     Text("Ваш магазин ще не прив'язано до складу 1С — попросіть адміністратора.", color = MaterialTheme.colorScheme.onSurfaceVariant)
