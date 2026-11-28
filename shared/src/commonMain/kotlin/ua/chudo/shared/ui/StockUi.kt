@@ -54,6 +54,7 @@ import kotlinx.coroutines.CancellationException
 import ua.chudo.shared.auth.Employee
 import ua.chudo.shared.core.Core
 import ua.chudo.shared.data.LookupResult
+import ua.chudo.shared.data.isNetworkFailure
 import ua.chudo.shared.data.NetAvailability
 import ua.chudo.shared.data.NetCity
 import ua.chudo.shared.data.NetItem
@@ -226,8 +227,19 @@ fun ScanResultScreen(code: String, employee: Employee, nav: Navigator) {
     LaunchedEffect(code, employee.shopId) {
         // Без мережі — пошук у залишках свого магазину на телефоні (офлайн-знімок).
         if (!ua.chudo.shared.data.deviceOnline()) { nav.replace(Screen.Results(code)); return@LaunchedEffect }
-        val net = if (graph.stock.available) optional { graph.stock.byBarcode(employee.shopId, code) } else null
-        val lookup = optional { graph.repo.lookup(code) } as? LookupResult.Single
+        // Wi-Fi є, а інтернету немає: телефон каже «онлайн», але запити не доходять — теж офлайн-пошук.
+        var unreachable = false
+        suspend fun <T> reach(read: suspend () -> T): T? = try {
+            read()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (e.isNetworkFailure()) unreachable = true
+            null
+        }
+        val net = if (graph.stock.available) reach { graph.stock.byBarcode(employee.shopId, code) } else null
+        val lookup = reach { graph.repo.lookup(code) } as? LookupResult.Single
+        if (net == null && lookup == null && unreachable) { nav.replace(Screen.Results(code)); return@LaunchedEffect }
         val product = lookup?.let { optional { graph.repo.details(it.urlKey) } }
         summary = ScanSummary(
             title = product?.name ?: net?.item?.name?.ifBlank { null } ?: "Товар за кодом $code",
