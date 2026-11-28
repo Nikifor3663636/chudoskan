@@ -149,7 +149,7 @@ internal fun LabelBatchContent(
                         Column(Modifier.weight(1f)) {
                             Text(product.item.name.ifBlank { product.barcode }, fontSize = 15.sp, lineHeight = 19.5.sp, fontWeight = FontWeight.Medium, color = m.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text(
-                                listOf(product.item.article, product.barcode).filter(String::isNotBlank).joinToString(" · "),
+                                listOf(ua.chudo.scanner.data.cleanArticle(product.item.article), product.barcode).filter(String::isNotBlank).joinToString(" · "),
                                 fontSize = 13.sp, color = m.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
                         }

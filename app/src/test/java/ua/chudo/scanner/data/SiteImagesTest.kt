@@ -38,4 +38,30 @@ class SiteImagesTest {
         fail = false
         assertEquals("a.jpg", images.image("1", "1"))
     }
+
+    @Test fun oneCArticleWithPhotoFileIsSplit() {
+        assertEquals(OneCArticle("42233", "boc354839"), parseOneCArticle("42233, BOC354839.jpg"))
+        assertEquals(OneCArticle("", "boc329894"), parseOneCArticle(", BOC329894.jpg"))
+        assertEquals(OneCArticle("15AUDME3-U4", null), parseOneCArticle("15AUDME3-U4"))
+        assertEquals("5785", cleanArticle("5785, ODR019749.jpg"))
+    }
+
+    @Test fun photoFileMatchesSiteImage() {
+        val lego = p("42233", "https://site/media/catalog/b/o/boc354839_1.jpg", false)
+        val other = p("1", "https://site/media/catalog/o/d/odr0_1.jpg", false)
+        assertEquals(lego.image, photoImage(listOf(other, lego), "boc354839"))
+        assertNull(photoImage(listOf(other), "boc354839"))
+        assertNull(photoImage(listOf(lego), null))
+    }
+
+    // Як у звіті 1С: пошук за «42233» знаходить товар, але не точним збігом — фото беремо за назвою файлу.
+    @Test fun realOneCRowGetsPhotoByCleanArticle() = runBlocking {
+        val asked = mutableListOf<String>()
+        val images = SiteImages { q ->
+            asked += q
+            if (q == "42233") listOf(p("980df10f", "https://site/b/o/boc354839_1.jpg", false)) else emptyList()
+        }
+        assertEquals("https://site/b/o/boc354839_1.jpg", images.image("BOC354839", "42233, BOC354839.jpg"))
+        assertEquals("42233", asked.first())
+    }
 }

@@ -4,6 +4,7 @@ import ua.chudo.scanner.R
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
@@ -274,7 +275,7 @@ class StockViewModel(
                     chunk.map { av ->
                         async {
                             val site = try { siteData(av.barcode) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
-                            TagData.merge(site, TagData.OneC(av.barcode, av.item.name, av.item.code, av.item.article), av.barcode).also {
+                            TagData.merge(site, TagData.OneC(av.barcode, av.item.name, av.item.code, ua.chudo.scanner.data.cleanArticle(av.item.article)), av.barcode).also {
                                 done++
                                 _labelsProgress.value = "Ціни з сайту: $done з ${list.size}…"
                             }
@@ -691,7 +692,7 @@ private fun StockResult(
             st.items.forEach { av ->
                 MineCard(Modifier.clickable { vm.openNet(av) }, padding = 16.dp) {
                     Text(av.item.name.ifBlank { av.barcode }, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
-                    Text(netIds(av.item.code, av.item.article, av.barcode), fontSize = 14.sp, color = Mine.colors.textSecondary)
+                    Text(netIds(av.item.code, ua.chudo.scanner.data.cleanArticle(av.item.article), av.barcode), fontSize = 14.sp, color = Mine.colors.textSecondary)
                 }
             }
         }
@@ -745,16 +746,30 @@ private fun netIds(code: String, article: String, barcode: String) =
 @Composable
 private fun ProductHeader(p: ProductDetails?, item: StockItem?, net: NetAvailability? = null) {
     val m = Mine.colors
-    Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        ProductImage(p?.images?.firstOrNull(), Modifier.size(64.dp))
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(p?.name ?: net?.item?.name?.ifBlank { null } ?: item?.name ?: "—", fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, color = m.text, maxLines = 2)
-            if (net != null) Text(netIds(net.item.code, net.item.article.ifBlank { p?.article.orEmpty() }, net.barcode), fontSize = 14.sp, color = m.textSecondary)
-            else (p?.article ?: item?.article)?.let { Text("Арт. $it", fontSize = 14.sp, color = m.textSecondary) }
+    val app = LocalContext.current.chudoApp
+    // Фото: з картки сайту, а для товару з 1С — пошуком на сайті за артикулом / штрихкодом (кеш спільний зі списком).
+    val own = p?.images?.firstOrNull()
+    val barcode = net?.barcode ?: item?.barcode
+    val article = net?.item?.article?.ifBlank { null } ?: item?.article ?: p?.article ?: ""
+    val image by androidx.compose.runtime.produceState(stockHeaderImage(own, barcode?.let(app.siteImages::cached)), own, barcode) {
+        if (own == null && barcode != null) value = stockHeaderImage(null, app.siteImages.image(barcode, article))
+    }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        ProductImage(
+            image,
+            Modifier.fillMaxWidth().height(260.dp).border(1.dp, m.line, RoundedCornerShape(16.dp)),
+        )
+        Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(p?.name ?: net?.item?.name?.ifBlank { null } ?: item?.name ?: "—", fontSize = 20.sp, lineHeight = 25.sp, fontWeight = FontWeight.Bold, color = m.text, maxLines = 3)
+            if (net != null) Text(netIds(net.item.code, ua.chudo.scanner.data.cleanArticle(net.item.article).ifBlank { p?.article.orEmpty() }, net.barcode), fontSize = 16.sp, color = m.textSecondary)
+            else (p?.article ?: item?.article)?.let { Text("Арт. $it", fontSize = 16.sp, color = m.textSecondary) }
         }
     }
 }
+
+/** Фото шапки товару: своє з картки сайту важливіше за знайдене пошуком. */
+internal fun stockHeaderImage(own: String?, found: String?): String? =
+    own?.takeIf(String::isNotBlank) ?: found?.takeIf(String::isNotBlank)
 
 @Composable
 private fun SiteLine(have: Boolean) {
