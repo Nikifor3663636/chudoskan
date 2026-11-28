@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextDecoration
 import ua.chudo.scanner.R
 import ua.chudo.scanner.ui.common.ProductImage
@@ -107,8 +108,10 @@ fun ProductScanScreen(
                 urlKey = lookup?.urlKey,
                 price = flags.firstNotNullOfOrNull { it.promoPrice } ?: product?.price?.finalPrice,
                 oldPrice = product?.price?.regularPrice,
-                article = product?.article ?: net?.item?.article,
-                image = product?.images?.firstOrNull(),
+                article = product?.article ?: net?.item?.article?.let { ua.chudo.scanner.data.cleanArticle(it) },
+                // Фото: з картки сайту, а для товару лише з 1С — пошуком на сайті (як у «Залишках»).
+                image = product?.images?.firstOrNull()
+                    ?: net?.let { optional { app.siteImages.image(it.barcode, it.item.article) } },
                 own = net?.own,
                 otherStore = net?.city?.firstOrNull()?.let { store -> "${store.name} · ${formatQuantity(store.qty)} шт" },
                 stockTime = updatedText(net?.updatedAt)?.let { if (offline) "Офлайн · $it" else it },
@@ -123,79 +126,55 @@ fun ProductScanScreen(
         {
             val m = Mine.colors
             Surface(
-                shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp),
+                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
                 modifier = Modifier.fillMaxWidth(), color = m.card, contentColor = m.text, shadowElevation = 10.dp,
             ) {
-                Column(Modifier.navigationBarsPadding().padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 28.dp)) {
+                Column(Modifier.navigationBarsPadding().padding(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 20.dp)) {
                     Box(
-                        Modifier.align(Alignment.CenterHorizontally).padding(bottom = 12.dp)
-                            .size(width = 36.dp, height = 4.dp).background(m.outline, Mine.pillShape),
+                        Modifier.align(Alignment.CenterHorizontally).padding(bottom = 14.dp)
+                            .size(width = 40.dp, height = 5.dp).background(m.outline, Mine.pillShape),
                     )
                     if (loading) {
-                        Text("Шукаємо товар…", style = MaterialTheme.typography.titleMedium)
-                        LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
+                        Text("Шукаємо товар…", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                        LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp))
                     } else {
                         val found = summary
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                             Surface(
-                                modifier = Modifier.size(64.dp), shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.size(88.dp), shape = RoundedCornerShape(14.dp),
                                 color = m.surface, border = BorderStroke(1.dp, m.line),
                             ) {
                                 if (found?.image != null) ProductImage(found.image, Modifier.fillMaxWidth())
                                 else Box(contentAlignment = Alignment.Center) {
-                                    Icon(painterResource(R.drawable.ic_redesign_package), null, Modifier.size(22.dp), tint = m.textTertiary)
+                                    Icon(painterResource(R.drawable.ic_redesign_package), null, Modifier.size(28.dp), tint = m.textTertiary)
                                 }
                             }
-                            Column(Modifier.weight(1f)) {
-                                Text(found?.title ?: barcode, fontSize = 15.sp, lineHeight = 19.5.sp, fontWeight = FontWeight.Medium)
-                                val article = found?.article?.takeIf { it.isNotBlank() }?.let { " · арт. $it" }.orEmpty()
-                                Text(barcode + article, style = CodeStyle, color = m.textTertiary)
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(found?.title ?: barcode, fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                                val article = found?.article?.takeIf { it.isNotBlank() }?.let { "арт. $it · " }.orEmpty()
+                                Text(article + barcode, fontSize = 15.sp, color = m.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 found?.flags?.takeIf { it.isNotEmpty() }?.let {
-                                    Text(it.joinToString(" · "), fontSize = 13.sp, color = m.link)
+                                    Text(it.joinToString(" · "), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = m.link)
                                 }
                             }
                         }
-                        Row(
-                            Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.Bottom,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                found?.price?.let { price ->
-                                    Text(highlightPrice(price), style = PriceStyle.copy(fontSize = 26.sp))
-                                    found.oldPrice?.takeIf { it > price + 0.001 }?.let {
-                                        Text(highlightPrice(it), fontSize = 13.sp, color = m.textTertiary, textDecoration = TextDecoration.LineThrough)
-                                    }
+                        // Залишок у своєму магазині — головне на сканері: велике число, колір за кількістю.
+                        ScanStock(found, Modifier.padding(top = 14.dp))
+                        found?.price?.let { price ->
+                            Row(
+                                Modifier.fillMaxWidth().padding(top = 12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom,
+                            ) {
+                                Text(highlightPrice(price), style = PriceStyle.copy(fontSize = 30.sp))
+                                found.oldPrice?.takeIf { it > price + 0.001 }?.let {
+                                    Text(highlightPrice(it), Modifier.padding(bottom = 4.dp), fontSize = 17.sp, color = m.textTertiary, textDecoration = TextDecoration.LineThrough)
                                 }
-                            }
-                            Column(horizontalAlignment = Alignment.End) {
-                                val own = found?.own
-                                if (own == null) Text("Залишок невідомий", fontSize = 13.sp, color = m.textSecondary)
-                                else Text(
-                                    androidx.compose.ui.text.buildAnnotatedString {
-                                        append("У магазині ")
-                                        val qtyColor = when {
-                                            own <= 0.0 -> m.textTertiary
-                                            own <= 2.0 -> m.warningText
-                                            else -> m.success
-                                        }
-                                        withStyle(androidx.compose.ui.text.SpanStyle(color = qtyColor, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)) {
-                                            append(formatQuantity(own))
-                                        }
-                                        append(" шт")
-                                    },
-                                    fontSize = 13.sp, color = m.textSecondary,
-                                )
-                                if (own == 0.0) found.otherStore?.let { Text(it, fontSize = 13.sp, color = m.textSecondary) }
                             }
                         }
                         val key = found?.urlKey
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (key == null || priceMode) {
-                                ScanSheetButton("Далі", R.drawable.ic_redesign_scan_line, Modifier.weight(1f), onClick = { code = null })
-                            }
+                        Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             if (key == null) {
-                                ScanSheetButton("Пошук", R.drawable.ic_redesign_search, Modifier.weight(1f), primary = true) { onSearch(barcode) }
+                                ScanSheetButton("Шукати", R.drawable.ic_redesign_search, Modifier.weight(1f), primary = true) { onSearch(barcode) }
                             } else {
                                 ScanSheetButton("Цінник", R.drawable.ic_redesign_printer, Modifier.weight(1f), primary = priceMode) { onPrint(key, barcode) }
                                 if (!priceMode) {
@@ -204,14 +183,13 @@ fun ProductScanScreen(
                                 }
                             }
                         }
-                        if (!priceMode && key != null && !options.continuous) {
-                            Spacer(Modifier.height(8.dp))
-                            ScanSheetButton("Далі", R.drawable.ic_redesign_scan_line, Modifier.fillMaxWidth()) { code = null }
-                        }
+                        // «Сканувати далі» — завжди внизу на всю ширину, під великий палець.
+                        Spacer(Modifier.height(10.dp))
+                        ScanSheetButton("Сканувати далі", R.drawable.ic_redesign_scan_line, Modifier.fillMaxWidth()) { code = null }
                         val note = found?.stockTime ?: if (options.continuous) "Наведіть на наступний код — картка оновиться" else null
                         if (note != null) Text(
                             note, Modifier.fillMaxWidth().padding(top = 10.dp),
-                            fontSize = 13.sp, color = m.textTertiary, textAlign = TextAlign.Center,
+                            fontSize = 15.sp, color = m.textTertiary, textAlign = TextAlign.Center,
                         )
                     }
                 }
@@ -222,7 +200,8 @@ fun ProductScanScreen(
         onBarcode = {
             if (!manual) {
                 app.prefs.addActivity(employee, ua.chudo.scanner.data.ActivityKind.SCAN, "Штрихкод відскановано", it)
-                if (options.continuous || priceMode) code = it else onSearch(it)
+                // Після скану — картка з залишком прямо на сканері; пошук і картка товару — кнопками.
+                code = it
             }
         },
         onClose = onClose,
@@ -239,9 +218,46 @@ fun ProductScanScreen(
         onClose = { manual = false },
         onSubmit = {
             manual = false
-            if (priceMode) code = it else onSearch(it)
+            code = it
         },
     )
+}
+
+/** Блок залишку на сканері: «У вашому магазині 12 шт»; немає — де є поруч. */
+@Composable
+private fun ScanStock(found: ScanSummary?, modifier: Modifier = Modifier) {
+    val m = Mine.colors
+    val own = found?.own
+    val tone = scanStockTone(own)
+    val (bg, fg) = when (tone) {
+        ScanStockTone.PLENTY -> m.success.copy(alpha = 0.12f) to m.success
+        ScanStockTone.FEW -> m.warning.copy(alpha = 0.16f) to m.warningText
+        ScanStockTone.NONE, ScanStockTone.UNKNOWN -> m.surface to m.textSecondary
+    }
+    Row(
+        modifier.fillMaxWidth().background(bg, RoundedCornerShape(16.dp)).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("У вашому магазині", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = m.textSecondary)
+            if (own == 0.0) found.otherStore?.let { Text("Є: $it", fontSize = 15.sp, color = m.textSecondary, maxLines = 2) }
+            if (own == null) Text("Залишок невідомий", fontSize = 15.sp, color = m.textTertiary)
+        }
+        if (own != null) Row(verticalAlignment = Alignment.Bottom) {
+            Text(formatQuantity(own), fontSize = 40.sp, lineHeight = 42.sp, fontWeight = FontWeight.Bold, color = fg)
+            Text(" шт", Modifier.padding(bottom = 5.dp), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = fg)
+        }
+    }
+}
+
+internal enum class ScanStockTone { PLENTY, FEW, NONE, UNKNOWN }
+
+/** Колір залишку: немає / мало (1–2) / є. */
+internal fun scanStockTone(own: Double?): ScanStockTone = when {
+    own == null -> ScanStockTone.UNKNOWN
+    own <= 0.0 -> ScanStockTone.NONE
+    own <= 2.0 -> ScanStockTone.FEW
+    else -> ScanStockTone.PLENTY
 }
 
 @Composable
@@ -254,7 +270,7 @@ private fun ScanSheetButton(
 ) {
     val m = Mine.colors
     Surface(
-        onClick = onClick, modifier = modifier.height(48.dp), shape = RoundedCornerShape(50),
+        onClick = onClick, modifier = modifier.height(56.dp), shape = RoundedCornerShape(50),
         color = if (primary) m.accent else m.card,
         contentColor = if (primary) m.onAccent else m.text,
         border = if (primary) null else BorderStroke(1.dp, m.outline),
@@ -263,8 +279,8 @@ private fun ScanSheetButton(
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (icon != null) Icon(painterResource(icon), null, Modifier.size(18.dp))
-            Text(label, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            if (icon != null) Icon(painterResource(icon), null, Modifier.size(22.dp))
+            Text(label, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1)
         }
     }
 }
