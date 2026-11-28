@@ -712,6 +712,93 @@ select tests.login('emp22');
 select is(tests.rows($$select * from staff_last_seen(array['emp22'])$$), 0, 'співробітник останніх входів не бачить');
 select tests.anon();
 select throws_ok($$select * from staff_last_seen(array['emp22'])$$, '42501', null, 'анонім не викликає staff_last_seen');
+-- ===================== Прив'язка до телефону для всієї мережі =====================
+reset role;
+select set_config('request.headers', '{}', true);
+delete from app.device_required;
+select is(app.device_label(E'  Samsung SM-A525F\n\t, Android 14  '), 'Samsung SM-A525F , Android 14', 'назва телефону без керівних символів');
+select is(char_length(app.device_label(repeat('x', 500))), 80, 'назва телефону не довша 80');
+select is(app.device_label(E'\n '), null, 'порожня назва — null');
+
+select is(app.request_device_enrollment('emp62', 1, decode('04' || repeat('03', 64), 'hex'), '192.0.2.10'),
+  'pending', 'новий телефон чекає на підтвердження');
+select app.label_device_enrollment('emp62', 1, decode('04' || repeat('03', 64), 'hex'), 'Samsung SM-A525F, Android 14');
+select tests.login('sup');
+select is((select device from device_access where uid = 'emp62' and status = 'pending'), 'Samsung SM-A525F, Android 14',
+  'адмін мережі бачить модель телефону в заявці');
+select is((select enforced from device_access where uid = 'emp62' and status = 'pending'), false,
+  'поки перемикач вимкнено, прив''язка не обов''язкова');
+select ok(decide_device_access((select id from device_access where uid = 'emp62' and status = 'pending'), 'approve'),
+  'адмін мережі підтверджує телефон');
+reset role;
+select isnt(app.issue_device_challenge('emp62', 1, decode(repeat('bb', 32), 'hex')), null::bigint, 'телефон отримує виклик');
+select set_config('tests.s62',
+  app.finish_device_challenge('emp62', 1, decode(repeat('bb', 32), 'hex'), '203.0.113.7')::text, true);
+select app.label_device_session('emp62', 1, current_setting('tests.s62')::uuid, 'Samsung SM-A525F, Android 15, 3.3.22');
+select app.label_device_session('emp22', 1, current_setting('tests.s62')::uuid, 'Підробка');
+select is((select count(*)::int from security_events where action = 'session.allowed' and by_uid = 'emp62' and outcome like 'device_verified:%'), 1,
+  'перший вхід телефону записано');
+
+-- Повторне підтвердження з того самого IP протягом години — без нового запису; з нового IP — запис.
+select app.issue_device_challenge('emp62', 1, decode(repeat('cc', 32), 'hex'));
+select app.finish_device_challenge('emp62', 1, decode(repeat('cc', 32), 'hex'), '203.0.113.7');
+select is((select count(*)::int from security_events where action = 'session.allowed' and by_uid = 'emp62' and outcome like 'device_verified:%'), 1,
+  'підтвердження кожні 30 с не засмічує журнал');
+select app.issue_device_challenge('emp62', 1, decode(repeat('dd', 32), 'hex'));
+select set_config('tests.s62',
+  app.finish_device_challenge('emp62', 1, decode(repeat('dd', 32), 'hex'), '198.51.100.9')::text, true);
+select is((select count(*)::int from security_events where action = 'session.allowed' and by_uid = 'emp62' and outcome like 'device_verified:%'), 2,
+  'вхід з нового IP записано');
+select is((select device from security_events where action = 'session.allowed' and by_uid = 'emp62' order by id desc limit 1),
+  'Samsung SM-A525F, Android 15, 3.3.22', 'у записі входу — модель телефону');
+
+update app.device_policy set enforce_all = true;
+insert into app.device_exempt (uid, reason) values ('sup', 'вебадмінка в браузері');
+
+select tests.login('emp62');
+select is(app.firebase_ok(), false, 'обов''язкова прив''язка: пароль без телефону не дає доступу');
+select is((select count(*)::int from stock), 0, 'з чужого пристрою залишки не читаються');
+select set_config('request.headers', '{"x-device-session":"not-a-uuid"}', true);
+select is(app.firebase_ok(), false, 'зіпсований заголовок сесії — немає доступу');
+select set_config('request.headers', jsonb_build_object('x-device-session', current_setting('tests.s62'))::text, true);
+select is(app.firebase_ok(), true, 'з підтвердженого телефону доступ є');
+select ok((select count(*) from stock) > 0, 'з підтвердженого телефону залишки читаються');
+select tests.run($q$update users set name = 'Іра Т.' where uid = 'emp62'$q$);
+select tests.login('emp22');
+select is(app.firebase_ok(), false, 'чужа сесія телефону не підходить іншому обліковому запису');
+select tests.login('new22');
+select is(app.firebase_ok(), true, 'непідтверджений співробітник реєструється без телефону');
+select tests.login('pc22');
+select is(app.firebase_ok(), true, 'ПК з «ЧудоСкан Друк» не зачіпається');
+select set_config('request.headers', '{}', true);
+select tests.login('adm22');
+select is(app.firebase_ok(), false, 'адмін магазину теж лише з телефону');
+select tests.login('sup');
+select is(app.firebase_ok(), true, 'виняток з Dashboard (вебадмінка) працює');
+select is((select host(ip) from security_events where action = 'account.profile_changed' and target = 'emp62'
+           order by id desc limit 1), '198.51.100.9', 'дія співробітника — з IP телефону, який бачив шлюз');
+select is((select device from security_events where action = 'account.profile_changed' and target = 'emp62'
+           order by id desc limit 1), 'Samsung SM-A525F, Android 15, 3.3.22', 'дія співробітника — з моделлю телефону');
+select is((select last_ip from device_access where uid = 'emp62' and status = 'approved'), '198.51.100.9',
+  'останній IP телефону');
+select is((select enforced from device_access where uid = 'emp62' and status = 'approved'), true,
+  'видно, що прив''язка обов''язкова');
+select ok(tests.no($$insert into admin_log (action, ip) values ('x', '10.0.0.1')$$), 'IP у журналі клієнт не підробить');
+
+-- Тригер admin_log бере IP із сесії телефону, а не із заголовків запиту.
+select tests.login('emp62');
+select set_config('request.headers', jsonb_build_object('x-device-session', current_setting('tests.s62'),
+  'x-forwarded-for', '10.9.9.9')::text, true);
+reset role;
+insert into admin_log (by_uid, action, target) values ('emp62', 'origin-test', 'emp62');
+select is((select host(ip) from admin_log where action = 'origin-test'), '198.51.100.9', 'журнал дій: IP із сесії телефону');
+select is((select device from admin_log where action = 'origin-test'), 'Samsung SM-A525F, Android 15, 3.3.22',
+  'журнал дій: модель телефону');
+select set_config('request.headers', '{}', true);
+insert into admin_log (by_uid, action, target) values ('emp62', 'origin-none', 'emp62');
+select is((select ip from admin_log where action = 'origin-none'), null::inet, 'без сесії телефону IP порожній');
+update app.device_policy set enforce_all = false;
+delete from app.device_exempt;
 
 select * from finish();
 rollback;
