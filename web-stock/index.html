@@ -189,6 +189,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     .sel-col { width: 44px; padding-right: 0; }
     .sel-col input { width: 18px; height: 18px; min-height: 0; padding: 0; accent-color: var(--text); }
     tr.sel { background: color-mix(in srgb, var(--focus) 7%, var(--card)); }
+    .row-menu { position: relative; display: inline-block; vertical-align: middle; }
+    .row-menu summary { list-style: none; cursor: pointer; display: inline-grid; place-items: center; min-width: 36px; height: 36px; border-radius: var(--radius-control); border: 1px solid var(--line); font-weight: 700; color: var(--muted); }
+    .row-menu summary::-webkit-details-marker { display: none; }
+    .row-menu summary:hover { background: var(--hover); }
+    .row-menu .menu { position: fixed; z-index: 20; display: grid; min-width: 210px; padding: 4px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-card); box-shadow: 0 8px 24px rgba(0,0,0,.18); }
+    .row-menu .menu button { justify-content: flex-start; border: 0; background: none; text-align: left; }
+    .row-menu .menu button:hover { background: var(--hover); }
+    .row-menu .menu button.danger { color: var(--err); }
     .bulkbar { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 12px; margin-bottom: 12px; border-radius: var(--radius-control); background: #1B1E23; color: #F2F3F5; font-size: 13px; }
     .bulkbar[hidden] { display: none; }
     .bulkbar b { margin-right: auto; font-weight: 600; }

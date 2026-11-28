@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   adminQuery, adminSections, AGENT_STALE_MS, canViewSection, commandMatches, enrichRows, importDrop, navCount, PAGE_SIZE,
-  periodText, printerState, sectionKey, shopLines, shopStats, toCsv,
+  lastSeenText, periodText, printerState, sectionKey, shopLines, shopStats, staffActions, staffPatch, toCsv,
 } from '../src/admin.js';
 
 test('admin navigation follows the employee roles', () => {
@@ -184,4 +184,60 @@ test('highlight period text and network quantity from stock', async () => {
   const column = adminSections.highlights.columns.find(item => item.key === 'q');
   assert.equal(column.get(rows[0]), 5);
   assert.equal(column.get(rows[1]), null);
+});
+
+test('staff «⋯» actions: never yourself, network admin only by network admin, blocked → unblock only', () => {
+  const shopAdmin = { uid: 'a', superAdmin: false };
+  const network = { uid: 'n', superAdmin: true };
+  assert.deepEqual(staffActions({ uid: 'a', approved: true, admin: true }, shopAdmin), []);
+  assert.deepEqual(staffActions({ uid: 'p', approved: false }, shopAdmin), ['approve', 'block']);
+  assert.deepEqual(staffActions({ uid: 'e', approved: true, admin: false }, shopAdmin), ['makeAdmin', 'block']);
+  assert.deepEqual(staffActions({ uid: 'e', approved: true, admin: true }, shopAdmin), ['dropAdmin', 'block']);
+  assert.deepEqual(staffActions({ uid: 'b', approved: false, blocked: true }, shopAdmin), ['unblock']);
+  assert.deepEqual(staffActions({ uid: 's', approved: true, super_admin: true }, shopAdmin), []);
+  assert.deepEqual(staffActions({ uid: 's', approved: true, super_admin: true }, network), ['block']);
+});
+
+test('staff patches keep blocked and approved apart', () => {
+  const at = '2026-11-29T10:00:00.000Z';
+  assert.deepEqual(staffPatch('block', 'a', at), { blocked: true, approved: false, admin: false, changed_at: at });
+  assert.deepEqual(staffPatch('unblock', 'a', at), { approved: true, approved_by: 'a', changed_at: at, blocked: false });
+  assert.deepEqual(staffPatch('makeAdmin', 'a', at), { admin: true, changed_at: at });
+  assert.equal(staffPatch('nope', 'a', at), undefined);
+  assert.equal(adminSections.staff.columns.find(column => column.key === 'approved').get({ blocked: true }), 'Заблоковано');
+});
+
+test('staff filters: pending excludes blocked, blocked has its own chip', () => {
+  const calls = [];
+  const client = {};
+  for (const method of ['from', 'select', 'eq', 'order', 'range']) {
+    client[method] = (...args) => { calls.push([method, ...args]); return client; };
+  }
+  adminQuery(client, 'staff', '', 0, 'pending');
+  assert.deepEqual(calls.filter(call => call[0] === 'eq'), [['eq', 'approved', false], ['eq', 'blocked', false]]);
+  assert.ok(!calls[1][1].includes('seen'), 'virtual «Останній вхід» is not selected');
+  calls.length = 0;
+  adminQuery(client, 'staff', '', 0, 'blocked');
+  assert.deepEqual(calls.filter(call => call[0] === 'eq'), [['eq', 'blocked', true]]);
+});
+
+test('last seen text in Kyiv time', () => {
+  const now = Date.parse('2026-11-29T12:00:00Z'); // 14:00 у Києві
+  assert.equal(lastSeenText(null, now), 'Не входив');
+  assert.equal(lastSeenText(new Date(now - 20_000).toISOString(), now), 'щойно');
+  assert.equal(lastSeenText(new Date(now - 15 * 60_000).toISOString(), now), '15 хв тому');
+  assert.equal(lastSeenText('2026-11-29T07:15:00Z', now), 'сьогодні о 09:15');
+  assert.equal(lastSeenText('2026-11-28T18:30:00Z', now), 'вчора о 20:30');
+  assert.equal(lastSeenText('2026-11-20T10:00:00Z', now), '20.11.2026');
+});
+
+test('last seen comes from staff_last_seen and its failure does not break the table', async () => {
+  const ok = { rpc: (name, args) => Promise.resolve({ data: [{ uid: 'e1', seen_at: '2026-11-29T07:15:00Z' }], error: null, name, args }) };
+  const rows = await enrichRows(ok, 'staff', [{ uid: 'e1' }, { uid: 'e2' }]);
+  assert.deepEqual(rows.map(row => row.seen), ['2026-11-29T07:15:00Z', null]);
+  const broken = { rpc: () => Promise.resolve({ data: null, error: { message: 'function not found' } }) };
+  assert.deepEqual(await enrichRows(broken, 'staff', [{ uid: 'e1' }]), [{ uid: 'e1' }]);
+  const column = adminSections.staff.columns.find(item => item.key === 'seen');
+  assert.equal(column.get({ uid: 'e1' }), null);
+  assert.equal(column.get({ seen: null }), 'Не входив');
 });

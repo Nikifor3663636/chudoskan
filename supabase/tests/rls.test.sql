@@ -681,5 +681,37 @@ select ok(tests.no($$select * from admin_log where shop_id = '22'$$), 'спів�
 select tests.login('sup');
 select ok(tests.ok($$select * from admin_log where shop_id = '62'$$), 'адмін мережі читає весь журнал');
 
+-- ===================== Блокування співробітника й «Останній вхід» =====================
+select tests.login('adm22');
+select ok(tests.ok($$update users set blocked = true, approved = false, admin = false where uid = 'emp22'$$), 'адмін ЧО 22 блокує свого співробітника');
+select ok(tests.no($$update users set blocked = true where uid = 'emp22'$$), 'заблокований не може лишатися підтвердженим');
+select ok(tests.no($$update users set blocked = true, approved = false where uid = 'emp62'$$), 'адмін ЧО 22 не блокує чужого');
+select ok(tests.no($$update users set blocked = true, approved = false where uid = 'adm22'$$), 'себе не блокують');
+select tests.login('emp22');
+select ok(tests.no($$update users set blocked = true, approved = false where uid = 'new22'$$), 'співробітник не блокує');
+select tests.login('sup');
+select ok(tests.ok($$update users set blocked = true, approved = false where uid = 'adm62'$$), 'адмін мережі блокує будь-кого');
+
+reset role;
+update users set blocked = true where uid = 'new22';
+select tests.login('new22');
+select ok(tests.no($$update users set shop_id = '62', shop = 'ЧО 62' where uid = 'new22'$$), 'заблокований не переходить в інший магазин');
+select ok(tests.no($$update users set blocked = false where uid = 'new22'$$), 'заблокований не розблоковує себе');
+select tests.login('adm22');
+select ok(tests.no($$update users set approved = true where uid = 'new22'$$), 'заблокованого не підтвердити без розблокування');
+select ok(tests.ok($$update users set blocked = false, approved = true, approved_by = 'adm22', changed_at = now() where uid = 'new22'$$), 'адмін розблоковує й підтверджує');
+
+reset role;
+insert into security_events (by_uid, action, target, outcome) values
+  ('emp22', 'session.allowed', 'emp22', 'ok'), ('emp62', 'session.allowed', 'emp62', 'ok');
+select tests.login('adm22');
+select is(tests.rows($$select * from staff_last_seen(array['emp22', 'emp62']) where seen_at is not null$$), 1, 'адмін ЧО 22 бачить останній вхід лише своїх');
+select tests.login('sup');
+select is(tests.rows($$select * from staff_last_seen(array['emp22', 'emp62']) where seen_at is not null$$), 2, 'адмін мережі бачить останній вхід усіх');
+select tests.login('emp22');
+select is(tests.rows($$select * from staff_last_seen(array['emp22'])$$), 0, 'співробітник останніх входів не бачить');
+select tests.anon();
+select throws_ok($$select * from staff_last_seen(array['emp22'])$$, '42501', null, 'анонім не викликає staff_last_seen');
+
 select * from finish();
 rollback;
