@@ -82,7 +82,7 @@ fun LabelBatchScreen(employee: Employee, vm: StockViewModel, onBack: () -> Unit,
     )
     printTags?.let { tags ->
         PrintSheet(tags, onDismiss = vm::closePrint, openSheetPreview = openPreview, onDone = { message ->
-            app.prefs.addActivity(employee, ActivityKind.PRINT, "Друк пакета цінників", "${tags.size} товарів")
+            app.prefs.addActivity(employee, ActivityKind.PRINT, "Друк цінників", "${tags.size} товарів")
             vm.printed(message)
         })
     }
@@ -115,7 +115,7 @@ internal fun LabelBatchContent(
                 Icon(painterResource(R.drawable.ic_redesign_chevron_left), "Назад", Modifier.size(24.dp), tint = m.textSecondary)
             }
             Column(Modifier.padding(start = 4.dp)) {
-                Text("Цінники пакетом", fontSize = 17.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = m.text)
+                Text("Друк цінників", fontSize = 17.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = m.text)
                 Text("Змінені з минулого завантаження", fontSize = 12.sp, lineHeight = 14.4.sp, color = m.textTertiary)
             }
         }

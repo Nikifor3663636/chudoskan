@@ -146,8 +146,13 @@ internal class ResultsViewModel(
     val query: String = checkNotNull(handle["q"])
     /** `uid` категорії з «Каталогу»: тоді `query` — її назва, а товари беремо з категорії. */
     val category: String? = handle.get<String>("cat")?.takeIf(String::isNotBlank)
+    /** Пункт меню сайту з «Каталогу» (шлях після `/ua/`): `query` — його назва. */
+    val menuPath: String? = handle.get<String>("link")?.takeIf(String::isNotBlank)
+    /** Відкрито з «Каталогу» — це не пошуковий запит користувача. */
+    val fromCatalog: Boolean get() = category != null || menuPath != null
     /** Скільки всього товарів у категорії (з «Каталогу»): показуємо лише першу сторінку. */
-    val categoryTotal: Int? = handle.get<String>("n")?.toIntOrNull()?.takeIf { category != null }
+    var categoryTotal: Int? by androidx.compose.runtime.mutableStateOf(handle.get<String>("n")?.toIntOrNull()?.takeIf { category != null })
+        private set
     private val _state = MutableStateFlow<ResultsState>(if (query.isBlank()) ResultsState.Empty else ResultsState.Loading("Шукаємо…"))
     val state = _state.asStateFlow()
     private var job: Job? = null
@@ -158,6 +163,10 @@ internal class ResultsViewModel(
         job?.cancel()
         category?.let { uid ->
             job = viewModelScope.launch { _state.value = ResultsState.Loading("Відкриваємо категорію…"); _state.value = loadCategory(uid) }
+            return
+        }
+        menuPath?.let { path ->
+            job = viewModelScope.launch { _state.value = ResultsState.Loading("Відкриваємо категорію…"); _state.value = loadMenu(path) }
             return
         }
         job = viewModelScope.launch {
@@ -183,6 +192,16 @@ internal class ResultsViewModel(
 
     private suspend fun loadCategory(uid: String): ResultsState = try {
         categoryResult(query, app.repository.categoryProducts(uid))
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        ResultsState.Failed(e.toUiError())
+    }
+
+    private suspend fun loadMenu(path: String): ResultsState = try {
+        val found = app.repository.menuProducts(path, query)
+        categoryTotal = found.total
+        categoryResult(query, found.items)
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
@@ -266,13 +285,13 @@ fun ResultsScreen(
     }
     // Порожній пошук (з головної) — курсор у полі й клавіатура одразу.
     LaunchedEffect(Unit) {
-        if (focusOnOpen(vm.query, vm.category, tablet)) {
+        if (focusOnOpen(vm.query, vm.category ?: vm.menuPath, tablet)) {
             focus.requestFocus()
             keyboard?.show()
         }
     }
     // Назву категорії в історію пошуку не пишемо — це не запит користувача.
-    LaunchedEffect(vm.query) { if (vm.query.isNotBlank() && vm.category == null) onQueryUsed(vm.query) }
+    LaunchedEffect(vm.query) { if (vm.query.isNotBlank() && !vm.fromCatalog) onQueryUsed(vm.query) }
     fun submit() {
         val clean = draft.trim()
         if (clean.isNotEmpty()) {

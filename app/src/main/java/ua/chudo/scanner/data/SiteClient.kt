@@ -36,6 +36,10 @@ class SiteClient(
         return site("POST", graphqlUrl(), headers, body)
     }
 
+    /** HTML сторінки сайту (головна — заради меню каталогу). */
+    suspend fun getHtml(url: String): String =
+        site("GET", url, mapOf("Accept" to "text/html"), null)
+
     suspend fun getJson(url: String): String =
         site("GET", url, mapOf("Accept" to "application/json", "X-Requested-With" to "XMLHttpRequest"), null)
 

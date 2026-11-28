@@ -98,7 +98,8 @@ fun HomeScreen(
             launch {
                 while (true) {
                     try {
-                        promoCount = app.promoSheet.read().count { it.isActive() }.toLong()
+                        val code = runCatching { app.networkLookup.storeCode(employee.shopId) }.getOrNull()
+                        promoCount = app.promoSheet.read().count { it.isActive() && it.appliesTo(code) }.toLong()
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
                     } catch (_: Exception) {
@@ -306,7 +307,7 @@ fun HomeContent(
                 HorizontalDivider(color = m.line)
             }
             itemsIndexed(ui.history.take(4), key = { _, product -> product.urlKey }) { _, product ->
-                RecentProductRow(product, onOpenProduct)
+                RecentProductRow(product, onOpenProduct, compact = true)
                 HorizontalDivider(color = m.line)
             }
         }
@@ -399,31 +400,46 @@ private fun QuickAction(
     }
 }
 
+/** Рядок нещодавнього товару; [compact] — щільний варіант для головної: один рядок назви, менше фото. */
 @Composable
-private fun RecentProductRow(product: HistoryItem, onOpenProduct: (String) -> Unit) {
+private fun RecentProductRow(product: HistoryItem, onOpenProduct: (String) -> Unit, compact: Boolean = false) {
     val m = Mine.colors
     Row(
         Modifier.fillMaxWidth().background(m.card).clickable { onOpenProduct(product.urlKey) }
-            .padding(horizontal = Mine.spacing16, vertical = 10.dp),
+            .padding(horizontal = Mine.spacing16, vertical = if (compact) 6.dp else 10.dp),
         horizontalArrangement = Arrangement.spacedBy(Mine.spacing12),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Surface(
-            Modifier.size(48.dp), shape = RoundedCornerShape(12.dp), color = m.surface,
-            border = BorderStroke(1.dp, m.line),
+            Modifier.size(if (compact) 36.dp else 48.dp), shape = RoundedCornerShape(if (compact) 10.dp else 12.dp),
+            color = m.surface, border = BorderStroke(1.dp, m.line),
         ) {
             if (product.image.isNullOrBlank()) {
-                Box(contentAlignment = Alignment.Center) { HomeIcon(R.drawable.ic_redesign_package, 22, m.textTertiary) }
+                Box(contentAlignment = Alignment.Center) {
+                    HomeIcon(R.drawable.ic_redesign_package, if (compact) 18 else 22, m.textTertiary)
+                }
             } else {
                 ProductImage(product.image, Modifier.fillMaxSize())
             }
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(product.name, fontSize = 15.sp, lineHeight = 19.5.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            product.article?.let { Text("арт. $it", fontSize = 13.sp, color = m.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (compact) 0.dp else 2.dp)) {
+            Text(
+                product.name,
+                fontSize = if (compact) 14.sp else 15.sp, lineHeight = if (compact) 18.sp else 19.5.sp,
+                fontWeight = FontWeight.Medium, maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis,
+            )
+            product.article?.let {
+                Text(
+                    "арт. $it", fontSize = if (compact) 12.sp else 13.sp, color = m.textTertiary,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         product.priceKop?.let {
-            Text(Cart.money(it), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.16).sp)
+            Text(
+                Cart.money(it), fontSize = if (compact) 15.sp else 16.sp,
+                fontWeight = FontWeight.SemiBold, letterSpacing = (-0.16).sp,
+            )
         }
     }
 }

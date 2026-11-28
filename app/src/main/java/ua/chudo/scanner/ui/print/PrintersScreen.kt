@@ -286,7 +286,7 @@ class PrintersViewModel(
 fun kindShort(k: LabelKind) = if (k == LabelKind.STICKY) "40×24" else "A4"
 
 @Composable
-fun PrintersScreen(employee: Employee, onBack: () -> Unit, onBatch: (() -> Unit)? = null) {
+fun PrintersScreen(employee: Employee, onBack: () -> Unit) {
     val ctx = LocalContext.current
     val app = ctx.chudoApp
     val vm: PrintersViewModel = viewModel(factory = viewModelFactory { initializer { PrintersViewModel(app.printing, employee.shop, employee, PcRepository(com.google.firebase.firestore.FirebaseFirestore.getInstance())) } })
@@ -343,7 +343,6 @@ fun PrintersScreen(employee: Employee, onBack: () -> Unit, onBatch: (() -> Unit)
         PrintersContent(
             PrintersUi(list, usb, agents, unknown, status, main, scanning, testing, pcs, canPairPc = employee.managesShop),
             PrintersActions(
-                onBatch = onBatch,
                 onBack = onBack, onHelp = { guide = true }, onRefresh = vm::scan,
                 onTest = vm::test, onFindAgain = { vm.scan() }, onEdit = { editing = it.id },
                 onAddUnknown = vm::addUnknown, onManual = { manual = true },
@@ -399,8 +398,6 @@ class PrintersActions(
     val onManual: () -> Unit = {},
     val onPairPc: () -> Unit = {},
     val onUnpairPc: (PcCard) -> Unit = {},
-    /** «Друк цінників пакетом» — перенесено сюди з профілю. */
-    val onBatch: (() -> Unit)? = null,
 )
 
 @Composable
@@ -411,7 +408,7 @@ fun PrintersContent(ui: PrintersUi, a: PrintersActions) {
     LazyColumn(Modifier.fillMaxSize().background(m.bg).statusBarsPadding()) {
         item {
             Row(
-                Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 4.dp),
+                Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = a.onBack, modifier = Modifier.size(40.dp)) {
@@ -423,23 +420,6 @@ fun PrintersContent(ui: PrintersUi, a: PrintersActions) {
                 }
             }
             if (ui.scanning) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth(), color = m.accent, trackColor = m.line)
-        }
-        a.onBatch?.let { batch ->
-            item(key = "batch") {
-                Surface(
-                    onClick = batch, modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
-                    shape = RoundedCornerShape(16.dp), color = m.accentTone, contentColor = m.link,
-                ) {
-                    Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(painterResource(R.drawable.ic_redesign_printer), null, Modifier.size(24.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("Друк цінників пакетом", style = androidx.compose.material3.MaterialTheme.typography.titleMedium, color = m.text)
-                            Text("Після завантаження 1С або зі списку", fontSize = 14.sp, color = m.textSecondary)
-                        }
-                        Icon(painterResource(R.drawable.ic_redesign_chevron_right), null, Modifier.size(20.dp), tint = m.textTertiary)
-                    }
-                }
-            }
         }
         item(key = "h-net") { SectionTitle("У мережі магазину") }
         items(network, key = { it.id }) { r -> RecordRow(r, ui, a) }
@@ -460,7 +440,7 @@ fun PrintersContent(ui: PrintersUi, a: PrintersActions) {
         item {
             Text(
                 "Принтери знаходяться автоматично й спільні для всіх телефонів магазину.",
-                Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp), fontSize = 13.sp, color = m.textTertiary,
+                Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp), fontSize = 12.sp, color = m.textTertiary,
             )
         }
     }
@@ -470,7 +450,7 @@ fun PrintersContent(ui: PrintersUi, a: PrintersActions) {
 private fun SectionTitle(text: String) {
     val m = Mine.colors
     Column {
-        Text(text, Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = m.textSecondary)
+        Text(text, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = m.textSecondary)
         HorizontalDivider(color = m.line)
     }
 }
@@ -479,7 +459,7 @@ private fun SectionTitle(text: String) {
 private fun Empty(text: String) {
     val m = Mine.colors
     Column(Modifier.fillMaxWidth().background(m.card)) {
-        Text(text, Modifier.padding(horizontal = 16.dp, vertical = 14.dp), fontSize = 14.sp, color = m.textSecondary)
+        Text(text, Modifier.padding(horizontal = 16.dp, vertical = 10.dp), fontSize = 13.sp, color = m.textSecondary)
         HorizontalDivider(color = m.line)
     }
 }
@@ -496,12 +476,12 @@ private fun PrinterRow(
     val m = Mine.colors
     Row(
         Modifier.fillMaxWidth().background(m.card).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+            .heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(painterResource(icon), null, Modifier.size(20.dp), tint = m.textSecondary)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, fontSize = 15.sp, lineHeight = 19.5.sp, fontWeight = FontWeight.Medium, color = m.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(0.dp)) {
+            Text(title, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, color = m.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             sub()
         }
         trailing()
@@ -513,7 +493,7 @@ private fun PrinterRow(
 private fun RowSub(text: String, color: Color = Mine.colors.textTertiary, dot: Color? = null) {
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         dot?.let { StatusDot(it, Modifier.size(8.dp)) }
-        Text(text, fontSize = 13.sp, lineHeight = 17.sp, color = color)
+        Text(text, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = color)
     }
 }
 
@@ -522,14 +502,14 @@ private fun RowSub(text: String, color: Color = Mine.colors.textTertiary, dot: C
 private fun SmallButton(text: String, onClick: () -> Unit, enabled: Boolean = true, busy: Boolean = false, danger: Boolean = false) {
     val m = Mine.colors
     Surface(
-        onClick = onClick, enabled = enabled && !busy, modifier = Modifier.height(36.dp),
+        onClick = onClick, enabled = enabled && !busy, modifier = Modifier.height(32.dp),
         shape = RoundedCornerShape(50), color = if (danger) Color.Transparent else m.card,
         contentColor = if (danger) m.danger else m.text,
         border = if (danger) null else BorderStroke(1.dp, m.outline),
     ) {
-        Box(Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
             if (busy) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = m.accent)
-            else Text(text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            else Text(text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
         }
     }
 }

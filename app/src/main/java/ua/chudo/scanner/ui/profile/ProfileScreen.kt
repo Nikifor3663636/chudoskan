@@ -216,11 +216,11 @@ fun ProfileContent(
     Column(
         Modifier.fillMaxSize().background(m.bg).statusBarsPadding().verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
-            "Профіль", Modifier.padding(top = 8.dp, bottom = 4.dp),
-            style = MaterialTheme.typography.headlineMedium, color = m.text,
+            "Профіль", Modifier.padding(top = 4.dp),
+            style = MaterialTheme.typography.headlineSmall, color = m.text,
         )
         // Хто я: велика картка, натискання — змінити ім’я.
         Surface(
@@ -228,20 +228,20 @@ fun ProfileContent(
             color = m.card, contentColor = m.text,
         ) {
             Row(
-                Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp),
+                Modifier.padding(horizontal = 14.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.size(56.dp).background(m.accentTone, CircleShape), contentAlignment = Alignment.Center) {
-                    Text(initials(ui.name), style = MaterialTheme.typography.titleLarge, color = m.link)
+                Box(Modifier.size(44.dp).background(m.accentTone, CircleShape), contentAlignment = Alignment.Center) {
+                    Text(initials(ui.name), style = MaterialTheme.typography.titleMedium, color = m.link)
                 }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(ui.name, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    // Посада й права — окремими тональними пігулками (довгий рядок не обрізається).
-                    if (ui.role.isNotBlank()) RolePills(ui.role)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text(ui.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    // Посада й права — одним рядком кольором посилання (компактно, як у «Колективі»).
+                    if (ui.role.isNotBlank()) Text(ui.role, fontSize = 13.sp, lineHeight = 17.sp, color = m.link, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     ui.shop.ifBlank { ui.city }.takeIf(String::isNotBlank)?.let {
-                        Text(it, fontSize = 14.sp, color = m.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(it, fontSize = 13.sp, color = m.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    if (ui.phone.isNotBlank()) Text(ui.phone, fontSize = 14.sp, color = m.textTertiary)
+                    if (ui.phone.isNotBlank()) Text(ui.phone, fontSize = 13.sp, color = m.textTertiary)
                 }
                 Icon(painterResource(R.drawable.ic_redesign_chevron_right), "Змінити ім’я", Modifier.size(20.dp), tint = m.textTertiary)
             }
@@ -250,7 +250,7 @@ fun ProfileContent(
         ProfileSection("Робота")
         ProfileGroup {
             val rows = buildList<@Composable () -> Unit> {
-                add { ProfileRow(R.drawable.ic_redesign_printer, "Принтери", "Підключити, налаштувати, друк пакетом", onClick = onPrinters) }
+                add { ProfileRow(R.drawable.ic_redesign_printer, "Принтери", "Підключити й налаштувати", onClick = onPrinters) }
                 if (ui.networkAdmin) add { ProfileRow(R.drawable.ic_redesign_users, "Адміністрування мережі", "Магазини, співробітники", onClick = onNetworkAdmin) }
                 if (ui.myShop) add { ProfileRow(R.drawable.ic_redesign_users, "Мій магазин", "Співробітники, запити", onClick = onMyShop) }
                 add { ProfileRow(R.drawable.ic_redesign_users, "Колектив магазину", "Хто є хто в магазині", onClick = onTeam) }
@@ -276,9 +276,9 @@ fun ProfileContent(
         }
 
         ProfileSection("Тема")
-        // Сегментована кнопка M3: 48 dp, пігулка, вибраний сегмент — тональний з галочкою.
+        // Сегментована кнопка M3: 40 dp, пігулка, вибраний сегмент — тональний з галочкою.
         Row(
-            Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(50)).border(1.dp, m.outline, RoundedCornerShape(50))
+            Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(50)).border(1.dp, m.outline, RoundedCornerShape(50))
                 .selectableGroup(),
         ) {
             listOf(ThemeMode.SYSTEM, ThemeMode.LIGHT, ThemeMode.DARK).forEachIndexed { i, mode ->
@@ -298,16 +298,16 @@ fun ProfileContent(
         ui.message?.let { Text(it, fontSize = 14.sp, color = m.textSecondary) }
         // «Вийти» — окремо й унизу, щоб не натиснути випадково.
         OutlinedButton(
-            onClick = onLogout, modifier = Modifier.padding(top = 12.dp).fillMaxWidth().height(56.dp),
+            onClick = onLogout, modifier = Modifier.padding(top = 4.dp).fillMaxWidth().height(48.dp),
             shape = RoundedCornerShape(50), border = BorderStroke(1.dp, m.outline),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = m.logout),
         ) {
             Icon(painterResource(R.drawable.ic_redesign_log_out), null, Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
-            Text("Вийти", style = MaterialTheme.typography.titleMedium)
+            Text("Вийти", style = MaterialTheme.typography.titleSmall)
         }
         Text(
-            "Магазин і місто змінює адміністратор.", Modifier.padding(bottom = 16.dp),
+            "Магазин і місто змінює адміністратор.", Modifier.padding(bottom = 12.dp),
             fontSize = 13.sp, color = m.textTertiary,
         )
     }
@@ -316,7 +316,7 @@ fun ProfileContent(
 @Composable
 internal fun ProfileSection(label: String) {
     Text(
-        label, Modifier.padding(start = 4.dp, top = 8.dp),
+        label, Modifier.padding(start = 4.dp, top = 4.dp),
         style = MaterialTheme.typography.titleSmall, color = Mine.colors.textSecondary,
     )
 }
@@ -330,9 +330,9 @@ private fun ProfileGroup(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun ProfileDivider() = HorizontalDivider(Modifier.padding(start = 72.dp), color = Mine.colors.line)
+private fun ProfileDivider() = HorizontalDivider(Modifier.padding(start = 58.dp), color = Mine.colors.line)
 
-/** Рядок профілю: від 64 dp, іконка в колі 40 dp, назва 16 sp, підпис 14 sp — зручно влучити пальцем. */
+/** Рядок профілю (компактний): від 52 dp, іконка в колі 32 dp, назва 15 sp, підпис 13 sp в один рядок. */
 @Composable
 private fun ProfileRow(
     @DrawableRes icon: Int,
@@ -344,16 +344,16 @@ private fun ProfileRow(
     val m = Mine.colors
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick)
-            .heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+            .heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(40.dp).background(m.accentTone, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(painterResource(icon), null, Modifier.size(22.dp), tint = m.link)
+        Box(Modifier.size(32.dp).background(m.accentTone, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(painterResource(icon), null, Modifier.size(18.dp), tint = m.link)
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(label, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium, color = m.text)
-            value?.let { Text(it, fontSize = 14.sp, color = m.textTertiary) }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(label, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, color = m.text)
+            value?.let { Text(it, fontSize = 13.sp, lineHeight = 17.sp, color = m.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
         if (chevron) Icon(
             painterResource(R.drawable.ic_redesign_chevron_right), null, Modifier.size(20.dp), tint = m.textTertiary,
@@ -361,20 +361,3 @@ private fun ProfileRow(
     }
 }
 
-/** «Старший продавець · Адмін магазину» → дві пігулки; не вміщаються в рядок — переносяться. */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@Composable
-private fun RolePills(role: String) {
-    val m = Mine.colors
-    androidx.compose.foundation.layout.FlowRow(
-        Modifier.padding(vertical = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        role.split(" · ").forEach { part ->
-            Text(
-                part, Modifier.background(m.accentTone, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 3.dp),
-                fontSize = 13.sp, color = m.link, fontWeight = FontWeight.SemiBold, maxLines = 1,
-            )
-        }
-    }
-}

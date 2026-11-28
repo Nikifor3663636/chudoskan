@@ -84,10 +84,10 @@ fun TeamContent(shop: String, meUid: String, ui: TeamUi, onBack: () -> Unit = {}
     LazyColumn(Modifier.fillMaxSize().background(m.bg).statusBarsPadding()) {
         item {
             Row(
-                Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 4.dp),
+                Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+                IconButton(onClick = onBack, modifier = Modifier.size(44.dp)) {
                     Icon(painterResource(R.drawable.ic_redesign_chevron_left), "Назад", Modifier.size(24.dp), tint = m.textSecondary)
                 }
                 Column(Modifier.weight(1f).padding(start = 4.dp)) {
@@ -130,7 +130,7 @@ fun TeamContent(shop: String, meUid: String, ui: TeamUi, onBack: () -> Unit = {}
 private fun Section(text: String) {
     val m = Mine.colors
     Column {
-        Text(text, Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = m.textSecondary)
+        Text(text, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = m.textSecondary)
         HorizontalDivider(color = m.line)
     }
 }
@@ -139,23 +139,23 @@ private fun Section(text: String) {
 private fun MemberRow(p: TeamMember, me: Boolean) {
     val m = Mine.colors
     Row(
-        Modifier.fillMaxWidth().background(m.card).heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().background(m.card).heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         val lead = p.job == ua.chudo.scanner.data.JobTitle.MANAGER || p.job == ua.chudo.scanner.data.JobTitle.SENIOR
         Box(
-            Modifier.size(40.dp).background(if (lead) m.accentTone else m.surface, CircleShape)
+            Modifier.size(32.dp).background(if (lead) m.accentTone else m.surface, CircleShape)
                 .border(1.dp, if (lead) m.accentTone else m.line, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Text(initials(p.name), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (lead) m.link else m.textSecondary)
+            Text(initials(p.name), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (lead) m.link else m.textSecondary)
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(0.dp)) {
             Text(
                 p.name.ifBlank { "Без імені" } + if (me) " (ви)" else "",
-                fontSize = 15.sp, fontWeight = FontWeight.Medium, color = m.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, color = m.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            Text(Team.subtitle(p.job, p.admin), fontSize = 13.sp, color = if (lead) m.link else m.textTertiary, maxLines = 1)
+            Text(Team.subtitle(p.job, p.admin), fontSize = 12.sp, lineHeight = 16.sp, color = if (lead) m.link else m.textTertiary, maxLines = 1)
         }
     }
     HorizontalDivider(color = m.line)
