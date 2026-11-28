@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Percent
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.ShoppingCart
 import androidx.compose.material.icons.rounded.Store
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -86,6 +87,8 @@ fun HomeScreen(nav: Navigator) {
         if (online && graph.stock.available) value = optional { graph.stock.stamp(graph.stock.lastUpdated()) }
     }
     val greet = remember(employee?.name) { greeting(employee?.name.orEmpty(), localHour()) }
+    val cartLines by graph.cart.lines.collectAsStateWithLifecycle()
+    val cartDetail = if (cartLines.isEmpty()) "Порожній" else "${ua.chudo.shared.data.Cart.units(cartLines)} шт · ${ua.chudo.shared.data.Cart.money(ua.chudo.shared.data.Cart.total(cartLines))}"
 
     Column(Modifier.fillMaxSize().imePadding()) {
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
@@ -130,7 +133,7 @@ fun HomeScreen(nav: Navigator) {
                 }
                 TileRow {
                     QuickAction(Icons.Rounded.Map, "Планування", "Де товар у магазині", Modifier.weight(1f)) { nav.go(Screen.Layout) }
-                    QuickAction(Icons.Rounded.Language, "Сайт", "chudo-ostriv.com.ua", Modifier.weight(1f)) { openUrl("https://chudo-ostriv.com.ua/ua/") }
+                    QuickAction(Icons.Rounded.ShoppingCart, "Кошик", cartDetail, Modifier.weight(1f)) { nav.go(Screen.Cart) }
                 }
             }
         }

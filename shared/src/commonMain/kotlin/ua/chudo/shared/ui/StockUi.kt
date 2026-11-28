@@ -290,6 +290,9 @@ fun ScanResultScreen(code: String, employee: Employee, nav: Navigator) {
             if (urlKey == null && s.net == null) OutlinedButton(
                 onClick = { openUrl(Core.siteSearchUrl(code)) }, modifier = Modifier.fillMaxWidth().height(56.dp),
             ) { Text("Шукати на сайті", fontSize = 17.sp) }
+            OutlinedButton(
+                onClick = { graph.cart.add(code); nav.replace(Screen.Cart) }, modifier = Modifier.fillMaxWidth().height(56.dp),
+            ) { Text("У кошик покупця", fontSize = 17.sp) }
             Button(onClick = { nav.replace(Screen.Scan) }, modifier = Modifier.fillMaxWidth().height(56.dp)) {
                 Text("Сканувати далі", fontSize = 17.sp)
             }
