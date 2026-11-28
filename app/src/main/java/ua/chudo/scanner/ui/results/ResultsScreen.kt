@@ -109,6 +109,7 @@ import ua.chudo.scanner.data.Via
 import ua.chudo.scanner.ui.common.ErrorState
 import ua.chudo.scanner.ui.common.MessageState
 import ua.chudo.scanner.R
+import ua.chudo.scanner.ui.stock.seesNetworkStock
 import ua.chudo.scanner.data.Cart
 import ua.chudo.scanner.ui.common.ProductImage
 import ua.chudo.scanner.ui.common.StatusDot
@@ -332,7 +333,7 @@ fun ResultsScreen(
                     is ResultsState.Failed -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         ErrorState(s.error, siteSearchUrl(Lang.UA, vm.query), vm::load)
                     }
-                    is ResultsState.Stock -> StockResult(s.availability)
+                    is ResultsState.Stock -> StockResult(s.availability, employee.seesNetworkStock)
                     is ResultsState.Offline -> OfflineResults(s, shopOnly, vm::load)
                     is ResultsState.Done -> when (val r = s.result) {
                         is LookupResult.Single -> if (tablet) {
@@ -460,7 +461,7 @@ private fun goodsWord(n: Int) = when {
 }
 
 @Composable
-private fun StockResult(stock: NetAvailability) {
+private fun StockResult(stock: NetAvailability, showNetwork: Boolean) {
     val m = Mine.colors
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -472,7 +473,7 @@ private fun StockResult(stock: NetAvailability) {
             )
             Text("Товару немає на сайті мережі — показуємо залишки з 1С.", Modifier.padding(top = 4.dp), fontSize = 13.sp, color = m.textSecondary)
         }
-        NetworkStockCard(stock, Modifier.padding(horizontal = 16.dp).fillMaxWidth())
+        NetworkStockCard(stock, Modifier.padding(horizontal = 16.dp).fillMaxWidth(), showNetwork = showNetwork)
     }
 }
 

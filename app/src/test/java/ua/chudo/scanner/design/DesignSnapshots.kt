@@ -1,5 +1,6 @@
 package ua.chudo.scanner.design
 
+import ua.chudo.scanner.ui.stock.HighlightState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.size
@@ -449,6 +450,36 @@ class DesignSnapshots {
         }
     }
 
+    /** Співробітник / адмін магазину: лише «У вашому магазині», без магазинів міста й мережі. */
+    @Test fun productOwnStockOnly() = productSnapshot(tablet = false, showNetwork = false)
+
+    @Test fun networkStockOwnOnly() = paparazzi.snapshot {
+        val av = ua.chudo.scanner.data.NetAvailability(
+            "5702017417912", ua.chudo.scanner.data.NetItem("LEGO Duplo", "BOC022446", "10954", mapOf("22" to 3.0, "62" to 5.0)),
+            ownCode = "22", own = 3.0,
+            city = listOf(ua.chudo.scanner.data.StoreQty("62", "ЧО 62 Одеса (ТЦ Рів'єра)", 5.0)),
+            cityName = "Одеса", updatedAt = java.util.Calendar.getInstance().apply { set(2026, 10, 25, 9, 30, 0) }.time,
+        )
+        ChudoTheme(dark = false) {
+            Surface(color = Mine.colors.bg) {
+                Column(Modifier.fillMaxSize().padding(16.dp)) {
+                    ua.chudo.scanner.ui.stock.NetworkStockCard(av, showNetwork = false)
+                }
+            }
+        }
+    }
+
+    @Test fun newProductsEmpty() = paparazzi.snapshot {
+        ChudoTheme(dark = false) {
+            Surface(color = Mine.colors.bg) {
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize()) {
+                    item { ua.chudo.scanner.ui.stock.HighlightsHeader(ua.chudo.scanner.data.HighlightKind.NEW, onBack = {}) }
+                    item { HighlightState("Активних новинок поки немає.") }
+                }
+            }
+        }
+    }
+
     @Test fun newProductsRedesign() = paparazzi.snapshot {
         ChudoTheme(dark = false) {
             Surface(color = Mine.colors.bg) {
@@ -621,7 +652,7 @@ class DesignSnapshots {
         productSnapshot(tablet = true)
     }
 
-    private fun productSnapshot(tablet: Boolean) = paparazzi.snapshot {
+    private fun productSnapshot(tablet: Boolean, showNetwork: Boolean = true) = paparazzi.snapshot {
         val lego = uniffi.chudo_core.ProductDetails(
             1L, "10954", "Конструктор LEGO Duplo Потяг із цифрами – вчимося рахувати (10954)", "lego", ".html",
             uniffi.chudo_core.StockStatus.IN_STOCK, null, uniffi.chudo_core.Price(649.0, 969.0, 33.0, "UAH"), emptyList(),
@@ -650,6 +681,7 @@ class DesignSnapshots {
                             lego, shops, "вул. Генуезька, 5/2, ТРЦ Gagarinn Plaza",
                             ua.chudo.scanner.data.StockItem("10954", "5702016911114", "LEGO Duplo", 9.0), "Одеса", "5702016911114",
                             tablet = tablet,
+                            showNetwork = showNetwork,
                             printPanel = if (tablet) ({
                                 PrintSheetContent(
                                     PrintSheetUi(

@@ -458,22 +458,23 @@ private fun HighlightLoading() {
     }
 }
 
+/** Порожній стан / помилка: по центру вільного місця під пошуком, крупний текст. */
 @Composable
-private fun HighlightState(message: String, action: @Composable () -> Unit = {}) {
+internal fun androidx.compose.foundation.lazy.LazyItemScope.HighlightState(message: String, action: @Composable () -> Unit = {}) {
     val m = Mine.colors
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 32.dp),
+        Modifier.fillMaxWidth().fillParentMaxHeight(0.7f).padding(horizontal = 24.dp, vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
     ) {
         val shape = CircleShape
         Box(
-            Modifier.size(48.dp).background(m.surface, shape).border(1.dp, m.line, shape),
+            Modifier.size(80.dp).background(m.surface, shape).border(1.dp, m.line, shape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(painterResource(R.drawable.ic_redesign_package_search), null, Modifier.size(20.dp), tint = m.textSecondary)
+            Icon(painterResource(R.drawable.ic_redesign_package_search), null, Modifier.size(36.dp), tint = m.textSecondary)
         }
-        Text(message, fontSize = 14.sp, color = m.textSecondary, textAlign = TextAlign.Center)
+        Text(message, fontSize = 19.sp, lineHeight = 25.sp, fontWeight = FontWeight.Medium, color = m.textSecondary, textAlign = TextAlign.Center)
         action()
     }
 }

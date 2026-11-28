@@ -76,6 +76,12 @@ fun visibleStores(order: List<Pair<String, StoreDoc>>, own: String?, seesAll: Bo
 /** Хто бачить залишки всіх магазинів мережі. */
 val ua.chudo.scanner.data.Employee.seesAllStores: Boolean get() = superAdmin || stockAdmin
 
+/**
+ * Залишки інших магазинів (міста, мережі, «Усі N шт у мережі») — лише адміну мережі й адміну залишків.
+ * Співробітник і адмін магазину бачать тільки «У вашому магазині N шт». Фільтр лише в інтерфейсі.
+ */
+val ua.chudo.scanner.data.Employee.seesNetworkStock: Boolean get() = seesAllStores
+
 /** «Оновлено сьогодні о 09:30» / «Оновлено 25.11 о 09:30». */
 fun updatedTitle(at: Date?): String {
     at ?: return "Залишки ще не завантажено"
