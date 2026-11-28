@@ -28,3 +28,5 @@ expect fun BarcodeScannerView(modifier: Modifier, onCode: (String) -> Unit, onUn
 
 /** «28.11 о 14:30» за місцевим часом пристрою. */
 expect fun formatDateTime(epochMs: Long): String
+/** Зсув місцевого часу від UTC у хвилинах (Київ: +120 / +180). */
+expect fun localOffsetMinutes(): Int

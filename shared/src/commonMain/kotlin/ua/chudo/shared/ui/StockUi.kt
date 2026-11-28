@@ -1,0 +1,301 @@
+package ua.chudo.shared.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import coil3.compose.AsyncImage
+import kotlinx.coroutines.CancellationException
+import ua.chudo.shared.auth.Employee
+import ua.chudo.shared.core.Core
+import ua.chudo.shared.data.LookupResult
+import ua.chudo.shared.data.NetAvailability
+import ua.chudo.shared.data.NetCity
+import ua.chudo.shared.data.NetItem
+import ua.chudo.shared.data.NetworkAvailability
+import ua.chudo.shared.data.StockLevel
+import ua.chudo.shared.data.qtyText
+import ua.chudo.shared.data.stockLevel
+import ua.chudo.shared.openUrl
+
+private val LowInk = Color(0xFFA35A00)
+
+/** Фон і колір цифри за рівнем залишку. */
+@Composable
+internal fun stockTone(level: StockLevel): Pair<Color, Color> = when (level) {
+    StockLevel.OK -> InStockGreen.copy(alpha = 0.14f) to InStockGreen
+    StockLevel.LOW -> LowInk.copy(alpha = 0.14f) to LowInk
+    StockLevel.NONE -> MaterialTheme.colorScheme.surfaceVariant to OutOfStockGrey
+}
+
+internal suspend fun <T> optional(read: suspend () -> T): T? = try {
+    read()
+} catch (e: CancellationException) {
+    throw e
+} catch (_: Exception) {
+    null
+}
+
+/** «У вашому магазині»: велике число з кольором за рівнем і підказка. */
+@Composable
+internal fun OwnStockCard(quantity: Double, modifier: Modifier = Modifier) {
+    val level = stockLevel(quantity)
+    val (tone, ink) = stockTone(level)
+    Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)) {
+        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(
+                Modifier.size(76.dp).background(tone, RoundedCornerShape(16.dp)),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+            ) {
+                Text(qtyText(quantity), style = PriceStyle.copy(fontSize = 30.sp, lineHeight = 32.sp), color = ink, maxLines = 1)
+                Text("шт", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = ink)
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("У вашому магазині", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    when (level) {
+                        StockLevel.NONE -> "Немає — запропонуйте інший магазин"
+                        StockLevel.LOW -> "Мало — перевірте на полиці"
+                        StockLevel.OK -> "Є на складі магазину"
+                    },
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            }
+        }
+    }
+}
+
+/** Магазини свого міста (до трьох) і «Усі N шт у мережі» → повний список по містах. */
+@Composable
+internal fun CityStores(net: NetAvailability, myShop: String) {
+    var all by rememberSaveable(net.barcode) { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                net.cityName?.let { NetworkAvailability.shopsOfCity(it) } ?: "Залишки мережі",
+                Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
+            )
+            Text(
+                "Усі ${qtyText(net.item.total)} шт у мережі",
+                Modifier.clip(RoundedCornerShape(8.dp)).clickable { all = true }.padding(horizontal = 6.dp, vertical = 10.dp),
+                fontSize = 15.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        val visible = net.city.take(3)
+        if (visible.isNotEmpty()) Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)) {
+            Column {
+                visible.forEachIndexed { i, shop ->
+                    if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    StoreRowView(shop.name, shop.qty, own = false)
+                }
+            }
+        } else if (net.cityName != null) {
+            Text("В інших магазинах міста немає.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+    if (all) NetworkAvailabilityDialog(net.item, net.ownCode, myShop, net.item.name.ifBlank { net.barcode }) { all = false }
+}
+
+@Composable
+private fun StoreRowView(name: String, qty: Double, own: Boolean) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(name, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (own) Text("ваш магазин", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
+        }
+        val (tone, ink) = stockTone(stockLevel(qty))
+        Box(Modifier.height(30.dp).background(tone, RoundedCornerShape(50)).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+            Text(if (qty > 0) "${qtyText(qty)} шт" else "немає", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = ink)
+        }
+    }
+}
+
+/** «Наявність у мережі» на весь екран: чипи міст і магазини вибраного міста. */
+@Composable
+internal fun NetworkAvailabilityDialog(item: NetItem, ownCode: String?, ownName: String, title: String, onClose: () -> Unit) {
+    val graph = LocalGraph.current
+    val cities by produceState<List<NetCity>?>(null, item) {
+        value = NetworkAvailability.cities(item, optional { graph.stock.stores() }.orEmpty(), ownCode, ownName)
+    }
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            NetworkAvailabilityContent(cities, title, onClose)
+        }
+    }
+}
+
+@Composable
+internal fun NetworkAvailabilityContent(cities: List<NetCity>?, title: String, onBack: () -> Unit) {
+    var picked by rememberSaveable { mutableStateOf<String?>(null) }
+    val city = cities?.firstOrNull { it.name == picked } ?: cities?.firstOrNull()
+    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+        TopBar("Наявність у мережі", onBack = onBack)
+        Text(title, Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (cities == null) {
+            LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp))
+            return@Column
+        }
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            cities.forEach { c ->
+                FilterChip(
+                    selected = c.name == city?.name, onClick = { picked = c.name },
+                    label = { Text("${c.name} · ${qtyText(c.total)}", fontSize = 15.sp) },
+                    modifier = Modifier.height(40.dp),
+                )
+            }
+        }
+        LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
+            items(city?.rows.orEmpty(), key = { it.code }) { row ->
+                StoreRowView(row.name, row.qty, row.own)
+                HorizontalDivider()
+            }
+        }
+    }
+}
+
+/** Що показати після скану: товар із сайту й/або 1С і залишок свого магазину. */
+private data class ScanSummary(
+    val title: String,
+    val urlKey: String?,
+    val price: ua.chudo.shared.core.Price?,
+    val article: String?,
+    val image: String?,
+    val net: NetAvailability?,
+    val stamp: String?,
+)
+
+/**
+ * Результат скану: одразу видно залишок свого магазину (велике кольорове число), де ще є в місті,
+ * ціну й кнопки «Картка товару» / «Шукати на сайті» та «Сканувати далі».
+ */
+@Composable
+fun ScanResultScreen(code: String, employee: Employee, nav: Navigator) {
+    val graph = LocalGraph.current
+    var summary by remember(code) { mutableStateOf<ScanSummary?>(null) }
+    LaunchedEffect(code, employee.shopId) {
+        // Без мережі — пошук у залишках свого магазину на телефоні (офлайн-знімок).
+        if (!ua.chudo.shared.data.deviceOnline()) { nav.replace(Screen.Results(code)); return@LaunchedEffect }
+        val net = if (graph.stock.available) optional { graph.stock.byBarcode(employee.shopId, code) } else null
+        val lookup = optional { graph.repo.lookup(code) } as? LookupResult.Single
+        val product = lookup?.let { optional { graph.repo.details(it.urlKey) } }
+        summary = ScanSummary(
+            title = product?.name ?: net?.item?.name?.ifBlank { null } ?: "Товар за кодом $code",
+            urlKey = lookup?.urlKey,
+            price = product?.price,
+            article = product?.article ?: net?.item?.article?.ifBlank { null },
+            image = product?.images?.firstOrNull(),
+            net = net,
+            stamp = net?.let { graph.stock.stamp(it.updatedAt) },
+        )
+    }
+    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+        TopBar("Скан $code", onBack = { nav.back() })
+        val s = summary
+        if (s == null) {
+            Column(Modifier.padding(20.dp)) {
+                Text("Шукаємо товар…", style = MaterialTheme.typography.titleMedium)
+                LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp))
+            }
+            return@Column
+        }
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    AsyncImage(
+                        s.image, s.title,
+                        Modifier.size(104.dp).aspectRatio(1f).clip(RoundedCornerShape(14.dp)).background(Color.White),
+                        contentScale = ContentScale.Fit,
+                    )
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(s.title, style = MaterialTheme.typography.titleLarge, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                        s.article?.let { Text("Артикул: $it", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        if (s.price != null) PriceLine(s.price, big = true)
+                    }
+                }
+            }
+            val net = s.net
+            when {
+                net?.own != null -> {
+                    item { OwnStockCard(net.own) }
+                    item { CityStores(net, employee.shop) }
+                }
+                net != null -> item {
+                    Text("Ваш магазин ще не прив'язано до складу 1С — попросіть адміністратора.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                graph.stock.available -> item {
+                    Text("Цього штрихкоду немає в залишках 1С.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            s.stamp?.let { item { Text(it, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
+        }
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            val urlKey = s.urlKey
+            if (urlKey != null) OutlinedButton(
+                onClick = { nav.go(Screen.Product(urlKey, null, code)) }, modifier = Modifier.fillMaxWidth().height(56.dp),
+            ) { Text("Картка товару", fontSize = 17.sp) }
+            else OutlinedButton(
+                onClick = { nav.go(Screen.Results(s.article ?: code)) }, modifier = Modifier.fillMaxWidth().height(56.dp),
+            ) { Text("Шукати", fontSize = 17.sp) }
+            if (urlKey == null && s.net == null) OutlinedButton(
+                onClick = { openUrl(Core.siteSearchUrl(code)) }, modifier = Modifier.fillMaxWidth().height(56.dp),
+            ) { Text("Шукати на сайті", fontSize = 17.sp) }
+            Button(onClick = { nav.replace(Screen.Scan) }, modifier = Modifier.fillMaxWidth().height(56.dp)) {
+                Text("Сканувати далі", fontSize = 17.sp)
+            }
+        }
+    }
+}
+
+/** 8–14 цифр — штрихкод (EAN/UPC): показуємо результат скану із залишком. */
+fun isBarcode(query: String): Boolean = query.trim().let { q -> q.length in 8..14 && q.all(Char::isDigit) }
