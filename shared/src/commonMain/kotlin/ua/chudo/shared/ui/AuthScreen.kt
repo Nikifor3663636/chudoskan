@@ -64,6 +64,7 @@ import org.jetbrains.compose.resources.painterResource
 import ua.chudo.shared.auth.AuthState
 import ua.chudo.shared.auth.NewProfile
 import ua.chudo.shared.auth.authMessage
+import ua.chudo.shared.auth.problem
 import ua.chudo.shared.res.Res
 import ua.chudo.shared.res.logo_wordmark
 
@@ -138,21 +139,125 @@ private fun SignedOutForm() {
     var forgot by rememberSaveable { mutableStateOf(false) }
     Text(if (register) "Реєстрація співробітника" else "Вхід для співробітників", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
     Spacer(Modifier.height(16.dp))
-    if (register) {
-        ProfileFields(needsAccount = true)
-        TextButton(onClick = { register = false }) { Text("Вже є акаунт? Увійти") }
-    } else {
-        LoginFields()
-        TextButton(onClick = { forgot = true }) { Text("Забув пароль") }
-        TextButton(onClick = { register = true }) { Text("Немає акаунта? Зареєструватися") }
+    when {
+        forgot -> {
+            ForgotPasswordFields()
+            TextButton(onClick = { forgot = false }) { Text("Повернутися до входу") }
+        }
+        register -> {
+            ProfileFields(needsAccount = true)
+            TextButton(onClick = { register = false }) { Text("Вже є акаунт? Увійти") }
+        }
+        else -> {
+            LoginFields()
+            TextButton(onClick = { forgot = true }) { Text("Забув пароль") }
+            TextButton(onClick = { register = true }) { Text("Немає акаунта? Зареєструватися") }
+        }
     }
-    if (forgot) {
-        AlertDialog(
-            onDismissRequest = { forgot = false },
-            title = { Text("Забув пароль") },
-            text = { Text("Попроси адміністратора скинути пароль: він задасть тобі новий, і ти зможеш змінити його в Профілі.") },
-            confirmButton = { TextButton(onClick = { forgot = false }) { Text("Зрозуміло") } },
+}
+
+/**
+ * «Відновлення пароля»: номер і свій магазин → запит адміну магазину (без входу).
+ * Адмін скидає пароль у «Мій магазин», співробітник після входу задає новий.
+ */
+@Composable
+private fun ForgotPasswordFields() {
+    val graph = LocalGraph.current
+    val sub = rememberSubmitter()
+    var digits by rememberSaveable { mutableStateOf("") }
+    var region by rememberSaveable { mutableStateOf(graph.prefs.region.value.code) }
+    var shop by rememberSaveable { mutableStateOf("") }
+    var sent by rememberSaveable { mutableStateOf(false) }
+    var pickRegion by remember { mutableStateOf(false) }
+    var shops by remember { mutableStateOf<List<String>?>(null) }
+    LaunchedEffect(region) {
+        shops = null
+        shops = runCatching { graph.repo.shops(1, region).map { it.address }.distinct() }.getOrDefault(emptyList())
+    }
+    if (sent) {
+        Notice(
+            Icons.Rounded.HourglassTop, "Запит надіслано",
+            "Адміністратор магазину скине пароль і скаже тобі тимчасовий. Після входу з ним застосунок попросить придумати новий.",
         )
+        return
+    }
+    Text("Відновлення пароля", style = MaterialTheme.typography.titleMedium)
+    Text(
+        "Адміністратор твого магазину отримає запит і задасть тимчасовий пароль.",
+        Modifier.padding(top = 4.dp, bottom = 12.dp), style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    PhoneField(digits, !sub.busy) { digits = it }
+    Spacer(Modifier.height(12.dp))
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text("Твій магазин", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+        AssistChip(
+            onClick = { pickRegion = true },
+            label = { Text(graph.prefs.allRegions.firstOrNull { it.code == region }?.name ?: region) },
+            leadingIcon = { Icon(Icons.Rounded.LocationOn, null, Modifier.size(18.dp)) },
+        )
+    }
+    val list = shops
+    if (list == null) CircularProgressIndicator(Modifier.padding(12.dp).size(28.dp))
+    else if (list.isEmpty()) Text("Не вдалося завантажити магазини з сайту. Спробуй пізніше.", style = MaterialTheme.typography.bodySmall)
+    else list.forEach { address ->
+        Surface(
+            shape = RoundedCornerShape(14.dp), tonalElevation = if (shop == address) 3.dp else 0.dp,
+            modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp).clickable { shop = address },
+        ) {
+            Row(Modifier.padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                RadioButton(selected = shop == address, onClick = { shop = address })
+                Text(address, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+    }
+    sub.error?.let { ErrorText(it) }
+    Spacer(Modifier.height(16.dp))
+    SubmitButton("Надіслати запит", sub.busy) {
+        val phone = ua.chudo.shared.auth.resetPhone(digits)
+        when {
+            phone == null -> sub.error = ua.chudo.shared.auth.ResetRequestResult.BAD_PHONE.problem()
+            shop.isBlank() -> sub.error = "Обери свій магазин."
+            else -> sub.run {
+                val answer = ua.chudo.shared.auth.ResetRequestResult.parse(
+                    graph.auth.requestPasswordReset(phone, ua.chudo.shared.auth.AuthRepository.shopId(region, shop)),
+                )
+                val problem = answer.problem()
+                if (problem == null) sent = true else sub.error = problem
+            }
+        }
+    }
+    if (pickRegion) RegionPicker(region, onPick = { region = it; shop = ""; pickRegion = false }, onDismiss = { pickRegion = false })
+}
+
+/** Адмін скинув пароль: перед роботою — новий пароль замість тимчасового. */
+@Composable
+fun TemporaryPasswordScreen(employee: ua.chudo.shared.auth.Employee) {
+    val graph = LocalGraph.current
+    val sub = rememberSubmitter()
+    var password by rememberSaveable { mutableStateOf("") }
+    var repeat by rememberSaveable { mutableStateOf("") }
+    Column(
+        Modifier.fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Image(painterResource(Res.drawable.logo_wordmark), "Чудо Острів", Modifier.fillMaxWidth(0.7f).height(72.dp))
+        Spacer(Modifier.height(20.dp))
+        Text("Придумайте новий пароль", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text(
+            "${employee.name.ifBlank { formatPhone(employee.phone) }}, адміністратор скинув ваш пароль. Тимчасовий більше не знадобиться.",
+            Modifier.padding(top = 8.dp, bottom = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
+        )
+        PasswordField(password, "Новий пароль (щонайменше $MIN_PASSWORD символів)") { password = it }
+        Spacer(Modifier.height(10.dp))
+        PasswordField(repeat, "Повторіть пароль") { repeat = it }
+        sub.error?.let { ErrorText(it) }
+        Spacer(Modifier.height(16.dp))
+        SubmitButton("Зберегти й увійти", sub.busy) {
+            val problem = passwordProblem(password, repeat)
+            if (problem != null) sub.error = problem else sub.run { graph.auth.replaceTemporaryPassword(password) }
+        }
+        TextButton(onClick = graph.auth::signOut) { Text("Вийти") }
     }
 }
 

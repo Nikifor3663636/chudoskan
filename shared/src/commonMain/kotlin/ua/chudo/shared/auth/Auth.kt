@@ -54,6 +54,10 @@ data class Employee(
     val stockAdmin: Boolean = false,
     /** Адмін мережі (users.super_admin; лише в консолі). */
     val superAdmin: Boolean = false,
+    /** Адмін скинув пароль — після входу спершу «Придумайте новий пароль» (users.must_change_password). */
+    val mustChangePassword: Boolean = false,
+    /** Посада в магазині (users.job_title), ставить адмін магазину. */
+    val jobTitle: JobTitle? = null,
 ) {
     /** Залишки всіх магазинів мережі бачать лише адмін мережі й адмін залишків; решта — свій магазин. */
     val seesAllStores: Boolean get() = superAdmin || stockAdmin
@@ -147,6 +151,34 @@ class AuthRepository(private val http: HttpClient, private val kv: KeyValueStore
             put("idToken", kv.get(K_ID)); put("password", new); put("returnSecureToken", true)
         })
         saveSession(r)
+    }
+
+    /**
+     * Новий пароль замість тимчасового: вхід щойно був, тож поточний не потрібен.
+     * Потім знімаємо позначку в базі (rpc password_changed) й одразу пускаємо в застосунок.
+     */
+    suspend fun replaceTemporaryPassword(new: String) {
+        val r = post("$identity:update?key=${FirebaseConfig.API_KEY}", buildJsonObject {
+            put("idToken", token()); put("password", new); put("returnSecureToken", true)
+        })
+        saveSession(r)
+        if (supabase) check(rest("POST", "rpc/password_changed", JsonObject(emptyMap())))
+        (_state.value as? AuthState.Ready)?.let { _state.value = AuthState.Ready(it.employee.copy(mustChangePassword = false)) }
+    }
+
+    /**
+     * «Забув пароль»: запит адміну магазину без входу (rpc request_password_reset від імені anon;
+     * сервер обмежує частоту). Повертає код відповіді: ok, too_soon, too_many, bad_phone, bad_shop.
+     */
+    suspend fun requestPasswordReset(phone: String, shopId: String): String {
+        val r = http.post("${FirebaseConfig.SUPABASE_URL}/rest/v1/rpc/request_password_reset") {
+            header("apikey", FirebaseConfig.SUPABASE_KEY)
+            header("Authorization", "Bearer ${FirebaseConfig.SUPABASE_KEY}")
+            header("Content-Type", "application/json")
+            setBody(buildJsonObject { put("p_phone", phone); put("p_shop", shopId) }.toString())
+        }
+        if (r.status.value !in 200..299) throw AuthException("HTTP_${r.status.value}")
+        return r.bodyAsText().trim().trim('"')
     }
 
     suspend fun updateName(name: String) {
@@ -345,7 +377,8 @@ class AuthRepository(private val http: HttpClient, private val kv: KeyValueStore
         fun s(k: String) = o[k]?.jsonPrimitive?.contentOrNull.orEmpty()
         return Employee(uid, s("name"), s("phone").ifEmpty { phone() }, s("region"), s("shop"), s("shop_id"),
             approved = flag(o, "approved"), admin = flag(o, "admin"),
-            stockAdmin = flag(o, "stock_admin"), superAdmin = flag(o, "super_admin"))
+            stockAdmin = flag(o, "stock_admin"), superAdmin = flag(o, "super_admin"),
+            mustChangePassword = flag(o, "must_change_password"), jobTitle = JobTitle.of(o["job_title"]?.jsonPrimitive?.contentOrNull))
     }
 
     private fun toEmployee(uid: String, doc: JsonObject): Employee {

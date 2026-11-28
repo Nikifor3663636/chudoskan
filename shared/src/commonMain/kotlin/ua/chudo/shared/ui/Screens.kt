@@ -541,6 +541,10 @@ fun ProfileScreen(employee: Employee, nav: Navigator) {
                 InfoRow("Місто", graph.prefs.allRegions.firstOrNull { it.code == employee.region }?.name ?: employee.region)
                 HorizontalDivider()
                 InfoRow("Магазин", employee.shop)
+                employee.jobTitle?.let { job ->
+                    HorizontalDivider()
+                    InfoRow("Посада", job.title)
+                }
             }
         }
         Text("Магазин змінює адміністратор.", Modifier.padding(start = 4.dp, top = 6.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
