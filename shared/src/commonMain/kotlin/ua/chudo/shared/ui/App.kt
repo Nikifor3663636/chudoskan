@@ -63,6 +63,10 @@ sealed interface Screen {
 
     /** Вкладка «Залишки»: товари свого магазину (адміни мережі — будь-якого). */
     data object Stock : Screen
+
+    /** Каталог за меню сайту й товари пункту меню. */
+    data object Catalog : Screen
+    data class CatalogProducts(val title: String, val path: String) : Screen
     data class Product(val urlKey: String, val barcode: String?, val scanned: String? = null) : Screen
 
     /** Товар із залишків свого магазину (працює без мережі). */
@@ -146,6 +150,8 @@ private fun Screens(nav: Navigator, employee: Employee) {
             is Screen.Product -> ProductScreen(screen.urlKey, screen.barcode, nav, screen.scanned)
             is Screen.StockItem -> StockItemScreen(screen.barcode, nav)
             Screen.Stock -> StockScreen(employee, nav)
+            Screen.Catalog -> CatalogScreen(nav)
+            is Screen.CatalogProducts -> CatalogProductsScreen(screen.title, screen.path, nav)
             Screen.Profile -> ProfileScreen(employee, nav)
             Screen.Highlights -> HighlightsScreen(nav)
             Screen.Layout -> LayoutScreen(employee, nav)

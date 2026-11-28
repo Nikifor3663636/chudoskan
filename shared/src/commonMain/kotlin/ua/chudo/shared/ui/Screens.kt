@@ -142,7 +142,7 @@ private fun StockBadge(stock: StockStatus) {
 }
 
 @Composable
-private fun ProductCard(p: ProductSummary, onClick: () -> Unit) {
+internal fun ProductCard(p: ProductSummary, onClick: () -> Unit) {
     Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             AsyncImage(p.image, null, Modifier.size(72.dp).clip(RoundedCornerShape(10.dp)).background(Color.White), contentScale = ContentScale.Fit)
@@ -248,6 +248,11 @@ fun HomeScreen(nav: Navigator) {
         item {
             OutlinedButton(onClick = { nav.go(Screen.Stock) }, modifier = Modifier.fillMaxWidth().height(56.dp)) {
                 Text("Залишки магазину", fontSize = 17.sp)
+            }
+        }
+        item {
+            OutlinedButton(onClick = { nav.go(Screen.Catalog) }, modifier = Modifier.fillMaxWidth().height(56.dp)) {
+                Text("Каталог", fontSize = 17.sp)
             }
         }
         if (graph.auth.hasHighlights) item {

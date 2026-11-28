@@ -3,6 +3,7 @@
 //! Одна функция: `chudo_call("метод", "{аргументы JSON}")` → `{"ok": результат}` или `{"err": "текст"}`.
 //! Строку-результат освобождает `chudo_free`. Android пользуется UniFFI-обёрткой, а не этим файлом.
 
+use crate::menu::{self, MenuFilter, ResolvedFilter};
 use crate::model::{Lang, QueryKind};
 use crate::{barcode, graphql, guard, regions, shops, upc, urls};
 use serde::Deserialize;
@@ -27,6 +28,9 @@ struct Args {
     lang: Option<Lang>,
     product_id: i64,
     region: String,
+    jsons: Vec<String>,
+    filters: Vec<MenuFilter>,
+    resolved: Vec<ResolvedFilter>,
 }
 
 fn ok<T: serde::Serialize>(v: T) -> Value {
@@ -68,6 +72,19 @@ pub fn dispatch(method: &str, args_json: &str) -> Value {
         "shops_url" => ok(urls::shops_url(lang, a.product_id, &a.region)),
         "site_search_url" => ok(urls::site_search_url(lang, &a.query)),
         "upc_lookup_url" => ok(urls::upc_lookup_url(&a.barcode)),
+        // Меню каталогу сайту (веб і iPhone; Android — через UniFFI).
+        "home_url" => ok(urls::home_url(lang)),
+        "parse_site_menu" => ok(menu::parse_site_menu(&a.body)),
+        "menu_target" => ok(menu::menu_target(&a.input)),
+        "build_route_body" => ok(menu::build_route_body(&a.input)),
+        "parse_route_category" => menu::parse_route_category(&a.json).map(ok).unwrap_or_else(err),
+        "build_category_products_body" => ok(graphql::build_category_products_body(&a.code, a.page_size)),
+        "build_filter_options_body" => ok(menu::build_filter_options_body(&a.code)),
+        "resolve_menu_filters" => ok(menu::resolve_menu_filters(a.jsons, a.filters)),
+        "build_filtered_products_body" => {
+            ok(menu::build_filtered_products_body(&a.code, a.resolved, a.page_size))
+        }
+        "parse_total_count" => ok(menu::parse_total_count(&a.json)),
         _ => err(format!("unknown method: {method}")),
     }
 }
@@ -127,6 +144,28 @@ mod tests {
     fn errors_are_reported() {
         assert!(dispatch("parse_details", r#"{"json":"not json"}"#)["err"].is_string());
         assert!(dispatch("nope", "{}")["err"].as_str().unwrap().contains("unknown"));
+    }
+
+    #[test]
+    fn menu_methods_through_json() {
+        let t = dispatch("menu_target", r#"{"input":"konstruktory/f/seriya:lego-ninjago.html"}"#);
+        assert_eq!(t["ok"]["category"], "konstruktory.html");
+        assert_eq!(t["ok"]["filters"][0]["code"], "seriya");
+        let r = dispatch(
+            "resolve_menu_filters",
+            r#"{"jsons":["{}"],"filters":[{"code":"seriya","slugs":["x"]}]}"#,
+        );
+        assert!(r["ok"].is_null());
+        let b = dispatch(
+            "build_filtered_products_body",
+            r#"{"code":"Mjc=","resolved":[{"code":"seriya","values":["12"]}],"pageSize":60}"#,
+        );
+        assert!(b["ok"].as_str().unwrap().contains("seriya"));
+        assert!(dispatch("parse_site_menu", r#"{"body":"<html></html>"}"#)["ok"]
+            .as_array()
+            .unwrap()
+            .is_empty());
+        assert_eq!(dispatch("parse_total_count", r#"{"json":"{}"}"#)["ok"], serde_json::Value::Null);
     }
 
     #[test]

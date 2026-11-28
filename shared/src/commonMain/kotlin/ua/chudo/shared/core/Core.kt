@@ -20,6 +20,15 @@ import kotlinx.serialization.json.put
 @Serializable enum class QueryKind { EAN13, EAN8, ARTICLE, TEXT }
 @Serializable enum class BlockKind { CLOUDFLARE_CHALLENGE, FORBIDDEN, RATE_LIMITED }
 
+// Меню каталогу сайту (core/src/menu.rs).
+@Serializable data class MenuLink(val name: String, val path: String)
+@Serializable data class MenuGroup(val name: String, val path: String, val items: List<MenuLink>)
+@Serializable data class MenuSection(val name: String, val path: String, val popular: List<MenuLink>, val groups: List<MenuGroup>)
+@Serializable data class MenuFilter(val code: String, val slugs: List<String>)
+@Serializable data class MenuTarget(val category: String? = null, val filters: List<MenuFilter>)
+@Serializable data class ResolvedFilter(val code: String, val values: List<String>)
+@Serializable data class RouteCategory(val uid: String, val count: Int)
+
 @Serializable data class Price(val finalPrice: Double, val regularPrice: Double, val discountPercent: Double, val currency: String)
 
 @Serializable data class ProductSummary(
@@ -93,4 +102,23 @@ object Core {
     fun shopsUrl(productId: Long, region: String, lang: Lang = Lang.UA) = call("shops_url", args { put("lang", langArg(lang)); put("productId", productId); put("region", region) }, String.serializer())
     fun siteSearchUrl(query: String, lang: Lang = Lang.UA) = call("site_search_url", args { put("lang", langArg(lang)); put("query", query) }, String.serializer())
     fun upcLookupUrl(barcode: String) = call("upc_lookup_url", args { put("barcode", barcode) }, String.serializer())
+
+    fun homeUrl(lang: Lang = Lang.UA) = call("home_url", args { put("lang", langArg(lang)) }, String.serializer())
+    fun parseSiteMenu(html: String) = call("parse_site_menu", args { put("body", html) }, ListSerializer(MenuSection.serializer()))
+    fun menuTarget(path: String) = call("menu_target", args { put("input", path) }, MenuTarget.serializer())
+    fun buildRouteBody(url: String) = call("build_route_body", args { put("input", url) }, String.serializer())
+    fun parseRouteCategory(body: String) = call("parse_route_category", args { put("json", body) }, RouteCategory.serializer().nullable)
+    fun buildCategoryProductsBody(uid: String, pageSize: Int) = call("build_category_products_body", args { put("code", uid); put("pageSize", pageSize) }, String.serializer())
+    fun buildFilterOptionsBody(uid: String) = call("build_filter_options_body", args { put("code", uid) }, String.serializer())
+    fun resolveMenuFilters(bodies: List<String>, filters: List<MenuFilter>) = call(
+        "resolve_menu_filters",
+        args { put("jsons", json.encodeToJsonElement(ListSerializer(String.serializer()), bodies)); put("filters", json.encodeToJsonElement(ListSerializer(MenuFilter.serializer()), filters)) },
+        ListSerializer(ResolvedFilter.serializer()).nullable,
+    )
+    fun buildFilteredProductsBody(uid: String, filters: List<ResolvedFilter>, pageSize: Int) = call(
+        "build_filtered_products_body",
+        args { put("code", uid); put("resolved", json.encodeToJsonElement(ListSerializer(ResolvedFilter.serializer()), filters)); put("pageSize", pageSize) },
+        String.serializer(),
+    )
+    fun parseTotalCount(body: String) = call("parse_total_count", args { put("json", body) }, Int.serializer().nullable)
 }
