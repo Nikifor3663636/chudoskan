@@ -1,0 +1,194 @@
+package ua.chudo.shared.data
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+/** Товар із залишків мережі (1С): назва, код, артикул і кількість по складах «ЧО NN». */
+data class NetItem(val name: String, val code: String, val article: String, val q: Map<String, Double>) {
+    val total: Double get() = q.values.filter { it > 0 }.sum()
+}
+
+/** Склад мережі: назва, місто й прив'язаний магазин застосунку. */
+data class StoreDoc(val name: String, val city: String, val shopId: String?)
+
+/** Кількість у магазині мережі. */
+data class StoreQty(val code: String, val name: String, val qty: Double)
+
+/** Що показати співробітнику по товару із залишків мережі. */
+data class NetAvailability(
+    val barcode: String,
+    val item: NetItem,
+    /** Код свого магазину в 1С; `null` — магазин ще не прив'язано до складу. */
+    val ownCode: String?,
+    /** Кількість у своєму магазині (0 — немає); `null`, якщо свій код невідомий. */
+    val own: Double?,
+    /** Магазини того самого міста з кількістю > 0, за спаданням кількості. */
+    val city: List<StoreQty>,
+    val cityName: String?,
+    /** Коли завантажено залишки (timestamptz з бази, як є). */
+    val updatedAt: String?,
+)
+
+/** Рядок «Наявності в мережі»: магазин, місто, кількість; свій — з позначкою «ваш». */
+data class NetStoreRow(val code: String, val name: String, val city: String, val qty: Double, val own: Boolean)
+
+/** Місто-чип: назва й сума по місту. */
+data class NetCity(val name: String, val total: Double, val rows: List<NetStoreRow>)
+
+/** Рівень залишку: як на Android — немає / мало (≤ 2) / є. */
+enum class StockLevel { NONE, LOW, OK }
+
+fun stockLevel(quantity: Double) = when {
+    quantity <= 0 -> StockLevel.NONE
+    quantity <= 2 -> StockLevel.LOW
+    else -> StockLevel.OK
+}
+
+/** 3.0 → «3», 2.5 → «2,5». */
+fun qtyText(v: Double): String =
+    if (v == kotlin.math.floor(v)) v.toLong().toString() else v.toString().replace('.', ',')
+
+object NetworkAvailability {
+    /**
+     * Свій магазин — за кодом 1С; «магазини міста» — склади з тим самим city (без свого), кількість > 0,
+     * за спаданням кількості, при рівній — за кодом.
+     */
+    fun of(barcode: String, item: NetItem, ownCode: String?, stores: Map<String, StoreDoc>, updatedAt: String?): NetAvailability {
+        val cityName = ownCode?.let { stores[it]?.city }?.trim()?.takeIf { it.isNotEmpty() }
+        val city = if (cityName == null) emptyList() else item.q
+            .filter { (code, qty) -> code != ownCode && qty > 0 && stores[code]?.city?.trim().equals(cityName, ignoreCase = true) }
+            .map { (code, qty) -> StoreQty(code, stores[code]?.name?.ifBlank { null } ?: "ЧО $code", qty) }
+            .sortedWith(compareByDescending<StoreQty> { it.qty }.thenBy { it.code })
+        return NetAvailability(barcode, item, ownCode, ownCode?.let { item.q[it] ?: 0.0 }, city, cityName, updatedAt)
+    }
+
+    /** Код свого магазину: прив'язка stores.shop_id, інакше shops.code1c. */
+    fun ownCode(shopId: String, stores: Map<String, StoreDoc>, code1C: String?): String? =
+        stores.entries.firstOrNull { it.value.shopId == shopId && shopId.isNotEmpty() }?.key ?: code1C?.trim()?.ifEmpty { null }
+
+    /**
+     * Міста з магазинами, де товар є (свій магазин — завжди, навіть з нулем).
+     * Своє місто першим, далі за кількістю; у місті свій магазин зверху, потім за спаданням.
+     */
+    fun cities(item: NetItem, stores: Map<String, StoreDoc>, ownCode: String?, ownName: String): List<NetCity> {
+        val codes = (stores.keys + item.q.filter { (code, qty) -> qty > 0 || code == ownCode }.keys).distinct()
+        val rows = codes.map { code ->
+            val doc = stores[code]
+            NetStoreRow(
+                code,
+                if (code == ownCode && ownName.isNotBlank()) ownName else doc?.name?.ifBlank { null } ?: "ЧО $code",
+                doc?.city?.trim()?.ifEmpty { null } ?: "Інше", item.q[code] ?: 0.0, code == ownCode,
+            )
+        }.toMutableList()
+        if (ownCode != null && rows.none { it.own }) {
+            rows += NetStoreRow(ownCode, ownName.ifBlank { "ЧО $ownCode" }, stores[ownCode]?.city?.trim()?.ifEmpty { null } ?: "Інше", 0.0, true)
+        }
+        return rows.groupBy { it.city.lowercase() }.map { (_, list) ->
+            NetCity(
+                list.first().city,
+                list.sumOf { it.qty },
+                list.sortedWith(compareByDescending<NetStoreRow> { it.own }.thenByDescending { it.qty }.thenBy { it.code }),
+            )
+        }.sortedWith(compareByDescending<NetCity> { c -> c.rows.any { it.own } }.thenByDescending { it.total }.thenBy { it.name })
+    }
+
+    private val cityGenitive = mapOf(
+        "Київ" to "Києва", "Миколаїв" to "Миколаєва", "Кривий Ріг" to "Кривого Рогу",
+        "Рівне" to "Рівного", "Тернопіль" to "Тернополя", "Суми" to "Сум", "Черкаси" to "Черкас",
+        "Чернівці" to "Чернівців", "Хмельницький" to "Хмельницького", "Кропивницький" to "Кропивницького",
+        "Біла Церква" to "Білої Церкви", "Запоріжжя" to "Запоріжжя",
+    )
+
+    /** «Одеса» → «Магазини Одеси»; для невідомих складених назв — «Магазини · Назва». */
+    fun shopsOfCity(city: String): String {
+        val c = city.trim()
+        cityGenitive[c]?.let { return "Магазини $it" }
+        if (c.isEmpty() || c.contains(' ')) return if (c.isEmpty()) "Магазини" else "Магазини · $c"
+        val g = when {
+            c.endsWith("ів") -> c.dropLast(2) + "ова"
+            c.endsWith("а") -> c.dropLast(1) + "и"
+            c.endsWith("я") -> c.dropLast(1) + "і"
+            c.endsWith("о") -> c.dropLast(1) + "а"
+            c.last() in "бвгґджзклмнпрстфхцчшщ" -> c + "а"
+            else -> return "Магазини · $c"
+        }
+        return "Магазини $g"
+    }
+
+    /**
+     * «2026-11-28T07:30:00.123+00:00» → «Залишки з 1С на 28.11, 09:30» у часі України,
+     * «… на сьогодні, 09:30», якщо [today] (рррр-мм-дд за Києвом) збігається.
+     * Зсув — [offsetMinutes] (Україна: +120 взимку, +180 влітку); невідомий формат — `null`.
+     */
+    fun stamp(updatedAt: String?, today: String?, offsetMinutes: Int): String? {
+        val m = Regex("""^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})""").find(updatedAt ?: return null) ?: return null
+        val (y, mo, d, h, mi) = m.destructured
+        // Переводимо UTC у місцевий час з переходом через добу.
+        val utcMinutes = h.toInt() * 60 + mi.toInt() + offsetMinutes
+        var day = d.toInt(); var month = mo.toInt(); var year = y.toInt()
+        val shift = utcMinutes.floorDiv(24 * 60)
+        val minutes = utcMinutes - shift * 24 * 60
+        if (shift > 0) {
+            day++
+            if (day > daysIn(year, month)) { day = 1; month++; if (month > 12) { month = 1; year++ } }
+        } else if (shift < 0) {
+            day--
+            if (day < 1) { month--; if (month < 1) { month = 12; year-- }; day = daysIn(year, month) }
+        }
+        fun two(n: Int) = n.toString().padStart(2, '0')
+        val time = "${two(minutes / 60)}:${two(minutes % 60)}"
+        val local = "$year-${two(month)}-${two(day)}"
+        return if (local == today) "Залишки з 1С на сьогодні, $time" else "Залишки з 1С на ${two(day)}.${two(month)}, $time"
+    }
+
+    private fun daysIn(year: Int, month: Int) = when (month) {
+        2 -> if (year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)) 29 else 28
+        4, 6, 9, 11 -> 30
+        else -> 31
+    }
+}
+
+// ---------- Рядки PostgREST ----------
+
+@Serializable
+data class StockRow(
+    val barcode: String,
+    val name: String = "",
+    val code: String = "",
+    val article: String = "",
+    val q: Map<String, Double> = emptyMap(),
+) {
+    fun item() = NetItem(name, code, article, q)
+}
+
+@Serializable
+data class StoreRow(
+    val code: String,
+    val name: String = "",
+    val city: String = "",
+    @SerialName("shop_id") val shopId: String? = null,
+) {
+    fun doc() = StoreDoc(name, city, shopId?.ifEmpty { null })
+}
+
+@Serializable
+data class MetaStockRow(@SerialName("updated_at") val updatedAt: String? = null)
+
+@Serializable
+data class ShopCodeRow(val id: String, val code1c: String? = null)
+
+/** Місцева дата «рррр-мм-дд» для моменту [epochMs] зі зсувом [offsetMinutes]. */
+fun localDate(epochMs: Long, offsetMinutes: Int): String {
+    val days = (epochMs + offsetMinutes * 60_000L).floorDiv(86_400_000L)
+    // Civil-from-days (Howard Hinnant).
+    val z = days + 719_468
+    val era = z.floorDiv(146_097L)
+    val doe = z - era * 146_097
+    val yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365
+    val doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+    val mp = (5 * doy + 2) / 153
+    val d = doy - (153 * mp + 2) / 5 + 1
+    val m = if (mp < 10) mp + 3 else mp - 9
+    val y = yoe + era * 400 + if (m <= 2) 1 else 0
+    return "$y-${m.toString().padStart(2, '0')}-${d.toString().padStart(2, '0')}"
+}

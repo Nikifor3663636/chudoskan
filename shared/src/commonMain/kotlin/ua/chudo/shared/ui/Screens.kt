@@ -71,6 +71,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
@@ -115,7 +116,7 @@ private fun money(v: Double): String {
 }
 
 @Composable
-private fun PriceLine(price: Price?, big: Boolean = false) {
+internal fun PriceLine(price: Price?, big: Boolean = false) {
     if (price == null) { Text("Ціна недоступна", color = OutOfStockGrey); return }
     Row(verticalAlignment = Alignment.Bottom) {
         Text(money(price.finalPrice), style = if (big) PriceStyle else MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
@@ -196,7 +197,7 @@ fun HomeScreen(nav: Navigator) {
     val history by graph.prefs.history.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     var pickRegion by remember { mutableStateOf(false) }
-    fun submit() { if (query.isNotBlank()) nav.go(Screen.Results(query.trim())) }
+    fun submit() { if (query.isNotBlank()) nav.go(if (isBarcode(query)) Screen.ScanResult(query.trim()) else Screen.Results(query.trim())) }
 
     LazyColumn(
         Modifier.fillMaxSize().safeDrawingPadding(),
@@ -293,7 +294,7 @@ fun ScanScreen(nav: Navigator, onCode: ((String) -> Unit)? = null) {
             onCode = { code ->
                 if (!done) {
                     done = true
-                    if (onCode != null) onCode(code) else nav.replace(Screen.Results(code))
+                    if (onCode != null) onCode(code) else nav.replace(Screen.ScanResult(code))
                 }
             },
             onUnavailable = { error = it },
@@ -496,6 +497,16 @@ fun ProductScreen(urlKey: String, barcode: String?, nav: Navigator, scanned: Str
             error = if (e.isNetworkFailure()) "Немає мережі, а цей товар на телефоні ще не відкривали. Знайдіть його в залишках магазину або спробуйте з інтернетом." else e.uiMessage()
         }
     }
+    val employee = LocalEmployee.current
+    var net by remember { mutableStateOf<ua.chudo.shared.data.NetAvailability?>(null) }
+    // Залишки 1С: один запит за штрихкодом (без нього — за артикулом із сайту).
+    LaunchedEffect(product?.id) {
+        val p = product ?: return@LaunchedEffect
+        if (employee == null || !graph.stock.available) return@LaunchedEffect
+        val bc = scanned ?: barcode
+        net = optional { bc?.let { graph.stock.byBarcode(employee.shopId, it) } }
+            ?: p.article?.let { a -> optional { graph.stock.byArticle(employee.shopId, a) } }
+    }
     LaunchedEffect(product?.id, region.code, savedAt) {
         val p = product ?: return@LaunchedEffect
         shops = null; shopsError = false
@@ -537,6 +548,13 @@ fun ProductScreen(urlKey: String, barcode: String?, nav: Navigator, scanned: Str
                         items(p.images) { img ->
                             AsyncImage(img, p.name, Modifier.height(180.dp).aspectRatio(1f).clip(MaterialTheme.shapes.large).background(Color.White), contentScale = ContentScale.Fit)
                         }
+                    }
+                }
+                net?.let { n ->
+                    n.own?.let { own -> item { OwnStockCard(own) } }
+                    item { CityStores(n, employee?.shop.orEmpty()) }
+                    graph.stock.stamp(n.updatedAt)?.let { s ->
+                        item { Text(s, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
                 }
                 if (barcode != null) item {

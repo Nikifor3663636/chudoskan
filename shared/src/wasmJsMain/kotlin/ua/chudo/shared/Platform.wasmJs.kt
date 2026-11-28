@@ -105,3 +105,7 @@ actual fun BarcodeScannerView(modifier: Modifier, onCode: (String) -> Unit, onUn
 private external fun jsFormatDateTime(ms: Double): String
 
 actual fun formatDateTime(epochMs: Long): String = jsFormatDateTime(epochMs.toDouble())
+@JsFun("() => -new Date().getTimezoneOffset()")
+private external fun jsOffsetMinutes(): Int
+
+actual fun localOffsetMinutes(): Int = jsOffsetMinutes()

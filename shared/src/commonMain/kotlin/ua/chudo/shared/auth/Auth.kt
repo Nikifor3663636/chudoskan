@@ -266,7 +266,26 @@ class AuthRepository(private val http: HttpClient, private val kv: KeyValueStore
     // ---------- Supabase (PostgREST з Firebase ID token) ----------
 
     val hasHighlights get() = supabase
+    val isSupabase get() = supabase
     private val supabase get() = FirebaseConfig.BACKEND == "supabase"
+
+    /** GET PostgREST від імені співробітника: [path] — «таблиця?select=…&поле=eq.…». Помилка — [AuthException]. */
+    suspend fun supabaseGet(path: String): String {
+        val r = rest("GET", path)
+        if (r.status.value !in 200..299) throw AuthException("HTTP_${r.status.value}")
+        return r.bodyAsText()
+    }
+
+    /** Виклик функції бази `rpc/{name}`; повертає тіло відповіді. */
+    suspend fun supabaseRpc(name: String, params: JsonObject): String {
+        val r = rest("POST", "rpc/$name", params)
+        if (r.status.value !in 200..299) throw AuthException(rpcError(r.bodyAsText()) ?: "HTTP_${r.status.value}")
+        return r.bodyAsText()
+    }
+
+    private fun rpcError(text: String): String? = runCatching {
+        json.parseToJsonElement(text).jsonObject["message"]?.jsonPrimitive?.contentOrNull
+    }.getOrNull()
 
     suspend fun productHighlights(barcode: String?, article: String?): List<ProductHighlight> =
         readHighlights("product_highlights_for", buildJsonObject {
