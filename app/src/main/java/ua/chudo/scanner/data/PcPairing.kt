@@ -69,13 +69,13 @@ class PcRepository(private val db: FirebaseFirestore) {
             return pcName
         } catch (e: FirebaseFirestoreException) {
             if (e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
-                throw PcPairingException("Немає прав підключати комп'ютер до цього магазину (потрібен адмін магазину або мережі).")
+                throw PcPairingException("Немає прав підключати комп'ютер до цього магазину (потрібен підтверджений співробітник цього магазину).")
             }
             throw e
         }
     }
 
-    /** Supabase: код читає лише адмін (device_pairing_get); devices створює RPC device_pair (і пише журнал). */
+    /** Supabase: код читає підтверджений співробітник (device_pairing_get); devices створює RPC device_pair (і пише журнал). */
     private suspend fun pairSupabase(employee: Employee, code: String): String {
         val p = ua.chudo.scanner.print.SupabasePrint.pairing(code)
         PcPairing.pairingError(p != null, p?.let { "ok" }, p?.expiresAt?.let(::parseTime), Date())?.let { throw PcPairingException(it) }
@@ -84,7 +84,7 @@ class PcRepository(private val db: FirebaseFirestore) {
         } catch (e: io.github.jan.supabase.postgrest.exception.PostgrestRestException) {
             throw when {
                 e.message?.contains("not allowed") == true || e.code == "42501" ->
-                    PcPairingException("Немає прав підключати комп'ютер до цього магазину (потрібен адмін магазину або мережі).")
+                    PcPairingException("Немає прав підключати комп'ютер до цього магазину (потрібен підтверджений співробітник цього магазину).")
                 e.message?.contains("expired") == true -> PcPairingException("Код минув — у вікні програми вже новий код.")
                 else -> e
             }
