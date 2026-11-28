@@ -200,7 +200,9 @@ select ok(tests.ok($$select * from device_pairing_get('123456')$$), 'код чи
 select tests.login('sup');
 select ok(tests.ok($$select * from device_pairing_get('123456')$$), 'код читає sup');
 select tests.login('emp22');
-select ok(tests.no($$select * from device_pairing_get('123456')$$), 'співробітник код не читає');
+select ok(tests.ok($$select * from device_pairing_get('123456')$$), 'співробітник читає код ПК (підключає Godex)');
+select tests.login('new22');
+select ok(tests.no($$select * from device_pairing_get('123456')$$), 'непідтверджений код не читає');
 select tests.login('adm22');
 select ok(tests.no($$select * from device_pairing$$), 'список кодів адміну закритий');
 select ok(tests.no($$update device_pairing set pc_name = 'x' where code = '123456'$$), 'код не змінюється');
@@ -216,7 +218,10 @@ select ok(tests.no($$select device_pair('999999', '22')$$), 'без коду —
 select ok(tests.no($$select device_pair('654321', '22')$$), 'минулий код не підходить');
 select ok(tests.no($$select device_pair('777777', '62')$$), 'adm22 не підключає ПК до ЧО 62');
 select tests.login('emp22');
-select ok(tests.no($$select device_pair('123456', '22')$$), 'співробітник не підключає ПК');
+select ok(tests.ok($$select device_pair('123456', '22')$$), 'співробітник підключає ПК свого магазину');
+select ok(tests.no($$select device_pair('777777', '62')$$), 'співробітник ЧО 22 не підключає ПК до ЧО 62');
+select tests.login('new22');
+select ok(tests.no($$select device_pair('123456', '22')$$), 'непідтверджений не підключає ПК');
 select tests.login('pcNew');
 select ok(tests.no($$select device_pair('123456', '22')$$), 'ПК не підключає сам себе');
 select tests.login('sup');
