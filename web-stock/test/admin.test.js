@@ -120,7 +120,7 @@ test('shop stats count approved staff and printers, city comes from the linked 1
 test('enrichRows reads extra data only for the current page', async () => {
   const calls = [];
   const tables = {
-    users: [{ shop_id: 's1', approved: true }], printers: [], stores: [],
+    users: [{ shop_id: 's1', approved: true }], printers: [], stores: [], shops: [{ id: 's1', address: 'ЧО 22 Одеса · ТРЦ' }],
     agents: [{ uid: 'pc1', online: true, last_seen: new Date().toISOString(), queue: 4 }],
   };
   const client = {
@@ -137,8 +137,10 @@ test('enrichRows reads extra data only for the current page', async () => {
   assert.deepEqual(calls.map(call => call[0]), ['users', 'printers', 'stores']);
   calls.length = 0;
   const printers = await enrichRows(client, 'printers', [
-    { transport: 'agent', agent_id: 'pc1' }, { transport: 'agent', agent_id: 'pc1' }, { transport: 'tcp' }]);
-  assert.deepEqual(calls, [['agents', 'uid', ['pc1']]]);
+    { shop_id: 's1', transport: 'agent', agent_id: 'pc1' }, { shop_id: 's1', transport: 'agent', agent_id: 'pc1' }, { shop_id: 's2', transport: 'tcp' }]);
+  assert.deepEqual(calls, [['agents', 'uid', ['pc1']], ['shops', 'id', ['s1', 's2']]]);
+  const shopColumn = adminSections.printers.columns.find(column => column.key === 'shop_id');
+  assert.deepEqual(printers.map(row => shopColumn.get(row)), ['ЧО 22 Одеса', 'ЧО 22 Одеса', 's2']);
   assert.equal(adminSections.printers.columns.find(column => column.key === 'queue').get(printers[0]), 4);
   assert.deepEqual(await enrichRows(client, 'products', [{ a: 1 }]), [{ a: 1 }]);
 });

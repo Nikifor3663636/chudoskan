@@ -22,7 +22,7 @@ export const adminSections = {
   },
   printers: {
     title: 'Принтери', sub: 'Мережеві принтери магазинів і Godex через комп’ютер', placeholder: 'Модель принтера', table: 'printers', search: 'model', order: 'shop_id', tie: 'id',
-    columns: [by('name', 'Назва'), by('model', 'Модель'), by('shop_id', 'Магазин'),
+    columns: [by('name', 'Назва'), by('model', 'Модель'), by('shop_id', 'Магазин', row => row.shop ?? row.shop_id),
       by('kind', 'Формат', row => row.kind === 'a4' ? 'A4' : '40×24'),
       by('transport', 'Підключення', row => TRANSPORTS[row.transport] ?? row.transport),
       extra('state', 'Стан', row => row.state?.text), extra('queue', 'Черга', row => row.state?.queue)],
@@ -171,11 +171,14 @@ export async function enrichRows(client, key, rows, now = Date.now()) {
   }
   if (key === 'printers' && rows.length) {
     const ids = [...new Set(rows.filter(row => row.transport === 'agent' && row.agent_id).map(row => row.agent_id))];
-    const agents = ids.length
-      ? data(await client.from('agents').select('uid,online,last_seen,queue,last_error').in('uid', ids))
-      : [];
+    const shopIds = [...new Set(rows.map(row => row.shop_id))];
+    const [agents, shops] = await Promise.all([
+      ids.length ? client.from('agents').select('uid,online,last_seen,queue,last_error').in('uid', ids).then(data) : [],
+      client.from('shops').select('id,address').in('id', shopIds).then(data),
+    ]);
     const byUid = new Map(agents.map(agent => [agent.uid, agent]));
-    return rows.map(row => ({ ...row, state: printerState(row, byUid.get(row.agent_id), now) }));
+    const shopName = new Map(shops.map(shop => [shop.id, shopLines(shop.address)[0]]));
+    return rows.map(row => ({ ...row, shop: shopName.get(row.shop_id) || row.shop_id, state: printerState(row, byUid.get(row.agent_id), now) }));
   }
   return rows;
 }
