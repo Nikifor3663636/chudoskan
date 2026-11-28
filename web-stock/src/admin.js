@@ -1,4 +1,6 @@
 const by = (key, label, get = row => row[key]) => ({ key, label, get });
+/** Колонка, якої немає в таблиці бази: значення додає enrichRows. */
+const extra = (key, label, get) => ({ ...by(key, label, get), virtual: true });
 const total = row => Object.values(row.q ?? {}).reduce((sum, qty) => sum + qty, 0);
 
 export const adminSections = {
@@ -6,9 +8,19 @@ export const adminSections = {
     title: 'Товари', sub: 'Назви й коди — з 1С, кількість — по всій мережі', placeholder: 'Назва товару', table: 'stock', search: 'name', order: 'barcode',
     columns: [by('name', 'Товар'), by('article', 'Артикул'), by('barcode', 'Штрихкод'), by('code', 'Код 1С'), by('q', 'У мережі', total)],
   },
+  // «Товари» з чипом «Акції» / «Новинки»: чинні списки з імпорту (product_highlights); у меню не показується.
+  highlights: {
+    title: 'Товари', sub: 'Чинні акції й новинки з імпорту 1С', placeholder: 'Назва товару', table: 'product_highlights',
+    search: 'name', order: 'name', tie: 'barcode', hidden: true,
+    columns: [by('name', 'Товар'), by('article', 'Артикул'), by('barcode', 'Штрихкод'), by('promo_price', 'Акційна ціна'),
+      extra('period', 'Період', periodText), extra('q', 'У мережі', row => (row.q == null ? null : total(row)))],
+    fields: ['kind', 'starts_on', 'ends_on'],
+  },
   shops: {
     title: 'Магазини', sub: 'Магазини мережі й склади 1С', placeholder: 'Адреса магазину', table: 'shops', search: 'address', order: 'id',
-    columns: [by('address', 'Адреса'), by('region', 'Регіон'), by('code1c', 'Склад 1С')],
+    columns: [by('address', 'Адреса'), extra('city', 'Місто'), by('code1c', 'Склад 1С'),
+      extra('staff', 'Співробітники'), extra('printers', 'Принтери')],
+    fields: ['id', 'region'],
   },
   staff: {
     title: 'Співробітники', placeholder: 'Ім’я, телефон, магазин', table: 'users', search: 'name', order: 'uid',
@@ -18,7 +30,11 @@ export const adminSections = {
   },
   printers: {
     title: 'Принтери', sub: 'Мережеві принтери магазинів і Godex через комп’ютер', placeholder: 'Модель принтера', table: 'printers', search: 'model', order: 'shop_id', tie: 'id',
-    columns: [by('name', 'Назва'), by('model', 'Модель'), by('kind', 'Формат', row => row.kind === 'a4' ? 'A4' : '40×24'), by('transport', 'Підключення')],
+    columns: [by('name', 'Назва'), by('model', 'Модель'), by('shop_id', 'Магазин', row => row.shop ?? row.shop_id),
+      by('kind', 'Формат', row => row.kind === 'a4' ? 'A4' : '40×24'),
+      by('transport', 'Підключення', row => TRANSPORTS[row.transport] ?? row.transport),
+      extra('state', 'Стан', row => row.state?.text), extra('queue', 'Черга', row => row.state?.queue)],
+    fields: ['id', 'agent_id', 'last_seen'],
   },
   devices: {
     title: "Комп'ютери", table: 'devices', search: 'name', order: 'uid',
@@ -44,6 +60,8 @@ export const adminSections = {
 
 export const PAGE_SIZE = 30;
 
+const TRANSPORTS = { tcp: 'Мережа', agent: 'Через комп’ютер', usb: 'USB' };
+
 function staffRole(row) {
   if (row.super_admin) return 'Адмін мережі';
   if (row.stock_admin) return 'Адмін залишків';
@@ -58,9 +76,23 @@ export function canViewSection(key, account) {
   return account.canImport || account.shopAdmin;
 }
 
+/** Чип «Акції» / «Новинки» у «Товари» читає іншу таблицю. */
+export function sectionKey(key, status = '') {
+  return key === 'products' && ['promo', 'new'].includes(status) ? 'highlights' : key;
+}
+
+/** «від 01.12 до 31.12», «до 31.12», «від 01.12»; дати з бази — РРРР-ММ-ДД. */
+export function periodText(row) {
+  const day = value => (/^\d{4}-\d{2}-\d{2}/.test(value ?? '') ? `${value.slice(8, 10)}.${value.slice(5, 7)}` : '');
+  const from = day(row.starts_on);
+  const to = day(row.ends_on);
+  return [from && `від ${from}`, to && `до ${to}`].filter(Boolean).join(' ') || 'Без строку';
+}
+
 export function adminQuery(client, key, search, offset, status = '') {
-  const section = adminSections[key];
-  let query = client.from(section.table).select([...section.columns.map(column => column.key), ...(section.fields ?? [])].join(','));
+  const section = adminSections[sectionKey(key, status)];
+  const keys = [...section.columns.filter(column => !column.virtual).map(column => column.key), ...(section.fields ?? [])];
+  let query = client.from(section.table).select([...new Set(keys)].join(','));
   if (search) {
     const pattern = '%' + search.replace(/[\\%_]/g, '\\$&') + '%';
     if (key === 'staff') {
@@ -70,6 +102,7 @@ export function adminQuery(client, key, search, offset, status = '') {
   }
   if (key === 'staff' && ['pending', 'approved'].includes(status)) query = query.eq('approved', status === 'approved');
   if (key === 'deviceAccess' && ['pending', 'approved', 'blocked'].includes(status)) query = query.eq('status', status);
+  if (sectionKey(key, status) === 'highlights') query = query.eq('kind', status);
   query = query.order(section.order, { ascending: !section.descending });
   if (section.tie) query = query.order(section.tie);
   return query.range(offset, offset + PAGE_SIZE);
@@ -104,4 +137,87 @@ export function toCsv(columns, rows) {
 export function commandMatches(items, query) {
   const q = String(query ?? '').trim().toLocaleLowerCase('uk');
   return q ? items.filter(item => item.label.toLocaleLowerCase('uk').includes(q)) : items;
+}
+
+/** Комп’ютер друку шле сигнал щохвилини; без сигналу 3 хв — вважаємо офлайн. */
+export const AGENT_STALE_MS = 3 * 60 * 1000;
+
+function ago(ms) {
+  const minutes = Math.max(1, Math.round(ms / 60000));
+  if (minutes < 60) return `${minutes} хв тому`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 48) return `${hours} год тому`;
+  return `${Math.round(hours / 24)} дн тому`;
+}
+
+/**
+ * Стан принтера для таблиці. Godex через комп’ютер — за сигналом програми «ЧудоСкан Друк» (agents);
+ * мережевий принтер — коли на ньому востаннє друкували з телефона (printers.last_seen).
+ */
+export function printerState(printer, agent, now = Date.now()) {
+  if (printer.transport === 'agent') {
+    if (!agent) return { kind: 'offline', text: 'Комп’ютер не підключено', queue: null };
+    const seen = Date.parse(agent.last_seen);
+    const fresh = agent.online === true && Number.isFinite(seen) && now - seen <= AGENT_STALE_MS;
+    const queue = Number.isFinite(agent.queue) ? agent.queue : null;
+    if (fresh) return { kind: agent.last_error ? 'error' : 'online', text: agent.last_error ? `Онлайн · ${agent.last_error}` : 'Онлайн', queue };
+    return { kind: 'offline', text: Number.isFinite(seen) ? `Офлайн · ${ago(now - seen)}` : 'Офлайн', queue };
+  }
+  const seen = Date.parse(printer.last_seen);
+  return { kind: 'network', text: Number.isFinite(seen) ? `Друкував ${ago(now - seen)}` : '—', queue: null };
+}
+
+/** Магазини: місто (зі складу 1С, інакше регіон), кількість активних співробітників і принтерів. */
+export function shopStats(shops, users, printers, stores) {
+  const tally = (list, ok = () => true) => list.reduce(
+    (map, row) => (ok(row) ? map.set(row.shop_id, (map.get(row.shop_id) ?? 0) + 1) : map), new Map());
+  const staff = tally(users, user => user.approved === true);
+  const devices = tally(printers);
+  const city = new Map(stores.filter(store => store.shop_id && store.city).map(store => [store.shop_id, store.city]));
+  return shops.map(shop => ({
+    ...shop, city: city.get(shop.id) || shop.region || '', staff: staff.get(shop.id) ?? 0, printers: devices.get(shop.id) ?? 0,
+  }));
+}
+
+/** Дочитує дані для віртуальних колонок розділу — лише для рядків поточної сторінки. */
+export async function enrichRows(client, key, rows, now = Date.now()) {
+  const data = response => { if (response.error) throw response.error; return response.data ?? []; };
+  if (key === 'shops' && rows.length) {
+    const ids = rows.map(row => row.id);
+    const [users, printers, stores] = await Promise.all([
+      client.from('users').select('shop_id,approved').in('shop_id', ids).then(data),
+      client.from('printers').select('shop_id').in('shop_id', ids).then(data),
+      client.from('stores').select('shop_id,city').in('shop_id', ids).then(data),
+    ]);
+    return shopStats(rows, users, printers, stores);
+  }
+  if (key === 'highlights' && rows.length) {
+    const barcodes = [...new Set(rows.map(row => row.barcode).filter(Boolean))];
+    const stock = barcodes.length ? data(await client.from('stock').select('barcode,q').in('barcode', barcodes)) : [];
+    const byBarcode = new Map(stock.map(item => [item.barcode, item.q]));
+    return rows.map(row => ({ ...row, q: byBarcode.get(row.barcode) ?? null }));
+  }
+  if (key === 'printers' && rows.length) {
+    const ids = [...new Set(rows.filter(row => row.transport === 'agent' && row.agent_id).map(row => row.agent_id))];
+    const shopIds = [...new Set(rows.map(row => row.shop_id))];
+    const [agents, shops] = await Promise.all([
+      ids.length ? client.from('agents').select('uid,online,last_seen,queue,last_error').in('uid', ids).then(data) : [],
+      client.from('shops').select('id,address').in('id', shopIds).then(data),
+    ]);
+    const byUid = new Map(agents.map(agent => [agent.uid, agent]));
+    const shopName = new Map(shops.map(shop => [shop.id, shopLines(shop.address)[0]]));
+    return rows.map(row => ({ ...row, shop: shopName.get(row.shop_id) || row.shop_id, state: printerState(row, byUid.get(row.agent_id), now) }));
+  }
+  return rows;
+}
+
+/**
+ * Підозріло малий звіт: товарів на ≥ 30% менше, ніж у попередньому завершеному завантаженні.
+ * uploads — завершені завантаження від нових до старих. Повертає відсоток або null.
+ */
+export function importDrop(uploads, threshold = 0.3) {
+  const [last, previous] = uploads ?? [];
+  if (!last || !previous || !(previous.rows_total > 0)) return null;
+  const drop = (previous.rows_total - last.rows_total) / previous.rows_total;
+  return drop >= threshold ? Math.round(drop * 100) : null;
 }

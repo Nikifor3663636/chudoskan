@@ -7,7 +7,9 @@ import {
   setDoc, startAfter, writeBatch,
 } from 'firebase/firestore';
 import { match, parseReport, plan, storesToWrite, StockFileError } from './report.js';
-import { adminQuery, adminSections, canViewSection, commandMatches, navCount, PAGE_SIZE, shopLines, toCsv } from './admin.js';
+import {
+  adminQuery, adminSections, canViewSection, sectionKey, commandMatches, enrichRows, importDrop, navCount, PAGE_SIZE, shopLines, toCsv,
+} from './admin.js';
 import { highlightReport } from './highlights.js';
 import { readXlsx } from './xlsx.js';
 import { loadSiteShops } from './siteShops.js';
@@ -329,6 +331,12 @@ async function homeView(note = '') {
   const meta = sb
     ? (await timed(sb.from('meta_stock').select('updatedAt:updated_at, updatedBy:updated_by, items, stores').maybeSingle(), READ_TIMEOUT, 'стан залишків').catch(() => null))?.data
     : (await timed(getDoc(doc(db, 'meta', 'stock')), READ_TIMEOUT, 'стан залишків').catch(() => null))?.data();
+  // Два останні завершені завантаження: чи не став звіт підозріло меншим.
+  const uploads = sb
+    ? (await timed(sb.from('stock_uploads').select('rows_total, changed, removed').eq('status', 'done')
+      .order('at', { ascending: false }).order('id', { ascending: false }).limit(2), READ_TIMEOUT, 'історія залишків').catch(() => null))?.data ?? []
+    : [];
+  const shrink = importDrop(uploads);
   if (!account || me !== account) return;
   importWorkspace('stock', 'Залишки мережі', `
     ${note ? `<div class="card" role="status">${note}</div>` : ''}
@@ -336,7 +344,8 @@ async function homeView(note = '') {
       <h2>Останній імпорт</h2>
       ${meta
         ? `<p><span class="dot ok"></span>Оновлено <b>${esc(when(meta.updatedAt))}</b>${meta.updatedBy ? `, ${esc(meta.updatedBy)}` : ''}</p>
-           <div class="stats"><div><b>${fmt(meta.items ?? 0)}</b><span>Товари</span></div><div><b>${fmt(meta.stores ?? 0)}</b><span>Магазини</span></div></div>`
+           <div class="stats"><div><b>${fmt(meta.items ?? 0)}</b><span>Товари</span></div><div><b>${fmt(meta.stores ?? 0)}</b><span>Магазини</span></div>${uploads[0] ? `<div><b>${fmt(uploads[0].changed ?? 0)}</b><span>Змінено</span></div><div><b>${fmt(uploads[0].removed ?? 0)}</b><span>Вилучено</span></div>` : ''}</div>
+           ${shrink ? `<div class="banner warn" role="status">${navIcon('clock')}<span><b>Товарів на ${shrink}% менше, ніж минулого разу.</b> Перевірте, чи у звіті 1С вибрані всі склади й повний період.</span></div>` : ''}`
         : '<p class="muted">Залишки ще не завантажувалися.</p>'}
     </div>
     <div class="card"><h2>Завантажити звіт</h2>
@@ -358,13 +367,15 @@ async function homeView(note = '') {
 }
 
 const STAFF_FILTERS = [['', 'Усі'], ['pending', 'Очікують'], ['approved', 'Активні']];
+const PRODUCT_FILTERS = [['', 'Усі'], ['promo', 'Акції'], ['new', 'Новинки']];
 
 async function adminView(key, search = '', offset = 0, status = '') {
-  const section = adminSections[key];
+  const section = adminSections[sectionKey(key, status)];
   if (!me || !canViewSection(key, me)) return;
   const staff = key === 'staff';
   const manageDevices = key === 'deviceAccess';
-  const filters = staff ? STAFF_FILTERS : manageDevices ? [...STAFF_FILTERS, ['blocked', 'Заблоковані']] : [];
+  const filters = staff ? STAFF_FILTERS : manageDevices ? [...STAFF_FILTERS, ['blocked', 'Заблоковані']]
+    : key === 'products' ? PRODUCT_FILTERS : [];
   const filterCount = value => staff ? { '': counts.staffAll, pending: counts.pending, approved: counts.approved }[value] : null;
   const pendingWord = n => n % 10 === 1 && n % 100 !== 11 ? 'анкета чекає' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'анкети чекають' : 'анкет чекають';
   const banner = staff && counts.pending && status !== 'pending'
@@ -392,7 +403,8 @@ async function adminView(key, search = '', offset = 0, status = '') {
     button.onclick = () => adminView(key, search, 0, button.dataset.filter);
   });
   try {
-    const rows = must(await timed(adminQuery(sb, key, search, offset, status), READ_TIMEOUT, section.title));
+    const rows = await timed(adminQuery(sb, key, search, offset, status).then(must).then(found => enrichRows(sb, sectionKey(key, status), found)),
+      READ_TIMEOUT, section.title);
     if (!result.isConnected) return;
     const cell = (column, row) => {
       const value = column.get(row);
@@ -415,19 +427,29 @@ async function adminView(key, search = '', offset = 0, status = '') {
         return `<span class="status-pill ${state}">${esc(value)}</span>`;
       }
       if (['at', 'paired_at', 'requested_at', 'seen_at'].includes(column.key)) return esc(when(value));
+      if (key === 'printers' && column.key === 'state') {
+        const pill = { online: 'approved', error: 'pending', offline: 'blocked', network: 'replaced' }[row.state.kind] ?? '';
+        return `<span class="status-pill ${pill}">${esc(value)}</span>`;
+      }
+      if (key === 'shops' && column.key === 'address') {
+        const [shopName, mall] = shopLines(value);
+        return `<div class="cell-2"><span>${esc(shopName)}</span>${mall ? `<small>${esc(mall)}</small>` : ''}</div>`;
+      }
       if (key === 'products' && column.key === 'name') {
         return `<div class="product-cell"><span class="thumb" aria-hidden="true">${navIcon('products')}</span><span class="cell-title">${esc(value)}</span></div>`;
       }
+      if (column.key === 'promo_price') return esc(new Intl.NumberFormat('uk-UA', { style: 'currency', currency: 'UAH' }).format(value));
       if (key === 'products' && column.key === 'q') return `${esc(fmt(value))} шт`;
       return esc(typeof value === 'number' ? fmt(value) : value);
     };
     const page = rows.slice(0, PAGE_SIZE);
     const columnClass = column => {
-      if (column.key === 'q') return 'num';
+      if (['q', 'staff', 'printers', 'queue', 'promo_price'].includes(column.key)) return 'num';
       if (['barcode', 'code', 'code1c'].includes(column.key)) return 'mono';
       return '';
     };
-    const columns = section.columns.filter(column => !manageDevices || column.key !== 'id');
+    const columns = section.columns.filter(column => (!manageDevices || column.key !== 'id')
+      && (status !== 'new' || column.key !== 'promo_price'));
     const canApproveStaff = staff && (me.superAdmin || me.shopAdmin);
     const rowButtons = row => {
       if (canApproveStaff) {
