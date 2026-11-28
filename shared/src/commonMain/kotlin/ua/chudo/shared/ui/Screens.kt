@@ -548,6 +548,10 @@ fun ProfileScreen(employee: Employee, nav: Navigator) {
             }
         }
         Text("Магазин змінює адміністратор.", Modifier.padding(start = 4.dp, top = 6.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if ((employee.admin || employee.superAdmin) && graph.auth.isSupabase) {
+            Spacer(Modifier.height(16.dp))
+            Button(onClick = { nav.go(Screen.MyShop) }, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("Мій магазин", fontSize = 17.sp) }
+        }
         Spacer(Modifier.height(16.dp))
         OfflineStockSection(employee.shopId)
         Spacer(Modifier.height(16.dp))

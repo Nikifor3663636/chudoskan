@@ -317,6 +317,22 @@ class AuthRepository(private val http: HttpClient, private val kv: KeyValueStore
         return r.bodyAsText()
     }
 
+    /** PATCH / POST у PostgREST від імені співробітника (RLS вирішує, що можна). */
+    suspend fun supabaseWrite(method: String, path: String, body: JsonObject) {
+        val r = rest(method, path, body)
+        if (r.status.value !in 200..299) throw AuthException(rpcError(r.bodyAsText()) ?: "HTTP_${r.status.value}")
+    }
+
+    /** Edge-функція Supabase (`functions/v1/{name}`) з токеном співробітника: код відповіді й тіло. */
+    suspend fun supabaseFunction(name: String, body: JsonObject): Pair<Int, String> {
+        val r = http.post("${FirebaseConfig.SUPABASE_URL}/functions/v1/$name") {
+            header("Authorization", "Bearer ${token()}")
+            header("Content-Type", "application/json")
+            setBody(body.toString())
+        }
+        return r.status.value to r.bodyAsText()
+    }
+
     /** Виклик функції бази `rpc/{name}`; повертає тіло відповіді. */
     suspend fun supabaseRpc(name: String, params: JsonObject): String {
         val r = rest("POST", "rpc/$name", params)
