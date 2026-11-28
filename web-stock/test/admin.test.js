@@ -241,3 +241,14 @@ test('last seen comes from staff_last_seen and its failure does not break the ta
   assert.equal(column.get({ uid: 'e1' }), null);
   assert.equal(column.get({ seen: null }), 'Не входив');
 });
+
+test('security sections show the phone model and IP', () => {
+  const keys = section => adminSections[section].columns.map(column => column.key);
+  assert.deepEqual(keys('deviceAccess').slice(0, 4), ['id', 'name', 'uid', 'device']);
+  assert.ok(keys('deviceAccess').includes('enforced'));
+  assert.equal(keys('security')[keys('security').indexOf('ip') + 1], 'device');
+  assert.deepEqual(keys('audit').slice(-2), ['ip', 'device']);
+  const enforced = adminSections.deviceAccess.columns.find(column => column.key === 'enforced');
+  assert.equal(enforced.get({ enforced: true }), 'Так');
+  assert.equal(enforced.get({ enforced: false }), 'Ні');
+});
