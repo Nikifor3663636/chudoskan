@@ -331,6 +331,12 @@ async function homeView(note = '') {
   const meta = sb
     ? (await timed(sb.from('meta_stock').select('updatedAt:updated_at, updatedBy:updated_by, items, stores').maybeSingle(), READ_TIMEOUT, 'стан залишків').catch(() => null))?.data
     : (await timed(getDoc(doc(db, 'meta', 'stock')), READ_TIMEOUT, 'стан залишків').catch(() => null))?.data();
+  // Два останні завершені завантаження: чи не став звіт підозріло меншим.
+  const uploads = sb
+    ? (await timed(sb.from('stock_uploads').select('rows_total, changed, removed').eq('status', 'done')
+      .order('at', { ascending: false }).order('id', { ascending: false }).limit(2), READ_TIMEOUT, 'історія залишків').catch(() => null))?.data ?? []
+    : [];
+  const shrink = importDrop(uploads);
   if (!account || me !== account) return;
   importWorkspace('stock', 'Залишки мережі', `
     ${note ? `<div class="card" role="status">${note}</div>` : ''}
@@ -338,7 +344,8 @@ async function homeView(note = '') {
       <h2>Останній імпорт</h2>
       ${meta
         ? `<p><span class="dot ok"></span>Оновлено <b>${esc(when(meta.updatedAt))}</b>${meta.updatedBy ? `, ${esc(meta.updatedBy)}` : ''}</p>
-           <div class="stats"><div><b>${fmt(meta.items ?? 0)}</b><span>Товари</span></div><div><b>${fmt(meta.stores ?? 0)}</b><span>Магазини</span></div></div>`
+           <div class="stats"><div><b>${fmt(meta.items ?? 0)}</b><span>Товари</span></div><div><b>${fmt(meta.stores ?? 0)}</b><span>Магазини</span></div>${uploads[0] ? `<div><b>${fmt(uploads[0].changed ?? 0)}</b><span>Змінено</span></div><div><b>${fmt(uploads[0].removed ?? 0)}</b><span>Вилучено</span></div>` : ''}</div>
+           ${shrink ? `<div class="banner warn" role="status">${navIcon('clock')}<span><b>Товарів на ${shrink}% менше, ніж минулого разу.</b> Перевірте, чи у звіті 1С вибрані всі склади й повний період.</span></div>` : ''}`
         : '<p class="muted">Залишки ще не завантажувалися.</p>'}
     </div>
     <div class="card"><h2>Завантажити звіт</h2>
