@@ -64,6 +64,10 @@ fun ActivityScreen(employee: Employee, onBack: () -> Unit, notifications: Boolea
     ActivityContent(events, readAt, notifications, onBack, onReadAll = { prefs.readNotifications(employee, System.currentTimeMillis()) })
 }
 
+/** Червона точка на дзвіночку: є сповіщення, новіші за «Прочитати всі». */
+fun hasUnreadNotifications(events: List<ShopActivity>, readAt: Long): Boolean =
+    notificationEvents(events).any { it.time > readAt }
+
 /** Що показуємо в «Сповіщеннях»: оновлення залишків і стан принтерів. */
 fun notificationEvents(events: List<ShopActivity>): List<ShopActivity> =
     events.filter { it.kind == ActivityKind.STOCK || it.kind == ActivityKind.PRINTER }

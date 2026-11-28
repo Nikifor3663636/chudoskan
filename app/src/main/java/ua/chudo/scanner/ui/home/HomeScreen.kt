@@ -3,6 +3,7 @@ package ua.chudo.scanner.ui.home
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -123,9 +124,14 @@ fun HomeScreen(
         stockAt?.let { app.prefs.addActivity(employee, ua.chudo.scanner.data.ActivityKind.STOCK, "Залишки оновлено", employee.shop, it.time) }
     }
 
+    val activityRevision by app.prefs.activityRevision.collectAsStateWithLifecycle()
+    val unread = remember(employee, activityRevision, stockAt) {
+        ua.chudo.scanner.ui.profile.hasUnreadNotifications(app.prefs.activities(employee), app.prefs.notificationsReadAt(employee))
+    }
     HomeContent(
         HomeUi(
             region = region.name,
+            unreadNotifications = unread,
             shop = employee.shop,
             stockAt = stockAt,
             query = query,
@@ -182,6 +188,8 @@ data class HomeUi(
     val cartTotal: Long? = null,
     /** «Доброго ранку, Олено» — вітання продавця на головній. */
     val greeting: String = "",
+    /** Червона точка на дзвіночку. */
+    val unreadNotifications: Boolean = false,
 )
 /** «Доступна нова версія 3.2.0 · Оновити» → завантаження з прогресом → системне встановлення. */
 @Composable
@@ -287,7 +295,17 @@ fun HomeContent(
                     HomeIcon(R.drawable.ic_redesign_chevron_down, 22)
                 }
                 IconButton(onClick = onNotifications, modifier = Modifier.size(56.dp)) {
-                    Icon(painterResource(R.drawable.ic_redesign_bell), "Сповіщення", Modifier.size(28.dp), tint = m.textSecondary)
+                    Box {
+                        Icon(
+                            painterResource(R.drawable.ic_redesign_bell),
+                            if (ui.unreadNotifications) "Сповіщення, є нові" else "Сповіщення",
+                            Modifier.size(28.dp), tint = m.textSecondary,
+                        )
+                        if (ui.unreadNotifications) Box(
+                            Modifier.align(Alignment.TopEnd).size(10.dp).background(m.danger, CircleShape)
+                                .border(1.5.dp, m.bg, CircleShape),
+                        )
+                    }
                 }
             }
             Column(Modifier.padding(horizontal = Mine.spacing16)) {
