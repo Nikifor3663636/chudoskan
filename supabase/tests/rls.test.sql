@@ -798,6 +798,11 @@ select is((select device from admin_log where action = 'origin-test'), 'Samsung 
 select set_config('request.headers', '{}', true);
 insert into admin_log (by_uid, action, target) values ('emp62', 'origin-none', 'emp62');
 select is((select ip from admin_log where action = 'origin-none'), null::inet, 'без сесії телефону IP порожній');
+select set_config('tests.seen62', (select last_seen_at from app.device_bindings where uid = 'emp62')::text, true);
+select tests.login('sup');
+select is((select seen_at from staff_last_seen(array['emp62'])), current_setting('tests.seen62')::timestamptz,
+  '«Останній вхід» — точний час останнього підтвердження телефону');
+reset role;
 update app.device_policy set enforce_all = false;
 delete from app.device_exempt;
 

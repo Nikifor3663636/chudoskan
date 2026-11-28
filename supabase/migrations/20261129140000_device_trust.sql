@@ -257,3 +257,19 @@ where app.firebase_ok() and app.is_super();
 
 revoke all on public.device_access from public, anon, authenticated;
 grant select on public.device_access to authenticated;
+
+-- ---------- «Останній вхід» у «Співробітники» (20261129130000_staff_block) ----------
+-- Подія session.allowed тепер пишеться раз на годину; точний час — у прив'язці телефону.
+create or replace function public.staff_last_seen(p_uids text[])
+returns table (uid text, seen_at timestamptz)
+language sql stable security definer set search_path = '' as $$
+  select u.uid,
+         greatest(
+           (select max(e.at) from public.security_events e
+            where e.by_uid = u.uid and e.action = 'session.allowed'),
+           (select max(b.last_seen_at) from app.device_bindings b where b.uid = u.uid))
+  from public.users u
+  where app.firebase_ok()
+    and u.uid = any (p_uids[1:50])
+    and app.can_manage(u.shop_id)
+$$;
