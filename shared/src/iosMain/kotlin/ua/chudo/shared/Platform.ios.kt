@@ -165,3 +165,18 @@ actual fun scanSignal(sound: Boolean, vibrate: Boolean) {
         platform.UIKit.UIImpactFeedbackGenerator(style = platform.UIKit.UIImpactFeedbackStyle.UIImpactFeedbackStyleHeavy).impactOccurred()
     }
 }
+
+private var brightnessBefore: Double? = null
+
+actual fun setMaxBrightness(on: Boolean) {
+    val screen = platform.UIKit.UIScreen.mainScreen
+    if (on) {
+        if (brightnessBefore == null) brightnessBefore = screen.brightness
+        screen.brightness = 1.0
+        platform.UIKit.UIApplication.sharedApplication.idleTimerDisabled = true
+    } else {
+        brightnessBefore?.let { screen.brightness = it }
+        brightnessBefore = null
+        platform.UIKit.UIApplication.sharedApplication.idleTimerDisabled = false
+    }
+}

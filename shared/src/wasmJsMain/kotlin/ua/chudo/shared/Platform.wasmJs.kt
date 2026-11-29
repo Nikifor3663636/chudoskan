@@ -143,3 +143,6 @@ private external fun jsScanSignal(sound: Boolean, vibrate: Boolean)
 
 /** Веб: «пік» 1,8 кГц через Web Audio; вібрація — де браузер її підтримує (Android Chrome). */
 actual fun scanSignal(sound: Boolean, vibrate: Boolean) = jsScanSignal(sound, vibrate)
+
+/** Браузер не змінює яскравість екрана. */
+actual fun setMaxBrightness(on: Boolean) = Unit

@@ -39,3 +39,6 @@ expect fun todayYmd(): Int
  * iOS — AVAudioPlayer + тактильний відгук, веб — Web Audio + navigator.vibrate.
  */
 expect fun scanSignal(sound: Boolean, vibrate: Boolean)
+
+/** «Показати касиру»: яскравість екрана на максимум, після — як було (як на Android). */
+expect fun setMaxBrightness(on: Boolean)

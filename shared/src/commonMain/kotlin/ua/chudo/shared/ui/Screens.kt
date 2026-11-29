@@ -1,5 +1,11 @@
 package ua.chudo.shared.ui
 
+import ua.chudo.shared.res.ic_redesign_external_link
+import ua.chudo.shared.res.ic_redesign_scan_barcode
+import ua.chudo.shared.res.ic_redesign_shopping_cart
+import ua.chudo.shared.res.ic_redesign_printer
+import ua.chudo.shared.res.ic_redesign_chevron_left
+
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.border
@@ -352,15 +358,15 @@ private fun SearchResults(result: LookupResult.Many, nav: Navigator) {
         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             LazyColumn(
                 modifier = if (split) Modifier.weight(0.42f) else Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                item { Text("Знайдено ${result.items.size}", style = MaterialTheme.typography.titleMedium) }
-                viaNote(result.via)?.let { note ->
-                    item { Text(note, style = MaterialTheme.typography.bodySmall) }
+                // Як на Android: «12 товарів», підказка, далі рядки на всю ширину.
+                item {
+                    Text(goodsCount(result.items.size), Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    viaNote(result.via)?.let { note -> Text(note, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp), style = MaterialTheme.typography.bodySmall) }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
                 items(result.items, key = { it.id }) { product ->
-                    ProductCard(product) {
+                    ResultRow(product, selected = split && product.urlKey == selected) {
                         if (split) selected = product.urlKey
                         else nav.go(Screen.Product(product.urlKey, barcode))
                     }
@@ -455,87 +461,114 @@ fun ProductScreen(urlKey: String, barcode: String?, nav: Navigator, scanned: Str
         runCatching { graph.repo.shops(p.id, region.code) }.onSuccess { shops = it }.onFailure { shopsError = true }
     }
 
-    Column(if (embedded) Modifier.fillMaxSize() else Modifier.fillMaxSize().safeDrawingPadding()) {
-        if (embedded) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Картка товару", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                product?.let { p -> IconButton(onClick = { openUrl(Core.productUrl(p.urlKey, p.urlSuffix)) }) { Icon(Icons.AutoMirrored.Rounded.OpenInNew, "На сайті") } }
+    val c = MaterialTheme.colorScheme
+    val seesNetwork = employee != null && NetworkAvailability.seesNetwork(employee)
+    Column(if (embedded) Modifier.fillMaxSize().background(c.background) else Modifier.fillMaxSize().background(c.background).safeDrawingPadding()) {
+        // Верхня панель як на Android: «Назад», праворуч «На сайті» і «Сканувати».
+        Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (!embedded) IconButton(onClick = { nav.back() }, modifier = Modifier.size(48.dp)) {
+                Icon(painterResource(Res.drawable.ic_redesign_chevron_left), "Назад", Modifier.size(24.dp), tint = c.onSurfaceVariant)
             }
-        } else TopBar(product?.name ?: "Товар", onBack = { nav.back() }) {
-            product?.let { p -> IconButton(onClick = { openUrl(Core.productUrl(p.urlKey, p.urlSuffix)) }) { Icon(Icons.AutoMirrored.Rounded.OpenInNew, "На сайті") } }
+            Spacer(Modifier.weight(1f))
+            product?.let { p ->
+                IconButton(onClick = { openUrl(Core.productUrl(p.urlKey, p.urlSuffix)) }, modifier = Modifier.size(48.dp)) {
+                    Icon(painterResource(Res.drawable.ic_redesign_external_link), "На сайті", Modifier.size(20.dp), tint = c.onSurfaceVariant)
+                }
+            }
+            if (!embedded) IconButton(onClick = { nav.go(Screen.Scan) }, modifier = Modifier.size(48.dp)) {
+                Icon(painterResource(Res.drawable.ic_redesign_scan_barcode), "Сканувати", Modifier.size(20.dp), tint = c.onSurfaceVariant)
+            }
         }
         val p = product
         when {
             error != null -> Message(Icons.Rounded.SearchOff, "Не вдалося завантажити товар", error!!, "Спробувати ще" to { attempt++ })
             p == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            else -> LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                item { OfflineBanner() }
-                savedAt?.let { at ->
-                    item { Text("Збережена картка від ${ua.chudo.shared.formatDateTime(at)} — ціна й наявність на сайті могли змінитися.", style = MaterialTheme.typography.bodySmall) }
-                }
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(p.name, style = MaterialTheme.typography.titleLarge)
-                        OwnShopLine(p.article)
-                        highlights.forEach { highlight ->
-                            Text(highlight.label, color = MaterialTheme.colorScheme.primary)
+            else -> {
+                LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = 4.dp)) {
+                    item { OfflineBanner() }
+                    savedAt?.let { at ->
+                        item { Text("Збережена картка від ${ua.chudo.shared.formatDateTime(at)} — ціна й наявність на сайті могли змінитися.", Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall) }
+                    }
+                    // Галерея на всю ширину зі знижкою й «Новинка».
+                    item { ProductGallery(p.images, p.price?.discountPercent ?: 0.0, highlights.any { it.kind == "new" }) }
+                    item {
+                        Column(Modifier.fillMaxWidth().background(c.surface).padding(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 16.dp)) {
+                            p.categories.lastOrNull()?.let { Text(it, Modifier.padding(bottom = 6.dp), fontSize = 12.sp, color = c.onSurfaceVariant) }
+                            Text(p.name, fontSize = 18.sp, lineHeight = 23.4.sp, fontWeight = FontWeight.SemiBold)
+                            ProductCodes(p.article, scanned ?: barcode ?: net?.barcode, net?.item?.code)
+                            ProductPrice(p)
+                            highlights.firstOrNull { it.kind == "promo" }?.let { promo -> Text(promo.label, Modifier.padding(top = 4.dp), fontSize = 13.sp, color = c.error) }
                         }
-                        p.article?.let { Text("Артикул: $it", color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                        PriceLine(p.price, big = true)
-                        StockBadge(p.stock)
+                        HorizontalDivider(color = c.outlineVariant)
                     }
-                }
-                // «Цінник» — як на Android: ціна й назва з сайту, штрихкод, код і артикул з 1С.
-                item {
-                    AppButton(onClick = { printing = true }, modifier = Modifier.fillMaxWidth()) { Text("Цінник", fontSize = 17.sp) }
-                }
-                if (p.images.isNotEmpty()) item {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(p.images) { img ->
-                            AsyncImage(img, p.name, Modifier.height(180.dp).aspectRatio(1f).clip(MaterialTheme.shapes.large).background(Color.White), contentScale = ContentScale.Fit)
+                    val own = net?.own
+                    if (own != null) item { OwnStockCard(own, Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp)) }
+                    else item { SiteAvailability(p.stock) }
+                    if (seesNetwork) net?.let { n -> item { Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { CityStores(n, employee!!.shop) } } }
+                    if (barcode != null && !remembered) item {
+                        Surface(Modifier.padding(horizontal = 16.dp).padding(top = 14.dp), shape = RoundedCornerShape(20.dp), color = c.primaryContainer) {
+                            Column(Modifier.padding(16.dp)) {
+                                Text("Це той товар?", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                                Text("Штрихкод $barcode знайшли через відкриту базу. Запам'ятай — наступного разу товар відкриється одразу.", Modifier.padding(top = 4.dp), fontSize = 14.sp, lineHeight = 20.sp, color = c.onSurfaceVariant)
+                                Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    AppButton(onClick = { graph.prefs.rememberBarcode(barcode, p.urlKey); remembered = true }) { Text("Запам'ятати") }
+                                    AppOutlinedButton(onClick = { remembered = true }) { Text("Ні") }
+                                }
+                            }
                         }
                     }
-                }
-                net?.let { n ->
-                    n.own?.let { own -> item { OwnStockCard(own) } }
-                    if (employee != null && NetworkAvailability.seesNetwork(employee)) item { CityStores(n, employee.shop) }
-                    graph.stock.stamp(n.updatedAt)?.let { s ->
-                        item { Text(s, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    // Наявність у магазинах міста — лише тим, хто бачить залишки мережі (як на Android).
+                    if (seesNetwork) {
+                        item {
+                            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("Наявність за даними сайту", Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.onSurfaceVariant)
+                                AppAssistChip(onClick = { pickRegion = true }, label = { Text(region.name) }, leadingIcon = { Icon(Icons.Rounded.LocationOn, null, Modifier.size(18.dp)) })
+                            }
+                        }
+                        val list = shops
+                        when {
+                            shopsError -> item { Text(if (!ua.chudo.shared.data.deviceOnline() || savedAt != null) "Без мережі наявність у магазинах міста недоступна." else "Не вдалося завантажити наявність.", Modifier.padding(horizontal = 16.dp), color = c.error) }
+                            list == null -> item { CircularProgressIndicator(Modifier.padding(16.dp).size(28.dp)) }
+                            list.isEmpty() -> item { Text("У цьому місті магазинів не знайдено.", Modifier.padding(horizontal = 16.dp)) }
+                            else -> items(list.sortedByDescending { it.available }) { s ->
+                                Row(Modifier.fillMaxWidth().background(c.surface).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.size(10.dp).background(if (s.available) InStockGreen else OutOfStockGrey, CircleShape))
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(s.address, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                                    Text(if (s.available) "є" else "немає", color = if (s.available) InStockGreen else OutOfStockGrey, style = MaterialTheme.typography.bodySmall)
+                                }
+                                HorizontalDivider(color = c.outlineVariant)
+                            }
+                        }
                     }
-                }
-                if (barcode != null) item {
-                    if (remembered) Text("Штрихкод $barcode прив'язано до цього товару ✓", color = InStockGreen, style = MaterialTheme.typography.bodySmall)
-                    else AppOutlinedButton(onClick = { graph.prefs.rememberBarcode(barcode, p.urlKey); remembered = true }) { Text("Запам'ятати штрихкод $barcode") }
-                }
-                item {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Наявність у магазинах", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                        AppAssistChip(onClick = { pickRegion = true }, label = { Text(region.name) }, leadingIcon = { Icon(Icons.Rounded.LocationOn, null, Modifier.size(18.dp)) })
-                    }
-                }
-                val list = shops
-                when {
-                    shopsError -> item {
+                    if (p.description.isNotBlank()) item { ProductDescription(p.description) }
+                    item {
                         Text(
-                            if (!ua.chudo.shared.data.deviceOnline() || savedAt != null) "Без мережі наявність у магазинах міста недоступна."
-                            else "Не вдалося завантажити наявність.",
-                            color = MaterialTheme.colorScheme.error,
+                            listOfNotNull("Ціна й опис — із сайту мережі.", net?.let { graph.stock.stamp(it.updatedAt) }?.let { "$it." }).joinToString(" "),
+                            Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp), fontSize = 12.sp, color = c.onSurfaceVariant,
                         )
                     }
-                    list == null -> item { CircularProgressIndicator(Modifier.size(28.dp)) }
-                    list.isEmpty() -> item { Text("У цьому місті магазинів не знайдено.") }
-                    else -> items(list.sortedByDescending { it.available }) { s ->
-                        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(10.dp).background(if (s.available) InStockGreen else OutOfStockGrey, CircleShape))
-                            Spacer(Modifier.width(10.dp))
-                            Text(s.address, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                            Text(if (s.available) "є" else "немає", color = if (s.available) InStockGreen else OutOfStockGrey, style = MaterialTheme.typography.bodySmall)
+                }
+                // Дії внизу, як на Android: «У кошик» і «Друкувати цінник».
+                Column(Modifier.fillMaxWidth().background(c.surface)) {
+                    HorizontalDivider(color = c.outlineVariant)
+                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Surface(
+                            onClick = { graph.cart.add(scanned ?: barcode ?: net?.barcode ?: "site:${p.urlKey}"); nav.go(Screen.Cart) },
+                            modifier = Modifier.weight(1f).height(ButtonHeight), shape = RoundedCornerShape(50), color = c.primaryContainer, contentColor = c.onPrimaryContainer,
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(painterResource(Res.drawable.ic_redesign_shopping_cart), null, Modifier.size(22.dp))
+                                Text("У кошик", style = MaterialTheme.typography.titleMedium)
+                            }
+                        }
+                        Surface(onClick = { printing = true }, modifier = Modifier.weight(1.4f).height(ButtonHeight), shape = RoundedCornerShape(50), color = c.primary, contentColor = c.onPrimary) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(painterResource(Res.drawable.ic_redesign_printer), null, Modifier.size(22.dp))
+                                Text("Друкувати цінник", style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                            }
                         }
                     }
-                }
-                if (p.description.isNotBlank()) item {
-                    Text("Опис", style = MaterialTheme.typography.titleMedium)
-                    Text(p.description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -591,6 +624,8 @@ fun ProfileScreen(employee: Employee, nav: Navigator) {
         }
         ProfileSection("Робота")
         ProfileGroup {
+            ProfileRow(Res.drawable.ic_redesign_printer, "Принтери", "Brother магазину, тестовий цінник") { nav.go(Screen.Printers) }
+            ProfileDivider()
             if ((employee.admin || employee.superAdmin) && graph.auth.isSupabase) {
                 ProfileRow(Res.drawable.ic_redesign_users, "Мій магазин", "Співробітники, запити") { nav.go(Screen.MyShop) }
                 ProfileDivider()
