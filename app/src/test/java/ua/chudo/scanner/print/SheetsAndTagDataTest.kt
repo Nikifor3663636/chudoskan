@@ -116,6 +116,12 @@ class SheetsAndTagDataTest {
         assertEquals("BOC022446", item.code)
     }
 
+    @Test fun oneCArticleWithoutPhotoFile() {
+        assertEquals("42233", TagData.merge(site, oneC.copy(article = "42233, BOC354839.jpg")).article)
+        // У 1С лише фото — артикул із сайту.
+        assertEquals("10954-S", TagData.merge(site.copy(article = "10954-S"), oneC.copy(article = ", BOC329894.jpg")).article)
+    }
+
     @Test fun siteArticleWhen1CHasNone() {
         val t = TagData.merge(site.copy(article = "10954-S"), oneC.copy(article = ""), null)
         assertEquals("10954-S", t.article)

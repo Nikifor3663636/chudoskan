@@ -1,6 +1,7 @@
 package ua.chudo.scanner.print
 
 import kotlin.math.roundToLong
+import ua.chudo.scanner.data.cleanArticle
 
 /** Товар для ценника. Пустые поля на ценнике не печатаются. */
 data class LabelItem(
@@ -109,6 +110,7 @@ fun requirePrices(items: List<LabelItem>) {
 /**
  * Дані цінника з двох джерел. 1С має пріоритет для штрихкоду, коду й артикула (як у 1С);
  * назва — з сайту, а якщо товару на сайті немає — з 1С; ціна й стара ціна — лише з сайту.
+ * Артикул 1С — без назви файлу фото («42233, BOC354839.jpg» → «42233»).
  */
 object TagData {
     data class Site(val name: String, val article: String?, val price: Double?, val oldPrice: Double?)
@@ -118,7 +120,7 @@ object TagData {
         name = site?.name?.trim()?.ifEmpty { null } ?: oneC?.name?.trim().orEmpty(),
         price = site?.price?.let(::formatPrice).orEmpty(),
         oldPrice = site?.takeIf { s -> s.price != null && s.oldPrice != null && s.oldPrice > s.price + 0.001 }?.oldPrice?.let(::formatPrice).orEmpty(),
-        article = oneC?.article?.trim()?.ifEmpty { null } ?: site?.article?.trim().orEmpty(),
+        article = oneC?.article?.let(::cleanArticle)?.trim()?.ifEmpty { null } ?: site?.article?.trim().orEmpty(),
         barcode = oneC?.barcode?.ifEmpty { null } ?: scannedBarcode.orEmpty(),
         code = oneC?.code?.trim().orEmpty(),
     )

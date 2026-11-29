@@ -131,6 +131,8 @@ data class PrintSheetUi(
     val items: Int = 1,
     /** Альбомний аркуш для A4-шаблону (для етикетки 40×24 не показуємо). */
     val landscape: Boolean = Template.TAG_68x38.defaultLandscape,
+    /** Штрихкод, код 1С і артикул ще підтягуються — друкувати рано, цінник вийде неповний. */
+    val preparing: Boolean = false,
 )
 
 /** Друк цінника: формат, кількість і локальний вибір принтера. */
@@ -146,6 +148,7 @@ fun PrintSheet(
     onDismiss: () -> Unit,
     openSheetPreview: Boolean = false,
     inline: Boolean = false,
+    preparing: Boolean = false,
     onBusy: (Boolean) -> Unit = {},
     onDone: (String) -> Unit,
 ) {
@@ -181,7 +184,7 @@ fun PrintSheet(
     val single = tags.size == 1
     val canPromo = items.any { it.canPromo }
     fun print(override: PrinterRecord? = null) {
-        if (busy) return
+        if (busy || preparing) return
         busy = true
         onBusy(true)
         error = null
@@ -220,7 +223,7 @@ fun PrintSheet(
                 promo = promo && canPromo,
                 oldPrice = when { single && item.canPromo -> PriceFormat.tag(item.oldPrice!!).first; !single && canPromo -> ""; else -> null },
                 qty = qty, printer = line, busy = busy, error = error, alternative = alternative?.displayName,
-                landscape = landscape,
+                landscape = landscape, preparing = preparing,
             ),
             scroll = !inline,
             preview = { PrintPreview(items, format, qty, promo && canPromo, landscape, openSheetPreview) },
@@ -333,20 +336,21 @@ fun PrintSheetContent(
         }
         HorizontalDivider(color = m.line)
         Surface(
-            onClick = onPrint, enabled = !ui.busy,
+            onClick = onPrint, enabled = !ui.busy && !ui.preparing,
             modifier = Modifier.fillMaxWidth().padding(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 28.dp).heightIn(min = ua.chudo.scanner.ui.theme.ButtonHeight),
-            shape = RoundedCornerShape(50), color = if (ui.busy) m.surface else m.accent,
-            contentColor = if (ui.busy) m.textSecondary else m.onAccent,
+            shape = RoundedCornerShape(50), color = if (ui.busy || ui.preparing) m.surface else m.accent,
+            contentColor = if (ui.busy || ui.preparing) m.textSecondary else m.onAccent,
         ) {
             Row(
                 Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (ui.busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = m.accent)
+                if (ui.busy || ui.preparing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = m.accent)
                 else Icon(painterResource(R.drawable.ic_redesign_printer), null, Modifier.size(20.dp))
                 Text(
                     when {
                         ui.busy -> "Друкуємо…"
+                        ui.preparing -> "Підтягуємо штрихкод і код…"
                         ui.error != null -> "Спробувати ще"
                         else -> printButtonText(ui.format, ui.qty * ui.items)
                     },

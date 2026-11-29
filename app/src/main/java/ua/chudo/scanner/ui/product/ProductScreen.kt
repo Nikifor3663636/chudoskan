@@ -93,6 +93,7 @@ import ua.chudo.scanner.data.NetAvailability
 import ua.chudo.scanner.data.StockItem
 import ua.chudo.scanner.data.StoreQty
 import ua.chudo.scanner.print.TagData
+import ua.chudo.scanner.print.TagSource
 import ua.chudo.scanner.ui.common.ErrorState
 import ua.chudo.scanner.ui.common.MineButton
 import ua.chudo.scanner.ui.common.MineTone
@@ -152,16 +153,20 @@ fun ProductScreen(
         }
     }
     var net by remember { mutableStateOf<NetAvailability?>(null) }
-    // Залишки мережі: ОДНЕ читання stock/{штрихкод} (без штрихкоду — за артикулом).
+    /** Штрихкод, код 1С і артикул для цінника ще шукаємо — друк чекає, щоб цінник був повний. */
+    var tagLoading by remember(p?.id) { mutableStateOf(true) }
+    // Залишки мережі: ОДНЕ читання stock/{штрихкод}; без інтернету — збережені на телефоні; без скану — за артикулом.
     // Немає даних — як раніше: залишок свого магазину з shops/{shopId}/stock у списку наявності сайту.
     LaunchedEffect(p?.id) {
         if (p == null) return@LaunchedEffect
-        net = runCatching {
-            val bc = vm.highlightBarcode
-            if (bc != null) app.networkLookup.byBarcode(employee.shopId, bc)
-            else p.article?.let { app.networkLookup.byArticle(employee.shopId, it).firstOrNull() }
-        }.getOrNull()
+        net = TagSource.find(
+            vm.highlightBarcode, p.article, NetAvailability::barcode,
+            live = { app.networkLookup.byBarcode(employee.shopId, it) },
+            offline = { app.offlineStock.byBarcode(employee, it) },
+            byArticle = { app.networkLookup.byArticle(employee.shopId, it) },
+        )
         if (net == null) own = runCatching { app.shopStock.find(employee.shopId, p.article, listOfNotNull(vm.barcode)) }.getOrNull()
+        tagLoading = false
     }
 
     fun printTag(product: ProductDetails) = TagData.merge(
@@ -191,7 +196,7 @@ fun ProductScreen(
                         printBusy = inlinePrinting,
                         printPanel = if (tabletModel != null) ({
                             PrintSheet(
-                                listOf(printTag(p)), onDismiss = {}, inline = true,
+                                listOf(printTag(p)), onDismiss = {}, inline = true, preparing = tagLoading,
                                 onBusy = { inlinePrinting = it }, onDone = { printed(p, it) },
                             )
                         }) else null,
@@ -216,7 +221,7 @@ fun ProductScreen(
     val product = p
     if (printSheet && product != null) {
         PrintSheet(
-            tag = printTag(product), onDismiss = { printSheet = false }, onDone = { printed(product, it) },
+            listOf(printTag(product)), onDismiss = { printSheet = false }, preparing = tagLoading, onDone = { printed(product, it) },
         )
     }
 
