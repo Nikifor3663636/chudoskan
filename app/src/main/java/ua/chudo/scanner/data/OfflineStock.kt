@@ -36,6 +36,15 @@ internal fun OfflineStockSnapshot.search(query: String): List<OfflineStockItem> 
     return exact + named
 }
 
+/** Копію оновлюємо тихо, коли вона старша за 12 год (живе 3 дні) — щоб офлайн не «зникав» сам. */
+internal const val OFFLINE_REFRESH_MS = 12L * 60 * 60 * 1000
+
+internal fun offlineRefreshDue(savedAt: Long?, now: Long): Boolean = savedAt != null && now - savedAt >= OFFLINE_REFRESH_MS
+
+/** Пошук рядка за штрихкодом: швидко (рядки відсортовані), а для старих копій — перебором. */
+internal fun List<OfflineStockItem>.findBarcode(barcode: String): OfflineStockItem? =
+    binarySearchBy(barcode) { it.barcode }.takeIf { it >= 0 }?.let(::get) ?: firstOrNull { it.barcode == barcode }
+
 class OfflineStock(private val context: Context) {
     private val lifetime = TimeUnit.DAYS.toMillis(3)
 
@@ -45,15 +54,34 @@ class OfflineStock(private val context: Context) {
         return AtomicFile(File(context.filesDir, "offline-stock-$id.json"))
     }
 
-    internal suspend fun load(employee: Employee): OfflineStockSnapshot? = withContext(Dispatchers.IO) {
-        val stored = try {
+    internal suspend fun load(employee: Employee): OfflineStockSnapshot? =
+        stored(employee)?.takeIf { System.currentTimeMillis() - it.savedAt in 0..lifetime }
+
+    /** Копія як є, навіть застаріла: її наявність = офлайн увімкнено. */
+    private suspend fun stored(employee: Employee): OfflineStockSnapshot? = withContext(Dispatchers.IO) {
+        try {
             Supabase.json.decodeFromString<OfflineStockSnapshot>(file(employee).readFully().decodeToString())
         } catch (_: IOException) {
             null
         } catch (_: IllegalArgumentException) {
             null
         }
-        stored?.takeIf { System.currentTimeMillis() - it.savedAt in 0..lifetime }
+    }
+
+    /**
+     * Офлайн увімкнено й копія старша за 12 год — завантажити свіжу. Без мережі чи з помилкою — лишаємо стару
+     * (вона ще працює до 3 днів), спробуємо наступного разу.
+     */
+    internal suspend fun refreshIfDue(employee: Employee, network: NetworkStockLookup): Boolean {
+        if (!offlineRefreshDue(stored(employee)?.savedAt, System.currentTimeMillis())) return false
+        return try {
+            download(employee, network)
+            true
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
+        }
     }
 
     internal suspend fun download(employee: Employee, network: NetworkStockLookup): OfflineStockSnapshot {
@@ -70,7 +98,8 @@ class OfflineStock(private val context: Context) {
             cursor = page.last().barcode
         }
         check(SupabaseStock.info()?.updatedAt?.time == updatedAt) { "Залишки змінилися під час завантаження. Спробуйте ще раз." }
-        val snapshot = OfflineStockSnapshot(code, updatedAt, System.currentTimeMillis(), rows)
+        // Порядок бази може відрізнятися від порядку рядків у Kotlin — сортуємо, щоб пошук за штрихкодом не промахувався.
+        val snapshot = OfflineStockSnapshot(code, updatedAt, System.currentTimeMillis(), rows.sortedBy { it.barcode })
         withContext(Dispatchers.IO) {
             val target = file(employee)
             val stream = target.startWrite()
@@ -89,8 +118,7 @@ class OfflineStock(private val context: Context) {
 
     internal suspend fun byBarcode(employee: Employee, barcode: String): NetAvailability? {
         val snapshot = load(employee) ?: return null
-        val item = snapshot.rows.binarySearchBy(barcode) { it.barcode }.takeIf { it >= 0 }
-            ?.let(snapshot.rows::get) ?: return null
+        val item = snapshot.rows.findBarcode(barcode) ?: return null
         return NetAvailability(
             barcode, NetItem(item.name, item.code, item.article, mapOf(snapshot.shopCode to item.quantity)),
             snapshot.shopCode, item.quantity, emptyList(), null, Date(snapshot.updatedAt),
