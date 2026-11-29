@@ -28,7 +28,7 @@ class PrintersTest {
     @Test fun noBrotherNoPrinter() = assertNull(Printers.forPhone(Printers.parse(body).filter { it.kind == LabelKind.STICKY }))
 
     @Test fun pathFiltersShop() = assertEquals(
-        "printers?select=id,model,kind,name,ip,port,transport&shop_id=eq.s22", Printers.path("s22"),
+        "printers?select=id,model,kind,name,ip,port,transport,agent_id,printer_name,density,speed&shop_id=eq.s22", Printers.path("s22"),
     )
 
     @Test fun preferredBrotherWins() {

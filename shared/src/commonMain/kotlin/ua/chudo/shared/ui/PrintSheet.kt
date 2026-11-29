@@ -102,11 +102,16 @@ fun PrintSheet(tags: List<PriceTag>, onDismiss: () -> Unit, onDone: (String) -> 
     // Браузер (Safari на iPhone): друк через AirPrint — спершу готуємо аркуші, далі «Відкрити друк» з натискання.
     val web = ua.chudo.shared.print.printsViaSystemDialog
     var ready by remember(format, landscape, promo, qty) { mutableStateOf(false) }
+    // Godex магазину через ПК («ЧудоСкан Друк») — етикетки 40×24, як на Android.
+    var labelPrinter by remember { mutableStateOf<ShopPrinter?>(null) }
+    val labels = format == Template.LABEL_40x24
     LaunchedEffect(employee?.shopId) {
-        if (web) { printerState = "Друк через AirPrint: у вікні друку оберіть Brother магазину"; return@LaunchedEffect }
         val shop = employee?.shopId ?: return@LaunchedEffect
         try {
-            printer = Printers.forPhone(Printers.parse(graph.auth.restGet(Printers.path(shop))), graph.kv.get(PREFERRED_PRINTER))
+            val all = Printers.parse(graph.auth.restGet(Printers.path(shop)))
+            labelPrinter = Printers.forLabels(all)
+            if (web) { printerState = "Друк через AirPrint: у вікні друку оберіть Brother магазину"; return@LaunchedEffect }
+            printer = Printers.forPhone(all, graph.kv.get(PREFERRED_PRINTER))
             printerState = printer?.let { "${it.title} · ${it.ip}" } ?: "Brother у мережі магазину не знайдено — попросіть адміна додати принтер"
         } catch (e: CancellationException) { throw e } catch (_: Exception) {
             printerState = "Не вдалося отримати принтери магазину"
@@ -122,14 +127,14 @@ fun PrintSheet(tags: List<PriceTag>, onDismiss: () -> Unit, onDone: (String) -> 
                 fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
             )
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PhoneTemplates.forEach { t -> AppFilterChip(format == t, { if (!busy) { format = t; error = null } }, { Text(formatTitle(t)) }) }
+                (listOfNotNull(Template.LABEL_40x24.takeIf { labelPrinter != null }) + PhoneTemplates).forEach { t -> AppFilterChip(format == t, { if (!busy) { format = t; error = null } }, { Text(formatTitle(t)) }) }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (!labels) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 AppFilterChip(!landscape, { landscape = false }, { Text("Книжна") })
                 AppFilterChip(landscape, { landscape = true }, { Text("Альбомна") })
                 Text(orientationNote(format, landscape), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (canPromo) Row(verticalAlignment = Alignment.CenterVertically) {
+            if (canPromo && !labels) Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Акційний цінник", fontSize = 16.sp, fontWeight = FontWeight.Medium)
                     Text("Стара ціна закреслена · жовтий папір", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -144,9 +149,29 @@ fun PrintSheet(tags: List<PriceTag>, onDismiss: () -> Unit, onDone: (String) -> 
                 FilledTonalIconButton({ if (qty < 99) qty++ }, Modifier.size(48.dp), enabled = !busy && qty < 99) { Icon(Icons.Rounded.Add, "Більше") }
             }
             HorizontalDivider()
-            Text(printerState, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(if (labels) labelPrinter?.let { "Godex через ПК магазину · ${it.title}" } ?: "" else printerState, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             error?.let { Text(it, fontSize = 15.sp, color = MaterialTheme.colorScheme.error) }
-            if (web) AppButton(
+            if (labels) AppButton(
+                onClick = {
+                    val lp = labelPrinter ?: return@AppButton
+                    val shop = employee?.shopId ?: return@AppButton
+                    busy = true; error = null
+                    scope.launch {
+                        try {
+                            ua.chudo.shared.print.printLabelsViaAgent(graph.auth, shop, lp, tags, qty)
+                            graph.logActivity(employee, ua.chudo.shared.data.ActivityKind.PRINT, "Надруковано", if (single) tags[0].name else "${tags.size} товарів")
+                            onDone("Надруковано")
+                            onDismiss()
+                        } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                            error = e.message ?: "Не вдалося надрукувати"
+                        } finally { busy = false }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(), enabled = !busy,
+            ) {
+                if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                else Text(if (error != null) "Спробувати ще" else labelButtonText(qty * tags.size), fontSize = 16.sp)
+            } else if (web) AppButton(
                 onClick = {
                     if (ready) {
                         // Вікно друку відкриваємо саме з натискання — інакше Safari його не покаже.
@@ -191,4 +216,15 @@ fun PrintSheet(tags: List<PriceTag>, onDismiss: () -> Unit, onDone: (String) -> 
             }
         }
     }
+}
+
+/** «Друкувати 5 етикеток» — як на Android. */
+fun labelButtonText(n: Int): String {
+    val w = when {
+        n % 100 in 11..14 -> "етикеток"
+        n % 10 == 1 -> "етикетку"
+        n % 10 in 2..4 -> "етикетки"
+        else -> "етикеток"
+    }
+    return "Друкувати $n $w"
 }

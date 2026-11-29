@@ -16,7 +16,15 @@ data class ShopPrinter(
     val ip: String,
     val port: Int = 9100,
     val transport: String = "tcp",
+    /** ПК магазину («ЧудоСкан Друк»), через який друкує Godex, і ім'я принтера в Windows. */
+    val agentId: String = "",
+    val printerName: String = "",
+    val density: Int? = null,
+    val speed: Int? = null,
 ) {
+    /** Етикетки 40×24 — Godex через ПК магазину (як на Android). */
+    val viaAgent: Boolean get() = kind == LabelKind.STICKY && transport == "agent" && agentId.isNotBlank()
+
     val title: String get() = name.ifBlank { model.ifBlank { ip } }
 
     /** З телефону — лише Brother A4 по мережі; Godex друкує ПК магазину («ЧудоСкан Друк»). */
@@ -24,13 +32,19 @@ data class ShopPrinter(
 }
 
 object Printers {
-    fun path(shopId: String): String = "printers?select=id,model,kind,name,ip,port,transport&shop_id=eq.$shopId"
+    fun path(shopId: String): String = "printers?select=id,model,kind,name,ip,port,transport,agent_id,printer_name,density,speed&shop_id=eq.$shopId"
+
+    /** Godex магазину для етикеток 40×24 — через ПК («ЧудоСкан Друк»). */
+    fun forLabels(all: List<ShopPrinter>): ShopPrinter? = all.filter { it.viaAgent }.minByOrNull { it.title }
 
     fun parse(body: String): List<ShopPrinter> = Json.parseToJsonElement(body).jsonArray.mapNotNull { e ->
         val o = e.jsonObject
         fun s(k: String) = o[k]?.jsonPrimitive?.contentOrNull.orEmpty()
         val kind = LabelKind.ofWire(s("kind")) ?: return@mapNotNull null
-        ShopPrinter(s("id"), s("model"), s("name"), kind, s("ip"), o["port"]?.jsonPrimitive?.intOrNull ?: 9100, s("transport").ifBlank { "tcp" })
+        ShopPrinter(
+            s("id"), s("model"), s("name"), kind, s("ip"), o["port"]?.jsonPrimitive?.intOrNull ?: 9100, s("transport").ifBlank { "tcp" },
+            s("agent_id"), s("printer_name"), o["density"]?.jsonPrimitive?.intOrNull, o["speed"]?.jsonPrimitive?.intOrNull,
+        )
     }
 
     /** Для цінників з iPhone — Brother по мережі; кілька — перший за назвою. */
