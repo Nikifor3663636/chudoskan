@@ -137,7 +137,7 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
         val value = raw.trim().ifEmpty { return }
         when (currentTab) {
             // «Сканувати підряд» (як на Android): наступний код одразу оновлює картку; вимкнено — чекаємо «Сканувати далі».
-            ScanTab.PRODUCT -> if (currentCode == null || (options.continuous && value != currentCode)) { scanSignal(options.sound, options.vibrate); code = value }
+            ScanTab.PRODUCT -> if (currentCode == null || (options.continuous && value != currentCode)) { scanSignal(options.sound, options.vibrate); code = value; graph.logActivity(employee, ua.chudo.shared.data.ActivityKind.SCAN, "Штрихкод відскановано", value) }
             ScanTab.CART -> if (gate.accept(value, clock.elapsedNow().inWholeMilliseconds)) {
                 scanSignal(options.sound, options.vibrate)
                 graph.cart.add(value)

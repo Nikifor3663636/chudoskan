@@ -1,6 +1,10 @@
 package ua.chudo.shared.ui
 
 import ua.chudo.shared.res.Res
+import ua.chudo.shared.res.ic_redesign_bell
+import ua.chudo.shared.res.ic_redesign_chevron_down
+import ua.chudo.shared.res.ic_redesign_store
+import org.jetbrains.compose.resources.painterResource
 import ua.chudo.shared.res.ic_redesign_badge_percent
 import ua.chudo.shared.res.ic_redesign_clipboard_list
 import ua.chudo.shared.res.ic_redesign_shopping_cart
@@ -104,17 +108,30 @@ fun HomeScreen(nav: Navigator) {
                 greet, Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp),
                 fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp)
+            // Як на Android: магазин зліва, праворуч дзвіночок «Сповіщення» з червоною точкою.
+            val activityRevision by graph.activity.revision.collectAsState()
+            val unread = remember(employee?.uid, activityRevision) {
+                employee?.let { e -> ua.chudo.shared.data.hasUnreadNotifications(graph.activity.list(e.uid, e.shopId), graph.activity.readAt(e.uid, e.shopId)) } ?: false
+            }
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                Modifier.weight(1f).heightIn(min = 56.dp)
                     .clickable(onClickLabel = "Змінити місто пошуку") { pickRegion = true },
                 horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Rounded.Store, null, Modifier.size(24.dp))
+                Icon(painterResource(Res.drawable.ic_redesign_store), null, Modifier.size(24.dp))
                 Text(
                     employee?.shop?.ifBlank { null } ?: region.name, Modifier.weight(1f, fill = false),
                     fontSize = 19.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
-                Icon(Icons.Rounded.KeyboardArrowDown, null, Modifier.size(22.dp))
+                Icon(painterResource(Res.drawable.ic_redesign_chevron_down), null, Modifier.size(22.dp))
+            }
+                IconButton(onClick = { nav.go(Screen.Notifications) }, modifier = Modifier.size(56.dp)) {
+                    Box {
+                        Icon(painterResource(Res.drawable.ic_redesign_bell), "Сповіщення", Modifier.size(26.dp))
+                        if (unread) Box(Modifier.align(Alignment.TopEnd).size(10.dp).background(MaterialTheme.colorScheme.error, CircleShape))
+                    }
+                }
             }
             Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(10.dp).background(if (stamp == null) OutOfStockGrey else InStockGreen, CircleShape))

@@ -88,9 +88,9 @@ class Prefs(private val kv: KeyValueStore) {
         _theme.value = value
     }
 
-    /** «Сканер і офлайн» — як на Android: звук, вібрація, сканувати підряд (усе увімкнено за замовчуванням). */
+    /** «Сканер і офлайн» — як на Android: звук вимкнений, вібрація й скан підряд увімкнені за замовчуванням. */
     private val _scanner = MutableStateFlow(
-        ScannerOptions(kv.get("scan.sound") != "0", kv.get("scan.vibrate") != "0", kv.get("scan.continuous") != "0"),
+        ScannerOptions(kv.get("scan.sound") == "1", kv.get("scan.vibrate") != "0", kv.get("scan.continuous") != "0"),
     )
     val scanner: StateFlow<ScannerOptions> = _scanner.asStateFlow()
 
@@ -273,4 +273,44 @@ class ChudoRepository(private val client: SiteClient, private val prefs: Prefs, 
 }
 
 /** Налаштування сканера, як на Android. */
-data class ScannerOptions(val sound: Boolean = true, val vibrate: Boolean = true, val continuous: Boolean = true)
+data class ScannerOptions(val sound: Boolean = false, val vibrate: Boolean = true, val continuous: Boolean = true)
+
+/** Дії на телефоні — як на Android: друк, замовлення, скани, кошик; сповіщення — залишки й принтери. */
+enum class ActivityKind(val title: String) { PRINT("Друк"), ORDER("Замовлення"), SCAN("Скани"), CART("Кошик"), STOCK("Залишки"), PRINTER("Принтери") }
+
+@kotlinx.serialization.Serializable
+data class ShopActivity(val kind: ActivityKind, val title: String, val detail: String, val time: Long)
+
+/** Червона точка на дзвіночку: є сповіщення, новіші за «Прочитати всі». */
+fun hasUnreadNotifications(events: List<ShopActivity>, readAt: Long): Boolean = notificationEvents(events).any { it.time > readAt }
+
+/** Що показуємо в «Сповіщеннях»: оновлення залишків і стан принтерів. */
+fun notificationEvents(events: List<ShopActivity>): List<ShopActivity> =
+    events.filter { it.kind == ActivityKind.STOCK || it.kind == ActivityKind.PRINTER }
+
+/** Історія операцій співробітника на цьому пристрої (до 100 останніх), як на Android. */
+class ActivityLog(private val kv: KeyValueStore) {
+    private val json = Json { ignoreUnknownKeys = true }
+    private val _revision = MutableStateFlow(0)
+    val revision: StateFlow<Int> = _revision.asStateFlow()
+    private fun key(uid: String, shop: String) = "activity_${uid}_$shop"
+
+    fun list(uid: String, shop: String): List<ShopActivity> = runCatching {
+        json.decodeFromString(ListSerializer(ShopActivity.serializer()), kv.get(key(uid, shop)) ?: "[]")
+    }.getOrDefault(emptyList())
+
+    fun add(uid: String, shop: String, kind: ActivityKind, title: String, detail: String, time: Long) {
+        val event = ShopActivity(kind, title, detail, time)
+        val old = list(uid, shop)
+        if (event in old) return
+        kv.put(key(uid, shop), json.encodeToString(ListSerializer(ShopActivity.serializer()), (listOf(event) + old).sortedByDescending { it.time }.take(100)))
+        _revision.value++
+    }
+
+    fun readAt(uid: String, shop: String): Long = kv.get(key(uid, shop) + "_read")?.toLongOrNull() ?: 0
+
+    fun readAll(uid: String, shop: String, time: Long) {
+        kv.put(key(uid, shop) + "_read", time.toString())
+        _revision.value++
+    }
+}

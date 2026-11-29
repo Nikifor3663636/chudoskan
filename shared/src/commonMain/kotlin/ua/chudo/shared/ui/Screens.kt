@@ -33,6 +33,7 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Person
@@ -567,6 +568,7 @@ fun ProfileScreen(employee: Employee, nav: Navigator) {
         Card(Modifier.fillMaxWidth()) {
             Column {
                 ActionRow(Icons.Rounded.Settings, "Сканер і офлайн") { nav.go(Screen.ScannerSettings) }
+                ActionRow(Icons.Rounded.History, "Історія операцій") { nav.go(Screen.History) }
                 ActionRow(Icons.Rounded.Map, "Планування магазину") { nav.go(Screen.Layout) }
                 ActionRow(Icons.Rounded.Lock, "Змінити пароль") { changePassword = true }
                 HorizontalDivider()

@@ -50,6 +50,8 @@ class AppGraph {
     val images = ua.chudo.shared.data.SiteImages { q -> repo.search(q, 10) }
     /** Замовлення на самовивіз — як на Android (поки демо-дані). */
     val orders = ua.chudo.shared.data.OrdersRepository()
+    /** Історія операцій і сповіщення на пристрої, як на Android. */
+    val activity = ua.chudo.shared.data.ActivityLog(kv)
 }
 
 val LocalGraph = staticCompositionLocalOf<AppGraph> { error("AppGraph не задано") }
@@ -78,6 +80,8 @@ sealed interface Screen {
     /** «Замовлення» і сканер для збирання (код повертається через [Navigator.orderCode]). */
     data object Orders : Screen
     data object ScannerSettings : Screen
+    data object History : Screen
+    data object Notifications : Screen
     data object ScanOrder : Screen
 
     /** Каталог за меню сайту й товари пункту меню. */
@@ -180,6 +184,8 @@ private fun Screens(nav: Navigator, employee: Employee) {
             Screen.ScanCart -> ScanHubScreen(employee, nav, ScanTab.CART)
             Screen.Orders -> OrdersScreen(employee, nav)
             Screen.ScannerSettings -> ScannerSettingsScreen(employee, nav)
+            Screen.History -> ActivityScreen(employee, nav, notifications = false)
+            Screen.Notifications -> ActivityScreen(employee, nav, notifications = true)
             Screen.ScanOrder -> ScanScreen(nav) { code -> nav.orderCode = code; nav.back() }
             Screen.Catalog -> CatalogScreen(nav)
             is Screen.CatalogProducts -> CatalogProductsScreen(screen.title, screen.path, nav)
