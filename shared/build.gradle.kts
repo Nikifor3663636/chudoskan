@@ -71,6 +71,8 @@ kotlin {
         }
         iosMain.dependencies {
             implementation(libs.ktor.client.darwin)
+            // Сирий TCP 9100 до Brother магазину (друк цінників з iPhone).
+            implementation(libs.ktor.network)
         }
         wasmJsMain {
             resources.srcDir(layout.buildDirectory.dir("generated/coreWasm"))
