@@ -135,6 +135,7 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
     var manual by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val lines by graph.cart.lines.collectAsState()
+    val options by graph.prefs.scanner.collectAsState()
     val tags by graph.tags.items.collectAsState()
     var tagStatus by remember { mutableStateOf<String?>(null) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -146,14 +147,15 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
     fun accept(raw: String) {
         val value = raw.trim().ifEmpty { return }
         when (currentTab) {
-            ScanTab.PRODUCT -> if (currentCode == null) { scanSignal(true, true); code = value }
+            // «Сканувати підряд» (як на Android): наступний код одразу оновлює картку; вимкнено — чекаємо «Сканувати далі».
+            ScanTab.PRODUCT -> if (currentCode == null || (options.continuous && value != currentCode)) { scanSignal(options.sound, options.vibrate); code = value; graph.logActivity(employee, ua.chudo.shared.data.ActivityKind.SCAN, "Штрихкод відскановано", value) }
             ScanTab.CART -> if (gate.accept(value, clock.elapsedNow().inWholeMilliseconds)) {
-                scanSignal(true, true)
+                scanSignal(options.sound, options.vibrate)
                 graph.cart.add(value)
                 cartStatus = "Додано: $value"
             }
             ScanTab.PRICE -> if (gate.accept(value, clock.elapsedNow().inWholeMilliseconds)) {
-                scanSignal(true, true)
+                scanSignal(options.sound, options.vibrate)
                 if (graph.tags.contains(value)) { tagStatus = tagScanStatus(value, value, already = true); return }
                 tagStatus = "Шукаю $value…"
                 scope.launch {

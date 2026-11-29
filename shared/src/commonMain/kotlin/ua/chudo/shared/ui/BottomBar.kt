@@ -1,5 +1,13 @@
 package ua.chudo.shared.ui
 
+import org.jetbrains.compose.resources.painterResource
+import ua.chudo.shared.res.Res
+import ua.chudo.shared.res.ic_redesign_boxes
+import ua.chudo.shared.res.ic_redesign_home
+import ua.chudo.shared.res.ic_redesign_layout_grid
+import ua.chudo.shared.res.ic_redesign_scan_barcode
+import ua.chudo.shared.res.ic_redesign_user
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -69,7 +77,7 @@ fun BottomBar(selected: MainTab?, onTab: (MainTab) -> Unit, onScan: () -> Unit) 
                 Tab(MainTab.CATALOG, selected, onTab)
                 Cell(
                     Modifier.clickable(role = Role.Button, onClickLabel = "Сканувати товар", onClick = onScan),
-                    pill = MaterialTheme.colorScheme.primary, icon = Icons.Rounded.QrCodeScanner,
+                    pill = MaterialTheme.colorScheme.primary, icon = painterResource(Res.drawable.ic_redesign_scan_barcode),
                     tint = MaterialTheme.colorScheme.onPrimary, label = "Скан", bold = false,
                     labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -86,14 +94,15 @@ private fun RowScope.Tab(tab: MainTab, selected: MainTab?, onTab: (MainTab) -> U
     val c = MaterialTheme.colorScheme
     Cell(
         Modifier.selectable(active, role = Role.Tab, onClick = { onTab(tab) }),
-        pill = if (active) c.primary.copy(alpha = 0.14f) else Color.Transparent, icon = tab.icon,
-        tint = if (active) c.primary else c.onSurfaceVariant, label = tab.label,
+        // Як на Android: активна — пігулка accentTone (primaryContainer), значок link (onPrimaryContainer).
+        pill = if (active) c.primaryContainer else Color.Transparent, icon = painterResource(tab.icon()),
+        tint = if (active) c.onPrimaryContainer else c.onSurfaceVariant, label = tab.label,
         labelColor = if (active) c.onSurface else c.onSurfaceVariant, bold = active,
     )
 }
 
 @Composable
-private fun RowScope.Cell(modifier: Modifier, pill: Color, icon: ImageVector, tint: Color, label: String, labelColor: Color, bold: Boolean) {
+private fun RowScope.Cell(modifier: Modifier, pill: Color, icon: androidx.compose.ui.graphics.painter.Painter, tint: Color, label: String, labelColor: Color, bold: Boolean) {
     Column(
         Modifier.weight(1f).fillMaxHeight().then(modifier),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -104,4 +113,12 @@ private fun RowScope.Cell(modifier: Modifier, pill: Color, icon: ImageVector, ti
         }
         Text(label, maxLines = 1, softWrap = false, fontSize = 14.sp, fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium, color = labelColor)
     }
+}
+
+/** Значки вкладок — ті самі файли, що в Android (ic_redesign_*). */
+private fun MainTab.icon(): org.jetbrains.compose.resources.DrawableResource = when (this) {
+    MainTab.HOME -> Res.drawable.ic_redesign_home
+    MainTab.CATALOG -> Res.drawable.ic_redesign_layout_grid
+    MainTab.STOCK -> Res.drawable.ic_redesign_boxes
+    MainTab.PROFILE -> Res.drawable.ic_redesign_user
 }

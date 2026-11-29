@@ -143,6 +143,7 @@ fun PrintSheet(tags: List<PriceTag>, onDismiss: () -> Unit, onDone: (String) -> 
                     scope.launch {
                         try {
                             printTags(p, tags, format, promo && canPromo, landscape, qty)
+                            graph.logActivity(employee, ua.chudo.shared.data.ActivityKind.PRINT, "Надруковано", if (single) tags[0].name else "${tags.size} товарів")
                             onDone("Надруковано")
                             onDismiss()
                         } catch (e: CancellationException) { throw e } catch (e: Exception) {

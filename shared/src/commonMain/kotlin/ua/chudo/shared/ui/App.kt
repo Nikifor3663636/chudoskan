@@ -48,6 +48,10 @@ class AppGraph {
     val cart = ua.chudo.shared.data.CartRepository(kv, repo, stock)
     /** Фото з сайту для рядків 1С (за артикулом, штрихкодом або назвою фото). */
     val images = ua.chudo.shared.data.SiteImages { q -> repo.search(q, 10) }
+    /** Замовлення на самовивіз — як на Android (поки демо-дані). */
+    val orders = ua.chudo.shared.data.OrdersRepository()
+    /** Історія операцій і сповіщення на пристрої, як на Android. */
+    val activity = ua.chudo.shared.data.ActivityLog(kv)
     /** Пакет «Друк цінників» (сканер «Цінник», залишки). */
     val tags = TagQueue()
 }
@@ -75,6 +79,13 @@ sealed interface Screen {
     /** Кошик покупця й сканер для нього (код одразу в кошик). */
     data object Cart : Screen
     data object ScanCart : Screen
+    /** «Замовлення» і сканер для збирання (код повертається через [Navigator.orderCode]). */
+    data object Orders : Screen
+    data object ScannerSettings : Screen
+    data object History : Screen
+    data object Team : Screen
+    data object Notifications : Screen
+    data object ScanOrder : Screen
     /** Сканер одразу в режимі «Цінник». */
     data object ScanPrice : Screen
     /** «Друк цінників» — пакет вибраних і відсканованих товарів. */
@@ -103,6 +114,7 @@ class Navigator(start: Screen) {
 
     /** Штрихкод из сканера для экрана «Планування». */
     var layoutCode by mutableStateOf<String?>(null)
+    var orderCode by mutableStateOf<String?>(null)
     /** Заменить верхний экран (результаты → карточка товара). */
     fun replace(s: Screen) { stack[stack.lastIndex] = s }
     fun back(): Boolean = if (stack.size > 1) { stack.removeAt(stack.lastIndex); true } else false
@@ -177,6 +189,12 @@ private fun Screens(nav: Navigator, employee: Employee) {
             Screen.MyShop -> MyShopScreen(employee, nav)
             Screen.Cart -> CartScreen(nav)
             Screen.ScanCart -> ScanHubScreen(employee, nav, ScanTab.CART)
+            Screen.Orders -> OrdersScreen(employee, nav)
+            Screen.ScannerSettings -> ScannerSettingsScreen(employee, nav)
+            Screen.History -> ActivityScreen(employee, nav, notifications = false)
+            Screen.Team -> TeamScreen(employee, nav)
+            Screen.Notifications -> ActivityScreen(employee, nav, notifications = true)
+            Screen.ScanOrder -> ScanScreen(nav) { code -> nav.orderCode = code; nav.back() }
             Screen.ScanPrice -> ScanHubScreen(employee, nav, ScanTab.PRICE)
             Screen.Labels -> LabelBatchScreen(nav)
             Screen.Catalog -> CatalogScreen(nav)

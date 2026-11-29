@@ -104,6 +104,12 @@ class OfflineStock(private val auth: AuthRepository, private val store: TextStor
     private fun firstString(body: String, field: String): String? =
         json.parseToJsonElement(body).jsonArray.firstOrNull()?.jsonObject?.get(field)?.jsonPrimitive?.contentOrNull?.trim()?.ifEmpty { null }
 
+    /** Вимкнути офлайн: прибрати копію з пристрою. */
+    suspend fun remove(shopId: String) {
+        store.put(key(shopId), null)
+        _snapshot.value = null
+    }
+
     private fun key(shopId: String) = "offline-stock:$shopId"
 
     companion object {
