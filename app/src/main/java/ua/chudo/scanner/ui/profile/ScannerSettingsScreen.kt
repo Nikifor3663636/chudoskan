@@ -120,8 +120,8 @@ internal fun ScannerSettingsContent(
             Text("Сканер і офлайн", Modifier.padding(start = 8.dp), fontSize = 21.sp, fontWeight = FontWeight.SemiBold, color = m.text)
         }
         HorizontalDivider(color = m.line)
-        Setting("Звук при успішному скані", "Короткий сигнал", options.sound) { onOptions(options.copy(sound = it)) }
-        Setting("Вібрація", "Відчутно, коли телефон у кишені", options.vibrate) { onOptions(options.copy(vibrate = it)) }
+        Setting("Звук при успішному скані", "Гучний «пік», як у сканера на касі", options.sound) { onOptions(options.copy(sound = it)) }
+        Setting("Вібрація", "Сильна, відчутно навіть у кишені", options.vibrate) { onOptions(options.copy(vibrate = it)) }
         Setting("Сканувати підряд", "Камера не закривається після скану", options.continuous) { onOptions(options.copy(continuous = it)) }
         if (offline != null) {
             Row(Modifier.padding(start = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

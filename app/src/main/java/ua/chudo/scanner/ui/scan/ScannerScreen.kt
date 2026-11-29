@@ -51,8 +51,6 @@ import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import android.media.AudioManager
-import android.media.ToneGenerator
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ua.chudo.scanner.chudoApp
 import androidx.compose.runtime.Composable
@@ -83,10 +81,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -194,18 +190,16 @@ private fun CameraScreen(
 ) {
     val ctx = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val haptic = LocalHapticFeedback.current
     val feedback by ctx.chudoApp.prefs.scanner.collectAsStateWithLifecycle()
-    val tone = remember(feedback.sound) {
-        if (feedback.sound) runCatching { ToneGenerator(AudioManager.STREAM_MUSIC, 45) }.getOrNull() else null
-    }
-    DisposableEffect(tone) { onDispose { tone?.release() } }
+    // Звук «пік» на повну гучність і відчутна вібрація (раніше — тихий тон на 45 % і легкий «тап»).
+    val signal = remember { ScanFeedback(ctx) }
+    DisposableEffect(signal) { onDispose { signal.release() } }
     val canScan by rememberUpdatedState(acceptingScans)
     // Режим «підряд» змінюється з перемикачем «Товар / У кошик / Цінник» — без перезапуску камери.
     val scanInRow by rememberUpdatedState(continuous)
     val onSuccessfulScan by rememberUpdatedState<(String) -> Unit> {
-        if (feedback.vibrate) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-        tone?.startTone(ToneGenerator.TONE_PROP_BEEP, 100)
+        if (feedback.vibrate) signal.vibrate()
+        if (feedback.sound) signal.beep()
         onBarcode(it)
     }
     val previewView = remember { PreviewView(ctx).apply {
