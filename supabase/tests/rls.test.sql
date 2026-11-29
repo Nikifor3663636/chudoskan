@@ -446,7 +446,13 @@ select tests.login('emp22');
 select is((select count(*)::int from stock_in_store('01', 1000)), 449, 'stock_in_store: товари з q > 0 у ЧО 01');
 select is((select (q ->> '01')::int from stock_in_store('01', 1) limit 1), 1, 'stock_in_store: найбільший залишок першим');
 select is((select count(*)::int from stock_changed_last_import('01')), 449, 'змінені останнім завантаженням');
+select is((select count(*)::int from stock_offline_page('01', '', 1000)), 449, 'офлайн-копія: усі товари з q > 0 у ЧО 01');
+select is((select count(*)::int from stock_offline_page('01', '', 300)) +
+          (select count(*)::int from stock_offline_page('01',
+             (select max(barcode collate "C") from stock_offline_page('01', '', 300)), 300)), 449,
+  'офлайн-копія сторінками — без пропусків і повторів');
 select tests.login('new22');
+select is((select count(*)::int from stock_offline_page('01')), 0, 'непідтверджений офлайн-копію не бачить');
 select is((select count(*)::int from stock_in_store('01')), 0, 'непідтверджений stock_in_store не бачить');
 
 -- Вигрузка 1С (service_role): без назв — назви лишаються.

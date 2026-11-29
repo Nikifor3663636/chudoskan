@@ -86,15 +86,16 @@ object SupabaseStock {
             range(offset.toLong(), (offset + size - 1).toLong())
         }.decodeList()
 
+    /**
+     * Офлайн-копія сторінками по 500. Через функцію: фільтр PostgREST «q->>22» сприймав числовий ключ
+     * магазину як індекс масиву й повертав 0 товарів.
+     */
     internal suspend fun offlinePage(code: String, after: String): List<SbStockRow> =
-        db.from("stock").select(Columns.list("barcode", "name", "article", "code", "q")) {
-            filter {
-                gt("q->>$code", "0")
-                if (after.isNotEmpty()) gt("barcode", after)
-            }
-            order("barcode", Order.ASCENDING)
-            limit(500)
-        }.decodeList()
+        db.postgrest.rpc("stock_offline_page", buildJsonObject {
+            put("p_code", code); put("p_after", after); put("p_limit", OFFLINE_PAGE)
+        }).decodeList()
+
+    internal const val OFFLINE_PAGE = 500
 
     suspend fun storeItems(code: String, limit: Long): List<SbStockRow> =
         db.postgrest.rpc("stock_in_store", buildJsonObject { put("p_code", code); put("p_limit", limit) }).decodeList()

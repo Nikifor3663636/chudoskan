@@ -94,9 +94,11 @@ class OfflineStock(private val context: Context) {
         while (true) {
             val page = SupabaseStock.offlinePage(code, cursor)
             rows += page.map { OfflineStockItem(it.barcode, it.name, it.article, it.code, it.q[code] ?: 0.0) }
-            if (page.size < 500) break
+            if (page.size < SupabaseStock.OFFLINE_PAGE) break
             cursor = page.last().barcode
         }
+        // Порожня копія — це не «офлайн працює», а помилка: кажемо прямо, а не зберігаємо «0 товарів».
+        check(rows.isNotEmpty()) { "У залишках магазину ЧО $code немає товарів — копію не збережено." }
         check(SupabaseStock.info()?.updatedAt?.time == updatedAt) { "Залишки змінилися під час завантаження. Спробуйте ще раз." }
         // Порядок бази може відрізнятися від порядку рядків у Kotlin — сортуємо, щоб пошук за штрихкодом не промахувався.
         val snapshot = OfflineStockSnapshot(code, updatedAt, System.currentTimeMillis(), rows.sortedBy { it.barcode })
