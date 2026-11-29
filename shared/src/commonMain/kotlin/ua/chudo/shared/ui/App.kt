@@ -87,6 +87,7 @@ sealed interface Screen {
     data object Printers : Screen
     data object Notifications : Screen
     data object ScanOrder : Screen
+    data object ScanStock : Screen
     /** Сканер одразу в режимі «Цінник». */
     data object ScanPrice : Screen
     /** «Друк цінників» — пакет вибраних і відсканованих товарів. */
@@ -118,6 +119,8 @@ class Navigator(start: Screen) {
     /** Штрихкод из сканера для экрана «Планування». */
     var layoutCode by mutableStateOf<String?>(null)
     var orderCode by mutableStateOf<String?>(null)
+    /** Код зі сканера для вкладки «Залишки». */
+    var stockCode by mutableStateOf<String?>(null)
     /** «Ви шукали»: останні запити цієї сесії, як на Android. */
     var searchHistory by mutableStateOf<List<String>>(emptyList())
     /** Заменить верхний экран (результаты → карточка товара). */
@@ -201,6 +204,7 @@ private fun Screens(nav: Navigator, employee: Employee) {
             Screen.Printers -> PrintersScreen(employee, nav)
             Screen.Notifications -> ActivityScreen(employee, nav, notifications = true)
             Screen.ScanOrder -> ScanScreen(nav) { code -> nav.orderCode = code; nav.back() }
+            Screen.ScanStock -> ScanScreen(nav) { code -> nav.stockCode = code; nav.back() }
             Screen.ScanPrice -> ScanHubScreen(employee, nav, ScanTab.PRICE)
             Screen.Labels -> LabelBatchScreen(nav)
             Screen.Catalog -> CatalogScreen(nav)
@@ -212,6 +216,11 @@ private fun Screens(nav: Navigator, employee: Employee) {
             Screen.ScanLayout -> ScanScreen(nav) { code -> nav.layoutCode = code; nav.back() }
         }
     }
-    if (tab != null) BottomBar(tab, onTab = nav::tab, onScan = { nav.go(Screen.Scan) })
+    // На вкладці «Залишки» скан шукає код у залишках (як на Android: scan?mode=stock).
+    if (tab != null) BottomBar(
+        tab, onTab = nav::tab,
+        onScan = { nav.go(if (tab == MainTab.STOCK) Screen.ScanStock else Screen.Scan) },
+        scanLabel = if (tab == MainTab.STOCK) "Сканувати для пошуку залишків" else "Сканувати товар",
+    )
     }
 }

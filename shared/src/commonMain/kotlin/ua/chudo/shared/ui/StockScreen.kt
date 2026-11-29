@@ -165,6 +165,10 @@ fun StockScreen(employee: Employee, nav: Navigator) {
         }
     }
     fun open(barcode: String) = nav.go(if (online) Screen.ScanResult(barcode) else Screen.StockItem(barcode))
+    // Код зі сканера («Скан» на цій вкладці) — одразу шукаємо, як на Android.
+    LaunchedEffect(nav.stockCode) {
+        nav.stockCode?.let { code -> nav.stockCode = null; query = code; search() }
+    }
 
     LazyColumn(Modifier.fillMaxSize().background(m.bg).safeDrawingPadding(), contentPadding = PaddingValues(bottom = 32.dp)) {
         item {

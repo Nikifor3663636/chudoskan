@@ -117,7 +117,11 @@ fun HomeScreen(nav: Navigator) {
     var pickRegion by remember { mutableStateOf(false) }
     var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     val stamp by produceState<String?>(null, online) {
-        if (online && graph.stock.available) value = optional { graph.stock.homeStamp(graph.stock.lastUpdated()) }
+        if (!online || !graph.stock.available) return@produceState
+        val at = optional { graph.stock.lastUpdated() }
+        value = graph.stock.homeStamp(at)
+        // Як на Android: «Залишки оновлено» — у сповіщення (повтор того самого часу не додається).
+        stockEpoch(at)?.let { graph.activity.add(employee?.uid ?: return@produceState, employee.shopId, ua.chudo.shared.data.ActivityKind.STOCK, "Залишки оновлено", employee.shop, it) }
     }
     val newCount by produceState<Int?>(null, online) {
         if (online && graph.auth.hasHighlights) value = optional { graph.auth.highlightCount("new") }
@@ -218,7 +222,7 @@ fun HomeScreen(nav: Navigator) {
                     },
                 )
                 IconButton(onClick = { nav.go(Screen.Scan) }, modifier = Modifier.size(48.dp)) {
-                    Icon(painterResource(Res.drawable.ic_redesign_scan_barcode), "Сканувати", Modifier.size(24.dp), tint = m.textSecondary)
+                    Icon(painterResource(Res.drawable.ic_redesign_scan_barcode), "Сканувати штрихкод", Modifier.size(24.dp), tint = m.textSecondary)
                 }
             }
         }
@@ -309,3 +313,8 @@ fun RecentScreen(nav: Navigator) {
         }
     }
 }
+
+/** Час завантаження залишків з бази («2026-11-27T11:51:00.123+00:00») → мілісекунди; невідомий формат — `null`. */
+@OptIn(ExperimentalTime::class)
+fun stockEpoch(updatedAt: String?): Long? =
+    updatedAt?.let { runCatching { kotlin.time.Instant.parse(it.replace(' ', 'T')).toEpochMilliseconds() }.getOrNull() }

@@ -65,7 +65,7 @@ private val BarHeight = 92.dp
 
 /** Нижня навігація: вкладки з пігулкою-індикатором, по центру — кнопка сканера фірмового кольору. */
 @Composable
-fun BottomBar(selected: MainTab?, onTab: (MainTab) -> Unit, onScan: () -> Unit) {
+fun BottomBar(selected: MainTab?, onTab: (MainTab) -> Unit, onScan: () -> Unit, scanLabel: String = "Сканувати товар") {
     Surface(color = MaterialTheme.colorScheme.surface) {
         Column {
             HorizontalDivider()
@@ -76,7 +76,7 @@ fun BottomBar(selected: MainTab?, onTab: (MainTab) -> Unit, onScan: () -> Unit) 
                 Tab(MainTab.HOME, selected, onTab)
                 Tab(MainTab.CATALOG, selected, onTab)
                 Cell(
-                    Modifier.clickable(role = Role.Button, onClickLabel = "Сканувати товар", onClick = onScan),
+                    Modifier.clickable(role = Role.Button, onClickLabel = scanLabel, onClick = onScan),
                     pill = MaterialTheme.colorScheme.primary, icon = painterResource(Res.drawable.ic_redesign_scan_barcode),
                     tint = MaterialTheme.colorScheme.onPrimary, label = "Скан", bold = false,
                     labelColor = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -481,7 +481,7 @@ private fun PrinterPicker(all: List<ShopPrinter>?, preferred: String?, onDismiss
         LazyColumn(Modifier.fillMaxWidth()) {
             item {
                 Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
-                    Text("Принтер · А4", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Принтер · A4", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                     Text("Вибір запам’ятається на цьому телефоні.", fontSize = 14.sp, color = m.textSecondary)
                 }
                 HorizontalDivider(color = m.line)

@@ -47,3 +47,18 @@ class HomeTextTest {
         org.junit.Assert.assertEquals("3 шт", ua.chudo.shared.ui.cartDetail(3, null))
     }
 }
+
+class ActivityLabelsTest {
+    private val now = 1_764_432_000_000L // 2025-11-29T16:00Z
+    @org.junit.Test fun daysAndTime() {
+        org.junit.Assert.assertEquals("Сьогодні", ua.chudo.shared.ui.activityDay(now, now, 120))
+        org.junit.Assert.assertEquals("Учора", ua.chudo.shared.ui.activityDay(now - 86_400_000L, now, 120))
+        org.junit.Assert.assertEquals("27.11.2025", ua.chudo.shared.ui.activityDay(now - 2 * 86_400_000L, now, 120))
+        org.junit.Assert.assertEquals("18:00", ua.chudo.shared.ui.activityTime(now, 120))
+    }
+
+    @org.junit.Test fun stockTime() {
+        org.junit.Assert.assertEquals(1_764_244_260_000L, ua.chudo.shared.ui.stockEpoch("2025-11-27T11:51:00+00:00"))
+        org.junit.Assert.assertEquals(null, ua.chudo.shared.ui.stockEpoch("вчора"))
+    }
+}
