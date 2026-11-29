@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.material3.IconButton
 import androidx.compose.ui.res.painterResource
 import ua.chudo.scanner.R
+import ua.chudo.scanner.ui.stock.seesNetworkStock
 import ua.chudo.scanner.ui.home.updatedText
 import ua.chudo.scanner.ui.stock.qtyText
 import ua.chudo.scanner.ui.theme.CodeStyle
@@ -186,6 +187,7 @@ fun ProductScreen(
                         onRetryShops = vm::loadShops, onMap = ctx::openMap,
                         onRemember = vm::rememberBarcode, onForget = vm::dismissRemember, net = net, highlights = highlights,
                         onPreviousProduct = onPreviousProduct, onNextProduct = onNextProduct, tablet = tabletModel != null,
+                        showNetwork = employee.seesNetworkStock,
                         printBusy = inlinePrinting,
                         printPanel = if (tabletModel != null) ({
                             PrintSheet(
@@ -269,6 +271,8 @@ fun ProductPage(
     tablet: Boolean = false,
     printPanel: (@Composable () -> Unit)? = null,
     printBusy: Boolean = false,
+    /** Залишки інших магазинів — лише адміну мережі / залишків ([seesNetworkStock]). */
+    showNetwork: Boolean = true,
 ) {
     val swipe = if (onPreviousProduct != null || onNextProduct != null) {
         Modifier.pointerInput(onPreviousProduct, onNextProduct) {
@@ -340,7 +344,7 @@ fun ProductPage(
                         own != null -> OwnStock(own.qty)
                         else -> Availability(p.stock)
                     }
-                    net?.let { NetworkStores(it, myShop) }
+                    if (showNetwork) net?.let { NetworkStores(it, myShop) }
                 }
                 BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 16.dp)) {
                     if (maxWidth >= 608.dp) {
@@ -358,10 +362,11 @@ fun ProductPage(
             net?.own?.let { qty -> item { OwnStock(qty) } }
                 ?: own?.let { stock -> item { OwnStock(stock.qty) } }
                 ?: item { Availability(p.stock) }
-            net?.let { av -> item { NetworkStores(av, myShop) } }
+            if (showNetwork) net?.let { av -> item { NetworkStores(av, myShop) } }
         }
         toRemember?.let { bc -> item { RememberCard(bc, onRemember, onForget) } }
-        item {
+        // Наявність в інших магазинах міста (заголовок і список) — лише тим, хто бачить залишки мережі.
+        if (showNetwork) item {
             Row(
                 Modifier.fillMaxWidth().padding(start = H, end = H, top = 20.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -370,7 +375,7 @@ fun ProductPage(
                 CityField(city, onCity)
             }
         }
-        shopsSection(shops, myShop, own.takeUnless { net?.own != null }, onRetry = onRetryShops, onMap = onMap)
+        if (showNetwork) shopsSection(shops, myShop, own.takeUnless { net?.own != null }, onRetry = onRetryShops, onMap = onMap)
         if (p.description.isNotBlank()) item { Description(p.description) }
         item {
             val update = updatedText(net?.updatedAt)

@@ -39,6 +39,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextDecoration
 import ua.chudo.scanner.R
+import ua.chudo.scanner.ui.stock.seesNetworkStock
 import ua.chudo.scanner.ui.common.ProductImage
 import ua.chudo.scanner.ui.theme.CodeStyle
 import ua.chudo.scanner.ui.theme.Mine
@@ -113,7 +114,7 @@ fun ProductScanScreen(
                 image = product?.images?.firstOrNull()
                     ?: net?.let { optional { app.siteImages.image(it.barcode, it.item.article) } },
                 own = net?.own,
-                otherStore = net?.city?.firstOrNull()?.let { store -> "${store.name} · ${formatQuantity(store.qty)} шт" },
+                otherStore = net?.city?.firstOrNull()?.takeIf { employee.seesNetworkStock }?.let { store -> "${store.name} · ${formatQuantity(store.qty)} шт" },
                 stockTime = updatedText(net?.updatedAt)?.let { if (offline) "Офлайн · $it" else it },
                 flags = flags.mapNotNull { flag -> HighlightKind.entries.firstOrNull { it.key == flag.kind }?.badge },
             )

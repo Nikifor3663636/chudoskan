@@ -715,8 +715,8 @@ private fun StockResult(
             } else Modifier
             Column(Modifier.fillMaxWidth().then(swipe)) { ProductHeader(st.product, st.item, net) }
             if (net != null) {
-                NetworkStockCard(net)
-                if (vm.networkView) NetworkDistributionCard(NetworkAvailability.byCity(net.item, stores, ownCode ?: net.ownCode), ownCode ?: net.ownCode)
+                NetworkStockCard(net, showNetwork = employee.seesNetworkStock)
+                if (vm.networkView && employee.seesNetworkStock) NetworkDistributionCard(NetworkAvailability.byCity(net.item, stores, ownCode ?: net.ownCode), ownCode ?: net.ownCode)
                 st.siteAvailable?.let { have -> SiteLine(have) }
                 val chosen = selected.any { it.barcode == net.barcode }
                 MineButton(if (chosen) "Прибрати з цінників" else "Додати до цінників", { vm.toggleSelected(net) }, Modifier.fillMaxWidth())
