@@ -276,9 +276,9 @@ private fun Initials(name: String) {
 @Composable
 private fun SmallAction(text: String, primary: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val m = Mine.colors
-    // M3: filled (основна дія) або text button, 40 dp, пігулка.
+    // M3: filled (основна дія) або text button, висота як у всіх кнопок, пігулка.
     Surface(
-        onClick = onClick, enabled = enabled, modifier = Modifier.height(48.dp), shape = RoundedCornerShape(50),
+        onClick = onClick, enabled = enabled, modifier = Modifier.height(ua.chudo.scanner.ui.theme.ButtonHeight), shape = RoundedCornerShape(50),
         color = if (primary) m.accent else Color.Transparent, contentColor = if (primary) m.onAccent else m.link,
     ) {
         Box(Modifier.padding(horizontal = if (primary) 24.dp else 12.dp), contentAlignment = Alignment.Center) {

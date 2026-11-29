@@ -169,14 +169,14 @@ private fun CityChip(city: NetCity, selected: Boolean, onClick: () -> Unit) {
     val m = Mine.colors
     val shape = RoundedCornerShape(12.dp)
     Row(
-        Modifier.height(32.dp).background(if (selected) m.text else m.card, shape)
+        Modifier.height(ua.chudo.scanner.ui.theme.ChipHeight).background(if (selected) m.text else m.card, shape)
             .border(1.dp, if (selected) m.text else m.outline, shape)
-            .selectable(selected, role = Role.Tab, onClick = onClick).padding(horizontal = 12.dp),
+            .selectable(selected, role = Role.Tab, onClick = onClick).padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         val color = if (selected) m.card else m.textSecondary
-        Text(city.name, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = color)
-        Text(qty(city.total), fontSize = 12.sp, color = color.copy(alpha = 0.75f))
+        Text(city.name, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = color)
+        Text(qty(city.total), fontSize = 14.sp, color = color.copy(alpha = 0.75f))
     }
 }
 

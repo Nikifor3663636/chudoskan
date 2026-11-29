@@ -276,9 +276,9 @@ fun ProfileContent(
         }
 
         ProfileSection("Тема")
-        // Сегментована кнопка M3: 52 dp, пігулка, вибраний сегмент — тональний з галочкою.
+        // Сегментована кнопка M3: висота як у всіх кнопок, пігулка, вибраний сегмент — тональний з галочкою.
         Row(
-            Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(50)).border(1.dp, m.outline, RoundedCornerShape(50))
+            Modifier.fillMaxWidth().height(ua.chudo.scanner.ui.theme.ButtonHeight).clip(RoundedCornerShape(50)).border(1.dp, m.outline, RoundedCornerShape(50))
                 .selectableGroup(),
         ) {
             listOf(ThemeMode.SYSTEM, ThemeMode.LIGHT, ThemeMode.DARK).forEachIndexed { i, mode ->

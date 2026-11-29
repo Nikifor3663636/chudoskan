@@ -540,7 +540,7 @@ private fun ResultsHeader(
                     field()
                 },
             )
-            if (query.isNotEmpty()) IconButton(onClick = onClear, modifier = Modifier.size(32.dp)) {
+            if (query.isNotEmpty()) IconButton(onClick = onClear, modifier = Modifier.size(48.dp)) {
                 Icon(painterResource(R.drawable.ic_redesign_x), "Очистити", Modifier.size(16.dp), tint = m.textTertiary)
             }
         }
@@ -549,7 +549,7 @@ private fun ResultsHeader(
 
 @Composable
 private fun SearchChip(label: String, selected: Boolean? = null, @DrawableRes icon: Int? = null, onClick: () -> Unit) {
-    // M3 filter chip (вибір) / assist chip (дія): 32 dp, 8 dp; вибраний — secondaryContainer з галочкою.
+    // M3 filter chip (вибір) / assist chip (дія): висота чипів застосунку, 8 dp; вибраний — secondaryContainer з галочкою.
     val c = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(8.dp)
     val active = selected == true
@@ -557,7 +557,7 @@ private fun SearchChip(label: String, selected: Boolean? = null, @DrawableRes ic
     val action = if (selected != null) Modifier.toggleable(selected, role = Role.Checkbox, onValueChange = { onClick() })
         else Modifier.clickable(role = Role.Button, onClick = onClick)
     Row(
-        Modifier.height(32.dp).clip(shape).background(if (active) c.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent)
+        Modifier.height(ua.chudo.scanner.ui.theme.ChipHeight).clip(shape).background(if (active) c.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent)
             .then(if (active) Modifier else Modifier.border(1.dp, c.outlineVariant, shape)).then(action)
             .padding(start = if (active || icon != null) 8.dp else 16.dp, end = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
