@@ -30,4 +30,10 @@ class PrintersTest {
     @Test fun pathFiltersShop() = assertEquals(
         "printers?select=id,model,kind,name,ip,port,transport&shop_id=eq.s22", Printers.path("s22"),
     )
+
+    @Test fun preferredBrotherWins() {
+        val two = Printers.parse(body) + ShopPrinter("b3", "Brother HL", "Склад", LabelKind.PLAIN, "192.168.1.41")
+        assertEquals("b3", Printers.forPhone(two, preferredId = "b3")?.id)
+        assertEquals("b1", Printers.forPhone(two, preferredId = "g1")?.id) // Godex з телефона не друкується
+    }
 }

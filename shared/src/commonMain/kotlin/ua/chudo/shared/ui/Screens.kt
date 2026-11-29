@@ -624,6 +624,8 @@ fun ProfileScreen(employee: Employee, nav: Navigator) {
         }
         ProfileSection("Робота")
         ProfileGroup {
+            ProfileRow(Res.drawable.ic_redesign_printer, "Принтери", "Brother магазину, тестовий цінник") { nav.go(Screen.Printers) }
+            ProfileDivider()
             if ((employee.admin || employee.superAdmin) && graph.auth.isSupabase) {
                 ProfileRow(Res.drawable.ic_redesign_users, "Мій магазин", "Співробітники, запити") { nav.go(Screen.MyShop) }
                 ProfileDivider()

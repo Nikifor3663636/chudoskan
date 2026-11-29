@@ -84,6 +84,7 @@ sealed interface Screen {
     data object ScannerSettings : Screen
     data object History : Screen
     data object Team : Screen
+    data object Printers : Screen
     data object Notifications : Screen
     data object ScanOrder : Screen
     /** Сканер одразу в режимі «Цінник». */
@@ -193,6 +194,7 @@ private fun Screens(nav: Navigator, employee: Employee) {
             Screen.ScannerSettings -> ScannerSettingsScreen(employee, nav)
             Screen.History -> ActivityScreen(employee, nav, notifications = false)
             Screen.Team -> TeamScreen(employee, nav)
+            Screen.Printers -> PrintersScreen(employee, nav)
             Screen.Notifications -> ActivityScreen(employee, nav, notifications = true)
             Screen.ScanOrder -> ScanScreen(nav) { code -> nav.orderCode = code; nav.back() }
             Screen.ScanPrice -> ScanHubScreen(employee, nav, ScanTab.PRICE)

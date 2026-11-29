@@ -34,7 +34,8 @@ object Printers {
     }
 
     /** Для цінників з iPhone — Brother по мережі; кілька — перший за назвою. */
-    fun forPhone(all: List<ShopPrinter>): ShopPrinter? = all.filter { it.phonePrintable }.minByOrNull { it.title }
+    fun forPhone(all: List<ShopPrinter>, preferredId: String? = null): ShopPrinter? =
+        all.filter { it.phonePrintable }.let { ok -> ok.firstOrNull { it.id == preferredId } ?: ok.minByOrNull { it.title } }
 }
 
 /** Надіслати байти на принтер (TCP 9100). Лише iPhone; веб і Android-модуль shared — помилка. */

@@ -46,6 +46,9 @@ import ua.chudo.shared.print.Template
 import ua.chudo.shared.print.printTags
 import ua.chudo.shared.print.toItem
 
+/** Вибраний на цьому iPhone Brother (екран «Принтери»). */
+const val PREFERRED_PRINTER = "printer.a4"
+
 /** З iPhone — лише аркуші A4 на Brother (етикетки 40×24 друкує ПК магазину на Godex). */
 val PhoneTemplates = listOf(Template.TAG_68x38, Template.BIG, Template.BIG_140x100)
 
@@ -96,7 +99,7 @@ fun PrintSheet(tags: List<PriceTag>, onDismiss: () -> Unit, onDone: (String) -> 
     LaunchedEffect(employee?.shopId) {
         val shop = employee?.shopId ?: return@LaunchedEffect
         try {
-            printer = Printers.forPhone(Printers.parse(graph.auth.restGet(Printers.path(shop))))
+            printer = Printers.forPhone(Printers.parse(graph.auth.restGet(Printers.path(shop))), graph.kv.get(PREFERRED_PRINTER))
             printerState = printer?.let { "${it.title} · ${it.ip}" } ?: "Brother у мережі магазину не знайдено — попросіть адміна додати принтер"
         } catch (e: CancellationException) { throw e } catch (_: Exception) {
             printerState = "Не вдалося отримати принтери магазину"
