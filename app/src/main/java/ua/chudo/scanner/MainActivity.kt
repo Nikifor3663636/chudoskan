@@ -183,6 +183,11 @@ private fun AppNav(home: Employee) {
     }
     val cart = LocalContext.current.chudoApp.cart
     LaunchedEffect(employee.shopId) { cart.attach(employee.shopId) }
+    // Офлайн увімкнено — копія залишків оновлюється сама (старша за 12 год), щоб не «зникала» через 3 дні.
+    val chudo = LocalContext.current.chudoApp
+    LaunchedEffect(employee.uid, employee.shopId) {
+        if (ua.chudo.scanner.data.Backend.isSupabase) chudo.offlineStock.refreshIfDue(employee, chudo.networkLookup)
+    }
     // Нова версія на GitHub — банер «Оновити» на головній (перевірка не частіше ніж раз на 3 години).
     val updater = LocalContext.current.chudoApp.updater
     LaunchedEffect(Unit) { updater.check() }

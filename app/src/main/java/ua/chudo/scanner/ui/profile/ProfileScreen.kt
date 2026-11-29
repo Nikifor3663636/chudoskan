@@ -264,7 +264,7 @@ fun ProfileContent(
 
         ProfileSection("Застосунок")
         ProfileGroup {
-            ProfileRow(R.drawable.ic_redesign_settings, "Налаштування сканера", "Звук, вібрація, безперервний скан", onClick = onScannerSettings)
+            ProfileRow(R.drawable.ic_redesign_settings, "Сканер і офлайн", "Звук, вібрація, залишки без інтернету", onClick = onScannerSettings)
             ProfileDivider()
             ProfileRow(R.drawable.ic_redesign_lock, "Змінити пароль", onClick = onPassword)
             ProfileDivider()

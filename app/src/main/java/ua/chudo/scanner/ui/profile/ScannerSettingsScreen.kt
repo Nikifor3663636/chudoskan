@@ -117,7 +117,7 @@ internal fun ScannerSettingsContent(
             IconButton(onClick = onBack, modifier = Modifier.size(52.dp)) {
                 Icon(painterResource(R.drawable.ic_redesign_chevron_left), "Назад", Modifier.size(28.dp), tint = m.textSecondary)
             }
-            Text("Налаштування сканера", Modifier.padding(start = 8.dp), fontSize = 21.sp, fontWeight = FontWeight.SemiBold, color = m.text)
+            Text("Сканер і офлайн", Modifier.padding(start = 8.dp), fontSize = 21.sp, fontWeight = FontWeight.SemiBold, color = m.text)
         }
         HorizontalDivider(color = m.line)
         Setting("Звук при успішному скані", "Короткий сигнал", options.sound) { onOptions(options.copy(sound = it)) }
@@ -135,7 +135,7 @@ internal fun ScannerSettingsContent(
                 "Зберігати залишки свого магазину",
                 when {
                     offline.loading -> "Завантаження…"
-                    offline.rows != null -> "${offline.rows} товарів · до 3 днів"
+                    offline.rows != null -> "${offline.rows} товарів · оновлюється сама, коли є інтернет"
                     else -> "Завантажте копію залишків для пошуку й сканування без мережі"
                 },
                 offline.rows != null,
