@@ -15,12 +15,18 @@ import java.util.concurrent.TimeUnit
 /** Ручной DI: всё приложение — один контейнер. */
 class ChudoApp : Application() {
     val prefs by lazy { AppPrefs(this) }
+
+    override fun onCreate() {
+        super.onCreate()
+        prefs // «Офлайн-режим» має діяти з першого ж запиту
+    }
     val offlineStock by lazy { ua.chudo.scanner.data.OfflineStock(this) }
 
     private val okHttp by lazy {
         OkHttpClient.Builder()
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(45, TimeUnit.SECONDS)
+            .addInterceptor(ua.chudo.scanner.data.OfflineMode.interceptor)
             .build()
     }
 

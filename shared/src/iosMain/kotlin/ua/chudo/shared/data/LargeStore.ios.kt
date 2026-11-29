@@ -8,4 +8,4 @@ actual class LargeStore actual constructor() : TextStore {
     override suspend fun put(key: String, value: String?) = kv.put("large:$key", value)
 }
 
-actual fun deviceOnline(): Boolean = true
+actual fun platformOnline(): Boolean = true

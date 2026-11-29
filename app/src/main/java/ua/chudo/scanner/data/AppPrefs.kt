@@ -35,6 +35,16 @@ class AppPrefs(context: Context) {
     )
     val scanner: StateFlow<ScannerOptions> = _scanner.asStateFlow()
 
+    /** «Офлайн-режим» з Профілю: зберігається після перезапуску. */
+    private val _offlineMode = MutableStateFlow(sp.getBoolean("offline_mode", false).also { OfflineMode.on = it })
+    val offlineMode: StateFlow<Boolean> = _offlineMode.asStateFlow()
+
+    fun setOfflineMode(on: Boolean) {
+        sp.edit { putBoolean("offline_mode", on) }
+        OfflineMode.on = on
+        _offlineMode.value = on
+    }
+
     fun setScanner(options: ScannerOptions) {
         sp.edit {
             putBoolean("scan_sound", options.sound)

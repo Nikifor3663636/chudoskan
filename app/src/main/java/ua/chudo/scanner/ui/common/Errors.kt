@@ -11,6 +11,7 @@ data class UiError(val title: String, val hint: String, val openSite: Boolean = 
 
 fun Throwable.toUiError(): UiError = run {
     when (this@toUiError) {
+        is ua.chudo.scanner.data.OfflineModeException -> UiError("Офлайн-режим", "Ця дія потребує інтернету. Вимкніть офлайн-режим у Профілі.")
         is UnknownHostException -> UiError("Немає інтернету", "Перевір підключення і спробуй ще раз.")
         is SocketTimeoutException -> UiError("Сайт довго відповідає", "Спробуй ще раз за хвилину.")
         is BlockedException -> if (kind == BlockKind.RATE_LIMITED) {

@@ -36,10 +36,13 @@ object Supabase {
             accessToken = { FirebaseAuth.getInstance().currentUser?.getIdToken(false)?.await()?.token }
             install(Postgrest) { serializer = io.github.jan.supabase.serializer.KotlinXSerializer(json) }
             install(Realtime)
+            // Офлайн-режим (Профіль): запити до бази не відправляються.
+            if (!DeviceGateway.enabled) httpEngine = OkHttp.create { addInterceptor(OfflineMode.interceptor) }
             if (DeviceGateway.enabled) {
                 val supabaseHost = java.net.URI(BuildConfig.SUPABASE_URL).host
                 httpEngine = OkHttp.create {
                     config { followRedirects(false); followSslRedirects(false) }
+                    addInterceptor(OfflineMode.interceptor)
                     addInterceptor { chain ->
                         val request = chain.request()
                         val session = if (request.url.isHttps && request.url.host == supabaseHost) {

@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -99,6 +100,30 @@ fun ProfileScreen(
     var checking by remember { mutableStateOf(false) }
 
     val theme by app.prefs.themeMode.collectAsStateWithLifecycle()
+    // «Офлайн-режим»: без копії залишків вмикати нема сенсу — спершу завантажуємо її (потрібен інтернет).
+    val offlineMode by app.prefs.offlineMode.collectAsStateWithLifecycle()
+    var snapshot by remember(employee.uid, employee.shopId) { mutableStateOf<ua.chudo.scanner.data.OfflineStockSnapshot?>(null) }
+    var offlineBusy by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(employee.uid, employee.shopId) { snapshot = runCatching { app.offlineStock.load(employee) }.getOrNull() }
+    fun changeOfflineMode(on: Boolean) {
+        if (!on) { app.prefs.setOfflineMode(false); message = "Офлайн-режим вимкнено."; return }
+        if (snapshot != null) { app.prefs.setOfflineMode(true); message = null; return }
+        scope.launch {
+            offlineBusy = true
+            message = null
+            try {
+                snapshot = app.offlineStock.download(employee, app.networkLookup)
+                app.prefs.setOfflineMode(true)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                message = "Не вдалося зберегти копію залишків: " + (e.message ?: "немає інтернету") +
+                    ". Офлайн-режим не ввімкнено — підключіться до інтернету й спробуйте ще раз."
+            } finally {
+                offlineBusy = false
+            }
+        }
+    }
     ProfileContent(
         ProfileUi(
             name = employee.name, phone = maskPhone(formatPhone(employee.phone)), city = region?.name ?: employee.region,
@@ -106,7 +131,10 @@ fun ProfileScreen(
             theme = theme, admin = onPrinters != null, message = message,
             networkAdmin = onNetworkAdmin != null, myShop = onMyShop != null,
             version = app.updater.currentVersion, checking = checking,
+            offlineMode = offlineMode, offlineBusy = offlineBusy,
+            offlineNote = offlineModeNote(offlineMode, snapshot?.updatedAt, snapshot?.rows?.size),
         ),
+        onOfflineMode = ::changeOfflineMode,
         onScannerSettings = onScannerSettings, onOperations = onOperations, onTeam = onTeam,
         onEditName = { editName = true }, onTheme = app.prefs::setThemeMode,
         onPrinters = { onPrinters?.invoke() },
@@ -194,7 +222,22 @@ data class ProfileUi(
     val version: String = "",
     val checking: Boolean = false,
     val role: String = "",
+    /** «Офлайн-режим»: увімкнено; підпис (стан копії залишків); йде завантаження копії. */
+    val offlineMode: Boolean = false,
+    val offlineNote: String = "",
+    val offlineBusy: Boolean = false,
 )
+
+/** Підпис рядка «Офлайн-режим»: що зараз діє і на яку дату збережені залишки. */
+internal fun offlineModeNote(on: Boolean, updatedAt: Long?, rows: Int?): String {
+    val date = updatedAt?.let { java.text.SimpleDateFormat("dd.MM 'о' HH:mm", java.util.Locale.ROOT).format(java.util.Date(it)) }
+    return when {
+        on && date != null -> "Увімкнено · без інтернету, залишки на $date"
+        on -> "Увімкнено · копії залишків немає"
+        date != null -> "Пошук і скан без інтернету · копія: ${rows ?: 0} товарів на $date"
+        else -> "Пошук і скан без інтернету · копію залишків завантажимо при ввімкненні"
+    }
+}
 
 /** Профиль (ThemeMine): кто я, тема, магазин и действия одним списком. */
 @Composable
@@ -211,6 +254,7 @@ fun ProfileContent(
     onScannerSettings: () -> Unit = {},
     onOperations: () -> Unit = {},
     onTeam: () -> Unit = {},
+    onOfflineMode: (Boolean) -> Unit = {},
 ) {
     val m = Mine.colors
     Column(
@@ -264,6 +308,8 @@ fun ProfileContent(
 
         ProfileSection("Застосунок")
         ProfileGroup {
+            OfflineModeRow(ui.offlineMode, ui.offlineNote, ui.offlineBusy, onOfflineMode)
+            ProfileDivider()
             ProfileRow(R.drawable.ic_redesign_settings, "Налаштування сканера", "Звук, вібрація, безперервний скан", onClick = onScannerSettings)
             ProfileDivider()
             ProfileRow(R.drawable.ic_redesign_lock, "Змінити пароль", onClick = onPassword)
@@ -331,6 +377,31 @@ private fun ProfileGroup(content: @Composable () -> Unit) {
 
 @Composable
 private fun ProfileDivider() = HorizontalDivider(Modifier.padding(start = 76.dp), color = Mine.colors.line)
+
+/** «Офлайн-режим» — великий рядок з перемикачем: увесь рядок натискається. */
+@Composable
+private fun OfflineModeRow(on: Boolean, note: String, busy: Boolean, onChange: (Boolean) -> Unit) {
+    val m = Mine.colors
+    Row(
+        Modifier.fillMaxWidth()
+            .toggleable(on, enabled = !busy, role = Role.Switch, onValueChange = onChange)
+            .heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(44.dp).background(if (on) m.warningTint else m.accentTone, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(painterResource(R.drawable.ic_redesign_download), null, Modifier.size(24.dp), tint = if (on) m.warningText else m.link)
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("Офлайн-режим", fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.Medium, color = m.text)
+            Text(if (busy) "Завантажуємо копію залишків…" else note, fontSize = 15.sp, lineHeight = 20.sp, color = m.textTertiary, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        }
+        androidx.compose.material3.Switch(
+            checked = on, onCheckedChange = null, enabled = !busy,
+            colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = m.accent, checkedThumbColor = m.onAccent),
+        )
+    }
+}
 
 /** Рядок профілю (крупний, під палець): від 72 dp, іконка в колі 44 dp, назва 18 sp, підпис 15 sp. */
 @Composable

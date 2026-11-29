@@ -1,5 +1,8 @@
 package ua.chudo.shared.data
 
+import io.ktor.client.HttpClient
+import io.ktor.client.plugins.HttpSend
+import io.ktor.client.plugins.plugin
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
@@ -20,7 +23,26 @@ interface TextStore {
 expect class LargeStore() : TextStore
 
 /** Чи бачить пристрій мережу (у браузері — navigator.onLine). */
-expect fun deviceOnline(): Boolean
+expect fun platformOnline(): Boolean
+
+/**
+ * «Офлайн-режим» з Профілю: застосунок не ходить у мережу (усі запити HttpClient зупиняються),
+ * пошук, скан і залишки — зі збереженої копії. Значення дзеркалить [Prefs.offlineMode].
+ */
+object OfflineSwitch {
+    var on: Boolean = false
+}
+
+/** Можна йти в мережу: пристрій її бачить і офлайн-режим вимкнено. */
+fun deviceOnline(): Boolean = !OfflineSwitch.on && platformOnline()
+
+/** Зупиняє запити клієнта, поки увімкнено офлайн-режим (як відсутність мережі — спрацьовують збережені дані). */
+fun HttpClient.stopWhenOffline(): HttpClient = also { client ->
+    client.plugin(HttpSend).intercept { request ->
+        if (OfflineSwitch.on) throw NetworkException("Офлайн-режим")
+        execute(request)
+    }
+}
 
 /**
  * Помилка — це відсутність мережі, а не відповідь сервера: сайт заблокував, сервер повернув помилку,
