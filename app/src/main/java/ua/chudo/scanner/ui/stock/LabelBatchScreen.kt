@@ -48,15 +48,12 @@ import ua.chudo.scanner.data.Employee
 import ua.chudo.scanner.data.NetAvailability
 import ua.chudo.scanner.print.Template
 import ua.chudo.scanner.ui.print.PrintSheet
-import ua.chudo.scanner.ui.print.formatTitle
-import ua.chudo.scanner.ui.print.printButtonText
 import ua.chudo.scanner.ui.theme.Mine
 
 @Composable
 fun LabelBatchScreen(employee: Employee, vm: StockViewModel, onBack: () -> Unit, onFindProduct: () -> Unit) {
     val app = LocalContext.current.chudoApp
     val candidates by vm.selected.collectAsStateWithLifecycle()
-    val loading by vm.changedLoading.collectAsStateWithLifecycle()
     val note by vm.batchNote.collectAsStateWithLifecycle()
     val progress by vm.labelsProgress.collectAsStateWithLifecycle()
     val printTags by vm.printTags.collectAsStateWithLifecycle()
@@ -67,7 +64,7 @@ fun LabelBatchScreen(employee: Employee, vm: StockViewModel, onBack: () -> Unit,
 
     LabelBatchContent(
         candidates, checked, template ?: Template.TAG_68x38,
-        onBack = onBack, onFindProduct = onFindProduct, onAddChanged = vm::addChanged,
+        onBack = onBack, onFindProduct = onFindProduct,
         onToggle = { code ->
             excluded = ArrayList(if (code in excluded) excluded - code else excluded + code)
         },
@@ -78,7 +75,7 @@ fun LabelBatchScreen(employee: Employee, vm: StockViewModel, onBack: () -> Unit,
             openPreview = preview
             vm.prepareLabels(checked)
         },
-        loading = loading, progress = progress, note = note,
+        progress = progress, note = note,
     )
     printTags?.let { tags ->
         PrintSheet(tags, onDismiss = vm::closePrint, openSheetPreview = openPreview, onDone = { message ->
@@ -95,11 +92,9 @@ internal fun LabelBatchContent(
     template: Template,
     onBack: () -> Unit = {},
     onFindProduct: () -> Unit = {},
-    onAddChanged: () -> Unit = {},
     onToggle: (String) -> Unit = {},
     onToggleAll: () -> Unit = {},
     onPrepare: (Boolean) -> Unit = {},
-    loading: Boolean = false,
     progress: String? = null,
     note: String? = null,
 ) {
@@ -116,12 +111,12 @@ internal fun LabelBatchContent(
             }
             Column(Modifier.padding(start = 4.dp)) {
                 Text("Друк цінників", fontSize = 17.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = m.text)
-                Text("Змінені з минулого завантаження", fontSize = 12.sp, lineHeight = 14.4.sp, color = m.textTertiary)
+                Text("Вибрані й відскановані товари", fontSize = 12.sp, lineHeight = 14.4.sp, color = m.textTertiary)
             }
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             if (candidates.isEmpty()) item {
-                Text("Додайте товари із залишків або завантажте зміни з 1С.", Modifier.padding(horizontal = 16.dp, vertical = 12.dp), fontSize = 14.sp, color = m.textSecondary)
+                Text("Скануйте товари в режимі «Цінник» або знайдіть у залишках.", Modifier.padding(horizontal = 16.dp, vertical = 12.dp), fontSize = 16.sp, color = m.textSecondary)
             }
             else {
                 item {
@@ -133,7 +128,6 @@ internal fun LabelBatchContent(
                             BatchCheck(all, mixed = checked.isNotEmpty() && !all)
                             Text(if (all) "Зняти всі" else "Вибрати всі", Modifier.padding(start = 8.dp), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = m.text)
                         }
-                        Text("Формат ${formatTitle(template).substringAfterLast(' ')}", Modifier.weight(1f), fontSize = 13.sp, color = m.textTertiary, textAlign = TextAlign.End)
                     }
                     HorizontalDivider(color = m.line)
                 }
@@ -162,18 +156,15 @@ internal fun LabelBatchContent(
                     if (candidates.isNotEmpty() && template.layout(template.defaultLandscape) != null) {
                         BatchButton("Переглянути аркуш", { onPrepare(true) }, icon = R.drawable.ic_redesign_eye, enabled = available, tonal = true)
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        BatchButton("Знайти товар", onFindProduct, Modifier.weight(1f), enabled = progress == null)
-                        BatchButton(if (loading) "Завантаження…" else "Додати зміни з 1С", onAddChanged, Modifier.weight(1f), enabled = !loading && progress == null)
-                    }
-                    (progress ?: note)?.let { Text(it, fontSize = 13.sp, color = m.textSecondary) }
+                    BatchButton("Знайти товар", onFindProduct, Modifier.fillMaxWidth(), icon = R.drawable.ic_redesign_search, enabled = progress == null, tonal = true)
+                    (progress ?: note)?.let { Text(it, fontSize = 16.sp, color = m.textSecondary) }
                 }
             }
         }
         Column(Modifier.fillMaxWidth().background(m.card).navigationBarsPadding()) {
             HorizontalDivider(color = m.line)
             BatchButton(
-                printButtonText(template, checked.size), { onPrepare(false) },
+                batchPrintText(checked.size), { onPrepare(false) },
                 Modifier.fillMaxWidth().padding(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 12.dp),
                 icon = R.drawable.ic_redesign_printer, enabled = available, primary = true,
             )
@@ -226,4 +217,16 @@ private fun BatchButton(
             Text(title, fontSize = 16.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
         }
     }
+}
+
+/** «Друкувати · 3 товари»: формат (етикетка, цінник, крупногабарит) обирається у вікні друку. */
+internal fun batchPrintText(count: Int): String {
+    if (count <= 0) return "Друкувати цінники"
+    val word = when {
+        count % 100 in 11..14 -> "товарів"
+        count % 10 == 1 -> "товар"
+        count % 10 in 2..4 -> "товари"
+        else -> "товарів"
+    }
+    return "Друкувати · $count $word"
 }
