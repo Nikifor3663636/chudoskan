@@ -147,6 +147,7 @@ fun ChudoTheme(preference: ThemePreference = ThemePreference.SYSTEM, content: @C
         ),
     ) {
         CompositionLocalProvider(
+            LocalMine provides if (dark) MineDark else MineLight,
             LocalContentColor provides scheme.onSurface,
             LocalTextSelectionColors provides TextSelectionColors(info, info.copy(alpha = 0.25f)),
             content = content,

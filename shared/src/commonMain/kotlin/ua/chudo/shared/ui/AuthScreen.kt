@@ -1,46 +1,32 @@
 package ua.chudo.shared.ui
 
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material.icons.rounded.HourglassTop
-import androidx.compose.material.icons.rounded.LocationOn
-import androidx.compose.material.icons.rounded.Phone
-import androidx.compose.material.icons.rounded.Store
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -48,7 +34,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -56,17 +42,32 @@ import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
+import ua.chudo.shared.auth.AuthRepository
 import ua.chudo.shared.auth.AuthState
+import ua.chudo.shared.auth.Employee
 import ua.chudo.shared.auth.NewProfile
+import ua.chudo.shared.auth.ResetRequestResult
 import ua.chudo.shared.auth.authMessage
 import ua.chudo.shared.auth.problem
+import ua.chudo.shared.auth.resetPhone
 import ua.chudo.shared.res.Res
-import ua.chudo.shared.res.logo_wordmark
+import ua.chudo.shared.res.ic_redesign_check
+import ua.chudo.shared.res.ic_redesign_chevron_down
+import ua.chudo.shared.res.ic_redesign_chevron_right
+import ua.chudo.shared.res.ic_redesign_circle_alert
+import ua.chudo.shared.res.ic_redesign_circle_check
+import ua.chudo.shared.res.ic_redesign_clock
+import ua.chudo.shared.res.ic_redesign_search
+import ua.chudo.shared.res.ic_redesign_store
+import ua.chudo.shared.res.ic_redesign_triangle_alert
+
+// Вхід, анкета, відновлення пароля й очікування — 1:1 з Android 3.3.28 (ui/auth/AuthScreen.kt).
 
 const val MIN_PASSWORD = 6
 
@@ -76,50 +77,42 @@ fun passwordProblem(new: String, repeat: String): String? = when {
     else -> null
 }
 
-/** Вход, регистрация, ожидание подтверждения — как в Android-версии. */
-@Composable
-fun AuthScreen(state: AuthState) {
-    val graph = LocalGraph.current
-    Column(
-        Modifier.fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Image(painterResource(Res.drawable.logo_wordmark), "Чудо Острів", Modifier.fillMaxWidth(0.7f).height(72.dp))
-        Spacer(Modifier.height(20.dp))
-        when (state) {
-            AuthState.NotConfigured -> Notice(Icons.Rounded.CloudOff, "Вхід не підключено", "У цій збірці немає налаштувань Firebase (app/google-services.json).")
-            AuthState.Loading, is AuthState.Ready -> CircularProgressIndicator(Modifier.padding(top = 48.dp))
-            AuthState.SignedOut -> SignedOutForm()
-            is AuthState.NoProfile -> {
-                Text("Заповни дані співробітника", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text(formatPhone(state.phone), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(16.dp))
-                ProfileFields(needsAccount = false)
-                TextButton(onClick = graph.auth::signOut) { Text("Вийти") }
-            }
-            is AuthState.Pending -> {
-                Notice(
-                    Icons.Rounded.HourglassTop, "Заявку надіслано",
-                    "${state.employee.name}, адміністратор має підтвердити, що ти працюєш у магазині:\n${state.employee.shop}\n\nЩойно підтвердять — застосунок відкриється сам.",
-                )
-                TextButton(onClick = graph.auth::signOut) { Text("Вийти") }
-            }
-            is AuthState.Failed -> {
-                Notice(Icons.Rounded.WarningAmber, "Не вдалося завантажити профіль", state.message)
-                TextButton(onClick = graph.auth::signOut) { Text("Вийти") }
-            }
-        }
-    }
+/** Помилка форми входу до запиту: неповний номер або порожній пароль. */
+fun loginProblem(digits: String, password: String): String? = when {
+    digits.length != 9 -> "Введи номер повністю: +380 XX XXX XX XX."
+    password.isEmpty() -> "Введи пароль."
+    else -> null
 }
 
-/** Общий помощник: выполнить действие с индикатором и текстом ошибки. */
-@Composable
-private fun rememberSubmitter(): Submitter {
-    val scope = rememberCoroutineScope()
-    return remember { Submitter(scope) }
+/** Помилка анкети до запиту; [needsAccount] — нова реєстрація з телефоном і паролем. */
+fun profileProblem(name: String, shop: String, needsAccount: Boolean, digits: String, password: String): String? = when {
+    name.isBlank() -> "Введи ім'я."
+    shop.isBlank() -> "Обери свій магазин."
+    needsAccount && digits.length != 9 -> "Введи номер повністю: +380 XX XXX XX XX."
+    needsAccount -> passwordProblem(password, password)
+    else -> null
 }
 
+/** «Ваш магазин»: пошук за адресою, ТЦ або номером ЧО; назва міста теж підходить. */
+fun filterShops(shops: List<String>, query: String, regionName: String): List<String> {
+    val q = query.trim()
+    if (q.isEmpty() || regionName.contains(q, ignoreCase = true)) return shops
+    return shops.filter { it.contains(q, ignoreCase = true) }
+}
+
+/** Підзаголовок екрана нового пароля: «Олено, ви увійшли…» або «Ви увійшли…». */
+fun temporaryPasswordText(name: String): String =
+    vocativeName(name).let { if (it.isBlank()) "Ви" else "$it, ви" } +
+        " увійшли з тимчасовим паролем від адміна. Задайте свій — його знатимете лише ви."
+
+/** Магазини міста: завантаження, список або помилка. */
+private sealed interface ShopsState {
+    data object Loading : ShopsState
+    data class Loaded(val shops: List<String>) : ShopsState
+    data object Failed : ShopsState
+}
+
+/** Дія з індикатором і текстом помилки. */
 private class Submitter(private val scope: kotlinx.coroutines.CoroutineScope) {
     var busy by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
@@ -134,257 +127,364 @@ private class Submitter(private val scope: kotlinx.coroutines.CoroutineScope) {
 }
 
 @Composable
-private fun SignedOutForm() {
-    var register by rememberSaveable { mutableStateOf(false) }
-    var forgot by rememberSaveable { mutableStateOf(false) }
-    Text(if (register) "Реєстрація співробітника" else "Вхід для співробітників", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-    Spacer(Modifier.height(16.dp))
-    when {
-        forgot -> {
-            ForgotPasswordFields()
-            TextButton(onClick = { forgot = false }) { Text("Повернутися до входу") }
+private fun rememberSubmitter(): Submitter {
+    val scope = rememberCoroutineScope()
+    return remember { Submitter(scope) }
+}
+
+/** Магазини міста [region]; [reload] — повторити після помилки. */
+@Composable
+private fun rememberShops(region: String): Pair<ShopsState, () -> Unit> {
+    val graph = LocalGraph.current
+    var state by remember { mutableStateOf<ShopsState>(ShopsState.Loading) }
+    var attempt by remember { mutableStateOf(0) }
+    LaunchedEffect(region, attempt) {
+        state = ShopsState.Loading
+        state = try {
+            ShopsState.Loaded(graph.repo.shops(1, region).map { it.address }.distinct())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            ShopsState.Failed
         }
-        register -> {
-            ProfileFields(needsAccount = true)
-            TextButton(onClick = { register = false }) { Text("Вже є акаунт? Увійти") }
-        }
-        else -> {
-            LoginFields()
-            TextButton(onClick = { forgot = true }) { Text("Забув пароль") }
-            TextButton(onClick = { register = true }) { Text("Немає акаунта? Зареєструватися") }
-        }
+    }
+    return state to { attempt++ }
+}
+
+/** Вхід, реєстрація, очікування підтвердження — як в Android-версії. */
+@Composable
+fun AuthScreen(state: AuthState) {
+    val graph = LocalGraph.current
+    when (state) {
+        AuthState.Loading, is AuthState.Ready -> AuthSplash()
+        AuthState.SignedOut -> SignedOutFlow()
+        is AuthState.NoProfile -> ProfileFlow(needsAccount = false, sub = formatPhone(state.phone), onBack = graph.auth::signOut)
+        is AuthState.Pending -> PendingPage(state.employee.shop, graph.auth::signOut)
+        AuthState.NotConfigured -> NoticePage(
+            Res.drawable.ic_redesign_circle_alert, "Вхід не підключено",
+            "У цій збірці немає налаштувань входу. Додайте файл конфігурації й зберіть застосунок заново.", null,
+        )
+        is AuthState.Failed -> NoticePage(
+            Res.drawable.ic_redesign_triangle_alert, "Не вдалося завантажити профіль", state.message, graph.auth::signOut,
+        )
     }
 }
 
-/**
- * «Відновлення пароля»: номер і свій магазин → запит адміну магазину (без входу).
- * Адмін скидає пароль у «Мій магазин», співробітник після входу задає новий.
- */
 @Composable
-private fun ForgotPasswordFields() {
+private fun NoticePage(icon: org.jetbrains.compose.resources.DrawableResource, title: String, text: String, onSignOut: (() -> Unit)?) {
+    AuthPage {
+        Spacer(Modifier.height(12.dp))
+        AuthStateBlock(icon, title, text)
+        Spacer(Modifier.weight(1f))
+        onSignOut?.let { AuthGhostButton("Вийти", onClick = it) }
+    }
+}
+
+/** «Анкету надіслано»: кроки й автоматичний вхід після підтвердження. */
+@Composable
+private fun PendingPage(shop: String, onSignOut: () -> Unit) {
+    AuthPage {
+        Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            AuthStateBlock(
+                Res.drawable.ic_redesign_clock, "Анкету надіслано",
+                "Адмін вашого магазину підтвердить її в застосунку. Ви увійдете автоматично — нічого не треба оновлювати.",
+            )
+            AuthSteps(
+                listOf(
+                    Triple(StepState.DONE, "Анкету отримано", shop.ifBlank { null }),
+                    Triple(StepState.ACTIVE, "Чекаємо на адміна магазину", "Зазвичай до 1 години в робочий час"),
+                    Triple(StepState.TODO, "Вхід у застосунок", null),
+                ),
+            )
+        }
+        Spacer(Modifier.weight(1f))
+        AuthGhostButton("Вийти", Modifier.padding(top = 18.dp), onClick = onSignOut)
+    }
+}
+
+private enum class SignedOutPage { LOGIN, FORGOT, REGISTER }
+
+@Composable
+private fun SignedOutFlow() {
     val graph = LocalGraph.current
+    var page by rememberSaveable { mutableStateOf(SignedOutPage.LOGIN) }
+    when (page) {
+        SignedOutPage.LOGIN -> {
+            val sub = rememberSubmitter()
+            var digits by rememberSaveable { mutableStateOf("") }
+            var password by rememberSaveable { mutableStateOf("") }
+            AuthPage {
+                LoginMineForm(
+                    digits, password, sub.error, sub.busy,
+                    onDigits = { digits = it }, onPassword = { password = it },
+                    onSubmit = {
+                        val problem = loginProblem(digits, password)
+                        if (problem != null) sub.error = problem else sub.run { graph.auth.signIn(digits, password) }
+                    },
+                    onForgot = { page = SignedOutPage.FORGOT }, onRegister = { page = SignedOutPage.REGISTER },
+                )
+            }
+        }
+        SignedOutPage.FORGOT -> ForgotPage { page = SignedOutPage.LOGIN }
+        SignedOutPage.REGISTER -> ProfileFlow(needsAccount = true, sub = "Крок 1 з 2", onBack = { page = SignedOutPage.LOGIN })
+    }
+}
+
+/** Відновлення пароля: запит адміну магазину (Supabase) або пояснення (резервне сховище Firestore). */
+@Composable
+private fun ForgotPage(onBack: () -> Unit) {
+    val graph = LocalGraph.current
+    if (!graph.auth.isSupabase) return ForgotInfoPage(onBack)
     val sub = rememberSubmitter()
     var digits by rememberSaveable { mutableStateOf("") }
     var region by rememberSaveable { mutableStateOf(graph.prefs.region.value.code) }
     var shop by rememberSaveable { mutableStateOf("") }
+    var picking by rememberSaveable { mutableStateOf(false) }
     var sent by rememberSaveable { mutableStateOf(false) }
-    var pickRegion by remember { mutableStateOf(false) }
-    var shops by remember { mutableStateOf<List<String>?>(null) }
-    LaunchedEffect(region) {
-        shops = null
-        shops = runCatching { graph.repo.shops(1, region).map { it.address }.distinct() }.getOrDefault(emptyList())
-    }
-    if (sent) {
-        Notice(
-            Icons.Rounded.HourglassTop, "Запит надіслано",
-            "Адміністратор магазину скине пароль і скаже тобі тимчасовий. Після входу з ним застосунок попросить придумати новий.",
+    val (shops, reload) = rememberShops(region)
+
+    if (picking) {
+        ShopPickerPage(
+            shops, reload, region, shop,
+            onRegion = { region = it; shop = "" },
+            onPick = { shop = it; picking = false; sub.error = null },
+            onManual = null,
+            onBack = { picking = false },
         )
         return
     }
-    Text("Відновлення пароля", style = MaterialTheme.typography.titleMedium)
-    Text(
-        "Адміністратор твого магазину отримає запит і задасть тимчасовий пароль.",
-        Modifier.padding(top = 4.dp, bottom = 12.dp), style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-    PhoneField(digits, !sub.busy) { digits = it }
-    Spacer(Modifier.height(12.dp))
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text("Твій магазин", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-        AppAssistChip(
-            onClick = { pickRegion = true },
-            label = { Text(graph.prefs.allRegions.firstOrNull { it.code == region }?.name ?: region) },
-            leadingIcon = { Icon(Icons.Rounded.LocationOn, null, Modifier.size(18.dp)) },
-        )
-    }
-    val list = shops
-    if (list == null) CircularProgressIndicator(Modifier.padding(12.dp).size(28.dp))
-    else if (list.isEmpty()) Text("Не вдалося завантажити магазини з сайту. Спробуй пізніше.", style = MaterialTheme.typography.bodySmall)
-    else list.forEach { address ->
-        Surface(
-            shape = RoundedCornerShape(14.dp), tonalElevation = if (shop == address) 3.dp else 0.dp,
-            modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp).clickable { shop = address },
-        ) {
-            Row(Modifier.padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                RadioButton(selected = shop == address, onClick = { shop = address })
-                Text(address, style = MaterialTheme.typography.bodyMedium)
-            }
-        }
-    }
-    sub.error?.let { ErrorText(it) }
-    Spacer(Modifier.height(16.dp))
-    SubmitButton("Надіслати запит", sub.busy) {
-        val phone = ua.chudo.shared.auth.resetPhone(digits)
-        when {
-            phone == null -> sub.error = ua.chudo.shared.auth.ResetRequestResult.BAD_PHONE.problem()
-            shop.isBlank() -> sub.error = "Обери свій магазин."
-            else -> sub.run {
-                val answer = ua.chudo.shared.auth.ResetRequestResult.parse(
-                    graph.auth.requestPasswordReset(phone, ua.chudo.shared.auth.AuthRepository.shopId(region, shop)),
+    val m = Mine.colors
+    AuthNavPage("Відновлення пароля", onBack) {
+        if (sent) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                AuthStateBlock(
+                    Res.drawable.ic_redesign_circle_check, "Запит надіслано",
+                    "Адмін магазину побачить його в «Мій магазин» і передасть тимчасовий пароль особисто.",
                 )
-                val problem = answer.problem()
-                if (problem == null) sent = true else sub.error = problem
+                AuthPrimaryButton("Повернутися до входу", busy = false, onClick = onBack)
             }
+            return@AuthNavPage
         }
-    }
-    if (pickRegion) RegionPicker(region, onPick = { region = it; shop = ""; pickRegion = false }, onDismiss = { pickRegion = false })
-}
-
-/** Адмін скинув пароль: перед роботою — новий пароль замість тимчасового. */
-@Composable
-fun TemporaryPasswordScreen(employee: ua.chudo.shared.auth.Employee) {
-    val graph = LocalGraph.current
-    val sub = rememberSubmitter()
-    var password by rememberSaveable { mutableStateOf("") }
-    var repeat by rememberSaveable { mutableStateOf("") }
-    Column(
-        Modifier.fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Image(painterResource(Res.drawable.logo_wordmark), "Чудо Острів", Modifier.fillMaxWidth(0.7f).height(72.dp))
-        Spacer(Modifier.height(20.dp))
-        Text("Придумайте новий пароль", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        Text(
-            "${employee.name.ifBlank { formatPhone(employee.phone) }}, адміністратор скинув ваш пароль. Тимчасовий більше не знадобиться.",
-            Modifier.padding(top = 8.dp, bottom = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
-        )
-        PasswordField(password, "Новий пароль (щонайменше $MIN_PASSWORD символів)") { password = it }
-        Spacer(Modifier.height(10.dp))
-        PasswordField(repeat, "Повторіть пароль") { repeat = it }
-        sub.error?.let { ErrorText(it) }
-        Spacer(Modifier.height(16.dp))
-        SubmitButton("Зберегти й увійти", sub.busy) {
-            val problem = passwordProblem(password, repeat)
-            if (problem != null) sub.error = problem else sub.run { graph.auth.replaceTemporaryPassword(password) }
-        }
-        TextButton(onClick = graph.auth::signOut) { Text("Вийти") }
-    }
-}
-
-@Composable
-private fun LoginFields() {
-    val graph = LocalGraph.current
-    val sub = rememberSubmitter()
-    var digits by rememberSaveable { mutableStateOf("") }
-    var password by rememberSaveable { mutableStateOf("") }
-    PhoneField(digits, !sub.busy) { digits = it }
-    Spacer(Modifier.height(10.dp))
-    PasswordField(password, "Пароль") { password = it }
-    sub.error?.let { ErrorText(it) }
-    Spacer(Modifier.height(16.dp))
-    SubmitButton("Увійти", sub.busy) {
-        when {
-            digits.length != 9 -> sub.error = "Введи номер повністю: +380 XX XXX XX XX."
-            password.isEmpty() -> sub.error = "Введи пароль."
-            else -> sub.run { graph.auth.signIn(digits, password) }
-        }
-    }
-}
-
-/** Регистрация (имя + телефон + пароль + город + магазин) или дозаполнение анкеты. */
-@Composable
-private fun ProfileFields(needsAccount: Boolean) {
-    val graph = LocalGraph.current
-    val sub = rememberSubmitter()
-    var name by rememberSaveable { mutableStateOf("") }
-    var digits by rememberSaveable { mutableStateOf("") }
-    var password by rememberSaveable { mutableStateOf("") }
-    var repeat by rememberSaveable { mutableStateOf("") }
-    var region by rememberSaveable { mutableStateOf(graph.prefs.region.value.code) }
-    var shop by rememberSaveable { mutableStateOf("") }
-    var manual by rememberSaveable { mutableStateOf(false) }
-    var pickRegion by remember { mutableStateOf(false) }
-    var shops by remember { mutableStateOf<List<String>?>(null) }
-    var shopsFailed by remember { mutableStateOf(false) }
-    LaunchedEffect(region) {
-        shops = null; shopsFailed = false
-        runCatching { graph.repo.shops(1, region).map { it.address }.distinct() }
-            .onSuccess { shops = it }.onFailure { shopsFailed = true }
-    }
-
-    OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Ім'я та прізвище") }, shape = RoundedCornerShape(14.dp))
-    if (needsAccount) {
-        Spacer(Modifier.height(10.dp))
-        PhoneField(digits, !sub.busy) { digits = it }
-        Spacer(Modifier.height(10.dp))
-        PasswordField(password, "Пароль (щонайменше $MIN_PASSWORD символів)") { password = it }
-        Spacer(Modifier.height(10.dp))
-        PasswordField(repeat, "Повтори пароль") { repeat = it }
-    }
-    Spacer(Modifier.height(16.dp))
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text("Твій магазин", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-        AppAssistChip(
-            onClick = { pickRegion = true },
-            label = { Text(graph.prefs.allRegions.firstOrNull { it.code == region }?.name ?: region) },
-            leadingIcon = { Icon(Icons.Rounded.LocationOn, null, Modifier.size(18.dp)) },
-        )
-    }
-    Spacer(Modifier.height(8.dp))
-    val list = shops
-    when {
-        list == null && !shopsFailed -> CircularProgressIndicator(Modifier.padding(12.dp).size(28.dp))
-        list != null && list.isNotEmpty() && !manual -> {
-            list.forEach { address ->
-                Surface(
-                    shape = RoundedCornerShape(14.dp), tonalElevation = if (shop == address) 3.dp else 0.dp,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp).clickable { shop = address },
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Box(
+                Modifier.height(22.dp).background(m.infoTint, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text("Нове", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = m.info) }
+            Text(
+                "Пароль скидає адмін вашого магазину — SMS не потрібні. Надішліть запит, і адмін побачить його в «Мій магазин».",
+                fontSize = 15.sp, lineHeight = 22.sp, color = m.text,
+            )
+            AuthField("Телефон") { MinePhoneField(digits, !sub.busy) { digits = it; sub.error = null } }
+            AuthField("Магазин", error = sub.error) {
+                AuthInputBox(
+                    focused = false, isError = sub.error != null,
+                    modifier = Modifier.clickable(enabled = !sub.busy) { picking = true },
                 ) {
-                    Row(Modifier.padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(selected = shop == address, onClick = { shop = address })
-                        Text(address, style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        shop.ifBlank { "Оберіть магазин" }, Modifier.weight(1f), fontSize = 16.sp,
+                        color = if (shop.isBlank()) m.textTertiary else m.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    Icon(painterResource(Res.drawable.ic_redesign_chevron_down), null, Modifier.size(18.dp), tint = m.textTertiary)
+                }
+            }
+            AuthPrimaryButton("Надіслати запит", sub.busy) {
+                when {
+                    resetPhone(digits) == null -> sub.error = ResetRequestResult.BAD_PHONE.problem()
+                    shop.isBlank() -> sub.error = "Обери свій магазин."
+                    else -> sub.run {
+                        val answer = ResetRequestResult.parse(
+                            graph.auth.requestPasswordReset(resetPhone(digits)!!, AuthRepository.shopId(region, shop)),
+                        )
+                        val problem = answer.problem()
+                        if (problem == null) sent = true else sub.error = problem
                     }
                 }
             }
-            TextButton(onClick = { manual = true; shop = "" }) { Text("Мого магазину немає в списку") }
-        }
-        else -> {
-            if (shopsFailed) Text("Не вдалося завантажити магазини з сайту — впиши адресу вручну.", style = MaterialTheme.typography.bodySmall)
-            OutlinedTextField(shop, { shop = it }, Modifier.fillMaxWidth(), label = { Text("Адреса магазину") }, leadingIcon = { Icon(Icons.Rounded.Store, null) }, shape = RoundedCornerShape(14.dp))
-        }
-    }
-    sub.error?.let { ErrorText(it) }
-    Spacer(Modifier.height(16.dp))
-    SubmitButton(if (needsAccount) "Зареєструватися" else "Зберегти", sub.busy) {
-        val problem = when {
-            name.isBlank() -> "Введи ім'я."
-            shop.isBlank() -> "Обери свій магазин."
-            needsAccount && digits.length != 9 -> "Введи номер повністю: +380 XX XXX XX XX."
-            needsAccount -> passwordProblem(password, repeat)
-            else -> null
-        }
-        if (problem != null) sub.error = problem
-        else sub.run {
-            val p = NewProfile(name, region, shop)
-            if (needsAccount) graph.auth.register(digits, password, p) else graph.auth.completeProfile(p)
+            Text(
+                "Після скидання адмін передасть тимчасовий пароль особисто. При вході застосунок попросить змінити його.",
+                fontSize = 13.sp, lineHeight = 18.sp, color = m.textTertiary,
+            )
         }
     }
-    Text(
-        "Магазин змінити потім може лише адміністратор. Після реєстрації адміністратор підтверджує акаунт.",
-        Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
-    )
-    if (pickRegion) RegionPicker(region, onPick = { region = it; shop = ""; manual = false; pickRegion = false }, onDismiss = { pickRegion = false })
 }
 
-/** Номер после +380: 9 цифр, маска XX XXX XX XX. Принимает и вставку «0671234567» / «+380…». */
+/** Без Supabase запитів немає — лише пояснення. */
 @Composable
-fun PhoneField(digits: String, enabled: Boolean, onChange: (String) -> Unit) {
-    OutlinedTextField(
-        value = digits,
-        onValueChange = { raw ->
-            var d = raw.filter(Char::isDigit)
-            if (d.length > 9 && d.startsWith("380")) d = d.drop(3)
-            onChange(d.trimStart('0').take(9))
-        },
-        enabled = enabled, modifier = Modifier.fillMaxWidth(), singleLine = true,
-        label = { Text("Номер телефону") }, prefix = { Text("+380 ") }, placeholder = { Text("XX XXX XX XX") },
-        leadingIcon = { Icon(Icons.Rounded.Phone, null) }, visualTransformation = PhoneMask,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), shape = RoundedCornerShape(14.dp),
-    )
+private fun ForgotInfoPage(onBack: () -> Unit) {
+    val m = Mine.colors
+    AuthNavPage("Відновлення пароля", onBack) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text(
+                "Пароль скидає адмін вашого магазину — SMS не потрібні. Зверніться до адміна, і він задасть тимчасовий пароль у «Мій магазин».",
+                fontSize = 15.sp, lineHeight = 22.sp, color = m.text,
+            )
+            AuthPrimaryButton("Зрозуміло", busy = false, onClick = onBack)
+            Text(
+                "Після скидання адмін передасть тимчасовий пароль особисто. При вході застосунок попросить змінити його.",
+                fontSize = 13.sp, lineHeight = 18.sp, color = m.textTertiary,
+            )
+        }
+    }
 }
 
-private object PhoneMask : VisualTransformation {
+/** Анкета співробітника (реєстрація) або дозаповнення профілю; вибір магазину — окремим екраном. */
+@Composable
+private fun ProfileFlow(needsAccount: Boolean, sub: String?, onBack: () -> Unit) {
+    val graph = LocalGraph.current
+    val m = Mine.colors
+    val submit = rememberSubmitter()
+    var name by rememberSaveable { mutableStateOf("") }
+    var digits by rememberSaveable { mutableStateOf("") }
+    var region by rememberSaveable { mutableStateOf(graph.prefs.region.value.code) }
+    var shop by rememberSaveable { mutableStateOf("") }
+    var password by rememberSaveable { mutableStateOf("") }
+    var manualShop by rememberSaveable { mutableStateOf(false) }
+    var picking by rememberSaveable { mutableStateOf(false) }
+    val (shops, reload) = rememberShops(region)
+
+    if (picking) {
+        ShopPickerPage(
+            shops, reload, region, shop,
+            onRegion = { region = it; shop = "" },
+            onPick = { shop = it; manualShop = false; picking = false },
+            onManual = { manualShop = true; shop = ""; picking = false },
+            onBack = { picking = false },
+        )
+        return
+    }
+    val busy = submit.busy
+    AuthNavPage("Анкета співробітника", onBack, sub = sub) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            AuthField("Ім’я та прізвище") { AuthTextInput(name, { name = it }, enabled = !busy) }
+            if (needsAccount) {
+                AuthField("Телефон", hint = "Він же буде логіном") { MinePhoneField(digits, !busy) { digits = it } }
+                AuthField("Пароль", hint = "Щонайменше $MIN_PASSWORD символів") { MinePasswordField(password, !busy) { password = it } }
+            }
+            AuthField("Магазин") {
+                if (manualShop) {
+                    AuthTextInput(shop, { shop = it }, enabled = !busy, placeholder = "Адреса магазину", leading = Res.drawable.ic_redesign_store)
+                } else {
+                    AuthInputBox(focused = false, modifier = Modifier.clickable(enabled = !busy) { picking = true }) {
+                        Icon(painterResource(Res.drawable.ic_redesign_store), null, Modifier.size(18.dp), tint = m.textTertiary)
+                        Text(
+                            shop.ifBlank { "Оберіть магазин" }, Modifier.weight(1f), fontSize = 16.sp,
+                            color = if (shop.isBlank()) m.textTertiary else m.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                        Icon(painterResource(Res.drawable.ic_redesign_chevron_right), null, Modifier.size(18.dp), tint = m.textTertiary)
+                    }
+                }
+            }
+            submit.error?.let { Text(it, fontSize = 13.sp, lineHeight = 18.sp, color = m.onDanger) }
+            AuthPrimaryButton(if (needsAccount) "Надіслати анкету" else "Зберегти", busy, Modifier.padding(top = 8.dp)) {
+                val problem = profileProblem(name, shop, needsAccount, digits, password)
+                if (problem != null) submit.error = problem
+                else submit.run {
+                    val p = NewProfile(name, region, shop)
+                    if (needsAccount) graph.auth.register(digits, password, p) else graph.auth.completeProfile(p)
+                }
+            }
+        }
+    }
+}
+
+/** «Ваш магазин»: пошук, магазини міста, позначка вибраного. */
+@Composable
+private fun ShopPickerPage(
+    shops: ShopsState,
+    reload: () -> Unit,
+    region: String,
+    selected: String,
+    onRegion: (String) -> Unit,
+    onPick: (String) -> Unit,
+    onManual: (() -> Unit)?,
+    onBack: () -> Unit,
+) {
+    val graph = LocalGraph.current
+    val m = Mine.colors
+    var query by rememberSaveable { mutableStateOf("") }
+    var showRegions by rememberSaveable { mutableStateOf(false) }
+    val regionName = graph.prefs.allRegions.firstOrNull { it.code == region }?.name ?: region
+    AuthNavPage(
+        "Ваш магазин", onBack,
+        header = {
+            Column(Modifier.background(m.card).padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 12.dp)) {
+                AuthTextInput(query, { query = it }, placeholder = "Місто, ТЦ або номер ЧО", leading = Res.drawable.ic_redesign_search)
+            }
+            HorizontalDivider(color = m.line)
+        },
+    ) {
+        Column(Modifier.fillMaxWidth().background(m.bg)) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 16.dp, top = 20.dp, end = 16.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(regionName, Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = m.textSecondary)
+                Text("Змінити місто", Modifier.clickable { showRegions = true }, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = m.link)
+            }
+            HorizontalDivider(color = m.line)
+            when (shops) {
+                ShopsState.Loading -> Box(Modifier.fillMaxWidth().background(m.card).padding(16.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp, color = m.accent)
+                }
+                ShopsState.Failed -> if (onManual != null) {
+                    PickerRow("Не вдалося завантажити магазини — впишіть адресу вручну", selected = false, onClick = onManual)
+                } else PickerRow("Не вдалося завантажити магазини — повторити", selected = false, onClick = reload)
+                is ShopsState.Loaded -> filterShops(shops.shops, query, regionName)
+                    .forEach { address -> PickerRow(address, selected = address == selected) { onPick(address) } }
+            }
+            onManual?.let { PickerRow("Мого магазину немає в списку", selected = false, onClick = it) }
+        }
+    }
+    if (showRegions) RegionPicker(region, onPick = { onRegion(it); showRegions = false }, onDismiss = { showRegions = false })
+}
+
+@Composable
+private fun PickerRow(title: String, selected: Boolean, onClick: () -> Unit) {
+    val m = Mine.colors
+    Row(
+        Modifier.fillMaxWidth().background(m.card).selectable(selected, role = Role.RadioButton, onClick = onClick)
+            .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, Modifier.weight(1f), fontSize = 15.sp, lineHeight = 19.5.sp, fontWeight = FontWeight.Medium, color = m.text)
+        if (selected) Icon(painterResource(Res.drawable.ic_redesign_check), "Вибрано", Modifier.size(20.dp), tint = m.text)
+        else Icon(painterResource(Res.drawable.ic_redesign_chevron_right), null, Modifier.size(18.dp), tint = m.textTertiary)
+    }
+    HorizontalDivider(color = m.line)
+}
+
+/** Після скидання адміном: новий пароль двічі, далі — у застосунок. Вийти можна, обійти — ні. */
+@Composable
+fun TemporaryPasswordScreen(employee: Employee) {
+    val graph = LocalGraph.current
+    val m = Mine.colors
+    val sub = rememberSubmitter()
+    var new by rememberSaveable { mutableStateOf("") }
+    var repeat by rememberSaveable { mutableStateOf("") }
+    AuthPage {
+        Column(Modifier.fillMaxWidth()) {
+            AuthLogo(132.dp, Modifier.padding(top = 12.dp, bottom = 28.dp))
+            Text("Придумайте новий пароль", fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, color = m.text)
+            Text(temporaryPasswordText(employee.name), Modifier.padding(top = 6.dp), fontSize = 15.sp, lineHeight = 22.sp, color = m.textSecondary)
+            Column(Modifier.padding(top = 26.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                AuthField("Новий пароль", hint = "Щонайменше $MIN_PASSWORD символів") {
+                    MinePasswordField(new, !sub.busy) { new = it; sub.error = null }
+                }
+                AuthField("Повторіть пароль", error = sub.error) {
+                    MinePasswordField(repeat, !sub.busy, isError = sub.error != null) { repeat = it; sub.error = null }
+                }
+            }
+            AuthPrimaryButton("Зберегти й увійти", sub.busy, Modifier.padding(top = 24.dp)) {
+                val problem = passwordProblem(new, repeat)
+                if (problem != null) sub.error = problem else sub.run { graph.auth.replaceTemporaryPassword(new) }
+            }
+            AuthGhostButton("Вийти", Modifier.padding(top = 6.dp), onClick = graph.auth::signOut)
+        }
+    }
+}
+
+internal object PhoneMask : VisualTransformation {
+    /** Пробіл перед цифрою з цим індексом: 67 123 45 67. */
     private val gaps = intArrayOf(2, 5, 7)
     override fun filter(text: AnnotatedString): TransformedText {
         val s = text.text
@@ -397,39 +497,19 @@ private object PhoneMask : VisualTransformation {
     }
 }
 
+/** Поле пароля M3 (діалог «Змінити пароль» у профілі). */
 @Composable
 fun PasswordField(value: String, label: String, onChange: (String) -> Unit) {
     var visible by remember { mutableStateOf(false) }
     OutlinedTextField(
-        value, onChange, Modifier.fillMaxWidth(), singleLine = true, label = { Text(label) }, shape = RoundedCornerShape(14.dp),
+        value, onChange, Modifier.fillMaxWidth(), singleLine = true, label = { Text(label) }, shape = Mine.fieldShape,
         visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
         trailingIcon = { IconButton(onClick = { visible = !visible }) { Icon(if (visible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, null) } },
     )
 }
 
-@Composable
-fun ErrorText(text: String) {
-    Text(text, Modifier.fillMaxWidth().padding(top = 10.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-}
-
-@Composable
-fun SubmitButton(text: String, busy: Boolean, onClick: () -> Unit) {
-    AppButton(onClick = onClick, enabled = !busy, modifier = Modifier.fillMaxWidth().height(ButtonHeight), shape = RoundedCornerShape(14.dp)) {
-        if (busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp) else Text(text)
-    }
-}
-
-@Composable
-private fun Notice(icon: ImageVector, title: String, text: String) {
-    Icon(icon, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
-    Spacer(Modifier.height(12.dp))
-    Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-    Spacer(Modifier.height(8.dp))
-    Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-    Spacer(Modifier.height(16.dp))
-}
-
 /** +380671234567 → +380 67 123 45 67 */
 fun formatPhone(p: String): String =
     if (p.length == 13 && p.startsWith("+380")) "+380 ${p.substring(4, 6)} ${p.substring(6, 9)} ${p.substring(9, 11)} ${p.substring(11)}" else p
+
