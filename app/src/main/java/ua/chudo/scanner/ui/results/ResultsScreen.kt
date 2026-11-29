@@ -6,7 +6,6 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -266,9 +265,10 @@ fun ResultsScreen(
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = remember { FocusRequester() }
     var draft by rememberSaveable(vm.query) { mutableStateOf(vm.query) }
-    var shopOnly by rememberSaveable(vm.query) { mutableStateOf(false) }
-    var promoOnly by rememberSaveable(vm.query) { mutableStateOf(false) }
-    var newOnly by rememberSaveable(vm.query) { mutableStateOf(false) }
+    // Чипи «Є в магазині», «Акції», «Новинки» прибрано — результати пошуку без фільтрів.
+    val shopOnly = false
+    val promoOnly = false
+    val newOnly = false
     // Кількість у своєму магазині для рядків результатів — за артикулом (залишки 1С).
     val own = remember(vm.query) { androidx.compose.runtime.mutableStateMapOf<String, Double>() }
     LaunchedEffect(state) {
@@ -324,16 +324,11 @@ fun ResultsScreen(
         ResultsHeader(draft, { draft = it }, onBack, ::submit, focus) {
             if (vm.query.isNotEmpty()) onSearch("") else draft = ""
         }
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        // На телефоні «Каталог» — вкладка нижньої панелі; на планшеті панелі немає, лишаємо чип.
+        if (tablet) Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
         ) {
-            SearchChip("Є в магазині", selected = shopOnly, onClick = { shopOnly = !shopOnly })
-            SearchChip("Акції", selected = promoOnly, onClick = { promoOnly = !promoOnly })
-            SearchChip("Новинки", selected = newOnly, onClick = { newOnly = !newOnly })
-            // На телефоні «Каталог» — вкладка нижньої панелі; на планшеті панелі немає, лишаємо чип.
-            if (tablet) SearchChip("Каталог", icon = R.drawable.ic_redesign_layout_grid, onClick = onCatalog)
+            SearchChip("Каталог", icon = R.drawable.ic_redesign_layout_grid, onClick = onCatalog)
         }
         Box(Modifier.fillMaxSize()) {
             AnimatedContent(targetState = state, label = "results", contentKey = { it::class }) { s ->
