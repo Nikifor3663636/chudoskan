@@ -122,6 +122,7 @@ import ua.chudo.shared.data.isNetworkFailure
 import ua.chudo.shared.data.ThemePreference
 import ua.chudo.shared.openUrl
 import ua.chudo.shared.res.Res
+import ua.chudo.shared.res.ic_redesign_file_spreadsheet
 import ua.chudo.shared.res.logo_wordmark
 
 // ---------- Общие элементы ----------
@@ -626,6 +627,16 @@ fun ProfileScreen(employee: Employee, nav: Navigator) {
         ProfileGroup {
             ProfileRow(Res.drawable.ic_redesign_printer, "Принтери", "Brother магазину, тестовий цінник") { nav.go(Screen.Printers) }
             ProfileDivider()
+            // Як на Android: адмін мережі — «Адміністрування мережі», адмін залишків — «Завантажити звіт 1С».
+            // У вебі ці розділи — у вебадмінці (той самий вхід), відкриваємо її.
+            if (employee.superAdmin) {
+                ProfileRow(Res.drawable.ic_redesign_users, "Адміністрування мережі", "Магазини, співробітники, журнал") { openUrl(ADMIN_URL) }
+                ProfileDivider()
+            }
+            if (employee.stockAdmin || employee.superAdmin) {
+                ProfileRow(Res.drawable.ic_redesign_file_spreadsheet, "Завантажити звіт 1С", "«Ведомость по партиям», .xlsx") { openUrl(ADMIN_URL) }
+                ProfileDivider()
+            }
             if ((employee.admin || employee.superAdmin) && graph.auth.isSupabase) {
                 ProfileRow(Res.drawable.ic_redesign_users, "Мій магазин", "Співробітники, запити") { nav.go(Screen.MyShop) }
                 ProfileDivider()
@@ -765,3 +776,6 @@ private fun ProfileRow(icon: org.jetbrains.compose.resources.DrawableResource, l
         Icon(painterResource(Res.drawable.ic_redesign_chevron_right), null, Modifier.size(24.dp), tint = c.onSurfaceVariant)
     }
 }
+
+/** Вебадмінка (залишки мережі, співробітники, журнал) — той самий вхід, що й у застосунку. */
+const val ADMIN_URL = "https://nikifor3663636.github.io/chudoskan/stock/"
