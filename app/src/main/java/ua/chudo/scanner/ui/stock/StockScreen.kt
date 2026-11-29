@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -298,6 +299,33 @@ class StockViewModel(
         return TagData.Site(p.name, p.article, p.price?.finalPrice, p.price?.regularPrice)
     }
 
+    /** Товар на сайті: за штрихкодом, а якщо не знайшли — за артикулом 1С. `null` — немає або кілька збігів. */
+    suspend fun siteKey(av: NetAvailability): String? = siteKeyFor(av.barcode, ua.chudo.scanner.data.cleanArticle(av.item.article)) { q ->
+        try { ((repo.lookup(q) {}) as? LookupResult.Single)?.urlKey } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+    }
+
+    private val _printNote = MutableStateFlow<String?>(null)
+    /** Чому цінник з картки залишків не відкрився (немає ціни на сайті). */
+    val printNote = _printNote.asStateFlow()
+
+    /** «Друкувати цінник» з картки залишків — одразу вікно друку, як зі сканера (без пакета цінників). */
+    fun printNow(av: NetAvailability, siteUrlKey: String?) {
+        if (_labelsProgress.value != null) return
+        _printNote.value = null
+        viewModelScope.launch {
+            _labelsProgress.value = "Ціна з сайту…"
+            val site = try {
+                (siteUrlKey ?: siteKey(av))?.let { key ->
+                    repo.details(key).let { p -> TagData.Site(p.name, p.article, p.price?.finalPrice, p.price?.regularPrice) }
+                }
+            } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+            val tag = TagData.merge(site, TagData.OneC(av.barcode, av.item.name, av.item.code, av.item.article), av.barcode)
+            _labelsProgress.value = null
+            if (tag.price.isBlank()) _printNote.value = "Немає ціни на сайті — цінник не друкується"
+            else _printTags.value = listOf(tag)
+        }
+    }
+
     fun closePrint() { _printTags.value = null }
 
     fun printed(message: String) {
@@ -503,7 +531,8 @@ fun StockScreen(
     onScannedConsumed: () -> Unit,
     /** Адмін залишків / мережі: «Завантажити файл 1С» на всю мережу (розподіл по магазинах). */
     onNetworkUpload: (() -> Unit)? = null,
-    onOpenCatalogProduct: ((String, List<String>) -> Unit)? = null,
+    /** Товар на сайті (картка товару) — за штрихкодом або артикулом. */
+    onOpenProduct: ((urlKey: String, barcode: String) -> Unit)? = null,
 ) {
     val s by vm.state.collectAsStateWithLifecycle()
     val info by vm.info.collectAsStateWithLifecycle()
@@ -635,7 +664,7 @@ fun StockScreen(
                     if (st !is StockState.Loading) StockBackRow(goBack)
                     StockResult(
                         st, employee, vm, info != null, catalog, selected, stores, ownCode,
-                        onQuery = { query = it }, onOpenCatalogProduct = onOpenCatalogProduct, retry = { vm.search(query) },
+                        onQuery = { query = it }, onOpenProduct = onOpenProduct, retry = { vm.search(query) },
                     )
                 }
             }
@@ -651,6 +680,15 @@ fun StockScreen(
     }
 
     ImportDialog(vm, employee)
+
+    // «Друкувати цінник» з картки товару — звичайне вікно друку.
+    val printTags by vm.printTags.collectAsStateWithLifecycle()
+    printTags?.let { tags ->
+        ua.chudo.scanner.ui.print.PrintSheet(tags, onDismiss = vm::closePrint, onDone = { message ->
+            vm.printed(message)
+            android.widget.Toast.makeText(ctx, message, android.widget.Toast.LENGTH_SHORT).show()
+        })
+    }
 }
 
 /** Результат пошуку на вкладці «Залишки»: завантаження, помилка, вибір, товар зі залишками. */
@@ -665,7 +703,7 @@ private fun StockResult(
     stores: Map<String, ua.chudo.scanner.data.StoreDoc>,
     ownCode: String?,
     onQuery: (String) -> Unit,
-    onOpenCatalogProduct: ((String, List<String>) -> Unit)?,
+    onOpenProduct: ((urlKey: String, barcode: String) -> Unit)?,
     retry: () -> Unit,
 ) {
     when (st) {
@@ -718,11 +756,14 @@ private fun StockResult(
                 NetworkStockCard(net, showNetwork = employee.seesNetworkStock)
                 if (vm.networkView && employee.seesNetworkStock) NetworkDistributionCard(NetworkAvailability.byCity(net.item, stores, ownCode ?: net.ownCode), ownCode ?: net.ownCode)
                 st.siteAvailable?.let { have -> SiteLine(have) }
-                val chosen = selected.any { it.barcode == net.barcode }
-                MineButton(if (chosen) "Прибрати з цінників" else "Додати до цінників", { vm.toggleSelected(net) }, Modifier.fillMaxWidth())
-                onOpenCatalogProduct?.let { open ->
-                    MineButton("Картка товару", { open(net.barcode, catalog.map { it.barcode }) }, Modifier.fillMaxWidth())
-                }
+                val preparing by vm.labelsProgress.collectAsStateWithLifecycle()
+                val note by vm.printNote.collectAsStateWithLifecycle()
+                MineButton(
+                    preparing ?: "Друкувати цінник", { vm.printNow(net, st.product?.urlKey) }, Modifier.fillMaxWidth(),
+                    tone = MineTone.ACCENT, busy = preparing != null,
+                )
+                note?.let { Text(it, Modifier.padding(horizontal = 4.dp), fontSize = 15.sp, color = Mine.colors.warningText) }
+                onOpenProduct?.let { open -> SiteProductLink(net, st.product?.urlKey, vm, open) }
             } else {
                 MyShopCard(employee, st, uploaded)
             }
@@ -891,3 +932,43 @@ private fun ImportDialog(vm: StockViewModel, e: Employee) {
  * Пакетний друк: «Змінені з минулого завантаження» і вибрані товари → «Цінники»
  * (один документ на кілька аркушів у «Друк цінників»).
  */
+
+/** Товар сайту для картки залишків: спершу за штрихкодом, потім за артикулом 1С. */
+internal suspend fun siteKeyFor(barcode: String, article: String, find: suspend (String) -> String?): String? =
+    barcode.trim().takeIf { it.isNotEmpty() }?.let { find(it) }
+        ?: article.trim().takeIf { it.isNotEmpty() }?.let { find(it) }
+
+/** «Товар на сайті · арт. 5785 ›»: картка товару, знайденого за штрихкодом або артикулом. */
+@Composable
+private fun SiteProductLink(net: NetAvailability, knownKey: String?, vm: StockViewModel, open: (String, String) -> Unit) {
+    val m = Mine.colors
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var state by remember(net.barcode) { mutableStateOf<String?>(null) }
+    val article = ua.chudo.scanner.data.cleanArticle(net.item.article)
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = ua.chudo.scanner.ui.theme.ButtonHeight)
+            .clickable(enabled = state != "…", role = androidx.compose.ui.semantics.Role.Button) {
+                scope.launch {
+                    state = "…"
+                    val key = knownKey ?: vm.siteKey(net)
+                    state = if (key == null) "На сайті не знайшли" else null
+                    key?.let { open(it, net.barcode) }
+                }
+            }
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Товар на сайті", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = m.link)
+            Text(
+                when (state) {
+                    "…" -> "Шукаємо…"
+                    null -> listOfNotNull(article.ifBlank { null }?.let { "арт. $it" }, net.barcode).joinToString(" · ")
+                    else -> state.orEmpty()
+                },
+                fontSize = 14.sp, color = if (state != null && state != "…") m.warningText else m.textSecondary,
+            )
+        }
+        Text("›", fontSize = 24.sp, color = m.link)
+    }
+}
