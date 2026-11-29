@@ -332,14 +332,14 @@ private fun Segments(ui: OrdersUi, onTab: (OrderStage) -> Unit) {
             val selected = s == ui.tab
             val count = ui.orders.count { it.stage == s }
             Surface(
-                Modifier.weight(1f).height(40.dp).selectable(selected, role = Role.Tab, onClick = { onTab(s) }),
+                Modifier.weight(1f).height(ua.chudo.scanner.ui.theme.ChipHeight).selectable(selected, role = Role.Tab, onClick = { onTab(s) }),
                 shape = RoundedCornerShape(50), border = if (selected) BorderStroke(1.dp, m.line) else null,
                 color = if (selected) m.card else Color.Transparent,
             ) {
                 Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                    Text(s.title, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = if (selected) m.text else m.textSecondary)
+                    Text(s.title, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = if (selected) m.text else m.textSecondary)
                     Spacer(Modifier.width(6.dp))
-                    Text("$count", fontSize = 12.sp, color = m.textTertiary)
+                    Text("$count", fontSize = 14.sp, color = m.textTertiary)
                 }
             }
         }

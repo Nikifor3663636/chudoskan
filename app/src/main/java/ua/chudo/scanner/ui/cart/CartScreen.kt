@@ -166,8 +166,8 @@ private fun CartHeader(units: Int, onBack: () -> Unit, onClear: (() -> Unit)?) {
             if (units > 0) Text("$units шт", fontSize = 12.sp, lineHeight = 14.4.sp, color = m.textTertiary)
         }
         if (onClear != null) {
-            Box(Modifier.height(36.dp).clickable(onClick = onClear).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-                Text("Очистити", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = m.link)
+            Box(Modifier.height(ua.chudo.scanner.ui.theme.ChipHeight).clickable(onClick = onClear).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                Text("Очистити", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = m.link)
             }
         }
     }
@@ -263,7 +263,7 @@ private fun CartProductRow(line: CartLine, onQty: (String, Int) -> Unit, onRemov
                     }
                 }
             }
-            IconButton(onClick = { onRemove(line.barcode) }, modifier = Modifier.align(Alignment.TopEnd).size(28.dp)) {
+            IconButton(onClick = { onRemove(line.barcode) }, modifier = Modifier.align(Alignment.TopEnd).size(44.dp)) {
                 Icon(painterResource(R.drawable.ic_redesign_x), "Прибрати", Modifier.size(18.dp), tint = m.textSecondary)
             }
         }
@@ -274,7 +274,7 @@ private fun CartProductRow(line: CartLine, onQty: (String, Int) -> Unit, onRemov
 private fun CartQuantity(quantity: Int, onChange: (Int) -> Unit) {
     val m = Mine.colors
     Row(
-        Modifier.height(36.dp).border(1.dp, m.outline, RoundedCornerShape(50)),
+        Modifier.height(ua.chudo.scanner.ui.theme.ChipHeight).border(1.dp, m.outline, RoundedCornerShape(50)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         QuantityButton(R.drawable.ic_redesign_minus, "Менше", quantity > 1) { onChange(quantity - 1) }
@@ -285,9 +285,9 @@ private fun CartQuantity(quantity: Int, onChange: (Int) -> Unit) {
 
 @Composable
 private fun QuantityButton(@DrawableRes icon: Int, label: String, enabled: Boolean, onClick: () -> Unit) {
-    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(width = 36.dp, height = 34.dp)) {
+    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(44.dp)) {
         val m = Mine.colors
-        Icon(painterResource(icon), label, Modifier.size(16.dp), tint = if (enabled) m.text else m.textTertiary)
+        Icon(painterResource(icon), label, Modifier.size(20.dp), tint = if (enabled) m.text else m.textTertiary)
     }
 }
 
@@ -366,18 +366,18 @@ private fun CartButton(
 ) {
     val m = Mine.colors
     Surface(
-        onClick = onClick, enabled = enabled, modifier = modifier.heightIn(min = 44.dp),
+        onClick = onClick, enabled = enabled, modifier = modifier.heightIn(min = ua.chudo.scanner.ui.theme.ButtonHeight),
         shape = RoundedCornerShape(50), color = if (primary && enabled) m.accent else m.card,
         contentColor = if (!enabled) m.textTertiary else if (primary) m.onAccent else m.text,
         border = if (primary && enabled) null else BorderStroke(1.dp, m.outline),
     ) {
         Row(
-            Modifier.heightIn(min = 44.dp).padding(horizontal = 8.dp),
+            Modifier.heightIn(min = ua.chudo.scanner.ui.theme.ButtonHeight).padding(horizontal = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (icon != null) Icon(painterResource(icon), null, Modifier.size(20.dp))
-            Text(label, fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
+            Text(label, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
         }
     }
 }
@@ -425,7 +425,7 @@ internal fun CashierContent(
             Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onClose, modifier = Modifier.size(40.dp)) {
+            IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
                 Icon(painterResource(R.drawable.ic_redesign_x), "Закрити", Modifier.size(24.dp), tint = ink)
             }
             Text("Для каси · ${index + 1} з $count", Modifier.padding(start = 8.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = ink)

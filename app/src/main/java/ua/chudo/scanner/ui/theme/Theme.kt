@@ -179,6 +179,15 @@ val CodeStyle = TextStyle(
     fontSize = 13.sp,
 )
 
+/** Однакова висота всіх кнопок з текстом — як «Цінник», «У кошик», «Видати клієнту». */
+val ButtonHeight = 56.dp
+
+/** Чипи, фільтри й перемикачі вкладок. */
+val ChipHeight = 44.dp
+
+/** Текст кнопок і чипів. */
+val ButtonTextSize = 16.sp
+
 val PriceStyle = TextStyle(
     fontSize = 30.sp,
     fontWeight = FontWeight.SemiBold,
@@ -194,7 +203,8 @@ private val AppTypography = Typography().let { t ->
         headlineLarge = t.headlineLarge.tnum(), headlineMedium = t.headlineMedium.tnum(), headlineSmall = t.headlineSmall.tnum(),
         titleLarge = t.titleLarge.tnum(), titleMedium = t.titleMedium.tnum(), titleSmall = t.titleSmall.tnum(),
         bodyLarge = t.bodyLarge.tnum(), bodyMedium = t.bodyMedium.tnum(), bodySmall = t.bodySmall.tnum(),
-        labelLarge = t.labelLarge.tnum(), labelMedium = t.labelMedium.tnum(), labelSmall = t.labelSmall.tnum(),
+        // Підписи кнопок — 16 sp замість типових для M3 14 sp, як текст кнопок у решті розділів.
+        labelLarge = t.labelLarge.tnum().copy(fontSize = ButtonTextSize, lineHeight = 22.sp), labelMedium = t.labelMedium.tnum(), labelSmall = t.labelSmall.tnum(),
     )
 }
 

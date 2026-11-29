@@ -231,7 +231,7 @@ fun MinePasswordField(value: String, enabled: Boolean, isError: Boolean = false,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
             modifier = Modifier.weight(1f).onFocusChanged { focused = it.isFocused },
         )
-        IconButton(onClick = { visible = !visible }, modifier = Modifier.size(36.dp)) {
+        IconButton(onClick = { visible = !visible }, modifier = Modifier.size(48.dp)) {
             Icon(
                 painterResource(if (visible) R.drawable.ic_redesign_eye_off else R.drawable.ic_redesign_eye),
                 if (visible) "Сховати пароль" else "Показати пароль", Modifier.size(18.dp), tint = m.textSecondary,
@@ -266,12 +266,12 @@ fun AuthGhostButton(text: String, modifier: Modifier = Modifier, color: Color = 
     }
 }
 
-/** Outlined-кнопка M3: 40 dp, пігулка. */
+/** Outlined-кнопка M3: висота як у всіх кнопок, пігулка. */
 @Composable
 fun AuthSecondarySmall(text: String, onClick: () -> Unit) {
     val m = Mine.colors
     Surface(
-        onClick = onClick, modifier = Modifier.height(40.dp), shape = Mine.pillShape,
+        onClick = onClick, modifier = Modifier.height(ua.chudo.scanner.ui.theme.ButtonHeight), shape = Mine.pillShape,
         color = Color.Transparent, contentColor = m.link, border = BorderStroke(1.dp, m.outline),
     ) {
         Box(Modifier.padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {

@@ -42,6 +42,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import ua.chudo.scanner.ui.theme.ButtonHeight
+import ua.chudo.scanner.ui.theme.ChipHeight
 import ua.chudo.scanner.ui.theme.Mine
 
 /** Основна кнопка M3 (filled): на всю ширину, 56 dp, пігулка. */
@@ -71,7 +73,7 @@ fun MinePrimaryButton(
     }
 }
 
-/** Кнопка M3 у картці: 48 dp, пігулка. [tone] — filled, помилка (tonal) або outlined. */
+/** Кнопка M3 у картці: [ButtonHeight], пігулка. [tone] — filled, помилка (tonal) або outlined. */
 enum class MineTone { ACCENT, DANGER, OUTLINE }
 
 @Composable
@@ -85,12 +87,12 @@ fun MineButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier,
     }
     when (tone) {
         MineTone.OUTLINE -> OutlinedButton(
-            onClick, modifier.heightIn(min = 48.dp), enabled = enabled && !busy, shape = shape, contentPadding = pad,
+            onClick, modifier.heightIn(min = ButtonHeight), enabled = enabled && !busy, shape = shape, contentPadding = pad,
             border = BorderStroke(1.dp, m.outline),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = m.link),
         ) { content() }
         else -> Button(
-            onClick, modifier.heightIn(min = 48.dp), enabled = enabled && !busy, shape = shape, contentPadding = pad,
+            onClick, modifier.heightIn(min = ButtonHeight), enabled = enabled && !busy, shape = shape, contentPadding = pad,
             colors = ButtonDefaults.buttonColors(
                 containerColor = if (tone == MineTone.ACCENT) m.accent else m.danger,
                 contentColor = if (tone == MineTone.ACCENT) m.onAccent else m.onDanger,
@@ -140,7 +142,7 @@ fun MineHeader(title: String, onBack: () -> Unit, action: @Composable () -> Unit
 
 /** Чип вибору M3 (filter chip): 8 dp, вибраний — secondaryContainer без рамки. */
 @Composable
-fun MineChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, height: Dp = 40.dp) {
+fun MineChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, height: Dp = ChipHeight) {
     val c = MaterialTheme.colorScheme
     Surface(
         onClick = onClick, modifier = modifier.heightIn(min = height), shape = RoundedCornerShape(8.dp),

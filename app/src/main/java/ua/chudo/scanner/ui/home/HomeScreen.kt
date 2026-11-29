@@ -530,7 +530,7 @@ internal fun HistoryContent(
                     Modifier.height(44.dp).clickable(onClick = onClear).padding(horizontal = Mine.spacing8),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("Очистити", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = m.link)
+                    Text("Очистити", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = m.link)
                 }
             }
         }

@@ -186,7 +186,7 @@ private fun FilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
     val m = Mine.colors
     val shape = RoundedCornerShape(12.dp)
     Box(
-        Modifier.height(44.dp).background(if (selected) m.text else m.card, shape)
+        Modifier.height(ua.chudo.scanner.ui.theme.ChipHeight).background(if (selected) m.text else m.card, shape)
             .border(1.dp, if (selected) m.text else m.outline, shape)
             .toggleable(selected, role = Role.Tab, onValueChange = { onClick() }).padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
