@@ -191,7 +191,7 @@ private fun ForgotPasswordFields() {
     Spacer(Modifier.height(12.dp))
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("Твій магазин", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-        AssistChip(
+        AppAssistChip(
             onClick = { pickRegion = true },
             label = { Text(graph.prefs.allRegions.firstOrNull { it.code == region }?.name ?: region) },
             leadingIcon = { Icon(Icons.Rounded.LocationOn, null, Modifier.size(18.dp)) },
@@ -314,7 +314,7 @@ private fun ProfileFields(needsAccount: Boolean) {
     Spacer(Modifier.height(16.dp))
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("Твій магазин", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-        AssistChip(
+        AppAssistChip(
             onClick = { pickRegion = true },
             label = { Text(graph.prefs.allRegions.firstOrNull { it.code == region }?.name ?: region) },
             leadingIcon = { Icon(Icons.Rounded.LocationOn, null, Modifier.size(18.dp)) },
@@ -415,7 +415,7 @@ fun ErrorText(text: String) {
 
 @Composable
 fun SubmitButton(text: String, busy: Boolean, onClick: () -> Unit) {
-    Button(onClick = onClick, enabled = !busy, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(14.dp)) {
+    AppButton(onClick = onClick, enabled = !busy, modifier = Modifier.fillMaxWidth().height(ButtonHeight), shape = RoundedCornerShape(14.dp)) {
         if (busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp) else Text(text)
     }
 }

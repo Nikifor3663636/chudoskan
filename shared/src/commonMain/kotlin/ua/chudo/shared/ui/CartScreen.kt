@@ -71,7 +71,7 @@ fun CartScreen(nav: Navigator) {
                     "Скануйте товари покупця підряд — ціна й залишок у магазині підтягнуться самі.",
                     Modifier.padding(top = 8.dp, bottom = 20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Button(onClick = { nav.go(Screen.ScanCart) }, Modifier.fillMaxWidth().height(56.dp)) {
+                AppButton(onClick = { nav.go(Screen.ScanCart) }, Modifier.fillMaxWidth().height(56.dp)) {
                     Icon(Icons.Rounded.QrCodeScanner, null); Text("  Сканувати товари", fontSize = 18.sp)
                 }
             }
@@ -87,9 +87,9 @@ fun CartScreen(nav: Navigator) {
         }
         Totals(lines)
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedButton(onClick = { nav.go(Screen.ScanCart) }, Modifier.weight(1f).height(56.dp)) { Text("Сканувати ще", fontSize = 17.sp) }
+            AppOutlinedButton(onClick = { nav.go(Screen.ScanCart) }, Modifier.weight(1f).height(56.dp)) { Text("Сканувати ще", fontSize = 17.sp) }
             val amount = Cart.terminalAmount(lines)
-            Button(onClick = { terminal = amount }, Modifier.weight(1f).height(56.dp), enabled = amount != null) { Text("До оплати", fontSize = 17.sp) }
+            AppButton(onClick = { terminal = amount }, Modifier.weight(1f).height(56.dp), enabled = amount != null) { Text("До оплати", fontSize = 17.sp) }
         }
     }
     if (confirmClear) AlertDialog(
@@ -141,9 +141,9 @@ private fun CartRow(line: CartLine, onQty: (Int) -> Unit, onRetry: () -> Unit, o
                 TextButton(onClick = onRetry) { Text("Повторити") }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalIconButton(onClick = { onQty(line.qty - 1) }, Modifier.size(40.dp)) { Icon(Icons.Rounded.Remove, "Менше") }
+                FilledTonalIconButton(onClick = { onQty(line.qty - 1) }, Modifier.size(48.dp)) { Icon(Icons.Rounded.Remove, "Менше") }
                 Text("${line.qty}", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(36.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                FilledTonalIconButton(onClick = { onQty(line.qty + 1) }, Modifier.size(40.dp)) { Icon(Icons.Rounded.Add, "Більше") }
+                FilledTonalIconButton(onClick = { onQty(line.qty + 1) }, Modifier.size(48.dp)) { Icon(Icons.Rounded.Add, "Більше") }
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
                     val sum = Cart.lineSum(line)
                     if (sum != null) Column(horizontalAlignment = Alignment.End) {

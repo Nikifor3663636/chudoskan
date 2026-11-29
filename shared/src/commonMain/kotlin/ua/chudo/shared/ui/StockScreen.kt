@@ -109,10 +109,10 @@ fun StockScreen(employee: Employee, nav: Navigator) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 choices.forEach { (c, doc) ->
-                    FilterChip(
+                    AppFilterChip(
                         selected = c == code, onClick = { picked = c },
                         label = { Text(if (c == ownCode) "Мій · ЧО $c" else "ЧО $c" + doc.city.trim().ifEmpty { null }?.let { " · $it" }.orEmpty(), fontSize = 15.sp) },
-                        modifier = Modifier.height(40.dp),
+                        
                     )
                 }
             }

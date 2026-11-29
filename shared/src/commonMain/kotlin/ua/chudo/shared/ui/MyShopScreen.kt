@@ -88,7 +88,7 @@ fun MyShopScreen(employee: Employee, nav: Navigator) {
         val d = data
         if (d == null) {
             if (error == null) LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp))
-            else Button(onClick = { revision++ }, Modifier.padding(horizontal = 16.dp)) { Text("Повторити") }
+            else AppButton(onClick = { revision++ }, Modifier.padding(horizontal = 16.dp)) { Text("Повторити") }
             return@Column
         }
         val names = d.staff.associate { it.uid to it.name }
@@ -101,10 +101,10 @@ fun MyShopScreen(employee: Employee, nav: Navigator) {
                         Text(formatPhone(r.phone), fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (r.uid == null) Text("Цього номера немає серед співробітників магазину", fontSize = 15.sp, color = MaterialTheme.colorScheme.error)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (r.uid != null) Button(onClick = {
+                            if (r.uid != null) AppButton(onClick = {
                                 act { password = (r.name ?: formatPhone(r.phone)) to graph.shopAdmin.reset(r.id) }
                             }, Modifier.height(48.dp)) { Text("Скинути") }
-                            OutlinedButton(onClick = { act { graph.shopAdmin.reject(r.id, employee.uid) } }, Modifier.height(48.dp)) { Text("Відхилити") }
+                            AppOutlinedButton(onClick = { act { graph.shopAdmin.reject(r.id, employee.uid) } }, Modifier.height(48.dp)) { Text("Відхилити") }
                         }
                     }
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp))
