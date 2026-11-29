@@ -1,5 +1,11 @@
 package ua.chudo.shared.ui
 
+import ua.chudo.shared.res.Res
+import ua.chudo.shared.res.ic_redesign_badge_percent
+import ua.chudo.shared.res.ic_redesign_clipboard_list
+import ua.chudo.shared.res.ic_redesign_shopping_cart
+import ua.chudo.shared.res.ic_redesign_sparkles
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -40,6 +46,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -126,14 +134,18 @@ fun HomeScreen(nav: Navigator) {
                 }
             }
 
+            // Як на Android: «Замовлення / Кошик», під ними «Новинки / Акції».
+            val orders by graph.orders.orders.collectAsState()
+            LaunchedEffect(employee?.shopId) { employee?.shopId?.let(graph.orders::load) }
+            val newOrders = orders.count { it.stage == ua.chudo.shared.data.OrderStage.NEW }
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (graph.auth.hasHighlights) TileRow {
-                    QuickAction(Icons.Rounded.AutoAwesome, "Новинки", "Нові товари мережі", Modifier.weight(1f)) { nav.go(Screen.Highlights("new")) }
-                    QuickAction(Icons.Rounded.Percent, "Акції", "Акції мережі", Modifier.weight(1f)) { nav.go(Screen.Highlights("promo")) }
-                }
                 TileRow {
-                    QuickAction(Icons.Rounded.Map, "Планування", "Де товар у магазині", Modifier.weight(1f)) { nav.go(Screen.Layout) }
-                    QuickAction(Icons.Rounded.ShoppingCart, "Кошик", cartDetail, Modifier.weight(1f)) { nav.go(Screen.Cart) }
+                    QuickAction(Res.drawable.ic_redesign_clipboard_list, "Замовлення", orderDetail(newOrders, graph.orders.demo), Modifier.weight(1f), accent = newOrders > 0, badge = newOrders) { nav.go(Screen.Orders) }
+                    QuickAction(Res.drawable.ic_redesign_shopping_cart, "Кошик", cartDetail, Modifier.weight(1f)) { nav.go(Screen.Cart) }
+                }
+                if (graph.auth.hasHighlights) TileRow {
+                    QuickAction(Res.drawable.ic_redesign_sparkles, "Новинки", "Нові товари мережі", Modifier.weight(1f)) { nav.go(Screen.Highlights("new")) }
+                    QuickAction(Res.drawable.ic_redesign_badge_percent, "Акції", "Акції мережі", Modifier.weight(1f)) { nav.go(Screen.Highlights("promo")) }
                 }
             }
         }
@@ -159,19 +171,38 @@ private fun TileRow(content: @Composable RowScope.() -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), content = content)
 }
 
-/** Плитка швидкої дії: картка 20 dp, велика іконка в тональному колі, назва й підпис. */
+/** «Демо · 3», «2 нові на збір» — як на Android. */
+fun orderDetail(count: Int, demo: Boolean): String {
+    if (demo) return "Демо · $count"
+    if (count == 0) return "Немає нових"
+    val word = when {
+        count % 100 in 11..14 -> "нових"
+        count % 10 == 1 -> "нове"
+        count % 10 in 2..4 -> "нові"
+        else -> "нових"
+    }
+    return "$count $word на збір"
+}
+
+/** Плитка швидкої дії як на Android: біла картка 20 dp, фірмовий значок у тональному колі, назва, підпис, лічильник. */
 @Composable
-private fun QuickAction(icon: ImageVector, title: String, detail: String, modifier: Modifier, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick, modifier = modifier.heightIn(min = 132.dp), shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-    ) {
+private fun QuickAction(
+    icon: org.jetbrains.compose.resources.DrawableResource, title: String, detail: String?, modifier: Modifier,
+    accent: Boolean = false, badge: Int = 0, onClick: () -> Unit,
+) {
+    val c = MaterialTheme.colorScheme
+    Surface(onClick = onClick, modifier = modifier.heightIn(min = 132.dp), shape = RoundedCornerShape(20.dp), color = c.surface) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.size(56.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f), CircleShape), contentAlignment = Alignment.Center) {
-                Icon(icon, null, Modifier.size(30.dp), tint = MaterialTheme.colorScheme.primary)
+            Box {
+                Box(Modifier.size(56.dp).background(c.primaryContainer, CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(org.jetbrains.compose.resources.painterResource(icon), null, Modifier.size(30.dp), tint = c.onPrimaryContainer)
+                }
+                if (badge > 0) androidx.compose.material3.Badge(Modifier.align(Alignment.TopEnd)) { Text("$badge") }
             }
-            Text(title, fontSize = 21.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(detail, fontSize = 16.sp, lineHeight = 21.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(title, fontSize = 21.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (detail != null) Text(detail, fontSize = 16.sp, lineHeight = 21.sp, color = if (accent) c.onPrimaryContainer else c.onSurfaceVariant, maxLines = 2)
+            }
         }
     }
 }

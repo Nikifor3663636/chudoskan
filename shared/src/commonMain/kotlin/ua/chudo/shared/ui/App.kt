@@ -48,6 +48,8 @@ class AppGraph {
     val cart = ua.chudo.shared.data.CartRepository(kv, repo, stock)
     /** Фото з сайту для рядків 1С (за артикулом, штрихкодом або назвою фото). */
     val images = ua.chudo.shared.data.SiteImages { q -> repo.search(q, 10) }
+    /** Замовлення на самовивіз — як на Android (поки демо-дані). */
+    val orders = ua.chudo.shared.data.OrdersRepository()
 }
 
 val LocalGraph = staticCompositionLocalOf<AppGraph> { error("AppGraph не задано") }
@@ -73,6 +75,9 @@ sealed interface Screen {
     /** Кошик покупця й сканер для нього (код одразу в кошик). */
     data object Cart : Screen
     data object ScanCart : Screen
+    /** «Замовлення» і сканер для збирання (код повертається через [Navigator.orderCode]). */
+    data object Orders : Screen
+    data object ScanOrder : Screen
 
     /** Каталог за меню сайту й товари пункту меню. */
     data object Catalog : Screen
@@ -97,6 +102,7 @@ class Navigator(start: Screen) {
 
     /** Штрихкод из сканера для экрана «Планування». */
     var layoutCode by mutableStateOf<String?>(null)
+    var orderCode by mutableStateOf<String?>(null)
     /** Заменить верхний экран (результаты → карточка товара). */
     fun replace(s: Screen) { stack[stack.lastIndex] = s }
     fun back(): Boolean = if (stack.size > 1) { stack.removeAt(stack.lastIndex); true } else false
@@ -171,6 +177,8 @@ private fun Screens(nav: Navigator, employee: Employee) {
             Screen.MyShop -> MyShopScreen(employee, nav)
             Screen.Cart -> CartScreen(nav)
             Screen.ScanCart -> ScanHubScreen(employee, nav, ScanTab.CART)
+            Screen.Orders -> OrdersScreen(employee, nav)
+            Screen.ScanOrder -> ScanScreen(nav) { code -> nav.orderCode = code; nav.back() }
             Screen.Catalog -> CatalogScreen(nav)
             is Screen.CatalogProducts -> CatalogProductsScreen(screen.title, screen.path, nav)
             Screen.Profile -> ProfileScreen(employee, nav)

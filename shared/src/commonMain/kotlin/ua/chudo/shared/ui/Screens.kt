@@ -565,6 +565,7 @@ fun ProfileScreen(employee: Employee, nav: Navigator) {
         Spacer(Modifier.height(16.dp))
         Card(Modifier.fillMaxWidth()) {
             Column {
+                ActionRow(Icons.Rounded.Map, "Планування магазину") { nav.go(Screen.Layout) }
                 ActionRow(Icons.Rounded.Lock, "Змінити пароль") { changePassword = true }
                 HorizontalDivider()
                 ActionRow(Icons.AutoMirrored.Rounded.Logout, "Вийти", danger = true) { confirmLogout = true }
