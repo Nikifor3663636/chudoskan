@@ -33,3 +33,9 @@ expect fun localOffsetMinutes(): Int
 
 /** Сьогодні за місцевим часом пристрою: 20261129. */
 expect fun todayYmd(): Int
+
+/**
+ * Сигнал успішного скану, як на Android: гучний «пік» (~1,8 кГц) і сильна вібрація.
+ * iOS — AVAudioPlayer + тактильний відгук, веб — Web Audio + navigator.vibrate.
+ */
+expect fun scanSignal(sound: Boolean, vibrate: Boolean)

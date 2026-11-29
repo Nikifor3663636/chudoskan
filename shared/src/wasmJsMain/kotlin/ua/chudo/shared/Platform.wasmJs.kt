@@ -114,3 +114,32 @@ actual fun localOffsetMinutes(): Int = jsOffsetMinutes()
 private external fun jsTodayYmd(): Int
 
 actual fun todayYmd(): Int = jsTodayYmd()
+
+@JsFun(
+    """(sound, vibrate) => {
+        if (vibrate && navigator.vibrate) { try { navigator.vibrate(90); } catch (e) {} }
+        if (!sound) return;
+        try {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (!Ctx) return;
+            window.__chudoAudio = window.__chudoAudio || new Ctx();
+            const ctx = window.__chudoAudio;
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.value = 1800;
+            const t = ctx.currentTime;
+            gain.gain.setValueAtTime(0, t);
+            gain.gain.linearRampToValueAtTime(1, t + 0.008);
+            gain.gain.setValueAtTime(1, t + 0.122);
+            gain.gain.linearRampToValueAtTime(0, t + 0.13);
+            osc.connect(gain).connect(ctx.destination);
+            osc.start(t);
+            osc.stop(t + 0.14);
+        } catch (e) {}
+    }""",
+)
+private external fun jsScanSignal(sound: Boolean, vibrate: Boolean)
+
+/** Веб: «пік» 1,8 кГц через Web Audio; вібрація — де браузер її підтримує (Android Chrome). */
+actual fun scanSignal(sound: Boolean, vibrate: Boolean) = jsScanSignal(sound, vibrate)
