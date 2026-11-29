@@ -95,6 +95,9 @@ fun orderDetail(count: Int, demo: Boolean): String {
     return "$count $word на збір"
 }
 
+/** Що шукати з поля на головній: без пробілів по краях; порожнє — нічого. */
+fun homeQuery(raw: String): String? = raw.trim().takeIf { it.isNotEmpty() }
+
 /** Плитка «Кошик»: «Порожній» або «3 шт · 1 299 ₴». */
 fun cartDetail(units: Int, total: Long?): String =
     if (units == 0) "Порожній" else "$units шт" + (total?.let { " · ${Cart.money(it)}" } ?: "")
@@ -112,6 +115,7 @@ fun HomeScreen(nav: Navigator) {
     val history by graph.prefs.history.collectAsStateWithLifecycle()
     val online = rememberOnline()
     var pickRegion by remember { mutableStateOf(false) }
+    var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     val stamp by produceState<String?>(null, online) {
         if (online && graph.stock.available) value = optional { graph.stock.homeStamp(graph.stock.lastUpdated()) }
     }
@@ -197,11 +201,22 @@ fun HomeScreen(nav: Navigator) {
                 Modifier.fillMaxWidth().height(56.dp).clip(Mine.pillShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(start = 16.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(Modifier.weight(1f).height(48.dp).clickable { nav.go(Screen.Results("")) }, verticalAlignment = Alignment.CenterVertically) {
-                    Icon(painterResource(Res.drawable.ic_redesign_search), null, Modifier.size(20.dp), tint = m.textSecondary)
-                    Spacer(Modifier.width(10.dp))
-                    Text("Штрихкод, артикул або назва", style = MaterialTheme.typography.bodyLarge, color = m.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+                Icon(painterResource(Res.drawable.ic_redesign_search), null, Modifier.size(20.dp), tint = m.textSecondary)
+                Spacer(Modifier.width(10.dp))
+                androidx.compose.foundation.text.BasicTextField(
+                    value = query, onValueChange = { query = it }, singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = m.text),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(m.accent),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
+                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = {
+                        homeQuery(query)?.let { q -> nav.go(Screen.Results(q)); query = "" }
+                    }),
+                    modifier = Modifier.weight(1f),
+                    decorationBox = { inner ->
+                        if (query.isEmpty()) Text("Штрихкод, артикул або назва", style = MaterialTheme.typography.bodyLarge, color = m.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        inner()
+                    },
+                )
                 IconButton(onClick = { nav.go(Screen.Scan) }, modifier = Modifier.size(48.dp)) {
                     Icon(painterResource(Res.drawable.ic_redesign_scan_barcode), "Сканувати", Modifier.size(24.dp), tint = m.textSecondary)
                 }
