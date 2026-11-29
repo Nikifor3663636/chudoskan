@@ -86,7 +86,8 @@ jobs:
 
       - name: Lint, тесты, APK
         env:
-          DEVICE_GATEWAY_URL: ${{ inputs.device_gateway_url }}
+          # Шлюз прив'язки телефону: ручний запуск — параметр, релізи — змінна репозиторію DEVICE_GATEWAY_URL.
+          DEVICE_GATEWAY_URL: ${{ inputs.device_gateway_url || vars.DEVICE_GATEWAY_URL }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           # Де дані: firestore | supabase (змінна репозиторію BACKEND; порожньо — supabase; відкат — firestore).

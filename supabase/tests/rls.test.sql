@@ -803,8 +803,17 @@ select tests.login('sup');
 select is((select seen_at from staff_last_seen(array['emp62'])), current_setting('tests.seen62')::timestamptz,
   '«Останній вхід» — точний час останнього підтвердження телефону');
 reset role;
+-- М'який режим: шлюз питає, чи прив'язка обов'язкова.
+select is(app.android_device_required('emp22'), true, 'enforce_all увімкнено — телефон обов''язковий');
+select is(app.android_device_required('sup'), false, 'виняток — телефон не обов''язковий');
 update app.device_policy set enforce_all = false;
 delete from app.device_exempt;
+select is(app.android_device_required('emp22'), false, 'enforce_all вимкнено — співробітник входить, телефон чекає підтвердження');
+select ok(has_function_privilege('chudoscan_device_gateway', 'app.android_device_required(text)', 'execute'),
+  'шлюз може спитати');
+select ok(not has_function_privilege('authenticated', 'app.android_device_required(text)', 'execute'),
+  'застосунок напряму — ні');
+select ok(not has_function_privilege('anon', 'app.android_device_required(text)', 'execute'), 'анонім — ні');
 
 select * from finish();
 rollback;

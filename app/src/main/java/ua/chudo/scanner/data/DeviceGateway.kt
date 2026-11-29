@@ -25,7 +25,21 @@ import java.security.spec.ECGenParameterSpec
 import java.util.concurrent.TimeUnit
 import java.util.UUID
 
-internal enum class DeviceAccess { Approved, Pending, Blocked }
+/**
+ * [Unconfirmed] — телефон ще не підтверджено в «Доступ пристроїв», але прив'язка для облікового запису
+ * не обов'язкова (м'який режим): співробітник працює як раніше, а адмін бачить телефон і може підтвердити.
+ */
+internal enum class DeviceAccess { Approved, Unconfirmed, Pending, Blocked }
+
+/** Відповідь шлюзу → доступ. Старий шлюз без поля «required» — як обов'язкова прив'язка. */
+internal fun deviceAccessOf(status: String, required: Boolean?): DeviceAccess? = when (status) {
+    "pending", "another_pending" -> if (required != false) DeviceAccess.Pending else DeviceAccess.Unconfirmed
+    "blocked" -> DeviceAccess.Blocked
+    else -> null
+}
+
+private fun deviceAccessOf(response: JSONObject): DeviceAccess? =
+    deviceAccessOf(response.optString("status"), if (response.has("required")) response.optBoolean("required") else null)
 
 /**
  * Назва телефону для адміна мережі («Доступ пристроїв»): «Samsung SM-A525F, Android 14, 3.3.22».
@@ -73,9 +87,7 @@ internal object DeviceGateway {
             val begin = post(token, "begin", JSONObject().apply {
                 key?.let { put("public_key", encode(sec1(it))) }
             })
-            val access = when (begin.getString("status")) {
-                "pending", "another_pending" -> DeviceAccess.Pending
-                "blocked" -> DeviceAccess.Blocked
+            val access = deviceAccessOf(begin) ?: when (begin.getString("status")) {
                 "enroll" -> enroll(token, store, alias, begin)
                 "prove" -> prove(token, user.uid, store, alias, begin)
                 else -> error("Невідома відповідь сервера пристроїв")
@@ -99,11 +111,7 @@ internal object DeviceGateway {
             .put("nonce", encode(challenge))
             .put("certificates", JSONArray(chain.map { encode(it.encoded) }))
             .put("device", device))
-        return when (submitted.getString("status")) {
-            "pending", "another_pending" -> DeviceAccess.Pending
-            "blocked" -> DeviceAccess.Blocked
-            else -> error("Невідома відповідь на заявку пристрою")
-        }
+        return deviceAccessOf(submitted) ?: error("Невідома відповідь на заявку пристрою")
     }
 
     private fun prove(token: String, uid: String, store: KeyStore, alias: String, response: JSONObject): DeviceAccess {
@@ -126,9 +134,7 @@ internal object DeviceGateway {
                 session = Session(uid, id)
                 DeviceAccess.Approved
             }
-            "pending", "another_pending" -> DeviceAccess.Pending
-            "blocked" -> DeviceAccess.Blocked
-            else -> error("Сервер не підтвердив вхід пристрою")
+            else -> deviceAccessOf(verified) ?: error("Сервер не підтвердив вхід пристрою")
         }
     }
 
