@@ -48,6 +48,8 @@ class AppGraph {
     val cart = ua.chudo.shared.data.CartRepository(kv, repo, stock)
     /** Фото з сайту для рядків 1С (за артикулом, штрихкодом або назвою фото). */
     val images = ua.chudo.shared.data.SiteImages { q -> repo.search(q, 10) }
+    /** Пакет «Друк цінників» (сканер «Цінник», залишки). */
+    val tags = TagQueue()
 }
 
 val LocalGraph = staticCompositionLocalOf<AppGraph> { error("AppGraph не задано") }
@@ -73,6 +75,10 @@ sealed interface Screen {
     /** Кошик покупця й сканер для нього (код одразу в кошик). */
     data object Cart : Screen
     data object ScanCart : Screen
+    /** Сканер одразу в режимі «Цінник». */
+    data object ScanPrice : Screen
+    /** «Друк цінників» — пакет вибраних і відсканованих товарів. */
+    data object Labels : Screen
 
     /** Каталог за меню сайту й товари пункту меню. */
     data object Catalog : Screen
@@ -171,6 +177,8 @@ private fun Screens(nav: Navigator, employee: Employee) {
             Screen.MyShop -> MyShopScreen(employee, nav)
             Screen.Cart -> CartScreen(nav)
             Screen.ScanCart -> ScanHubScreen(employee, nav, ScanTab.CART)
+            Screen.ScanPrice -> ScanHubScreen(employee, nav, ScanTab.PRICE)
+            Screen.Labels -> LabelBatchScreen(nav)
             Screen.Catalog -> CatalogScreen(nav)
             is Screen.CatalogProducts -> CatalogProductsScreen(screen.title, screen.path, nav)
             Screen.Profile -> ProfileScreen(employee, nav)
