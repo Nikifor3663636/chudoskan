@@ -139,7 +139,8 @@ fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 impl Gateway {
     fn handle(&self, request: &mut Request) -> Result<Value, Failure> {
         if request.method() == &tiny_http::Method::Get && request.url() == "/healthz" {
-            return Ok(json!({"status": "ok"}));
+            // soft_mode: шлюз уже відповідає «required» (м'який режим) — перевірка після розгортання.
+            return Ok(json!({"status": "ok", "soft_mode": true}));
         }
         if request.method() != &tiny_http::Method::Post {
             return Err(Failure::BadRequest);
