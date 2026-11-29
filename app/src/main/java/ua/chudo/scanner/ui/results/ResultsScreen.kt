@@ -129,7 +129,19 @@ internal sealed interface ResultsState {
     data class Done(val result: LookupResult) : ResultsState
     data class Stock(val availability: NetAvailability) : ResultsState
     data class Failed(val error: UiError) : ResultsState
-    data class Offline(val updatedAt: Long?, val matches: List<OfflineStockItem>) : ResultsState
+    /** [searchingSite] — офлайн-збіги показано одразу, а звичайний пошук на сайті ще йде. */
+    data class Offline(val updatedAt: Long?, val matches: List<OfflineStockItem>, val searchingSite: Boolean = false) : ResultsState
+}
+
+/**
+ * Звичайний пошук і офлайн разом: є відповідь сайту — показуємо її; немає інтернету, сайт не відповів
+ * або нічого не знайшов — збіги з офлайн-копії залишків свого магазину.
+ */
+internal fun searchWithOffline(online: ResultsState?, matches: List<OfflineStockItem>, updatedAt: Long?): ResultsState = when {
+    online == null -> ResultsState.Offline(updatedAt, matches)
+    matches.isNotEmpty() && (online is ResultsState.Failed ||
+        online is ResultsState.Done && online.result is LookupResult.NotFound) -> ResultsState.Offline(updatedAt, matches)
+    else -> online
 }
 
 /** Товари категорії показуємо списком навіть коли товар один — не відкриваємо картку самі. */
@@ -176,18 +188,16 @@ internal class ResultsViewModel(
             val connected = manager?.getNetworkCapabilities(manager.activeNetwork)
                 ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ?: false
             val snapshot = app.offlineStock.load(employee)
+            val matches = snapshot?.let { withContext(Dispatchers.Default) { it.search(query) } }.orEmpty()
+            // Офлайн-збіги — одразу, поки звичайний пошук на сайті ще йде; потім — відповідь сайту.
+            if (connected && matches.isNotEmpty()) _state.value = ResultsState.Offline(snapshot?.updatedAt, matches, searchingSite = true)
             val online = when {
                 !connected -> null
                 snapshot == null -> lookupOnline()
-                else -> withTimeoutOrNull(4_000L) { lookupOnline() }
+                // Wi-Fi без інтернету може «висіти» довго — тоді лишаємо офлайн.
+                else -> withTimeoutOrNull(20_000L) { lookupOnline() }
             }
-            val matches = if (online == null || online is ResultsState.Failed ||
-                online is ResultsState.Done && online.result is LookupResult.NotFound
-            ) snapshot?.let { withContext(Dispatchers.Default) { it.search(query) } }.orEmpty()
-            else emptyList()
-            _state.value = if (online == null || matches.isNotEmpty()) {
-                ResultsState.Offline(snapshot?.updatedAt, matches)
-            } else online
+            _state.value = searchWithOffline(online, matches, snapshot?.updatedAt)
         }
     }
 
@@ -404,7 +414,7 @@ private fun OfflineResults(result: ResultsState.Offline, shopOnly: Boolean, onRe
             ) {
                 Icon(painterResource(R.drawable.ic_redesign_triangle_alert), null, Modifier.padding(top = 1.dp).size(18.dp), tint = m.warningText)
                 Text(
-                    date?.let { "Офлайн · залишки вашого магазину станом на $it" }
+                    date?.let { if (result.searchingSite) "Шукаємо на сайті… Поки — залишки вашого магазину станом на $it" else "Офлайн · залишки вашого магазину станом на $it" }
                         ?: "Офлайн-каталог недоступний. Завантажте залишки в налаштуваннях сканера, коли з’явиться інтернет.",
                     fontSize = 14.sp, lineHeight = 19.6.sp, color = m.warningText,
                 )
