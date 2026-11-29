@@ -32,11 +32,12 @@ import ua.chudo.shared.data.SiteClient
 import ua.chudo.shared.data.LargeStore
 import ua.chudo.shared.data.OfflineStock
 import ua.chudo.shared.data.deviceOnline
+import ua.chudo.shared.data.stopWhenOffline
 
 /** Всё приложение — один контейнер (как ChudoApp на Android). */
 class AppGraph {
     val kv = KeyValueStore()
-    val http = createHttpClient()
+    val http = createHttpClient().stopWhenOffline()
     val prefs = Prefs(kv)
     val large = LargeStore()
     val repo = ChudoRepository(SiteClient(http), prefs, large)

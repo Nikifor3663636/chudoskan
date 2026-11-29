@@ -83,6 +83,16 @@ class Prefs(private val kv: KeyValueStore) {
     private val _theme = MutableStateFlow(ThemePreference.entries.firstOrNull { it.name == kv.get("theme") } ?: ThemePreference.SYSTEM)
     val theme: StateFlow<ThemePreference> = _theme.asStateFlow()
 
+    /** «Офлайн-режим» з Профілю: зберігається після перезапуску. */
+    private val _offlineMode = MutableStateFlow((kv.get("offline_mode") == "1").also { OfflineSwitch.on = it })
+    val offlineMode: StateFlow<Boolean> = _offlineMode.asStateFlow()
+
+    fun setOfflineMode(on: Boolean) {
+        kv.put("offline_mode", if (on) "1" else null)
+        OfflineSwitch.on = on
+        _offlineMode.value = on
+    }
+
     fun setTheme(value: ThemePreference) {
         kv.put("theme", value.name)
         _theme.value = value

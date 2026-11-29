@@ -16,6 +16,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.QrCodeScanner
@@ -235,7 +238,15 @@ private fun AppNav(home: Employee) {
                 }
             },
         ) { inner ->
-            Row(Modifier.fillMaxSize().padding(bottom = inner.calculateBottomPadding()).consumeWindowInsets(inner)) {
+            // «Офлайн-режим» з Профілю: плашка зверху на всіх екранах; статус-бар займає вона.
+            val offlineApp = LocalContext.current.chudoApp
+            val offlineMode by offlineApp.prefs.offlineMode.collectAsStateWithLifecycle()
+            Column(Modifier.fillMaxSize().padding(bottom = inner.calculateBottomPadding()).consumeWindowInsets(inner)) {
+            if (offlineMode) OfflineModeBanner(employee) { offlineApp.prefs.setOfflineMode(false) }
+            Row(
+                Modifier.fillMaxWidth().weight(1f)
+                    .then(if (offlineMode) Modifier.consumeWindowInsets(androidx.compose.foundation.layout.WindowInsets.statusBars) else Modifier),
+            ) {
                 if (railVisible) TabletRail(
                     selected = if (tab == MainTab.CATALOG) MainTab.HOME else tab, printing = route == Routes.LABELS,
                     onTab = onTab, onScan = onScan, onPrint = { openTab(Routes.LABELS) },
@@ -244,6 +255,7 @@ private fun AppNav(home: Employee) {
                     nav, employee, home, Modifier.weight(1f), tablet = tablet,
                     onActAs = { e -> e.shopId?.let { id -> switchShop(home.actingIn(id, e.address, e.region, e.code)) } },
                 )
+            }
             }
         }
     }
@@ -548,6 +560,35 @@ private fun AppNavHost(
         }
     }
 }
+
+/** «Офлайн-режим · залишки на ДД.ММ · Вимкнути» — над усіма екранами, поки режим увімкнено. */
+@Composable
+private fun OfflineModeBanner(e: Employee, onTurnOff: () -> Unit) {
+    val app = LocalContext.current.chudoApp
+    val updatedAt by androidx.compose.runtime.produceState<Long?>(null, e.uid, e.shopId) {
+        value = runCatching { app.offlineStock.load(e)?.updatedAt }.getOrNull()
+    }
+    val m = ua.chudo.scanner.ui.theme.Mine.colors
+    androidx.compose.material3.Surface(color = m.warningTint, contentColor = m.warningText) {
+        androidx.compose.foundation.layout.Row(
+            Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 56.dp).padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        ) {
+            androidx.compose.material3.Text(
+                offlineModeTitle(updatedAt),
+                Modifier.weight(1f), fontSize = 16.sp, lineHeight = 21.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+            )
+            androidx.compose.material3.TextButton(onClick = onTurnOff) {
+                androidx.compose.material3.Text("Вимкнути", color = m.link, fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+            }
+        }
+    }
+}
+
+/** «Офлайн-режим · залишки на 28.11 о 09:30»; копії залишків немає — підказка, де її взяти. */
+internal fun offlineModeTitle(updatedAt: Long?): String =
+    if (updatedAt == null) "Офлайн-режим · копії залишків немає"
+    else "Офлайн-режим · залишки на " + java.text.SimpleDateFormat("dd.MM 'о' HH:mm", java.util.Locale.ROOT).format(java.util.Date(updatedAt))
 
 /** «Ви в магазині ЧО NN · Повернутися» — поки адмін мережі працює як у іншому магазині. */
 @Composable

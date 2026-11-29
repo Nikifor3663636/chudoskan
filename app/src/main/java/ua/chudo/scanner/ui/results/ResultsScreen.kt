@@ -172,8 +172,10 @@ internal class ResultsViewModel(
         job = viewModelScope.launch {
             _state.value = ResultsState.Loading("Шукаємо…")
             val manager = app.getSystemService(ConnectivityManager::class.java)
-            val connected = manager?.getNetworkCapabilities(manager.activeNetwork)
+            val network = manager?.getNetworkCapabilities(manager.activeNetwork)
                 ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ?: false
+            // «Офлайн-режим» у Профілі — одразу шукаємо у збереженій копії залишків.
+            val connected = network && !app.prefs.offlineMode.value
             val snapshot = app.offlineStock.load(employee)
             val online = when {
                 !connected -> null

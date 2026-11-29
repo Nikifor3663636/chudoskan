@@ -92,7 +92,9 @@ fun ProductScanScreen(
         val barcode = code ?: return@LaunchedEffect
         summary = run {
             val cached = optional { app.offlineStock.byBarcode(employee, barcode) }
-            val live = if (cached == null) optional { app.networkLookup.byBarcode(employee.shopId, barcode) }?.let { it to true }
+            // «Офлайн-режим» у Профілі: мережу не чіпаємо, лише збережена копія залишків.
+            val live = if (app.prefs.offlineMode.value) null
+                else if (cached == null) optional { app.networkLookup.byBarcode(employee.shopId, barcode) }?.let { it to true }
                 else optional {
                     kotlinx.coroutines.withTimeoutOrNull(2500) { app.networkLookup.byBarcode(employee.shopId, barcode) to true }
                 }

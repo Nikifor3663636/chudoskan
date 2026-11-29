@@ -44,7 +44,7 @@ private external fun idbPut(key: String, has: Boolean, value: String, ok: () -> 
 @JsFun("() => navigator.onLine !== false")
 private external fun navigatorOnline(): Boolean
 
-actual fun deviceOnline(): Boolean = navigatorOnline()
+actual fun platformOnline(): Boolean = navigatorOnline()
 
 actual class LargeStore actual constructor() : TextStore {
     override suspend fun get(key: String): String? = suspendCancellableCoroutine { c ->
