@@ -114,6 +114,17 @@ class NetworkStock(private val auth: AuthRepository) {
 
     private suspend fun rows(path: String): List<StockRow> = json.decodeFromString(auth.supabaseGet(path))
 
+    /** Коли, хто й скільки завантажив востаннє (meta_stock); `null` — ще не завантажували або немає доступу. */
+    suspend fun info(): StockInfo? =
+        json.decodeFromString<List<StockInfo>>(auth.supabaseGet("meta_stock?select=updated_at,updated_by,items,stores")).firstOrNull()
+
+    /** «Оновлено сьогодні о 09:30» у місцевому часі. */
+    @OptIn(ExperimentalTime::class)
+    fun updatedTitle(updatedAt: String?): String {
+        val offset = localOffsetMinutes()
+        return NetworkAvailability.updatedTitle(updatedAt, localDate(Clock.System.now().toEpochMilliseconds(), offset), offset)
+    }
+
     /** «Залишки з 1С на сьогодні, 09:30». */
     @OptIn(ExperimentalTime::class)
     fun stamp(updatedAt: String?): String? {
