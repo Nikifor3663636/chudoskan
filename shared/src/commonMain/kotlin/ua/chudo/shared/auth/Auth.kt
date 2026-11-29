@@ -370,6 +370,13 @@ class AuthRepository(private val http: HttpClient, private val kv: KeyValueStore
         return r.bodyAsText()
     }
 
+    /** Функція Supabase від імені співробітника (RLS діє): `rpc/stock_offline_page`. */
+    suspend fun restRpc(function: String, params: JsonObject): String {
+        val r = rest("POST", "rpc/$function", params)
+        if (r.status.value >= 400) throw HttpException(r.status.value)
+        return r.bodyAsText()
+    }
+
     private suspend fun rest(method: String, path: String, body: JsonObject? = null): HttpResponse =
         http.request("${FirebaseConfig.SUPABASE_URL}/rest/v1/$path") {
             this.method = io.ktor.http.HttpMethod.parse(method)
