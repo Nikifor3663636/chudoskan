@@ -123,7 +123,7 @@ internal fun ScannerSettingsContent(
         Setting("Вібрація", "Відчутно, коли телефон у кишені", options.vibrate) { onOptions(options.copy(vibrate = it)) }
         Setting("Сканувати підряд", "Камера не закривається після скану", options.continuous) { onOptions(options.copy(continuous = it)) }
         if (offline != null) {
-            ProfileSection("Офлайн")
+            ProfileSection("Офлайн", badge = "Нове")
             HorizontalDivider(color = m.line)
             Setting(
                 "Зберігати залишки свого магазину",

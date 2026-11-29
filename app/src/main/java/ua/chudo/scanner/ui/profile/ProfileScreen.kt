@@ -314,11 +314,21 @@ fun ProfileContent(
 }
 
 @Composable
-internal fun ProfileSection(label: String) {
-    Text(
-        label, Modifier.padding(start = 4.dp, top = 8.dp),
-        fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Mine.colors.textSecondary,
-    )
+/** Заголовок розділу; [badge] — тональна позначка поруч (наприклад, «Нове»). */
+internal fun ProfileSection(label: String, badge: String? = null) {
+    val m = Mine.colors
+    Row(
+        Modifier.padding(start = 4.dp, top = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = m.textSecondary)
+        badge?.let {
+            Text(
+                it, Modifier.background(m.accentTone, RoundedCornerShape(50)).padding(horizontal = 8.dp, vertical = 2.dp),
+                fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = m.link,
+            )
+        }
+    }
 }
 
 /** Група рядків — картка 16 dp. */
