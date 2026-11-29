@@ -270,10 +270,7 @@ private fun AppNavHost(
                 vm = rememberStockViewModel(employee, homeEntry),
                 scanned = scanned,
                 onScannedConsumed = { entry.savedStateHandle[STOCK_CODE] = null },
-                onOpenCatalogProduct = { barcode, items ->
-                    setCatalog(entry, items, barcode)
-                    nav.navigate(Routes.results(barcode))
-                },
+                onOpenProduct = { key, barcode -> nav.navigate(Routes.product(key, null, barcode)) },
                 onNetworkUpload = if (employee.stockAdmin) ({ nav.navigate(Routes.NETWORK_STOCK) }) else null,
             )
         }
