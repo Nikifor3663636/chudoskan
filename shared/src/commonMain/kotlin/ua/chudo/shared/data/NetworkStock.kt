@@ -77,6 +77,18 @@ class NetworkStock(private val auth: AuthRepository) {
         return availability(shopId, row)
     }
 
+    /**
+     * Кількість у своєму магазині для цілого списку товарів — одним запитом.
+     * Ключ — [stockArticleKey]; артикулів, яких немає в 1С, у відповіді немає.
+     */
+    suspend fun ownByArticles(shopId: String, articles: List<String>): Map<String, Double> {
+        val code = storeCode(shopId) ?: return emptyMap()
+        val clean = articles.map(String::trim).filter(String::isNotEmpty).distinct()
+        if (clean.isEmpty()) return emptyMap()
+        val list = clean.joinToString(",") { "\"" + it.replace("\"", "\\\"") + "\"" }
+        return ownByArticle(rows("stock?select=barcode,name,code,article,q&article=in.(${list.encodeURLParameter()})&limit=500").map { it.item() }, code)
+    }
+
     /** «Що в магазині ЧО NN»: товари з кількістю > 0, найбільші залишки першими (rpc stock_in_store). */
     suspend fun storeItems(code: String, limit: Int = 100): List<StoreItem> =
         json.decodeFromString<List<StockRow>>(auth.supabaseRpc("stock_in_store", buildJsonObject { put("p_code", code); put("p_limit", limit) }))

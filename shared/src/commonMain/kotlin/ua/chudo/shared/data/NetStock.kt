@@ -256,3 +256,15 @@ object StockRows {
         return exact + byName
     }
 }
+
+/** Ключ артикула для зіставлення сайту з 1С: лише літери й цифри, нижній регістр. */
+fun stockArticleKey(article: String?): String = article.orEmpty().filter(Char::isLetterOrDigit).lowercase()
+
+/**
+ * Залишок свого магазину ([code] — «ЧО NN») за артикулом для списку результатів.
+ * Кілька штрихкодів одного артикула (кольори, розміри) — сумуємо; товари без артикула пропускаємо.
+ */
+fun ownByArticle(items: List<NetItem>, code: String): Map<String, Double> =
+    items.filter { stockArticleKey(it.article).isNotEmpty() }
+        .groupBy { stockArticleKey(it.article) }
+        .mapValues { (_, same) -> same.sumOf { it.q[code] ?: 0.0 } }

@@ -116,6 +116,8 @@ class Navigator(start: Screen) {
     /** Штрихкод из сканера для экрана «Планування». */
     var layoutCode by mutableStateOf<String?>(null)
     var orderCode by mutableStateOf<String?>(null)
+    /** «Ви шукали»: останні запити цієї сесії, як на Android. */
+    var searchHistory by mutableStateOf<List<String>>(emptyList())
     /** Заменить верхний экран (результаты → карточка товара). */
     fun replace(s: Screen) { stack[stack.lastIndex] = s }
     fun back(): Boolean = if (stack.size > 1) { stack.removeAt(stack.lastIndex); true } else false
