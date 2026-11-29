@@ -162,7 +162,7 @@ private fun Screens(nav: Navigator, employee: Employee) {
     AnimatedContent(nav.current, Modifier.weight(1f), transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "nav") { screen ->
         when (screen) {
             Screen.Home -> HomeScreen(nav)
-            Screen.Scan -> ScanScreen(nav)
+            Screen.Scan -> ScanHubScreen(employee, nav)
             is Screen.Results -> ResultsScreen(screen.query, nav)
             is Screen.ScanResult -> ScanResultScreen(screen.code, employee, nav)
             is Screen.Product -> ProductScreen(screen.urlKey, screen.barcode, nav, screen.scanned)
@@ -170,7 +170,7 @@ private fun Screens(nav: Navigator, employee: Employee) {
             Screen.Stock -> StockScreen(employee, nav)
             Screen.MyShop -> MyShopScreen(employee, nav)
             Screen.Cart -> CartScreen(nav)
-            Screen.ScanCart -> ScanScreen(nav) { code -> graph.cart.add(code); nav.back() }
+            Screen.ScanCart -> ScanHubScreen(employee, nav, ScanTab.CART)
             Screen.Catalog -> CatalogScreen(nav)
             is Screen.CatalogProducts -> CatalogProductsScreen(screen.title, screen.path, nav)
             Screen.Profile -> ProfileScreen(employee, nav)

@@ -47,3 +47,6 @@ actual fun formatDateTime(epochMs: Long): String =
 actual fun localOffsetMinutes(): Int = java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60_000
 
 actual fun todayYmd(): Int = java.time.LocalDate.now().let { it.year * 10000 + it.monthValue * 100 + it.dayOfMonth }
+
+/** Модуль shared на Android лише для тестів — застосунок Android має власний сигнал. */
+actual fun scanSignal(sound: Boolean, vibrate: Boolean) = Unit

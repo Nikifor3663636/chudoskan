@@ -206,7 +206,7 @@ internal fun NetworkAvailabilityContent(cities: List<NetCity>?, title: String, o
 }
 
 /** Що показати після скану: товар із сайту й/або 1С і залишок свого магазину. */
-private data class ScanSummary(
+internal data class ScanSummary(
     val title: String,
     val urlKey: String?,
     val price: ua.chudo.shared.core.Price?,
@@ -225,32 +225,45 @@ fun ScanResultScreen(code: String, employee: Employee, nav: Navigator) {
     val graph = LocalGraph.current
     var summary by remember(code) { mutableStateOf<ScanSummary?>(null) }
     LaunchedEffect(code, employee.shopId) {
-        // Без мережі — пошук у залишках свого магазину на телефоні (офлайн-знімок).
-        if (!ua.chudo.shared.data.deviceOnline()) { nav.replace(Screen.Results(code)); return@LaunchedEffect }
-        // Wi-Fi є, а інтернету немає: телефон каже «онлайн», але запити не доходять — теж офлайн-пошук.
-        var unreachable = false
-        suspend fun <T> reach(read: suspend () -> T): T? = try {
-            read()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            if (e.isNetworkFailure()) unreachable = true
-            null
-        }
-        val net = if (graph.stock.available) reach { graph.stock.byBarcode(employee.shopId, code) } else null
-        val lookup = reach { graph.repo.lookup(code) } as? LookupResult.Single
-        if (net == null && lookup == null && unreachable) { nav.replace(Screen.Results(code)); return@LaunchedEffect }
-        val product = lookup?.let { optional { graph.repo.details(it.urlKey) } }
-        summary = ScanSummary(
-            title = product?.name ?: net?.item?.name?.ifBlank { null } ?: "Товар за кодом $code",
-            urlKey = lookup?.urlKey,
-            price = product?.price,
-            article = product?.article ?: net?.item?.article?.ifBlank { null },
-            image = product?.images?.firstOrNull(),
-            net = net,
-            stamp = net?.let { graph.stock.stamp(it.updatedAt) },
-        )
+        summary = loadScanSummary(graph, employee, code) ?: run { nav.replace(Screen.Results(code)); return@LaunchedEffect }
     }
+    ScanResultContent(code, summary, employee, nav)
+}
+
+/**
+ * Товар за кодом: сайт і залишки 1С. `null` — мережі немає (або Wi-Fi без інтернету):
+ * тоді показуємо офлайн-пошук у залишках свого магазину.
+ */
+internal suspend fun loadScanSummary(graph: AppGraph, employee: Employee, code: String): ScanSummary? {
+    if (!ua.chudo.shared.data.deviceOnline()) return null
+    // Wi-Fi є, а інтернету немає: телефон каже «онлайн», але запити не доходять — теж офлайн-пошук.
+    var unreachable = false
+    suspend fun <T> reach(read: suspend () -> T): T? = try {
+        read()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        if (e.isNetworkFailure()) unreachable = true
+        null
+    }
+    val net = if (graph.stock.available) reach { graph.stock.byBarcode(employee.shopId, code) } else null
+    val lookup = reach { graph.repo.lookup(code) } as? LookupResult.Single
+    if (net == null && lookup == null && unreachable) return null
+    val product = lookup?.let { optional { graph.repo.details(it.urlKey) } }
+    return ScanSummary(
+        title = product?.name ?: net?.item?.name?.ifBlank { null } ?: "Товар за кодом $code",
+        urlKey = lookup?.urlKey,
+        price = product?.price,
+        article = product?.article ?: net?.item?.article?.ifBlank { null },
+        image = product?.images?.firstOrNull(),
+        net = net,
+        stamp = net?.let { graph.stock.stamp(it.updatedAt) },
+    )
+}
+
+@Composable
+private fun ScanResultContent(code: String, summary: ScanSummary?, employee: Employee, nav: Navigator) {
+    val graph = LocalGraph.current
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         TopBar("Скан $code", onBack = { nav.back() })
         val s = summary

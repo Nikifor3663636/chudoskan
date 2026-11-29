@@ -9,6 +9,8 @@ import androidx.compose.ui.window.ComposeUIViewController
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.darwin.Darwin
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.usePinned
 import platform.AVFoundation.AVAuthorizationStatusAuthorized
 import platform.AVFoundation.AVAuthorizationStatusNotDetermined
 import platform.AVFoundation.AVCaptureConnection
@@ -29,6 +31,7 @@ import platform.AVFoundation.AVMetadataObjectTypeUPCECode
 import platform.AVFoundation.authorizationStatusForMediaType
 import platform.AVFoundation.requestAccessForMediaType
 import platform.Foundation.NSDate
+import platform.Foundation.create
 import platform.Foundation.dateWithTimeIntervalSince1970
 import platform.Foundation.NSTimeZone
 import platform.Foundation.localTimeZone
@@ -141,4 +144,24 @@ actual fun localOffsetMinutes(): Int = (NSTimeZone.localTimeZone.secondsFromGMTF
 actual fun todayYmd(): Int = platform.Foundation.NSDateFormatter().run {
     dateFormat = "yyyyMMdd"
     stringFromDate(platform.Foundation.NSDate()).toInt()
+}
+
+/** Звук «пік» — той самий тон, що на Android (WAV у пам'яті), програється навіть коли телефон не в беззвучному. */
+@OptIn(ExperimentalForeignApi::class, kotlinx.cinterop.BetaInteropApi::class)
+private val beepPlayer: platform.AVFAudio.AVAudioPlayer? by lazy {
+    val wav = ua.chudo.shared.ui.scanBeepWav()
+    val data = wav.usePinned { pinned ->
+        platform.Foundation.NSData.create(bytes = pinned.addressOf(0), length = wav.size.toULong())
+    }
+    platform.AVFAudio.AVAudioPlayer(data = data, error = null).apply { volume = 1.0f; prepareToPlay() }
+}
+
+@OptIn(ExperimentalForeignApi::class)
+actual fun scanSignal(sound: Boolean, vibrate: Boolean) {
+    if (sound) beepPlayer?.let { it.currentTime = 0.0; it.play() }
+    if (vibrate) {
+        // Сильна вібрація: системна (як дзвінок, коротко) + тактильний удар.
+        platform.AudioToolbox.AudioServicesPlaySystemSound(platform.AudioToolbox.kSystemSoundID_Vibrate)
+        platform.UIKit.UIImpactFeedbackGenerator(style = platform.UIKit.UIImpactFeedbackStyle.UIImpactFeedbackStyleHeavy).impactOccurred()
+    }
 }
