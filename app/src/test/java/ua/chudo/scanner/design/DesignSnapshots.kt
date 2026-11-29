@@ -434,6 +434,19 @@ class DesignSnapshots {
 
     @Test fun scannerRecognized() = scanChrome(hit = true)
 
+    /** «Цінник»: сканування підряд, внизу «Цінники · 3». */
+    @Test fun scannerPriceBatch() = paparazzi.snapshot {
+        ChudoTheme(dark = true) {
+            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF49453D))) {
+                ua.chudo.scanner.ui.scan.ScannerChrome(
+                    hit = false, onClose = {}, onTorch = {}, onManual = {}, onSearch = {},
+                    onCartMode = {}, onPriceMode = {}, priceMode = true,
+                    status = "До цінників: Автомобіль базовий", tagUnits = 3, onOpenTags = {},
+                )
+            }
+        }
+    }
+
     private fun scanChrome(hit: Boolean) = paparazzi.snapshot {
         ChudoTheme(dark = true) {
             Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF49453D))) {

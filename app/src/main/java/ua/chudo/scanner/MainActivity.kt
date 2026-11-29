@@ -387,29 +387,6 @@ private fun AppNavHost(
         ) { entry ->
             val arg = entry.arguments?.getString("mode").orEmpty()
             val cart = LocalContext.current.chudoApp.cart
-            if (arg == CART_MODE) {
-                val last by cart.last.collectAsStateWithLifecycle()
-                val lines by cart.lines.collectAsStateWithLifecycle()
-                var manual by rememberSaveable { mutableStateOf(false) }
-                ScannerScreen(
-                    onBarcode = { if (!manual) cart.add(it) },
-                    onClose = { nav.popBackStack() },
-                    continuous = true,
-                    status = last,
-                    cartUnits = ua.chudo.scanner.data.Cart.units(lines),
-                    onManual = { manual = true },
-                    acceptingScans = !manual,
-                    onCartMode = {},
-                    onPriceMode = { price ->
-                        nav.navigate(Routes.scan(price)) { popUpTo(Routes.SCAN) { inclusive = true } }
-                    },
-                )
-                if (manual) ua.chudo.scanner.ui.scan.ManualScanInput(
-                    onClose = { manual = false },
-                    onSubmit = { code -> cart.add(code); manual = false },
-                )
-                return@composable
-            }
             // mode=stock / mode=orders — код повертаємо на попередній екран («Залишки» / «Замовлення»).
             val returnKey = when (arg) {
                 STOCK_MODE -> STOCK_CODE
@@ -417,24 +394,35 @@ private fun AppNavHost(
                 else -> null
             }
             if (returnKey == null) {
+                // Товар / У кошик / Цінник — один екран і одна камера: режими перемикаються на місці.
+                val homeEntry = remember(entry) { nav.getBackStackEntry(Routes.HOME) }
+                val stockVm = rememberStockViewModel(employee, homeEntry)
+                val tags by stockVm.selected.collectAsStateWithLifecycle()
                 ProductScanScreen(
                     employee = employee,
                     onClose = { nav.popBackStack() },
                     onSearch = { code -> nav.navigate(Routes.results(code)) },
                     onProduct = { key, barcode -> nav.navigate(Routes.product(key, null, barcode)) },
                     onPrint = { key, barcode -> nav.navigate(Routes.product(key, null, barcode, print = true)) },
-                    initialPriceMode = arg == "price",
+                    initialTab = when (arg) {
+                        CART_MODE -> ua.chudo.scanner.ui.scan.ScanTab.CART
+                        "price" -> ua.chudo.scanner.ui.scan.ScanTab.PRICE
+                        else -> ua.chudo.scanner.ui.scan.ScanTab.PRODUCT
+                    },
                     onOpenSearch = { nav.navigate(Routes.results("")) },
-                    onCartScan = {
-                        nav.navigate(Routes.CART) {
+                    onCart = { barcode ->
+                        barcode?.let(cart::add)
+                        // Зі сканера кошика — назад у кошик, а не ще один кошик зверху.
+                        if (nav.previousBackStackEntry?.destination?.route == Routes.CART) nav.popBackStack()
+                        else nav.navigate(Routes.CART)
+                    },
+                    tagCodes = tags.map { it.barcode }.toSet(),
+                    onTagScanned = stockVm::addSelected,
+                    onOpenTags = {
+                        nav.navigate(Routes.LABELS) {
                             popUpTo(Routes.SCAN) { inclusive = true }
                             launchSingleTop = true
                         }
-                        nav.navigate(Routes.SCAN_CART)
-                    },
-                    onCart = { barcode ->
-                        barcode?.let(cart::add)
-                        nav.navigate(Routes.CART)
                     },
                 )
                 return@composable
