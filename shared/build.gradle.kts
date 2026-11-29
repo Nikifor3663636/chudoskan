@@ -82,6 +82,7 @@ kotlin {
             implementation(libs.junit)
             // JNA с нативной частью для ПК: тест вызывает Rust-ядро (core/target/debug).
             implementation(libs.jna)
+            implementation(libs.ktor.client.mock)
         }
     }
 }

@@ -1,5 +1,8 @@
 package ua.chudo.shared.data
 
+import io.ktor.client.HttpClient
+import io.ktor.client.plugins.HttpSend
+import io.ktor.client.plugins.plugin
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
@@ -34,8 +37,8 @@ object OfflineSwitch {
 fun deviceOnline(): Boolean = !OfflineSwitch.on && platformOnline()
 
 /** Зупиняє запити клієнта, поки увімкнено офлайн-режим (як відсутність мережі — спрацьовують збережені дані). */
-fun io.ktor.client.HttpClient.stopWhenOffline(): io.ktor.client.HttpClient = also { client ->
-    client.plugin(io.ktor.client.plugins.HttpSend).intercept { request ->
+fun HttpClient.stopWhenOffline(): HttpClient = also { client ->
+    client.plugin(HttpSend).intercept { request ->
         if (OfflineSwitch.on) throw NetworkException("Офлайн-режим")
         execute(request)
     }
