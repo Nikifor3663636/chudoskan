@@ -28,6 +28,10 @@ import platform.AVFoundation.AVMetadataObjectTypeEAN8Code
 import platform.AVFoundation.AVMetadataObjectTypeUPCECode
 import platform.AVFoundation.authorizationStatusForMediaType
 import platform.AVFoundation.requestAccessForMediaType
+import platform.Foundation.NSDate
+import platform.Foundation.dateWithTimeIntervalSince1970
+import platform.Foundation.NSTimeZone
+import platform.Foundation.localTimeZone
 import platform.CoreGraphics.CGRectMake
 import platform.Foundation.NSURL
 import platform.Foundation.NSUserDefaults
@@ -130,9 +134,9 @@ actual fun BarcodeScannerView(modifier: Modifier, onCode: (String) -> Unit, onUn
 
 actual fun formatDateTime(epochMs: Long): String = platform.Foundation.NSDateFormatter().run {
     dateFormat = "dd.MM 'о' HH:mm"
-    stringFromDate(platform.Foundation.NSDate.dateWithTimeIntervalSince1970(epochMs / 1000.0))
+    stringFromDate(NSDate.dateWithTimeIntervalSince1970(epochMs / 1000.0))
 }
-actual fun localOffsetMinutes(): Int = (platform.Foundation.NSTimeZone.localTimeZone.secondsFromGMT / 60).toInt()
+actual fun localOffsetMinutes(): Int = (NSTimeZone.localTimeZone.secondsFromGMTForDate(NSDate()) / 60).toInt()
 
 actual fun todayYmd(): Int = platform.Foundation.NSDateFormatter().run {
     dateFormat = "yyyyMMdd"
