@@ -202,7 +202,7 @@ private fun BatchButton(
 ) {
     val m = Mine.colors
     Surface(
-        onClick = onClick, enabled = enabled, modifier = modifier.heightIn(min = if (primary) 52.dp else 36.dp),
+        onClick = onClick, enabled = enabled, modifier = modifier.heightIn(min = ua.chudo.scanner.ui.theme.ButtonHeight),
         shape = RoundedCornerShape(50),
         color = when {
             !enabled -> m.surface
@@ -222,8 +222,8 @@ private fun BatchButton(
             Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (icon != null) Icon(painterResource(icon), null, Modifier.size(if (primary) 20.dp else 16.dp))
-            Text(title, fontSize = if (primary) 16.sp else 14.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
+            if (icon != null) Icon(painterResource(icon), null, Modifier.size(20.dp))
+            Text(title, fontSize = 16.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
         }
     }
 }

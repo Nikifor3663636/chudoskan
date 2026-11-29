@@ -65,7 +65,7 @@ internal fun ManualScanInput(onClose: () -> Unit, onSubmit: (String) -> Unit) {
                 Modifier.fillMaxWidth().height(64.dp).background(m.card).padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onClose, modifier = Modifier.size(40.dp)) {
+                IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
                     Icon(painterResource(R.drawable.ic_redesign_chevron_left), "Назад", tint = m.textSecondary)
                 }
                 Text("Ввести код", Modifier.padding(start = 4.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)

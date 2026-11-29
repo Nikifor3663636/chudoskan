@@ -506,7 +506,7 @@ private fun RowSub(text: String, color: Color = Mine.colors.textTertiary, dot: C
 private fun SmallButton(text: String, onClick: () -> Unit, enabled: Boolean = true, busy: Boolean = false, danger: Boolean = false) {
     val m = Mine.colors
     Surface(
-        onClick = onClick, enabled = enabled && !busy, modifier = Modifier.height(44.dp),
+        onClick = onClick, enabled = enabled && !busy, modifier = Modifier.height(ua.chudo.scanner.ui.theme.ButtonHeight),
         shape = RoundedCornerShape(50), color = if (danger) Color.Transparent else m.card,
         contentColor = if (danger) m.danger else m.text,
         border = if (danger) null else BorderStroke(1.dp, m.outline),

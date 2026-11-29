@@ -423,7 +423,7 @@ private fun CameraAction(
     light: Boolean = false,
 ) {
     Surface(
-        onClick = onClick, modifier = modifier.height(48.dp), shape = RoundedCornerShape(50),
+        onClick = onClick, modifier = modifier.height(ua.chudo.scanner.ui.theme.ButtonHeight), shape = RoundedCornerShape(50),
         color = if (light) Color.White else CameraInk.copy(alpha = 0.72f),
         contentColor = if (light) Color(0xFF111111) else Color.White,
         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
@@ -432,8 +432,8 @@ private fun CameraAction(
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (icon != null) Icon(painterResource(icon), null, Modifier.size(18.dp))
-            Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            if (icon != null) Icon(painterResource(icon), null, Modifier.size(20.dp))
+            Text(title, fontSize = 16.sp, fontWeight = FontWeight.Medium)
         }
     }
 }

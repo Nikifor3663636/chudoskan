@@ -337,7 +337,7 @@ fun PrintSheetContent(
         HorizontalDivider(color = m.line)
         Surface(
             onClick = onPrint, enabled = !ui.busy && !ui.preparing,
-            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 28.dp).heightIn(min = 52.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 28.dp).heightIn(min = ua.chudo.scanner.ui.theme.ButtonHeight),
             shape = RoundedCornerShape(50), color = if (ui.busy || ui.preparing) m.surface else m.accent,
             contentColor = if (ui.busy || ui.preparing) m.textSecondary else m.onAccent,
         ) {
@@ -366,13 +366,13 @@ private fun PrintChip(label: String, selected: Boolean, enabled: Boolean, onClic
     val m = Mine.colors
     val shape = RoundedCornerShape(12.dp)
     Box(
-        Modifier.height(32.dp).clip(shape).background(if (selected) m.text else m.card)
+        Modifier.height(ua.chudo.scanner.ui.theme.ChipHeight).clip(shape).background(if (selected) m.text else m.card)
             .border(1.dp, if (selected) m.text else m.outline, shape)
             .toggleable(selected, enabled = enabled, role = Role.Checkbox, onValueChange = { onClick() })
             .padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = if (selected) m.card else m.textSecondary)
+        Text(label, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = if (selected) m.card else m.textSecondary)
     }
 }
 
@@ -381,7 +381,7 @@ private fun PrintCopies(quantity: Int, enabled: Boolean, onQty: (Int) -> Unit) {
     val m = Mine.colors
     val shape = RoundedCornerShape(12.dp)
     Row(
-        Modifier.height(40.dp).clip(shape).background(m.card).border(1.dp, m.outline, shape),
+        Modifier.height(ua.chudo.scanner.ui.theme.ChipHeight).clip(shape).background(m.card).border(1.dp, m.outline, shape),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PrintCopyButton(R.drawable.ic_redesign_minus, "Менше", enabled && quantity > 1) { onQty(quantity - 1) }
@@ -393,8 +393,8 @@ private fun PrintCopies(quantity: Int, enabled: Boolean, onQty: (Int) -> Unit) {
 @Composable
 private fun PrintCopyButton(@DrawableRes icon: Int, label: String, enabled: Boolean, onClick: () -> Unit) {
     val m = Mine.colors
-    IconButton(onClick, Modifier.size(width = 40.dp, height = 38.dp), enabled = enabled) {
-        Icon(painterResource(icon), label, Modifier.size(18.dp), tint = if (enabled) m.text else m.textTertiary)
+    IconButton(onClick, Modifier.size(44.dp), enabled = enabled) {
+        Icon(painterResource(icon), label, Modifier.size(20.dp), tint = if (enabled) m.text else m.textTertiary)
     }
 }
 

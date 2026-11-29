@@ -411,7 +411,7 @@ private fun TopBar(onBack: () -> Unit, onShare: () -> Unit, onScan: () -> Unit) 
 
 @Composable
 private fun ProductIconButton(@DrawableRes icon: Int, label: String, onClick: () -> Unit, iconSize: Int = 20) {
-    IconButton(onClick = onClick, modifier = Modifier.size(40.dp)) {
+    IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
         Icon(painterResource(icon), label, Modifier.size(iconSize.dp), tint = Mine.colors.textSecondary)
     }
 }
