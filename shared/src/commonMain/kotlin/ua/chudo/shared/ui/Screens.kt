@@ -1,5 +1,22 @@
 package ua.chudo.shared.ui
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
+import androidx.compose.material3.ButtonDefaults
+import ua.chudo.shared.res.ic_redesign_users
+import ua.chudo.shared.res.ic_redesign_history
+import ua.chudo.shared.res.ic_redesign_store
+import ua.chudo.shared.res.ic_redesign_settings
+import ua.chudo.shared.res.ic_redesign_lock
+import ua.chudo.shared.res.ic_redesign_check
+import ua.chudo.shared.res.ic_redesign_log_out
+import ua.chudo.shared.res.ic_redesign_chevron_right
+
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -531,51 +548,77 @@ fun ProfileScreen(employee: Employee, nav: Navigator) {
     var changePassword by remember { mutableStateOf(false) }
     var confirmLogout by remember { mutableStateOf(false) }
     val theme by graph.prefs.theme.collectAsStateWithLifecycle()
-    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp)) {
-        TopBar("Профіль", onBack = null)
-        Spacer(Modifier.height(8.dp))
-        Text(employee.name, style = MaterialTheme.typography.headlineMedium)
-        Text("Співробітник підтверджений", color = InStockGreen, style = MaterialTheme.typography.bodySmall)
-        Spacer(Modifier.height(16.dp))
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                InfoRow("Телефон", formatPhone(employee.phone))
-                HorizontalDivider()
-                InfoRow("Місто", graph.prefs.allRegions.firstOrNull { it.code == employee.region }?.name ?: employee.region)
-                HorizontalDivider()
-                InfoRow("Магазин", employee.shop)
-                employee.jobTitle?.let { job ->
-                    HorizontalDivider()
-                    InfoRow("Посада", job.title)
+    val c = MaterialTheme.colorScheme
+    Column(
+        Modifier.fillMaxSize().background(c.background).safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text("Профіль", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.headlineMedium)
+        // Хто я — як на Android: ініціали, ім'я, посада, магазин, телефон.
+        Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = c.surface) {
+            Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(60.dp).background(c.primaryContainer, CircleShape), contentAlignment = Alignment.Center) {
+                    Text(
+                        employee.name.split(" ").filter(String::isNotBlank).take(2).joinToString("") { it.take(1).uppercase() },
+                        fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = c.onPrimaryContainer,
+                    )
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(employee.name, fontSize = 21.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val role = listOfNotNull(employee.jobTitle?.title, "Адмін магазину".takeIf { employee.admin }, "Адмін мережі".takeIf { employee.superAdmin }).joinToString(" · ")
+                    if (role.isNotBlank()) Text(role, fontSize = 16.sp, color = c.onPrimaryContainer, fontWeight = FontWeight.Medium, maxLines = 2)
+                    employee.shop.ifBlank { graph.prefs.allRegions.firstOrNull { it.code == employee.region }?.name.orEmpty() }.takeIf(String::isNotBlank)?.let {
+                        Text(it, fontSize = 16.sp, color = c.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (employee.phone.isNotBlank()) Text(formatPhone(employee.phone), fontSize = 16.sp, color = c.onSurfaceVariant)
                 }
             }
         }
-        Text("Магазин змінює адміністратор.", Modifier.padding(start = 4.dp, top = 6.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if ((employee.admin || employee.superAdmin) && graph.auth.isSupabase) {
-            Spacer(Modifier.height(16.dp))
-            AppButton(onClick = { nav.go(Screen.MyShop) }, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("Мій магазин", fontSize = 17.sp) }
+        ProfileSection("Робота")
+        ProfileGroup {
+            if ((employee.admin || employee.superAdmin) && graph.auth.isSupabase) {
+                ProfileRow(Res.drawable.ic_redesign_users, "Мій магазин", "Співробітники, запити") { nav.go(Screen.MyShop) }
+                ProfileDivider()
+            }
+            ProfileRow(Res.drawable.ic_redesign_users, "Колектив магазину", "Хто є хто в магазині") { nav.go(Screen.Team) }
+            ProfileDivider()
+            ProfileRow(Res.drawable.ic_redesign_history, "Історія операцій", "Друк, замовлення, скани") { nav.go(Screen.History) }
+            ProfileDivider()
+            ProfileRow(Res.drawable.ic_redesign_store, "Планування магазину", "Де товар у магазині") { nav.go(Screen.Layout) }
         }
-        Spacer(Modifier.height(16.dp))
-        OfflineStockSection(employee.shopId)
-        Spacer(Modifier.height(16.dp))
-        Text("Тема оформлення", style = MaterialTheme.typography.titleMedium)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(ThemePreference.entries) { option ->
-                AppFilterChip(selected = theme == option, onClick = { graph.prefs.setTheme(option) }, label = { Text(option.title) })
+        ProfileSection("Застосунок")
+        ProfileGroup {
+            ProfileRow(Res.drawable.ic_redesign_settings, "Сканер і офлайн", "Звук, вібрація, залишки без інтернету") { nav.go(Screen.ScannerSettings) }
+            ProfileDivider()
+            ProfileRow(Res.drawable.ic_redesign_lock, "Змінити пароль", null) { changePassword = true }
+        }
+        ProfileSection("Тема")
+        // Сегменти як на Android: висота кнопки, вибраний — тональний з галочкою.
+        Row(Modifier.fillMaxWidth().height(ButtonHeight).clip(RoundedCornerShape(50)).border(1.dp, c.outline, RoundedCornerShape(50)).selectableGroup()) {
+            ThemePreference.entries.forEachIndexed { i, mode ->
+                val active = mode == theme
+                if (i > 0) Box(Modifier.fillMaxHeight().width(1.dp).background(c.outline))
+                Row(
+                    Modifier.weight(1f).fillMaxHeight().background(if (active) c.primaryContainer else Color.Transparent)
+                        .selectable(active, role = Role.Tab, onClick = { graph.prefs.setTheme(mode) }),
+                    horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (active) Icon(painterResource(Res.drawable.ic_redesign_check), null, Modifier.padding(end = 6.dp).size(22.dp), tint = c.onPrimaryContainer)
+                    Text(mode.title, fontSize = 17.sp, fontWeight = FontWeight.Medium, color = if (active) c.onPrimaryContainer else c.onSurfaceVariant, maxLines = 1)
+                }
             }
         }
-        Spacer(Modifier.height(16.dp))
-        Card(Modifier.fillMaxWidth()) {
-            Column {
-                ActionRow(Icons.Rounded.Settings, "Сканер і офлайн") { nav.go(Screen.ScannerSettings) }
-                ActionRow(Icons.Rounded.History, "Історія операцій") { nav.go(Screen.History) }
-                ActionRow(Icons.Rounded.Map, "Планування магазину") { nav.go(Screen.Layout) }
-                ActionRow(Icons.Rounded.Lock, "Змінити пароль") { changePassword = true }
-                HorizontalDivider()
-                ActionRow(Icons.AutoMirrored.Rounded.Logout, "Вийти", danger = true) { confirmLogout = true }
-            }
+        message?.let { Text(it, fontSize = 16.sp, color = c.onSurfaceVariant) }
+        // «Вийти» — окремо й унизу, щоб не натиснути випадково.
+        AppOutlinedButton(
+            onClick = { confirmLogout = true }, modifier = Modifier.padding(top = 4.dp).fillMaxWidth(),
+            shape = RoundedCornerShape(50), colors = ButtonDefaults.outlinedButtonColors(contentColor = c.error),
+        ) {
+            Icon(painterResource(Res.drawable.ic_redesign_log_out), null, Modifier.size(24.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Вийти", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
         }
-        message?.let { Text(it, Modifier.padding(top = 10.dp), color = MaterialTheme.colorScheme.primary) }
+        Text("Магазин і місто змінює адміністратор.", Modifier.padding(bottom = 16.dp), fontSize = 15.sp, color = c.onSurfaceVariant)
     }
     if (changePassword) {
         var current by remember { mutableStateOf("") }
@@ -637,5 +680,38 @@ private fun ActionRow(icon: androidx.compose.ui.graphics.vector.ImageVector, lab
         Icon(icon, null, tint = color)
         Spacer(Modifier.width(14.dp))
         Text(label, color = color)
+    }
+}
+
+@Composable
+private fun ProfileSection(label: String) {
+    Text(label, Modifier.padding(start = 4.dp, top = 8.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/** Група рядків — картка 16 dp, як на Android. */
+@Composable
+private fun ProfileGroup(content: @Composable () -> Unit) {
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface) { Column { content() } }
+}
+
+@Composable
+private fun ProfileDivider() = HorizontalDivider(Modifier.padding(start = 76.dp), color = MaterialTheme.colorScheme.outlineVariant)
+
+/** Рядок профілю як на Android: від 72 dp, значок у колі 44 dp, назва 18 sp, підпис 15 sp. */
+@Composable
+private fun ProfileRow(icon: org.jetbrains.compose.resources.DrawableResource, label: String, value: String?, onClick: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(44.dp).background(c.primaryContainer, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(painterResource(icon), null, Modifier.size(24.dp), tint = c.onPrimaryContainer)
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(label, fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.Medium)
+            value?.let { Text(it, fontSize = 15.sp, lineHeight = 20.sp, color = c.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+        }
+        Icon(painterResource(Res.drawable.ic_redesign_chevron_right), null, Modifier.size(24.dp), tint = c.onSurfaceVariant)
     }
 }
