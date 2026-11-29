@@ -323,6 +323,18 @@ class AuthRepository(private val http: HttpClient, private val kv: KeyValueStore
         if (r.status.value !in 200..299) throw AuthException(rpcError(r.bodyAsText()) ?: "HTTP_${r.status.value}")
     }
 
+    /** Upsert у таблицю PostgREST за [onConflict] (як `upsert { onConflict = … }` на Android). */
+    suspend fun supabaseUpsert(table: String, onConflict: String, body: JsonObject) {
+        val r = http.post("${FirebaseConfig.SUPABASE_URL}/rest/v1/$table?on_conflict=$onConflict") {
+            header("apikey", FirebaseConfig.SUPABASE_KEY)
+            header("Authorization", "Bearer ${token()}")
+            header("Content-Type", "application/json")
+            header("Prefer", "resolution=merge-duplicates")
+            setBody(body.toString())
+        }
+        if (r.status.value !in 200..299) throw AuthException(rpcError(r.bodyAsText()) ?: "HTTP_${r.status.value}")
+    }
+
     /** Edge-функція Supabase (`functions/v1/{name}`) з токеном співробітника: код відповіді й тіло. */
     suspend fun supabaseFunction(name: String, body: JsonObject): Pair<Int, String> {
         val r = http.post("${FirebaseConfig.SUPABASE_URL}/functions/v1/$name") {
