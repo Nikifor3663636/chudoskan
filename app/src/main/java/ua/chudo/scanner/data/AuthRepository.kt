@@ -164,7 +164,7 @@ class AuthRepository(context: Context) {
                     else -> when (DeviceGateway.check(user)) {
                         DeviceAccess.Pending -> AuthState.DevicePending
                         DeviceAccess.Blocked -> AuthState.DeviceBlocked
-                        DeviceAccess.Approved -> AuthState.Ready(employee)
+                        DeviceAccess.Approved, DeviceAccess.Unconfirmed -> AuthState.Ready(employee)
                     }
                 }
             } catch (e: CancellationException) {

@@ -1,0 +1,21 @@
+name: Шлюз пристроїв не спить
+
+# Render Free присипляє шлюз після 15 хв без запитів, і перший вхід після цього чекає до хвилини.
+# У робочі години магазинів (≈ 07:00–22:00 за Києвом) будимо його кожні 10 хв.
+# Лише в цей час — щоб не витрачати безкоштовні години Render уночі.
+on:
+  schedule:
+    - cron: "*/10 4-19 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    if: vars.DEVICE_GATEWAY_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: curl -fsS --max-time 90 --retry 2 --retry-delay 5 "$URL/healthz"
+        env:
+          URL: ${{ vars.DEVICE_GATEWAY_URL }}

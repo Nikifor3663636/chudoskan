@@ -237,7 +237,9 @@ impl Gateway {
             .query_one("select app.android_enrollment_status($1,$2)", &[&uid, &key])?
             .get(0);
         match status.as_str() {
-            "pending" | "blocked" | "another_pending" => Ok(json!({"status": status})),
+            "pending" | "blocked" | "another_pending" => {
+                Ok(json!({"status": status, "required": Self::required(db, uid)?}))
+            }
             "approved" => {
                 let (nonce, expires_at) =
                     gateway::issue_with_expiry(db, uid, DeviceUse::AndroidSignIn)?;
@@ -329,7 +331,15 @@ impl Gateway {
             Enrollment::Pending | Enrollment::Approved => "pending",
             Enrollment::Blocked => "blocked",
             Enrollment::AnotherPending => "another_pending",
-        }}))
+        }, "required": Self::required(db, uid)?}))
+    }
+
+    /// М'який режим: поки прив'язка для облікового запису не обов'язкова (`enforce_all` вимкнено,
+    /// не в пілоті), застосунок пускає співробітника, а телефон чекає підтвердження в адмінці.
+    fn required(db: &mut Client, uid: &str) -> Result<bool, Failure> {
+        Ok(db
+            .query_one("select app.android_device_required($1)", &[&uid])?
+            .get(0))
     }
 
     fn prove(&self, db: &mut Client, uid: &str, ip: IpAddr, data: Value) -> Result<Value, Failure> {
