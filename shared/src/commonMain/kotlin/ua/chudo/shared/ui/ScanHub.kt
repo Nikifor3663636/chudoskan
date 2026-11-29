@@ -255,7 +255,7 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
             }
         }
     }
-    if (manual) ManualCodeDialog(onDismiss = { manual = false }) { manual = false; accept(it) }
+    if (manual) ManualScanInput(onClose = { manual = false }) { manual = false; accept(it) }
 }
 
 @Composable
@@ -320,14 +320,3 @@ private fun SheetButton(label: String, modifier: Modifier, primary: Boolean = fa
     }
 }
 
-@Composable
-private fun ManualCodeDialog(onDismiss: () -> Unit, onSubmit: (String) -> Unit) {
-    var value by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Ввести код") },
-        text = { OutlinedTextField(value, { value = it.filter(Char::isLetterOrDigit) }, singleLine = true, label = { Text("Штрихкод") }) },
-        confirmButton = { TextButton(onClick = { onSubmit(value) }, enabled = value.isNotBlank()) { Text("Готово") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Скасувати") } },
-    )
-}
