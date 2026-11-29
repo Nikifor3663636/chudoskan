@@ -821,5 +821,56 @@ select ok(not has_function_privilege('authenticated', 'app.android_device_requir
   'застосунок напряму — ні');
 select ok(not has_function_privilege('anon', 'app.android_device_required(text)', 'execute'), 'анонім — ні');
 
+-- ---------- Адмінка: посади, права, «Керівництво», журнал ----------
+reset role;
+insert into users (uid, name, approved, shop_id, job_title) values
+  ('cons22', 'Консультант 22', true, '22', 'seller'), ('cash22', 'Касир 22', true, '22', 'cashier'), ('boss', 'Керівництво', true, '1', ''), ('mgr22', 'Керуюча 22', true, '22', 'manager');
+select tests.login('cons22');
+select is(my_permissions() @> array['scan','cart','print_single','offline'], true, 'консультант: скан, кошик, цінник, офлайн');
+select is('cashier' = any(my_permissions()), false, 'консультант не працює з касою');
+select is('print_batch' = any(my_permissions()), false, 'консультант не друкує пакетом');
+select tests.login('cash22');
+select is(my_permissions() @> array['cashier','orders_issue'], true, 'касир: каса й видача замовлень');
+select tests.login('adm22');
+select is(my_permissions() @> array['shop_team','block_staff','print_batch'], true, 'адмін магазину — усе');
+
+-- Окрема позначка: адмін магазину дозволяє консультанту пакетний друк і забороняє офлайн.
+select set_staff_permission('cons22', 'print_batch', true);
+select set_staff_permission('cons22', 'offline', false);
+select tests.login('cons22');
+select is('print_batch' = any(my_permissions()), true, 'позначка «дозволено» додає право');
+select is('offline' = any(my_permissions()), false, 'позначка «заборонено» прибирає право посади');
+select ok(tests.no($$select set_staff_permission('cons22', 'cashier', true)$$), 'сам собі права не дає');
+select tests.login('adm62');
+select ok(tests.no($$select set_staff_permission('cons22', 'cashier', true)$$), 'адмін чужого магазину — ні');
+select tests.login('adm22');
+select set_staff_permission('cons22', 'offline', null);
+select tests.login('cons22');
+select is('offline' = any(my_permissions()), true, 'null — знову як у посади');
+
+-- «Керівництво»: ставить лише адмін мережі; бачить усіх і журнали, але нічого не змінює.
+select tests.login('adm22');
+select ok(tests.no($$select set_staff_access('boss', true, null)$$), 'адмін магазину не дає «Керівництво»');
+select tests.login('boss');
+select ok(tests.no($$update users set leadership = true where uid = 'boss'$$), 'сам собі «Керівництво» — ні');
+select tests.login('sup');
+select set_staff_access('boss', true, null);
+select tests.login('boss');
+select ok((select count(*) from users) >= 10, '«Керівництво» бачить співробітників усієї мережі');
+select ok((select count(*) from admin_log) > 0, '«Керівництво» бачить журнал дій');
+select ok(tests.no($$select set_staff_permission('cons22', 'cashier', true)$$), '«Керівництво» права не змінює');
+select ok(tests.no($$update users set blocked = true where uid = 'cons22'$$), '«Керівництво» не блокує');
+select ok(tests.no($$update users set approved = false where uid = 'cons22'$$), '«Керівництво» не знімає підтвердження');
+
+-- Журнал своїх людей: керуюча — лише з дозволу адміна мережі й лише свого магазину.
+select tests.login('mgr22');
+select is((select count(*)::int from admin_log where shop_id = '22'), 0, 'без дозволу журнал магазину не видно');
+select tests.login('sup');
+select set_staff_access('mgr22', null, true);
+select tests.login('mgr22');
+select ok((select count(*) from admin_log where shop_id = '22') > 0, 'з дозволом — журнал свого магазину');
+select is((select count(*)::int from admin_log where shop_id = '62'), 0, 'чужого магазину — ні');
+select ok(not has_function_privilege('anon', 'public.my_permissions()', 'execute'), 'анонім — без прав');
+
 select * from finish();
 rollback;
