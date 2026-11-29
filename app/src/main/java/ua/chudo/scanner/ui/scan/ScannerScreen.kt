@@ -118,6 +118,11 @@ fun ScannerScreen(
     onPriceMode: ((Boolean) -> Unit)? = null,
     cartUnits: Int? = null,
     acceptingScans: Boolean = true,
+    /** «Цінник»: скільки товарів набрано для друку; кнопка «Цінники · N» → [onOpenTags]. */
+    tagUnits: Int? = null,
+    onOpenTags: (() -> Unit)? = null,
+    /** «Кошик · N» — відкрити кошик (без — закрити сканер, як раніше). */
+    onOpenCart: (() -> Unit)? = null,
 ) {
     val ctx = LocalContext.current
     var granted by remember {
@@ -133,7 +138,7 @@ fun ScannerScreen(
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (granted) {
             CameraSystemBars()
-            CameraScreen(onBarcode, onClose, continuous, status, result, onManual, onCartMode, onSearch, priceMode, onPriceMode, cartUnits, acceptingScans)
+            CameraScreen(onBarcode, onClose, continuous, status, result, onManual, onCartMode, onSearch, priceMode, onPriceMode, cartUnits, acceptingScans, tagUnits, onOpenTags, onOpenCart)
         } else if (askedOnce) {
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.Center) {
                 MessageState(
@@ -183,6 +188,9 @@ private fun CameraScreen(
     onPriceMode: ((Boolean) -> Unit)?,
     cartUnits: Int?,
     acceptingScans: Boolean,
+    tagUnits: Int?,
+    onOpenTags: (() -> Unit)?,
+    onOpenCart: (() -> Unit)?,
 ) {
     val ctx = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -193,6 +201,8 @@ private fun CameraScreen(
     }
     DisposableEffect(tone) { onDispose { tone?.release() } }
     val canScan by rememberUpdatedState(acceptingScans)
+    // Режим «підряд» змінюється з перемикачем «Товар / У кошик / Цінник» — без перезапуску камери.
+    val scanInRow by rememberUpdatedState(continuous)
     val onSuccessfulScan by rememberUpdatedState<(String) -> Unit> {
         if (feedback.vibrate) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         tone?.startTone(ToneGenerator.TONE_PROP_BEEP, 100)
@@ -222,6 +232,7 @@ private fun CameraScreen(
         )
     }
     val executor = remember { Executors.newSingleThreadExecutor() }
+    var bound by remember { mutableStateOf<List<androidx.camera.core.UseCase>>(emptyList()) }
 
     LaunchedEffect(Unit) {
         val provider = ProcessCameraProvider.awaitInstance(ctx)
@@ -245,7 +256,7 @@ private fun CameraScreen(
                         .addOnSuccessListener { codes ->
                             if (!canScan) return@addOnSuccessListener
                             val value = codes.firstNotNullOfOrNull { it.rawValue?.trim()?.takeIf(String::isNotEmpty) }
-                            if (continuous) {
+                            if (scanInRow) {
                                 val now = System.currentTimeMillis()
                                 if (blocked != null && value == blocked) blockedSeenAt = now
                                 else if (blocked != null && now - blockedSeenAt > REPEAT_GAP_MS) blocked = null
@@ -264,12 +275,14 @@ private fun CameraScreen(
                 }
             }
         provider.unbindAll()
+        bound = listOf(preview, analysis)
         camera = provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
     }
 
     DisposableEffect(Unit) {
         onDispose {
-            runCatching { ProcessCameraProvider.getInstance(ctx).get().unbindAll() }
+            // Лише свої: unbindAll() тут вимикав камеру екрана, який уже відкрився (глюк при перемиканні режимів).
+            runCatching { ProcessCameraProvider.getInstance(ctx).get().unbind(*bound.toTypedArray()) }
             scanner.close()
             executor.shutdown()
         }
@@ -293,6 +306,9 @@ private fun CameraScreen(
             priceMode = priceMode,
             onPriceMode = onPriceMode,
             cartUnits = cartUnits,
+            tagUnits = tagUnits,
+            onOpenTags = onOpenTags,
+            onOpenCart = onOpenCart,
         )
     }
 }
@@ -311,6 +327,9 @@ internal fun ScannerChrome(
     priceMode: Boolean = false,
     onPriceMode: ((Boolean) -> Unit)? = null,
     cartUnits: Int? = null,
+    tagUnits: Int? = null,
+    onOpenTags: (() -> Unit)? = null,
+    onOpenCart: (() -> Unit)? = null,
 ) {
     Box(Modifier.fillMaxSize()) {
         ScanOverlay(Modifier.fillMaxSize(), hit)
@@ -366,19 +385,20 @@ internal fun ScannerChrome(
 
         if (result != null) {
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) { result() }
-        } else if (onManual != null || onSearch != null || cartUnits != null) {
+        } else if (onManual != null || onSearch != null || cartUnits != null || tagUnits != null) {
             Column(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding()
                     .padding(start = 16.dp, end = 16.dp, bottom = 30.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 if (status != null) Text(
-                    "Додано: $status", Modifier.padding(bottom = 10.dp),
+                    status, Modifier.padding(bottom = 10.dp),
                     color = Color.White, fontSize = 14.sp, maxLines = 2, textAlign = TextAlign.Center,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (onManual != null) CameraAction("Ввести код", R.drawable.ic_redesign_keyboard, Modifier.weight(1f), onClick = onManual)
-                    if (cartUnits != null) CameraAction("Кошик · $cartUnits", null, Modifier.weight(1f), onClose, light = true)
+                    if (cartUnits != null) CameraAction("Кошик · $cartUnits", null, Modifier.weight(1f), onOpenCart ?: onClose, light = true)
+                    else if (tagUnits != null && onOpenTags != null) CameraAction("Цінники · $tagUnits", R.drawable.ic_redesign_printer, Modifier.weight(1f), onOpenTags, light = true)
                     else if (onSearch != null) CameraAction("Пошук", R.drawable.ic_redesign_search, Modifier.weight(1f), onClick = onSearch)
                 }
             }

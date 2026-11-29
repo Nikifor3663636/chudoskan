@@ -45,6 +45,7 @@ import ua.chudo.scanner.ui.theme.CodeStyle
 import ua.chudo.scanner.ui.theme.Mine
 import ua.chudo.scanner.ui.theme.PriceStyle
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import ua.chudo.scanner.chudoApp
 import ua.chudo.scanner.data.Backend
 import ua.chudo.scanner.data.Employee
@@ -69,6 +70,16 @@ private data class ScanSummary(
     val flags: List<String>,
 )
 
+/** Режими сканера — перемикаються на місці, камера не перезапускається. */
+enum class ScanTab { PRODUCT, CART, PRICE }
+
+/** Що сказати після скану в режимі «Цінник». */
+internal fun tagScanStatus(name: String?, barcode: String, already: Boolean): String = when {
+    name == null -> "Немає в 1С: $barcode"
+    already -> "Уже в цінниках: $name"
+    else -> "До цінників: $name"
+}
+
 @Composable
 fun ProductScanScreen(
     employee: Employee,
@@ -77,9 +88,12 @@ fun ProductScanScreen(
     onProduct: (String, String) -> Unit,
     onPrint: (String, String) -> Unit,
     onCart: (String?) -> Unit,
-    onCartScan: () -> Unit,
     onOpenSearch: () -> Unit,
-    initialPriceMode: Boolean = false,
+    initialTab: ScanTab = ScanTab.PRODUCT,
+    /** «Цінник»: товари, набрані для друку (пакет «Друк цінників»). */
+    tagCodes: Set<String> = emptySet(),
+    onTagScanned: (ua.chudo.scanner.data.NetAvailability) -> Unit = {},
+    onOpenTags: () -> Unit = {},
 ) {
     val app = LocalContext.current.chudoApp
     val options by app.prefs.scanner.collectAsStateWithLifecycle()
@@ -87,7 +101,34 @@ fun ProductScanScreen(
     var summary by remember(code) { mutableStateOf<ScanSummary?>(null) }
     var loading by remember(code) { mutableStateOf(code != null) }
     var manual by rememberSaveable { mutableStateOf(false) }
-    var priceMode by rememberSaveable { mutableStateOf(initialPriceMode) }
+    var tab by rememberSaveable { mutableStateOf(initialTab) }
+    val priceMode = tab == ScanTab.PRICE
+    val cartLast by app.cart.last.collectAsStateWithLifecycle()
+    val cartLines by app.cart.lines.collectAsStateWithLifecycle()
+    var tagStatus by remember { mutableStateOf<String?>(null) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val currentTags by androidx.compose.runtime.rememberUpdatedState(tagCodes)
+    fun accept(barcode: String) {
+        when (tab) {
+            ScanTab.PRODUCT -> code = barcode
+            ScanTab.CART -> app.cart.add(barcode)
+            ScanTab.PRICE -> {
+                if (barcode in currentTags) { tagStatus = tagScanStatus(barcode, barcode, already = true); return }
+                tagStatus = "Шукаю $barcode…"
+                scope.launch {
+                    val net = optional { app.offlineStock.byBarcode(employee, barcode) }
+                        ?: optional { app.networkLookup.byBarcode(employee.shopId, barcode) }
+                    net?.let(onTagScanned)
+                    tagStatus = tagScanStatus(net?.item?.name?.ifBlank { barcode }, barcode, already = false)
+                }
+            }
+        }
+    }
+    fun switchTo(next: ScanTab) {
+        tab = next
+        code = null
+        tagStatus = null
+    }
 
     LaunchedEffect(code, employee.shopId) {
         val barcode = code ?: return@LaunchedEffect
@@ -200,26 +241,35 @@ fun ProductScanScreen(
     ScannerScreen(
         onBarcode = {
             if (!manual) {
-                app.prefs.addActivity(employee, ua.chudo.scanner.data.ActivityKind.SCAN, "Штрихкод відскановано", it)
-                // Після скану — картка з залишком прямо на сканері; пошук і картка товару — кнопками.
-                code = it
+                if (tab == ScanTab.PRODUCT) app.prefs.addActivity(employee, ua.chudo.scanner.data.ActivityKind.SCAN, "Штрихкод відскановано", it)
+                // Товар — картка з залишком прямо на сканері; кошик і цінники — підряд, камера не закривається.
+                accept(it)
             }
         },
         onClose = onClose,
-        continuous = options.continuous,
-        result = result,
+        continuous = tab != ScanTab.PRODUCT || options.continuous,
+        status = when (tab) {
+            ScanTab.CART -> cartLast?.let { "Додано: $it" }
+            ScanTab.PRICE -> tagStatus ?: "Скануйте товари підряд — потім «Цінники»"
+            ScanTab.PRODUCT -> null
+        },
+        result = if (tab == ScanTab.PRODUCT) result else null,
         onManual = { manual = true },
         acceptingScans = !manual,
-        onCartMode = onCartScan,
+        onCartMode = { switchTo(ScanTab.CART) },
         onSearch = onOpenSearch,
         priceMode = priceMode,
-        onPriceMode = { priceMode = it },
+        onPriceMode = { switchTo(if (it) ScanTab.PRICE else ScanTab.PRODUCT) },
+        cartUnits = if (tab == ScanTab.CART) ua.chudo.scanner.data.Cart.units(cartLines) else null,
+        onOpenCart = { onCart(null) },
+        tagUnits = if (tab == ScanTab.PRICE) tagCodes.size else null,
+        onOpenTags = onOpenTags,
     )
     if (manual) ManualScanInput(
         onClose = { manual = false },
         onSubmit = {
             manual = false
-            code = it
+            accept(it)
         },
     )
 }

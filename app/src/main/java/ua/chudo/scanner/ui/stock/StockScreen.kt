@@ -227,6 +227,11 @@ class StockViewModel(
     private val _batchNote = MutableStateFlow<String?>(null)
     val batchNote = _batchNote.asStateFlow()
 
+    /** Зі сканера «Цінник»: додати до пакета цінників (повторний скан не прибирає). */
+    fun addSelected(av: NetAvailability) {
+        if (_selected.value.none { it.barcode == av.barcode }) _selected.value = _selected.value + av
+    }
+
     fun toggleSelected(av: NetAvailability) {
         _selected.value = if (_selected.value.any { it.barcode == av.barcode }) _selected.value.filter { it.barcode != av.barcode }
         else _selected.value + av
