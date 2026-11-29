@@ -19,7 +19,16 @@ class TeamTest {
     }
 
     @Test fun groupsByPosition() = assertEquals(
-        listOf("Керуючий магазином", "Продавці", "Без посади"),
+        listOf("Керуючий магазином", "Продавці", "Посаду не вказано"),
         teamGroups(parseTeam(body)).map { it.first },
     )
+}
+
+class TeamLabelsTest {
+    @org.junit.Test fun likeAndroid() {
+        org.junit.Assert.assertEquals("Посаду не вказано · 3", ua.chudo.shared.ui.teamSection(ua.chudo.shared.ui.NO_JOB, 3))
+        org.junit.Assert.assertEquals("Керуючий магазином", ua.chudo.shared.ui.teamSection("Керуючий магазином", 1))
+        org.junit.Assert.assertEquals("Співробітник", ua.chudo.shared.ui.teamSubtitle(null, false))
+        org.junit.Assert.assertEquals("Продавець · Адмін магазину", ua.chudo.shared.ui.teamSubtitle(ua.chudo.shared.auth.JobTitle.SELLER, true))
+    }
 }

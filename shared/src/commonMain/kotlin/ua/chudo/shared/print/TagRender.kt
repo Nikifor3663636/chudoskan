@@ -37,3 +37,17 @@ fun sheetPages(
         if (l.landscape) img.rotateClockwise() else img
     }
 }
+
+/** Один цінник для попереднього перегляду у вікні друку (як Android `LabelRenderer.render`); `null` — немає полотна. */
+fun tagPreview(item: LabelItem, t: Template, promo: Boolean, fonts: Map<TagFont, ByteArray>, dpi: Float = 203.2f): MonoImage? {
+    val f = LabelFormat.of(t, promo)
+    val (w, h) = TagLayout.sizeDots(f, dpi)
+    val c = newTagCanvas(w, h, fonts) ?: return null
+    TagLayout.draw(c, item, f, dpi)
+    return c.toMono()
+}
+
+/** Перший аркуш A4 для «Переглянути аркуш»; `null` — шаблон не для аркуша або немає полотна. */
+fun sheetPreview(cells: List<LabelItem>, t: Template, promo: Boolean, landscape: Boolean, fonts: Map<TagFont, ByteArray>, dpi: Float = 100f): MonoImage? =
+    if (t.layout(landscape) == null) null
+    else try { sheetPages(cells, t, promo, landscape, fonts, dpi).firstOrNull() } catch (_: PrintException) { null }

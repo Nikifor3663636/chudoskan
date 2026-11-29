@@ -1,22 +1,30 @@
 package ua.chudo.shared.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
@@ -29,24 +37,45 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import ua.chudo.shared.core.ProductDetails
+import ua.chudo.shared.core.ShopAvailability
 import ua.chudo.shared.core.StockStatus
+import ua.chudo.shared.data.NetAvailability
+import ua.chudo.shared.data.NetworkAvailability
+import ua.chudo.shared.data.StockLevel
+import ua.chudo.shared.data.stockLevel
 import ua.chudo.shared.print.PriceFormat
 import ua.chudo.shared.res.Res
+import ua.chudo.shared.res.ic_redesign_chevron_down
 import ua.chudo.shared.res.ic_redesign_image
 import ua.chudo.shared.res.ic_redesign_package
+import ua.chudo.shared.res.ic_redesign_printer
+import ua.chudo.shared.res.ic_redesign_shopping_cart
+import ua.chudo.shared.res.ic_redesign_x
+import ua.chudo.shared.res.ic_redesign_zoom_in
+
+// Частини картки товару — 1:1 з Android 3.3.28 (ui/product/ProductScreen.kt).
 
 /** Ціна в картці, як на Android: «649 ₴», копійки лише якщо є. */
 fun productPrice(price: Double): String = PriceFormat.tag(price).let { (whole, kop) -> if (kop == "00") "$whole ₴" else "$whole,$kop ₴" }
@@ -58,146 +87,362 @@ fun productCodes(article: String?, barcode: String?, code1C: String?): List<Stri
     barcode?.takeIf(String::isNotBlank),
 )
 
-/** Галерея на всю ширину 250 dp, гортання, крапки, бейджі «−N%» і «Новинка». */
+/** «12 товарів» — заголовок списку результатів, як на Android. */
+fun goodsCount(n: Int): String = "$n " + goodsWord(n)
+
+/** Акція з бази: «Акція діє до … включно» і акційна ціна, якщо вона інша, ніж на сайті. */
+fun promoLines(endsOn: String?, promoPrice: Double?, sitePrice: Double?): List<String> = listOfNotNull(
+    endsOn?.takeIf(String::isNotBlank)?.let { "Акція діє до $it включно" },
+    promoPrice?.takeIf { it != sitePrice }?.let { "Акція · ${productPrice(it)}" },
+)
+
+/** Магазини міста: свій — першим, далі ті, де є, потім решта. */
+fun shopsOrdered(shops: List<ShopAvailability>, myShop: String): Pair<List<ShopAvailability>, Set<ShopAvailability>> {
+    val mine = shops.filter { it.address.equals(myShop, ignoreCase = true) }
+    return (mine + shops.filterNot { it in mine }.sortedByDescending { it.available }) to mine.toSet()
+}
+
+/** Галерея на всю ширину 250 dp, гортання, крапки, бейджі «−N%» і «Новинка»; тап — фото на весь екран. */
 @Composable
 internal fun ProductGallery(images: List<String>, discount: Double, new: Boolean) {
-    val c = MaterialTheme.colorScheme
-    Box(Modifier.fillMaxWidth().height(250.dp).background(c.surface)) {
+    val m = Mine.colors
+    Box(Modifier.fillMaxWidth().height(250.dp).background(m.card)) {
         if (images.isEmpty()) {
-            Icon(painterResource(Res.drawable.ic_redesign_image), null, Modifier.align(Alignment.Center).size(28.dp), tint = c.onSurfaceVariant)
+            Icon(painterResource(Res.drawable.ic_redesign_image), null, Modifier.align(Alignment.Center).size(28.dp), tint = m.textTertiary)
         } else {
             val pager = rememberPagerState { images.size }
+            var fullScreenPage by rememberSaveable { mutableStateOf<Int?>(null) }
+            fullScreenPage?.takeIf { it in images.indices }?.let { index -> PhotoViewer(images, index) { fullScreenPage = null } }
             HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxSize().clickable(onClickLabel = "Відкрити фото") { fullScreenPage = page }, contentAlignment = Alignment.Center) {
                     AsyncImage(images[page], null, Modifier.size(230.dp).background(Color.White), contentScale = ContentScale.Fit)
                 }
             }
             if (images.size > 1) Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                repeat(images.size) { i -> Box(Modifier.size(6.dp).background(if (i == pager.currentPage) c.onSurface else c.outline, CircleShape)) }
+                repeat(images.size) { i -> Box(Modifier.size(6.dp).background(if (i == pager.currentPage) m.text else m.outline, CircleShape)) }
             }
         }
         Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (discount >= 1) Badge("−${discount.toInt()}%", c.error, c.onError)
-            if (new) Badge("Новинка", c.tertiaryContainer, c.tertiary)
+            if (discount >= 1) ProductBadge("−${discount.toInt()}%", m.danger, m.onDanger)
+            if (new) ProductBadge("Новинка", m.infoTint, m.info)
         }
     }
-    HorizontalDivider(color = c.outlineVariant)
+    HorizontalDivider(color = m.line)
 }
 
 @Composable
-private fun Badge(text: String, background: Color, color: Color) {
+private fun ProductBadge(text: String, background: Color, color: Color) {
     Box(Modifier.height(22.dp).background(background, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
         Text(text, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = color)
     }
 }
 
+/** Фото на весь екран: «1 з 8», збільшення, мініатюри внизу. */
+@Composable
+private fun PhotoViewer(images: List<String>, index: Int, onClose: () -> Unit) {
+    val pager = rememberPagerState(initialPage = index) { images.size }
+    val scope = rememberCoroutineScope()
+    var zoom by rememberSaveable(pager.currentPage) { mutableStateOf(false) }
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.fillMaxSize().background(Color(0xFF0C0D0F)).safeDrawingPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
+            ) {
+                GalleryButton(Res.drawable.ic_redesign_x, "Закрити фото", onClose)
+                Text("${pager.currentPage + 1} з ${images.size}", color = Color.White, fontSize = 14.sp)
+                GalleryButton(Res.drawable.ic_redesign_zoom_in, if (zoom) "Зменшити" else "Збільшити", { zoom = !zoom }, zoom)
+            }
+            HorizontalPager(pager, Modifier.fillMaxWidth().weight(1f)) { page ->
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    AsyncImage(images[page], null, Modifier.size(if (zoom) 380.dp else 300.dp), contentScale = ContentScale.Fit)
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 34.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            ) {
+                images.forEachIndexed { page, url ->
+                    val shape = RoundedCornerShape(12.dp)
+                    Box(
+                        Modifier.size(56.dp).clip(shape).clickable(onClickLabel = "Фото ${page + 1}") { scope.launch { pager.animateScrollToPage(page) } }
+                            .border(2.dp, if (page == pager.currentPage) Color.White else Color.Transparent, shape),
+                    ) { AsyncImage(url, null, Modifier.fillMaxSize().background(Color.White), contentScale = ContentScale.Fit) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GalleryButton(icon: DrawableResource, label: String, onClick: () -> Unit, active: Boolean = false) {
+    Surface(
+        onClick = onClick, modifier = Modifier.size(44.dp), shape = CircleShape,
+        color = if (active) Color.White else Color(0x9914161A),
+        contentColor = if (active) Color(0xFF111111) else Color.White,
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+    ) { Box(contentAlignment = Alignment.Center) { Icon(painterResource(icon), label, Modifier.size(20.dp)) } }
+}
+
+/** Коди для звірки товару; тап — скопіювати. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ProductCodes(article: String?, barcode: String?, code1C: String?) {
-    val values = productCodes(article, barcode, code1C)
+    val values = listOfNotNull(
+        article?.takeIf(String::isNotBlank)?.let { "Арт." to it },
+        code1C?.takeIf(String::isNotBlank)?.let { "Код 1С" to it },
+        barcode?.takeIf(String::isNotBlank)?.let { "Штрихкод" to it },
+    )
     if (values.isEmpty()) return
+    @Suppress("DEPRECATION") val clipboard = LocalClipboardManager.current
     FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        values.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        values.forEach { (label, value) ->
+            Text(
+                if (label == "Штрихкод") value else "$label $value",
+                Modifier.clickable(onClickLabel = "Скопіювати $label") { clipboard.setText(AnnotatedString(value)) },
+                style = if (label == "Штрихкод") CodeStyle.copy(fontSize = 12.sp) else MaterialTheme.typography.bodySmall,
+                color = Mine.colors.textTertiary,
+            )
+        }
     }
 }
 
 @Composable
 internal fun ProductPrice(p: ProductDetails) {
-    val c = MaterialTheme.colorScheme
+    val m = Mine.colors
     val price = p.price
-    if (price == null) { Text("Ціна недоступна", Modifier.padding(top = 14.dp), fontSize = 16.sp, color = c.onSurfaceVariant); return }
-    Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom) {
-        Text(productPrice(price.finalPrice), style = PriceStyle)
+    if (price == null) { Text("Ціна недоступна", Modifier.padding(top = 14.dp), fontSize = 16.sp, color = m.textSecondary); return }
+    Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(productPrice(price.finalPrice), Modifier.alignByBaseline(), style = PriceStyle, color = m.text)
         if (price.regularPrice > price.finalPrice) {
-            Text(productPrice(price.regularPrice), fontSize = 16.sp, color = c.onSurfaceVariant, textDecoration = TextDecoration.LineThrough)
-            Text("−${productPrice(price.regularPrice - price.finalPrice)}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.error)
+            Text(productPrice(price.regularPrice), Modifier.alignByBaseline(), fontSize = 16.sp, color = m.textTertiary, textDecoration = TextDecoration.LineThrough)
+            Text("−${productPrice(price.regularPrice - price.finalPrice)}", Modifier.alignByBaseline(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = m.onDanger)
         }
+    }
+}
+
+/** Картка блоку наявності: 16 dp, відступи з боків — як у решти карток. */
+@Composable
+private fun StockCard(content: @Composable RowScope.() -> Unit) {
+    val m = Mine.colors
+    Surface(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp), shape = RoundedCornerShape(16.dp), color = m.card, contentColor = m.text) {
+        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically, content = content)
     }
 }
 
 /** Без залишків 1С — наявність за даними сайту, як на Android. */
 @Composable
 internal fun SiteAvailability(stock: StockStatus) {
-    val c = MaterialTheme.colorScheme
+    val m = Mine.colors
     val label = when (stock) {
         StockStatus.IN_STOCK -> "В наявності"
         StockStatus.OUT_OF_STOCK -> "Немає в наявності"
         StockStatus.UNKNOWN -> "Наявність уточнюйте"
     }
     val (tone, ink) = when (stock) {
-        StockStatus.IN_STOCK -> InStockGreen.copy(alpha = 0.12f) to InStockGreen
-        StockStatus.OUT_OF_STOCK -> c.surfaceVariant to c.onSurfaceVariant
-        StockStatus.UNKNOWN -> Color(0xFFB45309).copy(alpha = 0.12f) to Color(0xFFB45309)
+        StockStatus.IN_STOCK -> m.successTint to m.success
+        StockStatus.OUT_OF_STOCK -> m.surface to m.textTertiary
+        StockStatus.UNKNOWN -> m.warningTint to m.warningText
     }
-    Surface(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp), shape = RoundedCornerShape(16.dp), color = c.surface) {
-        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(56.dp).background(tone, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
-                Icon(painterResource(Res.drawable.ic_redesign_package), null, Modifier.size(26.dp), tint = ink)
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("За даними сайту", fontSize = 13.sp, color = c.onSurfaceVariant)
-                Text(label, style = MaterialTheme.typography.titleMedium)
+    StockCard {
+        Box(Modifier.size(56.dp).background(tone, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
+            Icon(painterResource(Res.drawable.ic_redesign_package), null, Modifier.size(26.dp), tint = ink)
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("За даними сайту", fontSize = 13.sp, color = m.textTertiary)
+            Text(label, style = MaterialTheme.typography.titleMedium, color = m.text)
+        }
+    }
+}
+
+/** «У вашому магазині»: число в кольоровому квадраті й підказка. */
+@Composable
+internal fun ProductOwnStock(quantity: Double) {
+    val m = Mine.colors
+    val level = stockLevel(quantity)
+    val (tone, ink) = stockTone(level)
+    StockCard {
+        Column(Modifier.size(72.dp).background(tone, RoundedCornerShape(16.dp)), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Text(qtyText(quantity), style = PriceStyle.copy(fontSize = 28.sp, lineHeight = 30.sp), color = ink, maxLines = 1)
+            Text("шт", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = ink)
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("У вашому магазині", fontSize = 13.sp, color = m.textTertiary)
+            Text(
+                when (level) {
+                    StockLevel.NONE -> "Немає — запропонуйте інший магазин"
+                    StockLevel.LOW -> "Мало — перевірте на полиці"
+                    StockLevel.OK -> "Є на складі магазину"
+                },
+                style = MaterialTheme.typography.titleMedium, color = m.text,
+            )
+        }
+    }
+}
+
+/** Залишки мережі в магазинах міста (до трьох) і «Усі N шт у мережі». */
+@Composable
+internal fun NetworkStores(net: NetAvailability, myShop: String) {
+    val m = Mine.colors
+    var all by rememberSaveable(net.barcode) { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            net.cityName?.let { NetworkAvailability.shopsOfCity(it) } ?: "Залишки мережі",
+            Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = m.textSecondary,
+        )
+        Text(
+            "Усі ${qtyText(net.item.q.values.sum())} шт у мережі",
+            if (net.item.q.isNotEmpty()) Modifier.clickable { all = true } else Modifier,
+            fontSize = 14.sp, fontWeight = FontWeight.Medium, color = m.link,
+        )
+    }
+    if (all) NetworkAvailabilityDialog(net.item, net.ownCode, myShop, net.item.name.ifBlank { net.barcode }) { all = false }
+    val visible = net.city.take(3)
+    if (visible.isEmpty()) return
+    Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp), shape = RoundedCornerShape(16.dp), color = m.card, contentColor = m.text) {
+        Column {
+            visible.forEachIndexed { i, shop ->
+                if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = m.line)
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(shop.name, Modifier.weight(1f), fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = m.text)
+                    val (tone, ink) = stockTone(stockLevel(shop.qty))
+                    Box(Modifier.height(28.dp).background(tone, RoundedCornerShape(50)).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                        Text(if (shop.qty > 0) "${qtyText(shop.qty)} шт" else "немає", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = ink)
+                    }
+                }
             }
         }
+    }
+}
+
+/** Місто наявності: посилання з стрілкою вниз. */
+@Composable
+internal fun CityField(city: String, onClick: () -> Unit) {
+    val m = Mine.colors
+    Row(Modifier.clickable(onClickLabel = "Змінити місто", onClick = onClick), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(city, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = m.link)
+        Icon(painterResource(Res.drawable.ic_redesign_chevron_down), null, Modifier.size(16.dp), tint = m.link)
+    }
+}
+
+/** Магазини міста за даними сайту: свій — першим; помилка — з «Оновити наявність». */
+internal fun LazyListScope.shopsSection(
+    shops: List<ShopAvailability>?,
+    error: UiError?,
+    myShop: String,
+    onRetry: () -> Unit,
+) {
+    when {
+        error != null -> item {
+            val m = Mine.colors
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Text(error.title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = m.text)
+                Text(error.hint, fontSize = 14.sp, color = m.textSecondary)
+                AppOutlinedButton(onClick = onRetry, modifier = Modifier.padding(top = 8.dp)) { Text("Оновити наявність") }
+            }
+        }
+        shops == null -> items(3) { Shimmer(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().height(36.dp)) }
+        else -> {
+            val (ordered, mine) = shopsOrdered(shops, myShop)
+            if (ordered.isEmpty()) item {
+                Text("У цьому місті немає даних про магазини.", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), fontSize = 15.sp, color = Mine.colors.textSecondary)
+            } else items(ordered, key = { it.address }) { shop -> ShopRow(shop, isMine = shop in mine) }
+        }
+    }
+}
+
+@Composable
+private fun ShopRow(shop: ShopAvailability, isMine: Boolean) {
+    val m = Mine.colors
+    HorizontalDivider(color = m.line)
+    Row(
+        Modifier.fillMaxWidth().background(m.card).padding(horizontal = 16.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(shop.address, fontSize = 15.sp, color = m.text)
+            if (isMine) Text("Ваш магазин", fontSize = 13.sp, color = m.textTertiary)
+        }
+        Text(if (shop.available) "Є" else "Немає", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (shop.available) m.success else m.textTertiary)
+    }
+}
+
+/** Сіра заглушка, поки вантажиться. */
+@Composable
+internal fun Shimmer(modifier: Modifier, radius: androidx.compose.ui.unit.Dp = 8.dp) {
+    Box(modifier.background(Mine.colors.surface, RoundedCornerShape(radius)))
+}
+
+/** Поки вантажиться картка — сірі блоки на місці назви, фото й наявності. */
+@Composable
+internal fun ProductSkeleton() {
+    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Shimmer(Modifier.fillMaxWidth().height(30.dp))
+        Shimmer(Modifier.fillMaxWidth(0.4f).height(14.dp))
+        Shimmer(Modifier.fillMaxWidth().aspectRatio(1.3f), 16.dp)
+        Shimmer(Modifier.fillMaxWidth().height(150.dp), 20.dp)
     }
 }
 
 @Composable
 internal fun ProductDescription(text: String) {
-    val c = MaterialTheme.colorScheme
-    var expanded by remember(text) { mutableStateOf(false) }
+    val m = Mine.colors
+    var expanded by rememberSaveable(text) { mutableStateOf(false) }
     val long = text.length > 320
-    Text("Опис", Modifier.padding(start = 16.dp, top = 24.dp, bottom = 8.dp), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.onSurfaceVariant)
-    Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp), shape = RoundedCornerShape(16.dp), color = c.surface) {
+    Text("Опис", Modifier.padding(start = 16.dp, top = 24.dp, bottom = 8.dp), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = m.textSecondary)
+    Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp), shape = RoundedCornerShape(16.dp), color = m.card, contentColor = m.text) {
         Column(Modifier.padding(16.dp)) {
-            Text(text, fontSize = 15.sp, lineHeight = 23.sp, color = c.onSurfaceVariant, maxLines = if (long && !expanded) 8 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
-            if (long) TextButton(onClick = { expanded = !expanded }, modifier = Modifier.padding(top = 4.dp)) { Text(if (expanded) "Згорнути" else "Показати повністю") }
+            Text(text, fontSize = 15.sp, lineHeight = 23.sp, color = m.textSecondary, maxLines = if (long && !expanded) 8 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
+            if (long) TextButton(onClick = { expanded = !expanded }, modifier = Modifier.padding(top = 4.dp)) {
+                Text(if (expanded) "Згорнути" else "Показати повністю", color = m.link, style = MaterialTheme.typography.labelLarge)
+            }
         }
     }
 }
 
-/** «12 товарів» — заголовок списку результатів, як на Android. */
-fun goodsCount(n: Int): String = "$n " + when {
-    n % 100 in 11..14 -> "товарів"
-    n % 10 == 1 -> "товар"
-    n % 10 in 2..4 -> "товари"
-    else -> "товарів"
-}
-
-/** Рядок результату пошуку як на Android: фото 48 dp, назва, «арт.», ціна, наявність на сайті. */
+/** «Це той товар?» — штрихкод знайшли через відкриту базу. */
 @Composable
-internal fun ResultRow(item: ua.chudo.shared.core.ProductSummary, selected: Boolean, onClick: () -> Unit) {
-    val c = MaterialTheme.colorScheme
-    Row(
-        Modifier.fillMaxWidth().background(if (selected) c.surfaceVariant else c.surface)
-            .clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val shape = RoundedCornerShape(12.dp)
-        Box(Modifier.size(48.dp).clip(shape).background(c.surfaceVariant).border(1.dp, c.outlineVariant, shape), contentAlignment = Alignment.Center) {
-            if (item.image.isNullOrBlank()) Icon(painterResource(Res.drawable.ic_redesign_package), null, Modifier.size(22.dp), tint = c.onSurfaceVariant)
-            else AsyncImage(item.image, null, Modifier.fillMaxSize().background(Color.White), contentScale = ContentScale.Fit)
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(item.name, fontSize = 15.sp, lineHeight = 19.5.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            item.article?.takeIf { it.isNotBlank() }?.let { Text("арт. $it", fontSize = 13.sp, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-        }
-        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            item.price?.let { Text(productPrice(it.finalPrice), style = PriceStyle.copy(fontSize = 16.sp)) }
-            val price = item.price
-            if (price != null && price.regularPrice > price.finalPrice + 0.001) {
-                Text(productPrice(price.regularPrice), fontSize = 13.sp, color = c.onSurfaceVariant, textDecoration = TextDecoration.LineThrough)
-            }
-            val available = item.stock == StockStatus.IN_STOCK
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Box(Modifier.size(8.dp).background(if (available) InStockGreen else c.outline, CircleShape))
-                Text(
-                    when (item.stock) { StockStatus.IN_STOCK -> "Є на сайті"; StockStatus.OUT_OF_STOCK -> "Немає на сайті"; StockStatus.UNKNOWN -> "Невідомо" },
-                    fontSize = 13.sp, color = if (available) InStockGreen else c.onSurfaceVariant,
-                )
+internal fun RememberCard(barcode: String, onYes: () -> Unit, onNo: () -> Unit) {
+    val m = Mine.colors
+    Surface(Modifier.padding(horizontal = 16.dp).padding(top = 14.dp), shape = RoundedCornerShape(20.dp), color = m.accentTone, contentColor = m.text) {
+        Column(Modifier.padding(16.dp)) {
+            Text("Це той товар?", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Text(
+                "Штрихкод $barcode знайшли через відкриту базу. Запам'ятай — наступного разу товар відкриється одразу.",
+                Modifier.padding(top = 4.dp), fontSize = 14.sp, lineHeight = 20.sp, color = m.textSecondary,
+            )
+            Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                AppButton(onClick = onYes) { Text("Запам'ятати") }
+                AppOutlinedButton(onClick = onNo) { Text("Ні") }
             }
         }
     }
-    HorizontalDivider(color = c.outlineVariant)
 }
 
+/** «У кошик» і «Друкувати цінник» унизу картки. */
+@Composable
+internal fun ProductActions(onPrint: () -> Unit, onCart: () -> Unit) {
+    val m = Mine.colors
+    Surface(color = m.card, contentColor = m.text) {
+        Column {
+            HorizontalDivider(color = m.line)
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Surface(onClick = onCart, modifier = Modifier.weight(1f).height(56.dp), shape = RoundedCornerShape(50), color = m.accentTone, contentColor = m.link) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(painterResource(Res.drawable.ic_redesign_shopping_cart), null, Modifier.size(22.dp))
+                        Text("У кошик", style = MaterialTheme.typography.titleMedium)
+                    }
+                }
+                Surface(onClick = onPrint, modifier = Modifier.weight(1.4f).height(56.dp), shape = RoundedCornerShape(50), color = m.accent, contentColor = m.onAccent) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(painterResource(Res.drawable.ic_redesign_printer), null, Modifier.size(22.dp))
+                        Text("Друкувати цінник", style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+}

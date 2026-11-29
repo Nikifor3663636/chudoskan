@@ -1,6 +1,8 @@
 package ua.chudo.shared.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -8,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -15,174 +18,397 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.FilterChip
+import androidx.compose.material.icons.rounded.SearchOff
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.painterResource
 import ua.chudo.shared.auth.Employee
+import ua.chudo.shared.data.NetAvailability
+import ua.chudo.shared.data.StockInfo
 import ua.chudo.shared.data.StockRows
 import ua.chudo.shared.data.StockSearch
 import ua.chudo.shared.data.StoreDoc
 import ua.chudo.shared.data.StoreLine
 import ua.chudo.shared.data.cleanArticle
-import ua.chudo.shared.data.stockLevel
+import ua.chudo.shared.data.groupThousands
+import ua.chudo.shared.openUrl
+import ua.chudo.shared.res.Res
+import ua.chudo.shared.res.ic_redesign_chevron_left
+import ua.chudo.shared.res.ic_redesign_chevron_right
+import ua.chudo.shared.res.ic_redesign_database
+import ua.chudo.shared.res.ic_redesign_file_spreadsheet
+import ua.chudo.shared.res.ic_redesign_package
+import ua.chudo.shared.res.ic_redesign_x
+
+// «Залишки» — 1:1 з Android 3.3.28 (ui/stock/StockScreen.kt, StockOverview.kt).
+
+/** Скільки товарів магазину показуємо — найбільші залишки, як на Android. */
+const val STORE_TOP = 100
+
+/** Підпис під назвою магазину: «Товарів: 100 — найбільші залишки». */
+fun storeCountLine(size: Int): String = "Товарів: $size" + if (size >= STORE_TOP) " — найбільші залишки" else ""
+
+/** Друга лінія плашки: «21 944 товарів · 46 магазинів · завантажив(ла) …». */
+fun stockBannerDetails(info: StockInfo?, stores: Int): String = listOfNotNull(
+    info?.items?.takeIf { it > 0 }?.let { "${groupThousands(it)} товарів" },
+    (info?.stores?.takeIf { it > 0 } ?: stores.takeIf { it > 0 })?.let { "$it магазинів" },
+    info?.updatedBy?.takeIf { it.isNotBlank() }?.let { "завантажив(ла) $it" },
+).joinToString(" · ")
+
+/** Результат пошуку на вкладці «Залишки». */
+private sealed interface StockFind {
+    data object Loading : StockFind
+    data class Pick(val items: List<NetAvailability>) : StockFind
+    data class Offline(val lines: List<StoreLine>) : StockFind
+    data class NotFound(val query: String) : StockFind
+}
 
 /**
- * «Залишки»: свій магазин — зі знімка на телефоні (працює й без мережі), з пошуком і фото з сайту.
- * Інші магазини бачать лише адмін мережі й адмін залишків (вибір чипами).
+ * «Залишки»: коли оновлено, пошук, «Залишки по магазинах» (свій — завжди; інші — адміну мережі й адміну залишків),
+ * «Для адміна залишків». Свій магазин — зі знімка на телефоні (працює й без мережі).
  */
 @Composable
 fun StockScreen(employee: Employee, nav: Navigator) {
     val graph = LocalGraph.current
+    val m = Mine.colors
     val snapshot by graph.offlineStock.snapshot.collectAsStateWithLifecycle()
     val online = rememberOnline()
+    val keyboard = LocalSoftwareKeyboardController.current
+    val scope = rememberCoroutineScope()
     var query by rememberSaveable { mutableStateOf("") }
+    var find by androidx.compose.runtime.remember { mutableStateOf<StockFind?>(null) }
     LaunchedEffect(employee.shopId) { graph.offlineStock.load(employee.shopId) }
 
+    val info by produceState<StockInfo?>(null, online) {
+        if (online && graph.stock.available) value = optional { graph.stock.info() }
+    }
     val ownCode by produceState<String?>(snapshot?.storeCode, employee.shopId, online) {
         if (online && graph.stock.available) optional { graph.stock.storeCode(employee.shopId) }?.let { value = it }
     }
     val stores by produceState<Map<String, StoreDoc>>(emptyMap(), online) {
         if (online && graph.stock.available) value = optional { graph.stock.stores() }.orEmpty()
     }
-    val choices = StockSearch.visibleStores(stores, ownCode, employee.seesAllStores)
+    val order = StockSearch.visibleStores(stores, ownCode, employee.seesAllStores)
     var picked by rememberSaveable { mutableStateOf<String?>(null) }
-    val code = picked?.takeIf { p -> choices.any { it.first == p } } ?: ownCode
+    val code = picked?.takeIf { p -> order.any { it.first == p } } ?: ownCode
     val own = code == null || code == ownCode
-
     // Чужий магазин — запитом до бази (лише онлайн); свій — зі знімка.
     val other by produceState<List<StoreLine>?>(null, code, own, online) {
         value = null
-        if (!own && code != null && online) value = optional { graph.stock.storeItems(code, 200) }?.map { StoreLine.of(it) }.orEmpty()
+        if (!own && code != null && online) value = optional { graph.stock.storeItems(code, STORE_TOP) }?.map { StoreLine.of(it) }.orEmpty()
     }
-    val lines: List<StoreLine>? = if (own) snapshot?.let { s -> StockRows.own(s.rows) } else other
-    val shown = lines?.let { StockRows.filter(it, query) }
+    val lines: List<StoreLine>? = if (own) snapshot?.let { s -> StockRows.own(s.rows).take(STORE_TOP) } else other
 
-    LazyColumn(Modifier.fillMaxSize().safeDrawingPadding(), contentPadding = PaddingValues(bottom = 32.dp)) {
-        item { TopBar("Залишки", onBack = null) }
+    fun search() {
+        val q = query.trim()
+        if (q.isEmpty()) return
+        keyboard?.hide()
+        if (!online || !graph.stock.available) {
+            find = StockFind.Offline(StockRows.filter(snapshot?.let { StockRows.own(it.rows) }.orEmpty(), q))
+            return
+        }
+        find = StockFind.Loading
+        scope.launch {
+            val found = optional { graph.stock.search(employee.shopId, q) }.orEmpty()
+            find = when {
+                found.size == 1 -> { nav.go(Screen.ScanResult(found.first().barcode)); null }
+                found.isNotEmpty() -> StockFind.Pick(found)
+                // У 1С не знайшли — шукаємо на сайті.
+                else -> { nav.go(Screen.Results(q)); null }
+            }
+        }
+    }
+    fun open(barcode: String) = nav.go(if (online) Screen.ScanResult(barcode) else Screen.StockItem(barcode))
+    // Код зі сканера («Скан» на цій вкладці) — одразу шукаємо, як на Android.
+    LaunchedEffect(nav.stockCode) {
+        nav.stockCode?.let { code -> nav.stockCode = null; query = code; search() }
+    }
+
+    LazyColumn(Modifier.fillMaxSize().background(m.bg).safeDrawingPadding(), contentPadding = PaddingValues(bottom = 32.dp)) {
         item {
-            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                val name = choices.firstOrNull { it.first == code }?.second?.name?.ifBlank { null }
-                Text(if (own) employee.shop.ifBlank { name ?: "Ваш магазин" } else name ?: "ЧО $code", style = MaterialTheme.typography.titleLarge)
-                val note = when {
-                    !online -> offlineNote(snapshot)
-                    own && snapshot != null -> "Залишки з 1С на ${ua.chudo.shared.formatDateTime(snapshot!!.updatedAt)}"
-                    else -> null
-                }
-                note?.let { Text(it, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            }
-        }
-        if (choices.size > 1) item {
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                choices.forEach { (c, doc) ->
-                    AppFilterChip(
-                        selected = c == code, onClick = { picked = c },
-                        label = { Text(if (c == ownCode) "Мій · ЧО $c" else "ЧО $c" + doc.city.trim().ifEmpty { null }?.let { " · $it" }.orEmpty(), fontSize = 15.sp) },
-                        
-                    )
-                }
+            Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp)) {
+                Text("Залишки", fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.39).sp, color = m.text)
+                if (employee.shop.isNotBlank()) Text(employee.shop, Modifier.padding(top = 2.dp), fontSize = 14.sp, color = m.textSecondary)
             }
         }
         item {
-            OutlinedTextField(
-                query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), singleLine = true,
-                placeholder = { Text("Артикул, штрихкод або назва") },
-                leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Rounded.Close, "Очистити") } },
-                shape = RoundedCornerShape(28.dp),
-            )
+            if (!online) {
+                Text(offlineNote(snapshot), Modifier.padding(horizontal = 16.dp), fontSize = 14.sp, color = m.warningText)
+            } else StockBanner(info, stores.size, Modifier.padding(horizontal = 16.dp))
         }
-        when {
-            code == null && online && stores.isNotEmpty() -> item {
-                Message("Ваш магазин ще не прив'язано до складу 1С. Зверніться до адміна мережі.")
+        item {
+            Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp)) {
+                StockSearchField(query, { query = it; if (it.isEmpty()) find = null }, "Артикул, штрихкод або назва", ::search)
             }
-            shown == null -> item {
-                if (own && !online) Message(offlineNote(null))
-                else LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp))
-            }
-            shown.isEmpty() -> item { Message(if (query.isBlank()) "У магазині товарів із залишком немає." else "«${query.trim()}» у залишках магазину не знайдено.") }
-            else -> {
-                item {
-                    Text(
-                        "Товарів: ${shown.size}" + if (shown.size > StockRows.PAGE) " — показано перші ${StockRows.PAGE}" else "",
-                        Modifier.padding(horizontal = 16.dp, vertical = 8.dp), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        }
+        when (val f = find) {
+            null -> {
+                item { StockSection("Залишки по магазинах") }
+                if (order.isEmpty() && code == null) item {
+                    StockListMessage(
+                        if (stores.isNotEmpty() && !employee.seesAllStores) "Ваш магазин ще не прив'язано до складу 1С. Зверніться до адміна мережі."
+                        else if (online && graph.stock.available && stores.isEmpty() && info == null) "" else "Залишки мережі ще не завантажували.",
+                        loading = online && graph.stock.available && stores.isEmpty() && info == null,
                     )
-                }
-                items(shown.take(StockRows.PAGE), key = { it.barcode }) { line ->
-                    StockLineRow(line, online) {
-                        nav.go(if (online) Screen.ScanResult(line.barcode) else Screen.StockItem(line.barcode))
+                } else {
+                    if (order.size > 1) item { StoreChips(order, ownCode, code) { picked = it } }
+                    item {
+                        val name = order.firstOrNull { it.first == code }?.second?.name?.ifBlank { null }
+                        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) {
+                            Text(name ?: code?.let { "ЧО $it" } ?: employee.shop, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = m.text, maxLines = 2)
+                            lines?.takeIf { it.isNotEmpty() }?.let { Text(storeCountLine(it.size), fontSize = 13.sp, color = m.textTertiary) }
+                        }
+                        HorizontalDivider(color = m.line)
                     }
-                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    when {
+                        lines == null -> item {
+                            if (own && !online) StockListMessage(offlineNote(null)) else StockListMessage("", loading = true)
+                        }
+                        lines.isEmpty() -> item { StockListMessage("У цьому магазині товарів із залишком немає.") }
+                        else -> items(lines, key = { "store-$code-${it.barcode}" }) { line -> StoreItemRow(line, online) { open(line.barcode) } }
+                    }
+                }
+            }
+            else -> item {
+                Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    if (f !is StockFind.Loading) StockBackRow { find = null; query = "" }
+                    when (f) {
+                        StockFind.Loading -> Column(Modifier.fillMaxWidth().padding(top = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            CircularProgressIndicator(color = m.accent)
+                            Spacer(Modifier.height(16.dp))
+                            Text("Перевіряємо залишки…", fontSize = 15.sp, color = m.textSecondary)
+                        }
+                        is StockFind.NotFound -> MessageState(Icons.Rounded.SearchOff, "Не знайшли «${f.query}»", "Ні на сайті, ні у вивантаженні твого магазину.")
+                        is StockFind.Pick -> {
+                            Text("Обери товар", Modifier.padding(horizontal = 4.dp), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = m.textSecondary)
+                            f.items.forEach { av ->
+                                Surface(Modifier.fillMaxWidth().clickable { open(av.barcode) }, shape = Mine.cardShape, color = m.card, contentColor = m.text, border = BorderStroke(1.dp, m.line)) {
+                                    Column(Modifier.padding(16.dp)) {
+                                        Text(av.item.name.ifBlank { av.barcode }, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
+                                        Text(netIds(av.item.code, cleanArticle(av.item.article), av.barcode), fontSize = 14.sp, color = m.textSecondary)
+                                    }
+                                }
+                            }
+                        }
+                        is StockFind.Offline -> if (f.lines.isEmpty()) {
+                            MessageState(Icons.Rounded.SearchOff, "Не знайшли «${query.trim()}»", "У залишках магазину на телефоні такого товару немає.")
+                        } else Column {
+                            f.lines.take(StockRows.PAGE).forEach { line -> StoreItemRow(line, online = false) { open(line.barcode) } }
+                        }
+                    }
+                }
+            }
+        }
+        if (employee.stockAdmin || employee.superAdmin) {
+            item { StockSection("Для адміна залишків") }
+            item {
+                StockLinkRow(Res.drawable.ic_redesign_file_spreadsheet, "Завантажити звіт 1С", "«Ведомость по партиям», .xlsx") { openUrl(ADMIN_URL) }
+            }
+        }
+    }
+}
+
+/** «Код BOC022446 · Арт. 39217 · 4823077601234». */
+private fun netIds(code: String, article: String, barcode: String) =
+    listOfNotNull(code.ifBlank { null }?.let { "Код $it" }, article.ifBlank { null }?.let { "Арт. $it" }, barcode).joinToString(" · ")
+
+/** `.banner.neutral`: коли оновлено, скільки товарів, хто завантажив. */
+@Composable
+private fun StockBanner(info: StockInfo?, stores: Int, modifier: Modifier = Modifier) {
+    val graph = LocalGraph.current
+    val m = Mine.colors
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        modifier.fillMaxWidth().background(m.surface, shape).border(1.dp, m.line, shape).padding(horizontal = 12.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(painterResource(Res.drawable.ic_redesign_database), null, Modifier.padding(top = 1.dp).size(18.dp), tint = m.textSecondary)
+        val details = stockBannerDetails(info, stores)
+        Text(
+            buildAnnotatedString {
+                withStyle(SpanStyle(color = m.text, fontWeight = FontWeight.SemiBold)) { append(graph.stock.updatedTitle(info?.updatedAt)) }
+                if (details.isNotEmpty()) append("\n$details")
+            },
+            fontSize = 14.sp, lineHeight = 19.6.sp, color = m.textSecondary,
+        )
+    }
+}
+
+/** Поле пошуку-пігулка 56 dp, як `MineSearchField` на Android. */
+@Composable
+private fun StockSearchField(value: String, onChange: (String) -> Unit, placeholder: String, onSubmit: () -> Unit) {
+    val m = Mine.colors
+    Row(
+        Modifier.fillMaxWidth().height(56.dp).clip(Mine.pillShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(start = 16.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Rounded.Search, null, tint = m.textSecondary)
+        Spacer(Modifier.width(12.dp))
+        BasicTextField(
+            value = value, onValueChange = onChange, singleLine = true,
+            textStyle = TextStyle(fontSize = 17.sp, color = m.text),
+            cursorBrush = SolidColor(m.accent),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
+            modifier = Modifier.weight(1f),
+            decorationBox = { inner ->
+                if (value.isEmpty()) Text(placeholder, fontSize = 17.sp, color = m.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                inner()
+            },
+        )
+        if (value.isNotEmpty()) IconButton(onClick = { onChange("") }) {
+            Icon(painterResource(Res.drawable.ic_redesign_x), "Очистити", Modifier.size(18.dp), tint = m.textTertiary)
+        }
+    }
+}
+
+/** Магазини мережі великими пігулками: свій — «Мій · ЧО 22». Гортаються вбік. */
+@Composable
+private fun StoreChips(stores: List<Pair<String, StoreDoc>>, own: String?, selected: String?, onPick: (String) -> Unit) {
+    val m = Mine.colors
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp).selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        stores.forEach { (code, store) ->
+            val active = code == selected
+            Surface(
+                Modifier.height(52.dp).selectable(active, role = Role.Tab, onClick = { onPick(code) }),
+                shape = RoundedCornerShape(16.dp), color = if (active) m.accentTone else m.card,
+                border = BorderStroke(1.dp, if (active) m.accentTone else m.line),
+            ) {
+                Column(Modifier.padding(horizontal = 14.dp), verticalArrangement = Arrangement.Center) {
+                    Text((if (code == own) "Мій · " else "") + "ЧО $code", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = if (active) m.link else m.text, maxLines = 1)
+                    if (store.city.isNotBlank()) Text(store.city, fontSize = 12.sp, color = m.textTertiary, maxLines = 1)
                 }
             }
         }
     }
 }
 
+/** Товар у вибраному магазині: фото з сайту, назва, артикул і кількість великим праворуч. */
 @Composable
-private fun Message(text: String) {
-    Text(text, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-}
-
-/** Рядок товару: фото з сайту (лише онлайн), назва, артикул і кількість кольоровою «пігулкою». */
-@Composable
-private fun StockLineRow(line: StoreLine, online: Boolean, onClick: () -> Unit) {
+private fun StoreItemRow(line: StoreLine, online: Boolean, onClick: () -> Unit) {
     val graph = LocalGraph.current
+    val m = Mine.colors
     val image by produceState(graph.images.cached(line.barcode), line.barcode, online) {
         if (online) value = graph.images.image(line.barcode, line.article)
     }
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 72.dp).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().background(m.card).clickable(onClick = onClick).heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(56.dp).clip(RoundedCornerShape(12.dp)).background(Color.White), contentAlignment = Alignment.Center) {
-            if (image != null) AsyncImage(image, null, Modifier.size(56.dp), contentScale = ContentScale.Fit)
-            else Icon(Icons.Rounded.Inventory2, null, tint = OutOfStockGrey)
+        val shape = RoundedCornerShape(12.dp)
+        Box(Modifier.size(48.dp).clip(shape).background(m.surface).border(1.dp, m.line, shape), contentAlignment = Alignment.Center) {
+            if (image != null) AsyncImage(image, null, Modifier.fillMaxSize().background(Color.White), contentScale = ContentScale.Fit)
+            else Icon(painterResource(Res.drawable.ic_redesign_package), null, Modifier.size(22.dp), tint = m.textTertiary)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(line.name.ifBlank { line.barcode }, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(line.name.ifBlank { line.barcode }, fontSize = 15.sp, lineHeight = 19.5.sp, fontWeight = FontWeight.Medium, color = m.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(
-                listOfNotNull(cleanArticle(line.article).ifBlank { null }?.let { "Арт. $it" }, line.code.ifBlank { null }).joinToString(" · ").ifEmpty { line.barcode },
-                fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                listOfNotNull(cleanArticle(line.article).ifBlank { null }?.let { "арт. $it" }, line.code.ifBlank { null }).joinToString(" · "),
+                fontSize = 13.sp, color = m.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
-        val (tone, ink) = stockTone(stockLevel(line.qty))
-        Box(Modifier.height(32.dp).background(tone, RoundedCornerShape(50)).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-            Text("${ua.chudo.shared.data.qtyText(line.qty)} шт", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = ink)
+        Text("${qtyText(line.qty)} шт", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = m.text)
+    }
+    HorizontalDivider(color = m.line)
+}
+
+@Composable
+private fun StockListMessage(text: String, loading: Boolean = false) {
+    val m = Mine.colors
+    Column(Modifier.fillMaxWidth().background(m.card)) {
+        Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.CenterStart) {
+            if (loading) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = m.accent)
+            else Text(text, fontSize = 14.sp, color = m.textSecondary)
         }
+        HorizontalDivider(color = m.line)
+    }
+}
+
+/** Заголовок розділу з лінією під ним. */
+@Composable
+private fun StockSection(text: String) {
+    val m = Mine.colors
+    Column {
+        Text(text, Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = m.textSecondary)
+        HorizontalDivider(color = m.line)
+    }
+}
+
+@Composable
+private fun StockLinkRow(icon: DrawableResource, title: String, sub: String, onClick: () -> Unit) {
+    val m = Mine.colors
+    Row(
+        Modifier.fillMaxWidth().background(m.card).clickable(onClick = onClick).heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(icon), null, Modifier.size(20.dp), tint = m.textSecondary)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = m.text)
+            Text(sub, fontSize = 13.sp, color = m.textTertiary)
+        }
+        Icon(painterResource(Res.drawable.ic_redesign_chevron_right), null, Modifier.size(18.dp), tint = m.textTertiary)
+    }
+    HorizontalDivider(color = m.line)
+}
+
+/** «‹ Назад» над результатом пошуку. */
+@Composable
+private fun StockBackRow(onBack: () -> Unit) {
+    val m = Mine.colors
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(role = Role.Button, onClickLabel = "Назад до списку", onClick = onBack),
+        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(Res.drawable.ic_redesign_chevron_left), null, Modifier.size(26.dp), tint = m.link)
+        Text("Назад", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = m.link)
     }
 }

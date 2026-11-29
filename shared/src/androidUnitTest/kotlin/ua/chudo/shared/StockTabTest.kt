@@ -27,8 +27,8 @@ class StockTabTest {
         assertEquals(emptyList<String>(), StockSearch.visibleStores(stores, null, seesAll = false).map { it.first })
     }
 
-    @Test fun networkAdminsSeeOwnThenCityThenByNumber() {
-        assertEquals(listOf("22", "23", "3", "5"), StockSearch.visibleStores(stores, "22", seesAll = true).map { it.first })
+    @Test fun networkAdminsSeeOwnThenOwnCityThenByCityAndNumber() {
+        assertEquals(listOf("22", "23", "5", "3"), StockSearch.visibleStores(stores, "22", seesAll = true).map { it.first })
     }
 
     @Test fun ownListSkipsZeroAndSortsByQuantity() {

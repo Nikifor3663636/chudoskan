@@ -70,7 +70,7 @@ class SiteClient(private val http: HttpClient) {
     }
 }
 
-@Serializable data class HistoryItem(val urlKey: String, val name: String, val article: String? = null, val image: String? = null)
+@Serializable data class HistoryItem(val urlKey: String, val name: String, val article: String? = null, val image: String? = null, val priceKop: Long? = null)
 
 enum class ThemePreference(val title: String) {
     SYSTEM("Як у системі"), LIGHT("Світла"), DARK("Темна"),

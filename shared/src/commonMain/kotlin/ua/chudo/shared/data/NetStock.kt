@@ -127,6 +127,24 @@ object NetworkAvailability {
      * Зсув — [offsetMinutes] (Україна: +120 взимку, +180 влітку); невідомий формат — `null`.
      */
     fun stamp(updatedAt: String?, today: String?, offsetMinutes: Int): String? {
+        val (local, day, time) = localParts(updatedAt, offsetMinutes) ?: return null
+        return if (local == today) "Залишки з 1С на сьогодні, $time" else "Залишки з 1С на $day, $time"
+    }
+
+    /** «Оновлено сьогодні о 09:30» / «Оновлено 25.11 о 09:30» / «Залишки ще не завантажено» — як на Android. */
+    fun updatedTitle(updatedAt: String?, today: String?, offsetMinutes: Int): String {
+        val (local, day, time) = localParts(updatedAt, offsetMinutes) ?: return "Залишки ще не завантажено"
+        return if (local == today) "Оновлено сьогодні о $time" else "Оновлено $day о $time"
+    }
+
+    /** Головна: «Залишки з 1С оновлено о 09:30» сьогодні, інакше «Залишки з 1С оновлено 25.11»; невідомо — `null`. */
+    fun homeStamp(updatedAt: String?, today: String?, offsetMinutes: Int): String? {
+        val (local, day, time) = localParts(updatedAt, offsetMinutes) ?: return null
+        return if (local == today) "Залишки з 1С оновлено о $time" else "Залишки з 1С оновлено $day"
+    }
+
+    /** UTC-час з бази → (рррр-мм-дд, дд.мм, гг:хв) у місцевому часі; невідомий формат — `null`. */
+    private fun localParts(updatedAt: String?, offsetMinutes: Int): Triple<String, String, String>? {
         val m = Regex("""^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})""").find(updatedAt ?: return null) ?: return null
         val (y, mo, d, h, mi) = m.destructured
         // Переводимо UTC у місцевий час з переходом через добу.
@@ -144,7 +162,7 @@ object NetworkAvailability {
         fun two(n: Int) = n.toString().padStart(2, '0')
         val time = "${two(minutes / 60)}:${two(minutes % 60)}"
         val local = "$year-${two(month)}-${two(day)}"
-        return if (local == today) "Залишки з 1С на сьогодні, $time" else "Залишки з 1С на ${two(day)}.${two(month)}, $time"
+        return Triple(local, "${two(day)}.${two(month)}", time)
     }
 
     private fun daysIn(year: Int, month: Int) = when (month) {
@@ -222,6 +240,7 @@ object StockSearch {
         return stores.entries.sortedWith(
             compareByDescending<Map.Entry<String, StoreDoc>> { it.key == ownCode }
                 .thenByDescending { ownCity != null && it.value.city.trim().lowercase() == ownCity }
+                .thenBy { it.value.city.trim().lowercase() }
                 .thenBy { it.key.toIntOrNull() ?: Int.MAX_VALUE }.thenBy { it.key },
         ).map { it.key to it.value }
     }
@@ -256,3 +275,27 @@ object StockRows {
         return exact + byName
     }
 }
+
+/** Ключ артикула для зіставлення сайту з 1С: лише літери й цифри, нижній регістр. */
+fun stockArticleKey(article: String?): String = article.orEmpty().filter(Char::isLetterOrDigit).lowercase()
+
+/**
+ * Залишок свого магазину ([code] — «ЧО NN») за артикулом для списку результатів.
+ * Кілька штрихкодів одного артикула (кольори, розміри) — сумуємо; товари без артикула пропускаємо.
+ */
+fun ownByArticle(items: List<NetItem>, code: String): Map<String, Double> =
+    items.filter { stockArticleKey(it.article).isNotEmpty() }
+        .groupBy { stockArticleKey(it.article) }
+        .mapValues { (_, same) -> same.sumOf { it.q[code] ?: 0.0 } }
+
+/** Останнє завантаження залишків мережі: коли, хто, скільки товарів і магазинів. */
+@Serializable
+data class StockInfo(
+    @SerialName("updated_at") val updatedAt: String? = null,
+    @SerialName("updated_by") val updatedBy: String? = null,
+    val items: Int = 0,
+    val stores: Int = 0,
+)
+
+/** «21 944» — тисячі через нерозривний пробіл, як на Android. */
+fun groupThousands(n: Int): String = n.toString().reversed().chunked(3).joinToString(" ").reversed()

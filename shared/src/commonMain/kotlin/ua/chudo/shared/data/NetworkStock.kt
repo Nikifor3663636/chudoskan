@@ -77,6 +77,18 @@ class NetworkStock(private val auth: AuthRepository) {
         return availability(shopId, row)
     }
 
+    /**
+     * Кількість у своєму магазині для цілого списку товарів — одним запитом.
+     * Ключ — [stockArticleKey]; артикулів, яких немає в 1С, у відповіді немає.
+     */
+    suspend fun ownByArticles(shopId: String, articles: List<String>): Map<String, Double> {
+        val code = storeCode(shopId) ?: return emptyMap()
+        val clean = articles.map(String::trim).filter(String::isNotEmpty).distinct()
+        if (clean.isEmpty()) return emptyMap()
+        val list = clean.joinToString(",") { "\"" + it.replace("\"", "\\\"") + "\"" }
+        return ownByArticle(rows("stock?select=barcode,name,code,article,q&article=in.(${list.encodeURLParameter()})&limit=500").map { it.item() }, code)
+    }
+
     /** «Що в магазині ЧО NN»: товари з кількістю > 0, найбільші залишки першими (rpc stock_in_store). */
     suspend fun storeItems(code: String, limit: Int = 100): List<StoreItem> =
         json.decodeFromString<List<StockRow>>(auth.supabaseRpc("stock_in_store", buildJsonObject { put("p_code", code); put("p_limit", limit) }))
@@ -101,6 +113,24 @@ class NetworkStock(private val auth: AuthRepository) {
     }
 
     private suspend fun rows(path: String): List<StockRow> = json.decodeFromString(auth.supabaseGet(path))
+
+    /** Коли, хто й скільки завантажив востаннє (meta_stock); `null` — ще не завантажували або немає доступу. */
+    suspend fun info(): StockInfo? =
+        json.decodeFromString<List<StockInfo>>(auth.supabaseGet("meta_stock?select=updated_at,updated_by,items,stores")).firstOrNull()
+
+    /** «Оновлено сьогодні о 09:30» у місцевому часі. */
+    @OptIn(ExperimentalTime::class)
+    fun updatedTitle(updatedAt: String?): String {
+        val offset = localOffsetMinutes()
+        return NetworkAvailability.updatedTitle(updatedAt, localDate(Clock.System.now().toEpochMilliseconds(), offset), offset)
+    }
+
+    /** Головна: «Залишки з 1С оновлено о 09:30» / «… оновлено 25.11». */
+    @OptIn(ExperimentalTime::class)
+    fun homeStamp(updatedAt: String?): String? {
+        val offset = localOffsetMinutes()
+        return NetworkAvailability.homeStamp(updatedAt, localDate(Clock.System.now().toEpochMilliseconds(), offset), offset)
+    }
 
     /** «Залишки з 1С на сьогодні, 09:30». */
     @OptIn(ExperimentalTime::class)

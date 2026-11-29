@@ -68,6 +68,12 @@ actual fun openUrl(url: String) {
     window.open(url, "_blank", "noopener")
 }
 
+/** Меню «Поділитися» браузера; де його немає — посилання в буфер обміну. */
+@JsFun("(text) => { if (navigator.share) navigator.share({ text: text }).catch(() => {}); else if (navigator.clipboard) navigator.clipboard.writeText(text); }")
+private external fun browserShare(text: String)
+
+actual fun shareText(text: String) = browserShare(text)
+
 actual val platformName: String = "Web"
 
 /** В браузере iPhone нет живого распознавания штрихкодов — фото камерой + ZXing (scanner.js на странице). */
@@ -176,3 +182,5 @@ actual fun scanSignal(sound: Boolean, vibrate: Boolean) = jsScanSignal(sound, vi
 
 /** Браузер не змінює яскравість екрана. */
 actual fun setMaxBrightness(on: Boolean) = Unit
+
+actual fun reloadApp() = window.location.reload()

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -70,71 +71,104 @@ private fun activityIcon(kind: ActivityKind): DrawableResource = when (kind) {
     ActivityKind.STOCK -> Res.drawable.ic_redesign_database
 }
 
-/** «Історія операцій» і «Сповіщення» — як на Android. */
+/** День у списку: «Сьогодні», «Учора» або «27.11.2026» (за місцевим часом). */
+fun activityDay(epochMs: Long, nowMs: Long, offsetMinutes: Int): String {
+    val day = ua.chudo.shared.data.localDate(epochMs, offsetMinutes)
+    return when (day) {
+        ua.chudo.shared.data.localDate(nowMs, offsetMinutes) -> "Сьогодні"
+        ua.chudo.shared.data.localDate(nowMs - 86_400_000L, offsetMinutes) -> "Учора"
+        else -> day.split('-').let { (y, m, d) -> "$d.$m.$y" }
+    }
+}
+
+/** Час події «15:41» (за місцевим часом). */
+fun activityTime(epochMs: Long, offsetMinutes: Int): String {
+    val minutes = ((epochMs / 60_000 + offsetMinutes).mod(24 * 60L)).toInt()
+    return "${(minutes / 60).toString().padStart(2, '0')}:${(minutes % 60).toString().padStart(2, '0')}"
+}
+
+/** «Історія операцій» і «Сповіщення» — 1:1 з Android 3.3.28 (ui/profile/ActivityScreen.kt). */
 @OptIn(ExperimentalTime::class)
 @Composable
 fun ActivityScreen(employee: Employee, nav: Navigator, notifications: Boolean) {
     val graph = LocalGraph.current
+    val m = Mine.colors
     val revision by graph.activity.revision.collectAsState()
     val events = remember(employee, revision) { graph.activity.list(employee.uid, employee.shopId) }
     val readAt = remember(employee, revision) { graph.activity.readAt(employee.uid, employee.shopId) }
     var filter by remember { mutableStateOf<ActivityKind?>(null) }
-    val c = MaterialTheme.colorScheme
     val visible = if (notifications) notificationEvents(events) else events.filter { filter == null || it.kind == filter }
     val unread = notifications && visible.any { it.time > readAt }
-    LazyColumn(Modifier.fillMaxSize().background(c.background).safeDrawingPadding()) {
+    val now = Clock.System.now().toEpochMilliseconds()
+    val offset = ua.chudo.shared.localOffsetMinutes()
+    LazyColumn(Modifier.fillMaxSize().background(m.bg).safeDrawingPadding()) {
         item {
             Row(Modifier.fillMaxWidth().height(72.dp).padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { nav.back() }, modifier = Modifier.size(52.dp)) {
-                    Icon(painterResource(Res.drawable.ic_redesign_chevron_left), "Назад", Modifier.size(28.dp), tint = c.onSurfaceVariant)
+                    Icon(painterResource(Res.drawable.ic_redesign_chevron_left), "Назад", Modifier.size(28.dp), tint = m.textSecondary)
                 }
-                Text(if (notifications) "Сповіщення" else "Історія операцій", Modifier.weight(1f).padding(start = 4.dp), fontSize = 21.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Text(if (notifications) "Сповіщення" else "Історія операцій", Modifier.weight(1f).padding(start = 4.dp), fontSize = 21.sp, fontWeight = FontWeight.SemiBold, color = m.text, maxLines = 1)
                 if (notifications) Box(
-                    Modifier.height(48.dp).clickable(enabled = unread) {
-                        graph.activity.readAll(employee.uid, employee.shopId, Clock.System.now().toEpochMilliseconds())
-                    }.padding(horizontal = 12.dp),
+                    Modifier.height(48.dp).clickable(enabled = unread) { graph.activity.readAll(employee.uid, employee.shopId, now) }.padding(horizontal = 12.dp),
                     contentAlignment = Alignment.Center,
-                ) { Text("Прочитати всі", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = if (unread) c.onSurface else c.onSurfaceVariant) }
+                ) { Text("Прочитати всі", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = if (unread) m.text else m.textTertiary) }
             }
             if (!notifications) Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 listOf(null, ActivityKind.PRINT, ActivityKind.ORDER, ActivityKind.SCAN).forEach { option ->
-                    AppFilterChip(filter == option, { filter = option }, { Text(option?.title ?: "Усе", fontSize = 16.sp) })
+                    ActivityChip(option?.title ?: "Усе", filter == option) { filter = option }
                 }
             }
         }
-        items(visible) { event ->
-            val fresh = notifications && event.time > readAt
-            Row(
-                Modifier.fillMaxWidth().background(if (fresh) c.tertiary.copy(alpha = 0.05f).compositeOver(c.surface) else c.surface)
-                    .heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 14.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalAlignment = if (notifications) Alignment.Top else Alignment.CenterVertically,
-            ) {
-                Icon(painterResource(activityIcon(event.kind)), null, Modifier.size(26.dp))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(event.title, fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.Medium)
-                    if (event.detail.isNotBlank()) Text(event.detail, fontSize = 15.sp, lineHeight = 20.sp, color = c.onSurfaceVariant)
-                }
-                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(formatDateTime(event.time), color = c.onSurfaceVariant, fontSize = 15.sp)
-                    if (fresh) Box(Modifier.size(10.dp).background(c.tertiary, CircleShape))
-                }
+        visible.groupBy { activityDay(it.time, now, offset) }.forEach { (day, rows) ->
+            item {
+                Text(day, Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp), color = m.textSecondary, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                HorizontalDivider(color = m.line)
             }
-            HorizontalDivider(color = c.outlineVariant)
+            items(rows) { event ->
+                val fresh = notifications && event.time > readAt
+                Row(
+                    Modifier.fillMaxWidth().background(if (fresh) m.info.copy(alpha = 0.05f).compositeOver(m.card) else m.card)
+                        .heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = if (notifications) Alignment.Top else Alignment.CenterVertically,
+                ) {
+                    Icon(painterResource(activityIcon(event.kind)), null, Modifier.size(26.dp), tint = m.text)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(event.title, fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.Medium, color = m.text)
+                        if (event.detail.isNotBlank()) Text(event.detail, fontSize = 15.sp, lineHeight = 20.sp, color = m.textTertiary)
+                    }
+                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(activityTime(event.time, offset), color = m.textTertiary, fontSize = 15.sp)
+                        if (fresh) Box(Modifier.size(10.dp).background(m.info, CircleShape))
+                    }
+                }
+                HorizontalDivider(color = m.line)
+            }
         }
         if (visible.isEmpty()) item {
             Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(Modifier.size(64.dp).background(c.surfaceVariant, CircleShape).border(1.dp, c.outlineVariant, CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(painterResource(if (notifications) Res.drawable.ic_redesign_bell else Res.drawable.ic_redesign_history), null, Modifier.size(28.dp), tint = c.onSurfaceVariant)
+                Box(Modifier.size(64.dp).background(m.surface, CircleShape).border(1.dp, m.line, CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(painterResource(if (notifications) Res.drawable.ic_redesign_bell else Res.drawable.ic_redesign_history), null, Modifier.size(28.dp), tint = m.textSecondary)
                 }
-                Text(if (notifications) "Сповіщень немає" else "Операцій ще немає", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    if (notifications) "Сповіщень поки немає" else "Операцій поки немає",
+                    Modifier.widthIn(max = 300.dp), fontSize = 17.sp, color = m.textSecondary, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
             }
         }
     }
 }
 
-@Suppress("unused")
-private fun ShopActivity.dayKey(): Long = time / 86_400_000
+@Composable
+private fun ActivityChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    val m = Mine.colors
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+    Box(
+        Modifier.height(ChipHeight).background(if (selected) m.text else m.card, shape).border(1.dp, if (selected) m.text else m.outline, shape)
+            .clickable(onClick = onClick).padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(label, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = if (selected) m.card else m.textSecondary) }
+}
