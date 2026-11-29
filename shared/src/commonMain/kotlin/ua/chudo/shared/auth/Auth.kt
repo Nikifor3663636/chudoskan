@@ -370,6 +370,20 @@ class AuthRepository(private val http: HttpClient, private val kv: KeyValueStore
         return r.bodyAsText()
     }
 
+    /** Новий рядок у таблиці від імені співробітника (RLS діє); відповідь — створений рядок (JSON-масив). */
+    suspend fun restInsert(table: String, row: JsonObject): String {
+        val r = http.request("${FirebaseConfig.SUPABASE_URL}/rest/v1/$table") {
+            this.method = io.ktor.http.HttpMethod.Post
+            header("apikey", FirebaseConfig.SUPABASE_KEY)
+            header("Authorization", "Bearer ${token()}")
+            header("Content-Type", "application/json")
+            header("Prefer", "return=representation")
+            setBody(row.toString())
+        }
+        if (r.status.value >= 400) throw HttpException(r.status.value)
+        return r.bodyAsText()
+    }
+
     /** Функція Supabase від імені співробітника (RLS діє): `rpc/stock_offline_page`. */
     suspend fun restRpc(function: String, params: JsonObject): String {
         val r = rest("POST", "rpc/$function", params)

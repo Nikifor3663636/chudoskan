@@ -109,3 +109,29 @@ object PackBits {
         return out.toByteArray()
     }
 }
+
+/** Носій Godex магазину (самотест G500: `^W40 ^Q24,2`) — як на Android; щільність і швидкість — лише якщо задав адмін. */
+data class EzplSettings(val widthMm: Int = 40, val lengthMm: Int = 24, val gapMm: Int = 2, val darkness: Int? = null, val speed: Int? = null)
+
+/** Godex EZPL: уся етикетка — одна 1-бітна картинка (`Q0,0,байти,точки`), як на Android. */
+class EzplGraphic(private val s: EzplSettings = EzplSettings()) {
+    fun render(job: PrintJob): ByteArray {
+        val out = Bytes(16 * 1024)
+        job.pages.forEach { (img, copies) ->
+            out.ascii(header(copies))
+            out.ascii("Q0,0,${img.bytesPerRow},${img.height}\r\n")
+            out.write(img.data)
+            out.ascii("\r\nE\r\n")
+        }
+        return out.toByteArray()
+    }
+
+    fun header(copies: Int): String = buildString {
+        append(if (s.gapMm > 0) "^Q${s.lengthMm},${s.gapMm}\r\n" else "^Q${s.lengthMm},0,0\r\n")
+        append("^W${s.widthMm}\r\n")
+        s.darkness?.let { append("^H${it.coerceIn(0, 19).toString().padStart(2, '0')}\r\n") }
+        s.speed?.let { append("^S${it.coerceIn(2, 7)}\r\n") }
+        append("^P${copies.coerceIn(1, 32767)}\r\n")
+        append("^L\r\n")
+    }
+}
