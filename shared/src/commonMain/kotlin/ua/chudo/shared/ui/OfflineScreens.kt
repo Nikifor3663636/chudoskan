@@ -46,6 +46,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
@@ -144,6 +145,10 @@ internal fun StockItemScreen(barcode: String, nav: Navigator) {
     val saved by produceState<Loaded<ProductDetails>?>(null, barcode, item) {
         value = item?.let { runCatching { graph.repo.savedProductFor(it.barcode, it.article) }.getOrNull() }
     }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var preparing by remember { mutableStateOf(false) }
+    var note by remember { mutableStateOf<String?>(null) }
+    var printTag by remember { mutableStateOf<ua.chudo.shared.print.PriceTag?>(null) }
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         TopBar(item?.name?.ifBlank { null } ?: barcode, onBack = { nav.back() })
         if (item == null) {
@@ -161,6 +166,26 @@ internal fun StockItemScreen(barcode: String, nav: Navigator) {
                 }
             }
             item { OwnShopCard(item, snapshot) }
+            // «Друкувати цінник» — одразу вікно друку, як на Android: ціна й назва з сайту, коди з 1С.
+            item {
+                AppButton(
+                    onClick = {
+                        preparing = true; note = null
+                        scope.launch {
+                            val site = siteKeyFor(item.barcode, item.article) { q -> optional { (graph.repo.lookup(q) as? ua.chudo.shared.data.LookupResult.Single)?.urlKey } }
+                                ?.let { key -> optional { graph.repo.details(key) } }
+                            val tag = ua.chudo.shared.print.TagData.merge(
+                                site?.let { ua.chudo.shared.print.TagData.Site(it.name, it.article, it.price?.finalPrice, it.price?.regularPrice) },
+                                ua.chudo.shared.print.TagData.OneC(item.barcode, item.name, item.code, item.article), item.barcode,
+                            )
+                            preparing = false
+                            if (tag.price.isBlank()) note = "Немає ціни на сайті — цінник не друкується" else printTag = tag
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(), enabled = !preparing && online,
+                ) { Text(if (preparing) "Ціна з сайту…" else "Друкувати цінник", fontSize = 17.sp) }
+                note?.let { Text(it, Modifier.padding(top = 6.dp), color = MaterialTheme.colorScheme.error) }
+            }
             saved?.let { loaded ->
                 val p = loaded.value
                 if (p.images.isNotEmpty()) item {
@@ -182,10 +207,13 @@ internal fun StockItemScreen(barcode: String, nav: Navigator) {
             }
             // Мережа є — шукаємо товар на сайті за артикулом або штрихкодом.
             if (saved == null && online) item {
-                TextButton(onClick = { nav.go(Screen.Results(item.article.ifBlank { item.barcode })) }) { Text("Знайти на сайті") }
+                TextButton(onClick = { nav.go(Screen.Results(item.article.ifBlank { item.barcode })) }) {
+                    Text("Товар на сайті · " + listOfNotNull(item.article.ifBlank { null }?.let { "арт. $it" }, item.barcode).joinToString(" · "))
+                }
             }
         }
     }
+    printTag?.let { t -> PrintSheet(listOf(t), onDismiss = { printTag = null }) }
 }
 
 @Composable
@@ -246,3 +274,8 @@ internal fun OfflineStockSection(shopId: String) {
         }) { Text(if (online) "Оновити залишки на телефоні" else "Оновлення — коли з'явиться мережа") }
     }
 }
+
+/** Товар сайту: спершу за штрихкодом, потім за артикулом 1С — як на Android. */
+internal suspend fun siteKeyFor(barcode: String, article: String, find: suspend (String) -> String?): String? =
+    barcode.trim().takeIf { it.isNotEmpty() }?.let { find(it) }
+        ?: article.trim().takeIf { it.isNotEmpty() }?.let { find(it) }
