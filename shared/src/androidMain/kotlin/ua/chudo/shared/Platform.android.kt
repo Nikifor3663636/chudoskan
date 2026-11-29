@@ -50,3 +50,5 @@ actual fun todayYmd(): Int = java.time.LocalDate.now().let { it.year * 10000 + i
 
 /** Модуль shared на Android лише для тестів — застосунок Android має власний сигнал. */
 actual fun scanSignal(sound: Boolean, vibrate: Boolean) = Unit
+
+actual fun setMaxBrightness(on: Boolean) = Unit
