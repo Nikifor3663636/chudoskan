@@ -88,6 +88,19 @@ class Prefs(private val kv: KeyValueStore) {
         _theme.value = value
     }
 
+    /** «Сканер і офлайн» — як на Android: звук, вібрація, сканувати підряд (усе увімкнено за замовчуванням). */
+    private val _scanner = MutableStateFlow(
+        ScannerOptions(kv.get("scan.sound") != "0", kv.get("scan.vibrate") != "0", kv.get("scan.continuous") != "0"),
+    )
+    val scanner: StateFlow<ScannerOptions> = _scanner.asStateFlow()
+
+    fun setScanner(o: ScannerOptions) {
+        kv.put("scan.sound", if (o.sound) "1" else "0")
+        kv.put("scan.vibrate", if (o.vibrate) "1" else "0")
+        kv.put("scan.continuous", if (o.continuous) "1" else "0")
+        _scanner.value = o
+    }
+
     private val _region = MutableStateFlow(regionByCode(kv.get("region")))
     val region: StateFlow<Region> = _region.asStateFlow()
 
@@ -258,3 +271,6 @@ class ChudoRepository(private val client: SiteClient, private val prefs: Prefs, 
         }
     }
 }
+
+/** Налаштування сканера, як на Android. */
+data class ScannerOptions(val sound: Boolean = true, val vibrate: Boolean = true, val continuous: Boolean = true)

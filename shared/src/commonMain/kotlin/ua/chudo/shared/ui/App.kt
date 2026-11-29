@@ -77,6 +77,7 @@ sealed interface Screen {
     data object ScanCart : Screen
     /** «Замовлення» і сканер для збирання (код повертається через [Navigator.orderCode]). */
     data object Orders : Screen
+    data object ScannerSettings : Screen
     data object ScanOrder : Screen
 
     /** Каталог за меню сайту й товари пункту меню. */
@@ -178,6 +179,7 @@ private fun Screens(nav: Navigator, employee: Employee) {
             Screen.Cart -> CartScreen(nav)
             Screen.ScanCart -> ScanHubScreen(employee, nav, ScanTab.CART)
             Screen.Orders -> OrdersScreen(employee, nav)
+            Screen.ScannerSettings -> ScannerSettingsScreen(employee, nav)
             Screen.ScanOrder -> ScanScreen(nav) { code -> nav.orderCode = code; nav.back() }
             Screen.Catalog -> CatalogScreen(nav)
             is Screen.CatalogProducts -> CatalogProductsScreen(screen.title, screen.path, nav)

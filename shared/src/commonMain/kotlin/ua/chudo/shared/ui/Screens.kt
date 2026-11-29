@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Map
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Search
@@ -565,6 +566,7 @@ fun ProfileScreen(employee: Employee, nav: Navigator) {
         Spacer(Modifier.height(16.dp))
         Card(Modifier.fillMaxWidth()) {
             Column {
+                ActionRow(Icons.Rounded.Settings, "Сканер і офлайн") { nav.go(Screen.ScannerSettings) }
                 ActionRow(Icons.Rounded.Map, "Планування магазину") { nav.go(Screen.Layout) }
                 ActionRow(Icons.Rounded.Lock, "Змінити пароль") { changePassword = true }
                 HorizontalDivider()
