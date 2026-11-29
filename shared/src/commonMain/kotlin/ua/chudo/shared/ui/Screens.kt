@@ -22,6 +22,8 @@ import ua.chudo.shared.res.ic_redesign_lock
 import ua.chudo.shared.res.ic_redesign_check
 import ua.chudo.shared.res.ic_redesign_log_out
 import ua.chudo.shared.res.ic_redesign_chevron_right
+import ua.chudo.shared.res.ic_redesign_download
+import ua.chudo.shared.reloadApp
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -276,45 +278,38 @@ fun ProfileScreen(employee: Employee, nav: Navigator) {
     var message by remember { mutableStateOf<String?>(null) }
     var changePassword by remember { mutableStateOf(false) }
     var confirmLogout by remember { mutableStateOf(false) }
+    var editName by remember { mutableStateOf(false) }
     val theme by graph.prefs.theme.collectAsStateWithLifecycle()
-    val c = MaterialTheme.colorScheme
+    val m = Mine.colors
     Column(
-        Modifier.fillMaxSize().background(c.background).safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        Modifier.fillMaxSize().background(m.bg).safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("Профіль", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.headlineMedium)
-        // Хто я — як на Android: ініціали, ім'я, посада, магазин, телефон.
-        Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = c.surface) {
+        Text("Профіль", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.headlineMedium, color = m.text)
+        // Хто я — як на Android: ініціали, ім'я, посада, магазин, телефон; натискання — змінити ім'я.
+        Surface(onClick = { editName = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = m.card, contentColor = m.text) {
             Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(60.dp).background(c.primaryContainer, CircleShape), contentAlignment = Alignment.Center) {
-                    Text(
-                        employee.name.split(" ").filter(String::isNotBlank).take(2).joinToString("") { it.take(1).uppercase() },
-                        fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = c.onPrimaryContainer,
-                    )
+                Box(Modifier.size(60.dp).background(m.accentTone, CircleShape), contentAlignment = Alignment.Center) {
+                    Text(initials(employee.name), fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = m.link)
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(employee.name, fontSize = 21.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    val role = listOfNotNull(employee.jobTitle?.title, "Адмін магазину".takeIf { employee.admin }, "Адмін мережі".takeIf { employee.superAdmin }).joinToString(" · ")
-                    if (role.isNotBlank()) Text(role, fontSize = 16.sp, color = c.onPrimaryContainer, fontWeight = FontWeight.Medium, maxLines = 2)
+                    Text(roleLine(employee), fontSize = 16.sp, lineHeight = 21.sp, color = m.link, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     employee.shop.ifBlank { graph.prefs.allRegions.firstOrNull { it.code == employee.region }?.name.orEmpty() }.takeIf(String::isNotBlank)?.let {
-                        Text(it, fontSize = 16.sp, color = c.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(it, fontSize = 16.sp, lineHeight = 21.sp, color = m.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
-                    if (employee.phone.isNotBlank()) Text(formatPhone(employee.phone), fontSize = 16.sp, color = c.onSurfaceVariant)
+                    if (employee.phone.isNotBlank()) Text(maskPhone(formatPhone(employee.phone)), fontSize = 16.sp, color = m.textTertiary)
                 }
+                Icon(painterResource(Res.drawable.ic_redesign_chevron_right), "Змінити ім’я", Modifier.size(24.dp), tint = m.textTertiary)
             }
         }
         ProfileSection("Робота")
         ProfileGroup {
-            ProfileRow(Res.drawable.ic_redesign_printer, "Принтери", "Brother магазину, тестовий цінник") { nav.go(Screen.Printers) }
+            ProfileRow(Res.drawable.ic_redesign_printer, "Принтери", "Підключити й налаштувати") { nav.go(Screen.Printers) }
             ProfileDivider()
-            // Як на Android: адмін мережі — «Адміністрування мережі», адмін залишків — «Завантажити звіт 1С».
-            // У вебі ці розділи — у вебадмінці (той самий вхід), відкриваємо її.
+            // Адміністрування мережі — у вебадмінці (той самий вхід), відкриваємо її.
             if (employee.superAdmin) {
-                ProfileRow(Res.drawable.ic_redesign_users, "Адміністрування мережі", "Магазини, співробітники, журнал") { openUrl(ADMIN_URL) }
-                ProfileDivider()
-            }
-            if (employee.stockAdmin || employee.superAdmin) {
-                ProfileRow(Res.drawable.ic_redesign_file_spreadsheet, "Завантажити звіт 1С", "«Ведомость по партиям», .xlsx") { openUrl(ADMIN_URL) }
+                ProfileRow(Res.drawable.ic_redesign_users, "Адміністрування мережі", "Магазини, співробітники") { openUrl(ADMIN_URL) }
                 ProfileDivider()
             }
             if ((employee.admin || employee.superAdmin) && graph.auth.isSupabase) {
@@ -324,42 +319,72 @@ fun ProfileScreen(employee: Employee, nav: Navigator) {
             ProfileRow(Res.drawable.ic_redesign_users, "Колектив магазину", "Хто є хто в магазині") { nav.go(Screen.Team) }
             ProfileDivider()
             ProfileRow(Res.drawable.ic_redesign_history, "Історія операцій", "Друк, замовлення, скани") { nav.go(Screen.History) }
-            ProfileDivider()
-            ProfileRow(Res.drawable.ic_redesign_store, "Планування магазину", "Де товар у магазині") { nav.go(Screen.Layout) }
         }
         ProfileSection("Застосунок")
         ProfileGroup {
             ProfileRow(Res.drawable.ic_redesign_settings, "Сканер і офлайн", "Звук, вібрація, залишки без інтернету") { nav.go(Screen.ScannerSettings) }
             ProfileDivider()
             ProfileRow(Res.drawable.ic_redesign_lock, "Змінити пароль", null) { changePassword = true }
+            ProfileDivider()
+            ProfileRow(Res.drawable.ic_redesign_download, "Перевірити оновлення", "Версія $APP_VERSION", chevron = false) {
+                // Веб оновлюється сам: перезавантажуємо сторінку, щоб узяти останню версію.
+                message = "У вас остання версія."
+                reloadApp()
+            }
         }
         ProfileSection("Тема")
         // Сегменти як на Android: висота кнопки, вибраний — тональний з галочкою.
-        Row(Modifier.fillMaxWidth().height(ButtonHeight).clip(RoundedCornerShape(50)).border(1.dp, c.outline, RoundedCornerShape(50)).selectableGroup()) {
+        Row(Modifier.fillMaxWidth().height(ButtonHeight).clip(RoundedCornerShape(50)).border(1.dp, m.outline, RoundedCornerShape(50)).selectableGroup()) {
             ThemePreference.entries.forEachIndexed { i, mode ->
                 val active = mode == theme
-                if (i > 0) Box(Modifier.fillMaxHeight().width(1.dp).background(c.outline))
+                if (i > 0) Box(Modifier.fillMaxHeight().width(1.dp).background(m.outline))
                 Row(
-                    Modifier.weight(1f).fillMaxHeight().background(if (active) c.primaryContainer else Color.Transparent)
+                    Modifier.weight(1f).fillMaxHeight().background(if (active) m.accentTone else Color.Transparent)
                         .selectable(active, role = Role.Tab, onClick = { graph.prefs.setTheme(mode) }),
                     horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (active) Icon(painterResource(Res.drawable.ic_redesign_check), null, Modifier.padding(end = 6.dp).size(22.dp), tint = c.onPrimaryContainer)
-                    Text(mode.title, fontSize = 17.sp, fontWeight = FontWeight.Medium, color = if (active) c.onPrimaryContainer else c.onSurfaceVariant, maxLines = 1)
+                    if (active) Icon(painterResource(Res.drawable.ic_redesign_check), null, Modifier.padding(end = 6.dp).size(22.dp), tint = m.link)
+                    Text(mode.title, fontSize = 17.sp, fontWeight = FontWeight.Medium, color = if (active) m.link else m.textSecondary, maxLines = 1)
                 }
             }
         }
-        message?.let { Text(it, fontSize = 16.sp, color = c.onSurfaceVariant) }
+        message?.let { Text(it, fontSize = 16.sp, color = m.textSecondary) }
         // «Вийти» — окремо й унизу, щоб не натиснути випадково.
-        AppOutlinedButton(
-            onClick = { confirmLogout = true }, modifier = Modifier.padding(top = 4.dp).fillMaxWidth(),
-            shape = RoundedCornerShape(50), colors = ButtonDefaults.outlinedButtonColors(contentColor = c.error),
+        androidx.compose.material3.OutlinedButton(
+            onClick = { confirmLogout = true }, modifier = Modifier.padding(top = 4.dp).fillMaxWidth().height(56.dp),
+            shape = RoundedCornerShape(50), border = androidx.compose.foundation.BorderStroke(1.dp, m.outline),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = m.logout),
         ) {
             Icon(painterResource(Res.drawable.ic_redesign_log_out), null, Modifier.size(24.dp))
             Spacer(Modifier.width(8.dp))
             Text("Вийти", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
         }
-        Text("Магазин і місто змінює адміністратор.", Modifier.padding(bottom = 16.dp), fontSize = 15.sp, color = c.onSurfaceVariant)
+        Text("Магазин і місто змінює адміністратор.", Modifier.padding(bottom = 16.dp), fontSize = 15.sp, color = m.textTertiary)
+    }
+    if (editName) {
+        var name by remember { mutableStateOf(employee.name) }
+        var error by remember { mutableStateOf<String?>(null) }
+        AlertDialog(
+            onDismissRequest = { editName = false },
+            title = { Text("Ім'я та прізвище") },
+            text = {
+                Column {
+                    OutlinedTextField(name, { name = it }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (name.isBlank()) return@TextButton
+                    scope.launch {
+                        try { graph.auth.updateName(name); editName = false }
+                        catch (e: CancellationException) { throw e }
+                        catch (e: Exception) { error = e.authMessage() }
+                    }
+                }) { Text("Зберегти") }
+            },
+            dismissButton = { TextButton(onClick = { editName = false }) { Text("Скасувати") } },
+        )
     }
     if (changePassword) {
         var current by remember { mutableStateOf("") }
@@ -376,6 +401,10 @@ fun ProfileScreen(employee: Employee, nav: Navigator) {
                     PasswordField(new, "Новий пароль") { new = it }
                     PasswordField(repeat, "Повтори пароль") { repeat = it }
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    Text(
+                        "Забув поточний пароль — попроси адміністратора скинути його.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             },
             confirmButton = {
@@ -426,34 +455,34 @@ private fun ActionRow(icon: androidx.compose.ui.graphics.vector.ImageVector, lab
 
 @Composable
 private fun ProfileSection(label: String) {
-    Text(label, Modifier.padding(start = 4.dp, top = 8.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(label, Modifier.padding(start = 4.dp, top = 8.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Mine.colors.textSecondary)
 }
 
 /** Група рядків — картка 16 dp, як на Android. */
 @Composable
 private fun ProfileGroup(content: @Composable () -> Unit) {
-    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface) { Column { content() } }
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = Mine.colors.card, contentColor = Mine.colors.text) { Column { content() } }
 }
 
 @Composable
-private fun ProfileDivider() = HorizontalDivider(Modifier.padding(start = 76.dp), color = MaterialTheme.colorScheme.outlineVariant)
+private fun ProfileDivider() = HorizontalDivider(Modifier.padding(start = 76.dp), color = Mine.colors.line)
 
 /** Рядок профілю як на Android: від 72 dp, значок у колі 44 dp, назва 18 sp, підпис 15 sp. */
 @Composable
-private fun ProfileRow(icon: org.jetbrains.compose.resources.DrawableResource, label: String, value: String?, onClick: () -> Unit) {
-    val c = MaterialTheme.colorScheme
+private fun ProfileRow(icon: org.jetbrains.compose.resources.DrawableResource, label: String, value: String?, chevron: Boolean = true, onClick: () -> Unit) {
+    val m = Mine.colors
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(44.dp).background(c.primaryContainer, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(painterResource(icon), null, Modifier.size(24.dp), tint = c.onPrimaryContainer)
+        Box(Modifier.size(44.dp).background(m.accentTone, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(painterResource(icon), null, Modifier.size(24.dp), tint = m.link)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(label, fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.Medium)
-            value?.let { Text(it, fontSize = 15.sp, lineHeight = 20.sp, color = c.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+            Text(label, fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.Medium, color = m.text)
+            value?.let { Text(it, fontSize = 15.sp, lineHeight = 20.sp, color = m.textTertiary, maxLines = 2, overflow = TextOverflow.Ellipsis) }
         }
-        Icon(painterResource(Res.drawable.ic_redesign_chevron_right), null, Modifier.size(24.dp), tint = c.onSurfaceVariant)
+        if (chevron) Icon(painterResource(Res.drawable.ic_redesign_chevron_right), null, Modifier.size(24.dp), tint = m.textTertiary)
     }
 }
 

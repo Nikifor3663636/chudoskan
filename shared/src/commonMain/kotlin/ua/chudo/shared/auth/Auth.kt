@@ -357,6 +357,10 @@ class AuthRepository(private val http: HttpClient, private val kv: KeyValueStore
             put("p_offset", offset)
         })
 
+    /** Скільки товарів у «Новинках» / «Акціях» ([kind] — `new` або `promo`), для плиток головної. */
+    suspend fun highlightCount(kind: String): Int =
+        Json.parseToJsonElement(supabaseGet("product_highlights?select=kind&kind=eq.$kind")).jsonArray.size
+
     private suspend fun readHighlights(function: String, params: JsonObject): List<ProductHighlight> {
         val response = rest("POST", "rpc/$function", params)
         if (response.status.value !in 200..299) throw AuthException("HIGHLIGHTS_${response.status.value}")

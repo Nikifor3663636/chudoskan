@@ -100,6 +100,8 @@ sealed interface Screen {
     /** Товар із залишків свого магазину (працює без мережі). */
     data class StockItem(val barcode: String) : Screen
     data object Profile : Screen
+    /** «Нещодавні» — переглянуті товари (з головної, «Історія»). */
+    data object Recent : Screen
     /** «Новинки» / «Акції»: [kind] — new | promo. */
     data class Highlights(val kind: String = "new") : Screen
     data object Layout : Screen
@@ -204,6 +206,7 @@ private fun Screens(nav: Navigator, employee: Employee) {
             Screen.Catalog -> CatalogScreen(nav)
             is Screen.CatalogProducts -> CatalogProductsScreen(screen.title, screen.path, nav)
             Screen.Profile -> ProfileScreen(employee, nav)
+            Screen.Recent -> RecentScreen(nav)
             is Screen.Highlights -> HighlightsScreen(nav, screen.kind)
             Screen.Layout -> LayoutScreen(employee, nav)
             Screen.ScanLayout -> ScanScreen(nav) { code -> nav.layoutCode = code; nav.back() }

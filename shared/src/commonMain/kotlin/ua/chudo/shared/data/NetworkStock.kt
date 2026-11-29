@@ -125,6 +125,13 @@ class NetworkStock(private val auth: AuthRepository) {
         return NetworkAvailability.updatedTitle(updatedAt, localDate(Clock.System.now().toEpochMilliseconds(), offset), offset)
     }
 
+    /** Головна: «Залишки з 1С оновлено о 09:30» / «… оновлено 25.11». */
+    @OptIn(ExperimentalTime::class)
+    fun homeStamp(updatedAt: String?): String? {
+        val offset = localOffsetMinutes()
+        return NetworkAvailability.homeStamp(updatedAt, localDate(Clock.System.now().toEpochMilliseconds(), offset), offset)
+    }
+
     /** «Залишки з 1С на сьогодні, 09:30». */
     @OptIn(ExperimentalTime::class)
     fun stamp(updatedAt: String?): String? {

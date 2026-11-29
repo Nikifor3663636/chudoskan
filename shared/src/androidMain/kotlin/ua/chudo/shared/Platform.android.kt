@@ -57,3 +57,5 @@ actual fun todayYmd(): Int = java.time.LocalDate.now().let { it.year * 10000 + i
 actual fun scanSignal(sound: Boolean, vibrate: Boolean) = Unit
 
 actual fun setMaxBrightness(on: Boolean) = Unit
+
+actual fun reloadApp() = Unit

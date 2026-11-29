@@ -182,3 +182,5 @@ actual fun scanSignal(sound: Boolean, vibrate: Boolean) = jsScanSignal(sound, vi
 
 /** Браузер не змінює яскравість екрана. */
 actual fun setMaxBrightness(on: Boolean) = Unit
+
+actual fun reloadApp() = window.location.reload()

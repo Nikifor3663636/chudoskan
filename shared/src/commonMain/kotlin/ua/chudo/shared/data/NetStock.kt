@@ -137,6 +137,12 @@ object NetworkAvailability {
         return if (local == today) "Оновлено сьогодні о $time" else "Оновлено $day о $time"
     }
 
+    /** Головна: «Залишки з 1С оновлено о 09:30» сьогодні, інакше «Залишки з 1С оновлено 25.11»; невідомо — `null`. */
+    fun homeStamp(updatedAt: String?, today: String?, offsetMinutes: Int): String? {
+        val (local, day, time) = localParts(updatedAt, offsetMinutes) ?: return null
+        return if (local == today) "Залишки з 1С оновлено о $time" else "Залишки з 1С оновлено $day"
+    }
+
     /** UTC-час з бази → (рррр-мм-дд, дд.мм, гг:хв) у місцевому часі; невідомий формат — `null`. */
     private fun localParts(updatedAt: String?, offsetMinutes: Int): Triple<String, String, String>? {
         val m = Regex("""^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})""").find(updatedAt ?: return null) ?: return null

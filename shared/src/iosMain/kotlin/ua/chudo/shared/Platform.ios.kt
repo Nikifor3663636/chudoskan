@@ -185,3 +185,5 @@ actual fun setMaxBrightness(on: Boolean) {
         platform.UIKit.UIApplication.sharedApplication.idleTimerDisabled = false
     }
 }
+
+actual fun reloadApp() = Unit

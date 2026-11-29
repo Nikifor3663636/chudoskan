@@ -19,6 +19,9 @@ expect fun openUrl(url: String)
 /** «Поділитися посиланням»: системне меню «Поділитися» (у Safari — меню iPhone). */
 expect fun shareText(text: String)
 
+/** «Перевірити оновлення»: у браузері — перезавантажити сторінку з останньою версією; у застосунку — нічого. */
+expect fun reloadApp()
+
 /** Название платформы для User-Agent и экрана «Про застосунок». */
 expect val platformName: String
 

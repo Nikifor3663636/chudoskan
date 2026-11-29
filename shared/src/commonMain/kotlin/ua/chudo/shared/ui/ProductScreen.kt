@@ -84,7 +84,7 @@ fun ProductScreen(urlKey: String, barcode: String?, nav: Navigator, scanned: Str
             val loaded = graph.repo.detailsLoaded(urlKey)
             product = loaded.value
             savedAt = loaded.savedAt
-            loaded.value.let { p -> graph.prefs.addToHistory(HistoryItem(p.urlKey, p.name, p.article, p.images.firstOrNull())) }
+            loaded.value.let { p -> graph.prefs.addToHistory(HistoryItem(p.urlKey, p.name, p.article, p.images.firstOrNull(), ua.chudo.shared.data.Cart.kop(p.price?.finalPrice))) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
