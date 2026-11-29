@@ -1,0 +1,212 @@
+package ua.chudo.shared.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.painterResource
+import ua.chudo.shared.auth.ProductHighlight
+import ua.chudo.shared.core.Core
+import ua.chudo.shared.core.ProductDetails
+import ua.chudo.shared.core.ShopAvailability
+import ua.chudo.shared.data.HistoryItem
+import ua.chudo.shared.data.NetAvailability
+import ua.chudo.shared.data.NetworkAvailability
+import ua.chudo.shared.data.isNetworkFailure
+import ua.chudo.shared.formatDateTime
+import ua.chudo.shared.res.Res
+import ua.chudo.shared.res.ic_redesign_chevron_left
+import ua.chudo.shared.res.ic_redesign_external_link
+import ua.chudo.shared.res.ic_redesign_scan_barcode
+import ua.chudo.shared.shareText
+
+// Картка товару — 1:1 з Android 3.3.28 (ui/product/ProductScreen.kt).
+
+/** Скільки цього товару вже в кошику: «Додано до кошика» або «У кошику N шт». */
+fun cartMessage(units: Int): String = if (units > 1) "У кошику $units шт" else "Додано до кошика"
+
+@Composable
+fun ProductScreen(urlKey: String, barcode: String?, nav: Navigator, scanned: String? = null, embedded: Boolean = false) {
+    val graph = LocalGraph.current
+    val employee = LocalEmployee.current
+    val region by graph.prefs.region.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    var product by remember { mutableStateOf<ProductDetails?>(null) }
+    var error by remember { mutableStateOf<UiError?>(null) }
+    var attempt by remember { mutableStateOf(0) }
+    // Збережена картка без мережі: коли саме її збережено.
+    var savedAt by remember { mutableStateOf<Long?>(null) }
+    var highlights by remember { mutableStateOf(emptyList<ProductHighlight>()) }
+    var net by remember { mutableStateOf<NetAvailability?>(null) }
+    var shops by remember { mutableStateOf<List<ShopAvailability>?>(null) }
+    var shopsError by remember { mutableStateOf<UiError?>(null) }
+    var shopsAttempt by remember { mutableStateOf(0) }
+    var remembered by remember { mutableStateOf(barcode != null && graph.prefs.rememberedProduct(barcode) == urlKey) }
+    var pickRegion by remember { mutableStateOf(false) }
+    var printing by remember { mutableStateOf(false) }
+
+    LaunchedEffect(urlKey, attempt) {
+        error = null
+        try {
+            val loaded = graph.repo.detailsLoaded(urlKey)
+            product = loaded.value
+            savedAt = loaded.savedAt
+            loaded.value.let { p -> graph.prefs.addToHistory(HistoryItem(p.urlKey, p.name, p.article, p.images.firstOrNull())) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = if (e.isNetworkFailure()) {
+                UiError("Немає інтернету", "Немає мережі, а цей товар на телефоні ще не відкривали. Знайдіть його в залишках магазину або спробуйте з інтернетом.")
+            } else e.toUiError()
+        }
+    }
+    LaunchedEffect(product?.id) {
+        val p = product ?: return@LaunchedEffect
+        if (graph.auth.hasHighlights) highlights = optional { graph.auth.productHighlights(scanned ?: barcode, p.article) }.orEmpty()
+    }
+    // Залишки 1С: один запит за штрихкодом (без нього — за артикулом із сайту).
+    LaunchedEffect(product?.id) {
+        val p = product ?: return@LaunchedEffect
+        if (employee == null || !graph.stock.available) return@LaunchedEffect
+        val bc = scanned ?: barcode
+        net = optional { bc?.let { graph.stock.byBarcode(employee.shopId, it) } }
+            ?: p.article?.let { a -> optional { graph.stock.byArticle(employee.shopId, a) } }
+    }
+    LaunchedEffect(product?.id, region.code, shopsAttempt) {
+        val p = product ?: return@LaunchedEffect
+        shops = null; shopsError = null
+        try {
+            shops = graph.repo.shops(p.id, region.code)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            shopsError = e.toUiError()
+        }
+    }
+
+    val m = Mine.colors
+    val p = product
+    val url = Core.productUrl(p?.urlKey ?: urlKey, p?.urlSuffix ?: ".html")
+    val seesNetwork = employee != null && NetworkAvailability.seesNetwork(employee)
+    Box(Modifier.fillMaxSize().background(m.bg)) {
+        Column(if (embedded) Modifier.fillMaxSize() else Modifier.fillMaxSize().safeDrawingPadding()) {
+            // Верхня панель: «Назад», праворуч «Поділитися посиланням» і «Сканувати».
+            Row(Modifier.fillMaxWidth().background(m.bg).height(64.dp).padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (!embedded) ProductIconButton(Res.drawable.ic_redesign_chevron_left, "Назад", { nav.back() }, 24)
+                Spacer(Modifier.weight(1f))
+                ProductIconButton(Res.drawable.ic_redesign_external_link, "Поділитися посиланням", { shareText(listOfNotNull(p?.name, url).joinToString("\n")) })
+                if (!embedded) ProductIconButton(Res.drawable.ic_redesign_scan_barcode, "Сканувати", { nav.go(Screen.Scan) })
+            }
+            Box(Modifier.weight(1f)) {
+                when {
+                    p == null && error != null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        ErrorState(error!!, url) { attempt++ }
+                    }
+                    p == null -> ProductSkeleton()
+                    else -> LazyColumn(Modifier.fillMaxSize().background(m.bg), contentPadding = PaddingValues(bottom = 4.dp)) {
+                        item { OfflineBanner() }
+                        savedAt?.let { at ->
+                            item { Text("Збережена картка від ${formatDateTime(at)} — ціна й наявність на сайті могли змінитися.", Modifier.padding(16.dp), fontSize = 13.sp, color = m.textSecondary) }
+                        }
+                        item { ProductGallery(p.images, p.price?.discountPercent ?: 0.0, highlights.any { it.kind == "new" }) }
+                        item {
+                            Column(Modifier.fillMaxWidth().background(m.card).padding(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 16.dp)) {
+                                p.categories.lastOrNull()?.let { Text(it, Modifier.padding(bottom = 6.dp), fontSize = 12.sp, color = m.textTertiary) }
+                                Text(p.name, fontSize = 18.sp, lineHeight = 23.4.sp, fontWeight = FontWeight.SemiBold, color = m.text)
+                                ProductCodes(p.article, scanned ?: barcode ?: net?.barcode, net?.item?.code)
+                                ProductPrice(p)
+                                highlights.firstOrNull { it.kind == "promo" }?.let { promo ->
+                                    promoLines(promo.endsOn, promo.promoPrice, p.price?.finalPrice).forEach { line ->
+                                        Text(line, Modifier.padding(top = 4.dp), fontSize = 13.sp, color = if (line.startsWith("Акція ·")) m.onDanger else m.textSecondary)
+                                    }
+                                }
+                            }
+                            HorizontalDivider(color = m.line)
+                        }
+                        net?.own?.let { qty -> item { ProductOwnStock(qty) } } ?: item { SiteAvailability(p.stock) }
+                        if (seesNetwork) net?.let { av -> item { NetworkStores(av, employee!!.shop) } }
+                        if (barcode != null && !remembered) item {
+                            RememberCard(barcode, onYes = { graph.prefs.rememberBarcode(barcode, p.urlKey); remembered = true }, onNo = { remembered = true })
+                        }
+                        // Наявність в інших магазинах міста — лише тим, хто бачить залишки мережі.
+                        if (seesNetwork) {
+                            item {
+                                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Наявність за даними сайту", Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = m.textSecondary)
+                                    CityField(region.name) { pickRegion = true }
+                                }
+                            }
+                            shopsSection(shops, shopsError, employee!!.shop) { shopsAttempt++ }
+                        }
+                        if (p.description.isNotBlank()) item { ProductDescription(p.description) }
+                        item {
+                            Text(
+                                listOfNotNull("Ціна й опис — із сайту мережі.", net?.let { graph.stock.stamp(it.updatedAt) }?.let { "$it." }).joinToString(" "),
+                                Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp), fontSize = 12.sp, color = m.textTertiary,
+                            )
+                        }
+                    }
+                }
+            }
+            if (p != null) {
+                val cartCode = scanned ?: barcode ?: net?.barcode
+                ProductActions(onPrint = { printing = true }, onCart = {
+                    graph.cart.addProduct(p, cartCode, net)
+                    val units = graph.cart.lines.value.firstOrNull { it.urlKey == p.urlKey || it.barcode == cartCode }?.qty ?: 1
+                    scope.launch {
+                        snackbar.currentSnackbarData?.dismiss()
+                        snackbar.showSnackbar(cartMessage(units))
+                    }
+                })
+            }
+        }
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = 76.dp))
+    }
+    if (pickRegion) RegionPicker(region.code, onPick = { graph.prefs.setRegion(it); pickRegion = false }, onDismiss = { pickRegion = false })
+    val printed = product
+    if (printing && printed != null) {
+        PrintSheet(listOf(productTag(printed, net, scanned ?: barcode)), onDismiss = { printing = false }, onDone = { msg ->
+            scope.launch { snackbar.showSnackbar(msg) }
+        })
+    }
+}
+
+@Composable
+private fun ProductIconButton(icon: DrawableResource, label: String, onClick: () -> Unit, iconSize: Int = 20) {
+    IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
+        Icon(painterResource(icon), label, Modifier.size(iconSize.dp), tint = Mine.colors.textSecondary)
+    }
+}

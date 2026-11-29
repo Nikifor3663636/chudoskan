@@ -33,6 +33,11 @@ actual fun openUrl(url: String) {
     SharedAndroid.context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
 
+actual fun shareText(text: String) {
+    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+    SharedAndroid.context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+}
+
 actual val platformName: String = "Android"
 
 /** В Android-приложении свой сканер (CameraX + ML Kit); общий экран сюда пока не подключён. */

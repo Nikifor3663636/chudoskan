@@ -68,10 +68,13 @@ private val LowInk = Color(0xFFA35A00)
 
 /** Фон і колір цифри за рівнем залишку. */
 @Composable
-internal fun stockTone(level: StockLevel): Pair<Color, Color> = when (level) {
-    StockLevel.OK -> InStockGreen.copy(alpha = 0.14f) to InStockGreen
-    StockLevel.LOW -> LowInk.copy(alpha = 0.14f) to LowInk
-    StockLevel.NONE -> MaterialTheme.colorScheme.surfaceVariant to OutOfStockGrey
+internal fun stockTone(level: StockLevel): Pair<Color, Color> {
+    val m = Mine.colors
+    return when (level) {
+        StockLevel.OK -> m.successTint to m.success
+        StockLevel.LOW -> m.warningTint to m.warningText
+        StockLevel.NONE -> m.surface to m.textTertiary
+    }
 }
 
 internal suspend fun <T> optional(read: suspend () -> T): T? = try {

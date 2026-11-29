@@ -16,6 +16,9 @@ expect fun createHttpClient(): HttpClient
 /** Открыть ссылку в браузере. */
 expect fun openUrl(url: String)
 
+/** «Поділитися посиланням»: системне меню «Поділитися» (у Safari — меню iPhone). */
+expect fun shareText(text: String)
+
 /** Название платформы для User-Agent и экрана «Про застосунок». */
 expect val platformName: String
 

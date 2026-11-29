@@ -70,6 +70,11 @@ actual fun openUrl(url: String) {
     NSURL.URLWithString(url)?.let { UIApplication.sharedApplication.openURL(it, emptyMap<Any?, Any?>(), null) }
 }
 
+actual fun shareText(text: String) {
+    val sheet = platform.UIKit.UIActivityViewController(listOf(text), null)
+    UIApplication.sharedApplication.keyWindow?.rootViewController?.presentViewController(sheet, true, null)
+}
+
 actual val platformName: String = "iOS " + UIDevice.currentDevice.systemVersion
 
 /** Вид с превью камеры; слой растягиваем при каждом изменении размера. */
