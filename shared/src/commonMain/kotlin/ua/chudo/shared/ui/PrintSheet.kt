@@ -1,59 +1,104 @@
 package ua.chudo.shared.ui
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.painterResource
+import ua.chudo.shared.print.LabelItem
 import ua.chudo.shared.print.PriceFormat
 import ua.chudo.shared.print.PriceTag
 import ua.chudo.shared.print.Printers
 import ua.chudo.shared.print.ShopPrinter
 import ua.chudo.shared.print.Template
+import ua.chudo.shared.print.loadTagFonts
+import ua.chudo.shared.print.openSystemPrint
+import ua.chudo.shared.print.prepareSystemPrint
 import ua.chudo.shared.print.printTags
 import ua.chudo.shared.print.renderTags
-import ua.chudo.shared.print.prepareSystemPrint
-import ua.chudo.shared.print.openSystemPrint
+import ua.chudo.shared.print.sheetPreview
+import ua.chudo.shared.print.tagPreview
 import ua.chudo.shared.print.toItem
+import ua.chudo.shared.res.Res
+import ua.chudo.shared.res.ic_redesign_check
+import ua.chudo.shared.res.ic_redesign_eye
+import ua.chudo.shared.res.ic_redesign_laptop
+import ua.chudo.shared.res.ic_redesign_minus
+import ua.chudo.shared.res.ic_redesign_plus
+import ua.chudo.shared.res.ic_redesign_printer
+
+// Вікно друку — 1:1 з Android 3.3.28 (ui/print/PrintSheet.kt). Друк: Brother магазину по Wi-Fi (iPhone),
+// AirPrint через вікно друку (Safari), етикетки 40×24 — ПК магазину з Godex.
 
 /** Вибраний на цьому iPhone Brother (екран «Принтери»). */
 const val PREFERRED_PRINTER = "printer.a4"
 
-/** З iPhone — лише аркуші A4 на Brother (етикетки 40×24 друкує ПК магазину на Godex). */
+/** Аркуші A4 на Brother; етикетки 40×24 друкує ПК магазину на Godex. */
 val PhoneTemplates = listOf(Template.TAG_68x38, Template.BIG, Template.BIG_140x100)
+
+/** Жовтий папір акційного цінника, як на Android. */
+private val PromoPaper = Color(0xFFEEF26B)
 
 fun formatTitle(t: Template): String = when (t) {
     Template.LABEL_40x24 -> "Етикетка 40×24"
@@ -73,151 +118,6 @@ fun printButtonText(n: Int): String {
     return "Друкувати $n $w"
 }
 
-/** «Альбомна: 20 на аркуш». */
-fun orientationNote(t: Template, landscape: Boolean): String =
-    t.layout(landscape)?.let { "${if (landscape) "Альбомна" else "Книжна"}: ${it.perPage} на аркуш" }.orEmpty()
-
-/**
- * Вікно друку як на Android: формат, книжна/альбомна, акційний, кількість, принтер, «Друкувати N цінників».
- * Друкує на Brother магазину по Wi-Fi.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun PrintSheet(tags: List<PriceTag>, onDismiss: () -> Unit, onDone: (String) -> Unit = {}) {
-    val graph = LocalGraph.current
-    val employee = LocalEmployee.current
-    val scope = rememberCoroutineScope()
-    var format by remember { mutableStateOf(Template.TAG_68x38) }
-    var landscape by remember(format) { mutableStateOf(format.defaultLandscape) }
-    var promo by remember { mutableStateOf(true) }
-    var qty by remember { mutableIntStateOf(1) }
-    var printer by remember { mutableStateOf<ShopPrinter?>(null) }
-    var printerState by remember { mutableStateOf("Шукаємо принтер…") }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    val items = tags.map { it.toItem() }
-    val canPromo = items.any { it.canPromo }
-    val single = tags.size == 1
-
-    // Браузер (Safari на iPhone): друк через AirPrint — спершу готуємо аркуші, далі «Відкрити друк» з натискання.
-    val web = ua.chudo.shared.print.printsViaSystemDialog
-    var ready by remember(format, landscape, promo, qty) { mutableStateOf(false) }
-    // Godex магазину через ПК («ЧудоСкан Друк») — етикетки 40×24, як на Android.
-    var labelPrinter by remember { mutableStateOf<ShopPrinter?>(null) }
-    val labels = format == Template.LABEL_40x24
-    LaunchedEffect(employee?.shopId) {
-        val shop = employee?.shopId ?: return@LaunchedEffect
-        try {
-            val all = Printers.parse(graph.auth.restGet(Printers.path(shop)))
-            labelPrinter = Printers.forLabels(all)
-            if (web) { printerState = "Друк через AirPrint: у вікні друку оберіть Brother магазину"; return@LaunchedEffect }
-            printer = Printers.forPhone(all, graph.kv.get(PREFERRED_PRINTER))
-            printerState = printer?.let { "${it.title} · ${it.ip}" } ?: "Brother у мережі магазину не знайдено — попросіть адміна додати принтер"
-        } catch (e: CancellationException) { throw e } catch (_: Exception) {
-            printerState = "Не вдалося отримати принтери магазину"
-        }
-    }
-
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Друк цінника", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-            Text(
-                if (single) listOfNotNull(tags[0].name.ifBlank { null }, items[0].price?.let { "${PriceFormat.tag(it).first} ₴" }).joinToString(", ")
-                else "Товарів: ${tags.size} · кількість — для кожного",
-                fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
-            )
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                (listOfNotNull(Template.LABEL_40x24.takeIf { labelPrinter != null }) + PhoneTemplates).forEach { t -> AppFilterChip(format == t, { if (!busy) { format = t; error = null } }, { Text(formatTitle(t)) }) }
-            }
-            if (!labels) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                AppFilterChip(!landscape, { landscape = false }, { Text("Книжна") })
-                AppFilterChip(landscape, { landscape = true }, { Text("Альбомна") })
-                Text(orientationNote(format, landscape), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            if (canPromo && !labels) Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Акційний цінник", fontSize = 16.sp, fontWeight = FontWeight.Medium)
-                    Text("Стара ціна закреслена · жовтий папір", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Switch(promo, { promo = it }, enabled = !busy)
-            }
-            HorizontalDivider()
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Кількість", Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.Medium)
-                FilledTonalIconButton({ if (qty > 1) qty-- }, Modifier.size(48.dp), enabled = !busy && qty > 1) { Icon(Icons.Rounded.Remove, "Менше") }
-                Text("$qty", Modifier.width(48.dp), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-                FilledTonalIconButton({ if (qty < 99) qty++ }, Modifier.size(48.dp), enabled = !busy && qty < 99) { Icon(Icons.Rounded.Add, "Більше") }
-            }
-            HorizontalDivider()
-            Text(if (labels) labelPrinter?.let { "Godex через ПК магазину · ${it.title}" } ?: "" else printerState, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            error?.let { Text(it, fontSize = 15.sp, color = MaterialTheme.colorScheme.error) }
-            if (labels) AppButton(
-                onClick = {
-                    val lp = labelPrinter ?: return@AppButton
-                    val shop = employee?.shopId ?: return@AppButton
-                    busy = true; error = null
-                    scope.launch {
-                        try {
-                            ua.chudo.shared.print.printLabelsViaAgent(graph.auth, shop, lp, tags, qty)
-                            graph.logActivity(employee, ua.chudo.shared.data.ActivityKind.PRINT, "Надруковано", if (single) tags[0].name else "${tags.size} товарів")
-                            onDone("Надруковано")
-                            onDismiss()
-                        } catch (e: CancellationException) { throw e } catch (e: Exception) {
-                            error = e.message ?: "Не вдалося надрукувати"
-                        } finally { busy = false }
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(), enabled = !busy,
-            ) {
-                if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                else Text(if (error != null) "Спробувати ще" else labelButtonText(qty * tags.size), fontSize = 16.sp)
-            } else if (web) AppButton(
-                onClick = {
-                    if (ready) {
-                        // Вікно друку відкриваємо саме з натискання — інакше Safari його не покаже.
-                        openSystemPrint()
-                        graph.logActivity(employee, ua.chudo.shared.data.ActivityKind.PRINT, "Надруковано", if (single) tags[0].name else "${tags.size} товарів")
-                        onDone("Надруковано")
-                        return@AppButton
-                    }
-                    busy = true; error = null
-                    scope.launch {
-                        try {
-                            prepareSystemPrint(renderTags(tags, format, promo && canPromo, landscape, qty))
-                            ready = true
-                        } catch (e: CancellationException) { throw e } catch (e: Exception) {
-                            error = e.message ?: "Не вдалося підготувати цінники"
-                        } finally { busy = false }
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(), enabled = !busy,
-            ) {
-                if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                else Text(if (ready) "Відкрити друк (AirPrint)" else if (error != null) "Спробувати ще" else printButtonText(qty * tags.size), fontSize = 16.sp)
-            } else AppButton(
-                onClick = {
-                    val p = printer ?: return@AppButton
-                    busy = true; error = null
-                    scope.launch {
-                        try {
-                            printTags(p, tags, format, promo && canPromo, landscape, qty)
-                            graph.logActivity(employee, ua.chudo.shared.data.ActivityKind.PRINT, "Надруковано", if (single) tags[0].name else "${tags.size} товарів")
-                            onDone("Надруковано")
-                            onDismiss()
-                        } catch (e: CancellationException) { throw e } catch (e: Exception) {
-                            error = e.message ?: "Не вдалося надрукувати"
-                        } finally { busy = false }
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(), enabled = !busy && printer != null,
-            ) {
-                if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                else Text(if (error != null) "Спробувати ще" else printButtonText(qty * tags.size), fontSize = 16.sp)
-            }
-        }
-    }
-}
-
 /** «Друкувати 5 етикеток» — як на Android. */
 fun labelButtonText(n: Int): String {
     val w = when {
@@ -227,4 +127,397 @@ fun labelButtonText(n: Int): String {
         else -> "етикеток"
     }
     return "Друкувати $n $w"
+}
+
+/** «Альбомна: 20 на аркуш». */
+fun orientationNote(t: Template, landscape: Boolean): String =
+    t.layout(landscape)?.let { "${if (landscape) "Альбомна" else "Книжна"}: ${it.perPage} на аркуш" }.orEmpty()
+
+/** «20 на аркуші A4, альбомна · 1 аркуш». */
+fun sheetNote(capacity: Int, landscape: Boolean, pages: Int): String {
+    val word = when {
+        pages % 100 in 11..14 -> "аркушів"
+        pages % 10 == 1 -> "аркуш"
+        pages % 10 in 2..4 -> "аркуші"
+        else -> "аркушів"
+    }
+    return "$capacity на аркуші A4, ${if (landscape) "альбомна" else "книжна"} · $pages $word"
+}
+
+/** Підпис перемикача «Акційний цінник». */
+fun promoNote(oldPrice: String): String =
+    if (oldPrice.isBlank()) "Стара ціна буде закреслена · жовтий папір" else "Стара ціна $oldPrice ₴ закреслена · жовтий папір"
+
+/** Рядок принтера: назва (`null` — «Автоматично») і стан. */
+private data class PrinterLine(val model: String?, val status: String, val online: Boolean?)
+
+/**
+ * Вікно друку як на Android: формат, превʼю цінника, аркуш A4, акційний, кількість, принтер, «Друкувати N цінників».
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PrintSheet(tags: List<PriceTag>, onDismiss: () -> Unit, onDone: (String) -> Unit = {}) {
+    val graph = LocalGraph.current
+    val employee = LocalEmployee.current
+    val scope = rememberCoroutineScope()
+    val m = Mine.colors
+    var format by remember { mutableStateOf(Template.TAG_68x38) }
+    var landscape by remember(format) { mutableStateOf(format.defaultLandscape) }
+    var promo by remember { mutableStateOf(true) }
+    var qty by remember { mutableIntStateOf(1) }
+    var all by remember { mutableStateOf<List<ShopPrinter>?>(null) }
+    var printersFailed by remember { mutableStateOf(false) }
+    var preferred by remember { mutableStateOf(graph.kv.get(PREFERRED_PRINTER)) }
+    var choosing by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val items = tags.map { it.toItem() }
+    val first = items.first()
+    val canPromo = items.any { it.canPromo }
+    val single = tags.size == 1
+    val labels = format == Template.LABEL_40x24
+
+    // Браузер (Safari на iPhone): друк через AirPrint — спершу готуємо аркуші, далі «Відкрити друк» з натискання.
+    val web = ua.chudo.shared.print.printsViaSystemDialog
+    var ready by remember(format, landscape, promo, qty) { mutableStateOf(false) }
+    LaunchedEffect(employee?.shopId) {
+        val shop = employee?.shopId ?: return@LaunchedEffect
+        try {
+            all = Printers.parse(graph.auth.restGet(Printers.path(shop)))
+        } catch (e: CancellationException) { throw e } catch (_: Exception) {
+            printersFailed = true; all = emptyList()
+        }
+    }
+    val labelPrinter = all?.let(Printers::forLabels)
+    val printer = all?.let { Printers.forPhone(it, preferred) }
+    val line = when {
+        labels -> when {
+            all == null -> PrinterLine(null, "Шукаю принтер…", null)
+            labelPrinter == null -> PrinterLine(null, "Godex через ПК магазину не підключено", false)
+            else -> PrinterLine(labelPrinter.title, "через ПК магазину", true)
+        }
+        web -> PrinterLine("AirPrint", "у вікні друку оберіть Brother магазину", null)
+        all == null -> PrinterLine(null, "Шукаю принтер…", null)
+        printersFailed -> PrinterLine(null, "Не вдалося завантажити принтери", false)
+        printer == null -> PrinterLine(null, "Виберіть принтер", false)
+        else -> PrinterLine(printer.title, printer.ip, true)
+    }
+
+    fun logPrinted() {
+        graph.logActivity(employee, ua.chudo.shared.data.ActivityKind.PRINT, "Надруковано", if (single) tags[0].name else "${tags.size} товарів")
+        onDone("Надруковано")
+    }
+    fun print() {
+        if (busy) return
+        val withPromo = promo && canPromo && !labels
+        when {
+            labels -> {
+                val lp = labelPrinter ?: run { error = "Етикетки 40×24 друкує ПК магазину з Godex — його ще не підключено."; return }
+                val shop = employee?.shopId ?: return
+                busy = true; error = null
+                scope.launch {
+                    try {
+                        ua.chudo.shared.print.printLabelsViaAgent(graph.auth, shop, lp, tags, qty)
+                        logPrinted(); onDismiss()
+                    } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                        error = e.message ?: "Не вдалося надрукувати"
+                    } finally { busy = false }
+                }
+            }
+            web -> {
+                if (ready) {
+                    // Вікно друку відкриваємо саме з натискання — інакше Safari його не покаже.
+                    openSystemPrint()
+                    logPrinted()
+                    return
+                }
+                busy = true; error = null
+                scope.launch {
+                    try {
+                        prepareSystemPrint(renderTags(tags, format, withPromo, landscape, qty))
+                        ready = true
+                    } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                        error = e.message ?: "Не вдалося підготувати цінники"
+                    } finally { busy = false }
+                }
+            }
+            else -> {
+                val p = printer ?: run { error = "Принтер недоступний"; return }
+                busy = true; error = null
+                scope.launch {
+                    try {
+                        printTags(p, tags, format, withPromo, landscape, qty)
+                        logPrinted(); onDismiss()
+                    } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                        error = e.message ?: "Не вдалося надрукувати"
+                    } finally { busy = false }
+                }
+            }
+        }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = m.sheet, contentColor = m.text, shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp),
+    ) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+            Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp)) {
+                Text("Друк цінника", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = m.text)
+                Text(
+                    if (single) listOfNotNull(tags[0].name.ifBlank { null }, first.price?.let { "${PriceFormat.tag(it).first} ₴" }).joinToString(", ")
+                    else "Товарів: ${tags.size} · кількість — для кожного",
+                    Modifier.padding(top = 2.dp), fontSize = 14.sp, lineHeight = 21.sp, color = m.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Template.entries.forEach { t -> PrintChip(formatTitle(t), format == t, enabled = !busy) { format = t; error = null } }
+            }
+            Column(Modifier.padding(horizontal = 16.dp)) {
+                PrintPreview(items, format, qty, promo && canPromo && !labels, landscape)
+                if (!labels) Column(Modifier.padding(top = 8.dp)) { OrientationPicker(format, landscape) { if (!busy) landscape = it } }
+                val oldPrice = when {
+                    single && first.canPromo -> PriceFormat.tag(first.oldPrice!!).first
+                    !single && canPromo -> ""
+                    else -> null
+                }
+                if (oldPrice != null && !labels) {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Акційний цінник", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = m.text)
+                            Text(promoNote(oldPrice), fontSize = 13.sp, lineHeight = 19.5.sp, color = m.textTertiary)
+                        }
+                        Switch(
+                            promo, { promo = it }, enabled = !busy,
+                            colors = SwitchDefaults.colors(
+                                checkedTrackColor = m.text, checkedThumbColor = m.card, checkedBorderColor = m.text,
+                                uncheckedTrackColor = m.surface, uncheckedThumbColor = m.textSecondary, uncheckedBorderColor = m.outline,
+                            ),
+                        )
+                    }
+                    HorizontalDivider(color = m.line)
+                }
+                Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Кількість", Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = m.text)
+                    PrintCopies(qty, enabled = !busy) { qty = it }
+                }
+                HorizontalDivider(color = m.line)
+                PrinterStatusLine(line, enabled = !busy && !labels && !web) { choosing = true }
+                error?.let { Text(it, Modifier.padding(bottom = 8.dp), fontSize = 14.sp, lineHeight = 21.sp, color = m.warningText) }
+            }
+            HorizontalDivider(color = m.line)
+            Surface(
+                onClick = ::print, enabled = !busy,
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 28.dp).heightIn(min = ButtonHeight),
+                shape = RoundedCornerShape(50), color = if (busy) m.surface else m.accent, contentColor = if (busy) m.textSecondary else m.onAccent,
+            ) {
+                Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+                    if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = m.accent)
+                    else Icon(painterResource(Res.drawable.ic_redesign_printer), null, Modifier.size(20.dp))
+                    Text(
+                        when {
+                            busy -> "Друкуємо…"
+                            web && ready && !labels -> "Відкрити друк (AirPrint)"
+                            error != null -> "Спробувати ще"
+                            labels -> labelButtonText(qty * tags.size)
+                            else -> printButtonText(qty * tags.size)
+                        },
+                        fontSize = 16.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center,
+                    )
+                }
+            }
+        }
+    }
+    if (choosing) PrinterPicker(all, preferred, onDismiss = { choosing = false }) { id ->
+        preferred = id
+        graph.kv.put(PREFERRED_PRINTER, id)
+        error = null
+        choosing = false
+    }
+}
+
+@Composable
+private fun PrintChip(label: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val m = Mine.colors
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        Modifier.height(ChipHeight).clip(shape).background(if (selected) m.text else m.card).border(1.dp, if (selected) m.text else m.outline, shape)
+            .toggleable(selected, enabled = enabled, role = Role.Checkbox, onValueChange = { onClick() }).padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = if (selected) m.card else m.textSecondary)
+    }
+}
+
+@Composable
+private fun PrintCopies(quantity: Int, enabled: Boolean, onQty: (Int) -> Unit) {
+    val m = Mine.colors
+    val shape = RoundedCornerShape(12.dp)
+    Row(Modifier.height(ChipHeight).clip(shape).background(m.card).border(1.dp, m.outline, shape), verticalAlignment = Alignment.CenterVertically) {
+        PrintCopyButton(Res.drawable.ic_redesign_minus, "Менше", enabled && quantity > 1) { onQty(quantity - 1) }
+        Text(quantity.toString(), Modifier.widthIn(min = 36.dp), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = m.text, textAlign = TextAlign.Center)
+        PrintCopyButton(Res.drawable.ic_redesign_plus, "Більше", enabled && quantity < 99) { onQty(quantity + 1) }
+    }
+}
+
+@Composable
+private fun PrintCopyButton(icon: DrawableResource, label: String, enabled: Boolean, onClick: () -> Unit) {
+    val m = Mine.colors
+    IconButton(onClick, Modifier.size(44.dp), enabled = enabled) {
+        Icon(painterResource(icon), label, Modifier.size(20.dp), tint = if (enabled) m.text else m.textTertiary)
+    }
+}
+
+/** Цінник на смугастому тлі, «N на аркуші A4 · аркуші» і «Переглянути аркуш». */
+@Composable
+private fun PrintPreview(items: List<LabelItem>, format: Template, quantity: Int, promo: Boolean, landscape: Boolean) {
+    val m = Mine.colors
+    val capacity = format.layout(landscape)?.perPage
+    val filled = capacity?.let { minOf(items.size * quantity, it) }
+    val pages = capacity?.let { (items.size * quantity + it - 1) / it }
+    var showSheet by remember { mutableStateOf(false) }
+    val first = items.firstOrNull() ?: return
+    val label by produceState<ImageBitmap?>(null, first, format, promo) {
+        value = optional { tagPreview(first, format, promo, loadTagFonts())?.let(::monoBitmap) }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Surface(shape = RoundedCornerShape(12.dp), color = m.surface, border = BorderStroke(1.dp, m.line)) {
+            val stripes = m.card
+            Box(
+                Modifier.fillMaxWidth().heightIn(min = 150.dp).drawBehind {
+                    val step = 16.dp.toPx()
+                    var x = -size.height
+                    while (x < size.width) {
+                        drawLine(stripes, Offset(x, size.height), Offset(x + size.height, 0f), 8.dp.toPx())
+                        x += step
+                    }
+                }.padding(18.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                label?.let { bitmap ->
+                    Image(
+                        bitmap, "Попередній перегляд цінника",
+                        Modifier.fillMaxWidth().heightIn(max = 260.dp).background(if (promo) PromoPaper else Color.White),
+                    )
+                } ?: CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp, color = m.accent)
+            }
+        }
+        if (capacity != null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(sheetNote(capacity, landscape, pages ?: 1), Modifier.weight(1f), fontSize = 13.sp, color = m.textSecondary)
+            TextButton(onClick = { showSheet = true }) {
+                Icon(painterResource(Res.drawable.ic_redesign_eye), null, Modifier.size(16.dp), tint = m.link)
+                Spacer(Modifier.width(6.dp))
+                Text("Переглянути аркуш", color = m.link)
+            }
+        }
+    }
+    if (showSheet && capacity != null && filled != null) {
+        val sheet by produceState<ImageBitmap?>(null, items, format, quantity, promo, landscape) {
+            value = optional {
+                val cells = List(filled) { index -> items[index / quantity] }
+                sheetPreview(cells, format, promo, landscape, loadTagFonts())?.let(::monoBitmap)
+            }
+        }
+        AlertDialog(
+            onDismissRequest = { showSheet = false },
+            title = { Text("Аркуш A4") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("${if (landscape) "Альбомна" else "Книжкова"} · $capacity місць · $filled заповнено", color = m.textSecondary)
+                    sheet?.let { Image(it, "Розкладка цінників на першому аркуші", Modifier.fillMaxWidth().background(Color.White)) }
+                        ?: CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp, color = m.accent)
+                    Text("Порожні місця не друкуються.", fontSize = 13.sp, color = m.textSecondary)
+                }
+            },
+            confirmButton = { TextButton(onClick = { showSheet = false }) { Text("Закрити") } },
+        )
+    }
+}
+
+/** «Книжна / Альбомна» для A4-шаблону. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun OrientationPicker(t: Template, landscape: Boolean, onChange: (Boolean) -> Unit) {
+    val m = Mine.colors
+    Column {
+        Text("Аркуш A4", Modifier.padding(bottom = 8.dp), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = m.textSecondary)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            PrintChip("Книжна", !landscape, enabled = true) { onChange(false) }
+            PrintChip("Альбомна", landscape, enabled = true) { onChange(true) }
+        }
+        Text(orientationNote(t, landscape), Modifier.padding(top = 6.dp), fontSize = 13.sp, color = m.textSecondary)
+    }
+}
+
+/** Рядок принтера зі станом і «Змінити». */
+@Composable
+private fun PrinterStatusLine(p: PrinterLine, enabled: Boolean, onClick: () -> Unit) {
+    val m = Mine.colors
+    Row(
+        Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick).padding(vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(Res.drawable.ic_redesign_printer), null, Modifier.size(20.dp), tint = m.textSecondary)
+        Column(Modifier.weight(1f)) {
+            Text(p.model ?: "Автоматично", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = m.text)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(8.dp).background(when (p.online) { true -> m.success; false -> m.warning; null -> m.outline }, CircleShape))
+                Text(p.status, fontSize = 13.sp, color = m.textTertiary)
+            }
+        }
+        if (enabled) Text("Змінити", fontSize = 14.sp, color = m.textTertiary)
+    }
+}
+
+/** «Принтер · А4»: «Автоматично» або Brother магазину; вибір запам’ятається на цьому телефоні. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PrinterPicker(all: List<ShopPrinter>?, preferred: String?, onDismiss: () -> Unit, onSelect: (String) -> Unit) {
+    val m = Mine.colors
+    val printers = all?.filter { it.phonePrintable }
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = m.sheet, contentColor = m.text, shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)) {
+        LazyColumn(Modifier.fillMaxWidth()) {
+            item {
+                Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
+                    Text("Принтер · А4", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Вибір запам’ятається на цьому телефоні.", fontSize = 14.sp, color = m.textSecondary)
+                }
+                HorizontalDivider(color = m.line)
+                PrinterChoice("Автоматично", null, Res.drawable.ic_redesign_printer, preferred == null || preferred == "auto") { onSelect("auto") }
+            }
+            if (printers == null) item {
+                Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(Modifier.size(24.dp), color = m.accent, strokeWidth = 2.dp)
+                }
+            }
+            items(printers.orEmpty(), key = { it.id }) { p ->
+                PrinterChoice(p.title, listOf(p.model, p.ip).filter(String::isNotBlank).joinToString(" · "), if (p.viaAgent) Res.drawable.ic_redesign_laptop else Res.drawable.ic_redesign_printer, preferred == p.id) { onSelect(p.id) }
+            }
+            if (printers?.isEmpty() == true) item { Text("Принтерів цього формату не знайдено", Modifier.padding(16.dp), color = m.textSecondary) }
+            item {
+                Row(Modifier.fillMaxWidth().padding(start = 8.dp, top = 10.dp, end = 8.dp, bottom = 16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    TextButton(onClick = onDismiss) { Text("Назад", color = m.textSecondary) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PrinterChoice(title: String, detail: String?, icon: DrawableResource, selected: Boolean, onClick: () -> Unit) {
+    val m = Mine.colors
+    Row(
+        Modifier.fillMaxWidth().background(m.card).clickable(onClick = onClick).heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(icon), null, Modifier.size(20.dp), tint = m.textSecondary)
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = m.text)
+            detail?.let { Text(it, fontSize = 13.sp, color = m.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        }
+        if (selected) Icon(painterResource(Res.drawable.ic_redesign_check), "Вибрано", Modifier.size(20.dp), tint = m.text)
+    }
+    HorizontalDivider(color = m.line)
 }
