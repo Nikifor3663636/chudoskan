@@ -358,15 +358,15 @@ private fun SearchResults(result: LookupResult.Many, nav: Navigator) {
         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             LazyColumn(
                 modifier = if (split) Modifier.weight(0.42f) else Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                item { Text("Знайдено ${result.items.size}", style = MaterialTheme.typography.titleMedium) }
-                viaNote(result.via)?.let { note ->
-                    item { Text(note, style = MaterialTheme.typography.bodySmall) }
+                // Як на Android: «12 товарів», підказка, далі рядки на всю ширину.
+                item {
+                    Text(goodsCount(result.items.size), Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    viaNote(result.via)?.let { note -> Text(note, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp), style = MaterialTheme.typography.bodySmall) }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
                 items(result.items, key = { it.id }) { product ->
-                    ProductCard(product) {
+                    ResultRow(product, selected = split && product.urlKey == selected) {
                         if (split) selected = product.urlKey
                         else nav.go(Screen.Product(product.urlKey, barcode))
                     }

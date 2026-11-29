@@ -19,3 +19,11 @@ class ProductPartsTest {
 
     @Test fun emptyCodesSkipped() = assertEquals(listOf("5702016911114"), productCodes("", "5702016911114", null))
 }
+
+class GoodsCountTest {
+    @org.junit.Test fun plurals() {
+        org.junit.Assert.assertEquals("1 товар", ua.chudo.shared.ui.goodsCount(1))
+        org.junit.Assert.assertEquals("3 товари", ua.chudo.shared.ui.goodsCount(3))
+        org.junit.Assert.assertEquals("12 товарів", ua.chudo.shared.ui.goodsCount(12))
+    }
+}

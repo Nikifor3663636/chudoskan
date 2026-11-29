@@ -1,6 +1,9 @@
 package ua.chudo.shared.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -152,3 +155,49 @@ internal fun ProductDescription(text: String) {
         }
     }
 }
+
+/** «12 товарів» — заголовок списку результатів, як на Android. */
+fun goodsCount(n: Int): String = "$n " + when {
+    n % 100 in 11..14 -> "товарів"
+    n % 10 == 1 -> "товар"
+    n % 10 in 2..4 -> "товари"
+    else -> "товарів"
+}
+
+/** Рядок результату пошуку як на Android: фото 48 dp, назва, «арт.», ціна, наявність на сайті. */
+@Composable
+internal fun ResultRow(item: ua.chudo.shared.core.ProductSummary, selected: Boolean, onClick: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().background(if (selected) c.surfaceVariant else c.surface)
+            .clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val shape = RoundedCornerShape(12.dp)
+        Box(Modifier.size(48.dp).clip(shape).background(c.surfaceVariant).border(1.dp, c.outlineVariant, shape), contentAlignment = Alignment.Center) {
+            if (item.image.isNullOrBlank()) Icon(painterResource(Res.drawable.ic_redesign_package), null, Modifier.size(22.dp), tint = c.onSurfaceVariant)
+            else AsyncImage(item.image, null, Modifier.fillMaxSize().background(Color.White), contentScale = ContentScale.Fit)
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(item.name, fontSize = 15.sp, lineHeight = 19.5.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            item.article?.takeIf { it.isNotBlank() }?.let { Text("арт. $it", fontSize = 13.sp, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        }
+        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            item.price?.let { Text(productPrice(it.finalPrice), style = PriceStyle.copy(fontSize = 16.sp)) }
+            val price = item.price
+            if (price != null && price.regularPrice > price.finalPrice + 0.001) {
+                Text(productPrice(price.regularPrice), fontSize = 13.sp, color = c.onSurfaceVariant, textDecoration = TextDecoration.LineThrough)
+            }
+            val available = item.stock == StockStatus.IN_STOCK
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Box(Modifier.size(8.dp).background(if (available) InStockGreen else c.outline, CircleShape))
+                Text(
+                    when (item.stock) { StockStatus.IN_STOCK -> "Є на сайті"; StockStatus.OUT_OF_STOCK -> "Немає на сайті"; StockStatus.UNKNOWN -> "Невідомо" },
+                    fontSize = 13.sp, color = if (available) InStockGreen else c.onSurfaceVariant,
+                )
+            }
+        }
+    }
+    HorizontalDivider(color = c.outlineVariant)
+}
+
