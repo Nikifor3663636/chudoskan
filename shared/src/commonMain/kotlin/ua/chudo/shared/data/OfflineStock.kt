@@ -8,6 +8,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonArray
@@ -55,11 +57,13 @@ class OfflineStock(private val auth: AuthRepository, private val store: TextStor
         val rows = mutableListOf<OfflineItem>()
         var after = ""
         while (true) {
-            val page = parseStockPage(auth.restGet(stockPagePath(code, after)), code)
+            val page = parseStockPage(auth.restRpc("stock_offline_page", stockPageParams(code, after)), code)
             rows += page
             if (page.size < PAGE) break
             after = page.last().barcode
         }
+        // Порожня копія — помилка, а не «офлайн працює»: не зберігаємо «0 товарів».
+        check(rows.isNotEmpty()) { "У залишках магазину ЧО $code немає товарів — копію не збережено." }
         check(reportDate() == updatedAt) { "Залишки змінилися під час завантаження. Спробуйте ще раз." }
         val snapshot = OfflineSnapshot(shopId, code, updatedAt, now(), rows)
         store.put(key(shopId), json.encodeToString(OfflineSnapshot.serializer(), snapshot))
@@ -106,10 +110,13 @@ class OfflineStock(private val auth: AuthRepository, private val store: TextStor
         const val PAGE = 1000
         const val REFRESH_MS = 6L * 60 * 60 * 1000
 
-        /** Товари з залишком у магазині [code], після штрихкоду [after], по штрихкоду. */
-        fun stockPagePath(code: String, after: String): String =
-            "stock?select=barcode,name,article,code,q&q-%3E%3E$code=gt.0&order=barcode.asc&limit=$PAGE" +
-                if (after.isEmpty()) "" else "&barcode=gt.${after.encodeURLParameter()}"
+        /**
+         * Товари з залишком у магазині [code], після штрихкоду [after] — функцією `stock_offline_page`.
+         * Фільтр PostgREST «q->>22» сприймав код магазину як індекс масиву й давав 0 товарів.
+         */
+        fun stockPageParams(code: String, after: String): JsonObject = buildJsonObject {
+            put("p_code", code); put("p_after", after); put("p_limit", PAGE)
+        }
 
         /** Рядки PostgREST → рядки знімка з кількістю лише свого магазину. */
         fun parseStockPage(body: String, code: String): List<OfflineItem> =

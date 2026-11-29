@@ -57,8 +57,9 @@ class OfflineTest {
             listOf(OfflineItem("1", "Лялька", "A1", "BOC1", 4.0), OfflineItem("2", "М'яч", "", "", 0.0)),
             OfflineStock.parseStockPage(body, "22"),
         )
-        assertEquals("stock?select=barcode,name,article,code,q&q-%3E%3E22=gt.0&order=barcode.asc&limit=1000", OfflineStock.stockPagePath("22", ""))
-        assertTrue(OfflineStock.stockPagePath("22", "48 2").endsWith("&barcode=gt.48%202"))
+        // Функція stock_offline_page, а не фільтр «q->>22» (його PostgREST читав як індекс масиву → 0 товарів).
+        assertEquals("""{"p_code":"22","p_after":"","p_limit":1000}""", OfflineStock.stockPageParams("22", "").toString())
+        assertEquals("48 2", OfflineStock.stockPageParams("22", "48 2")["p_after"].toString().trim('"'))
     }
 
     @Test fun cachedProfileOnlyForSameApprovedUser() {
