@@ -55,6 +55,7 @@ import kotlin.math.PI
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlinx.coroutines.launch
 import kotlin.time.TimeSource
 
 // ---------- Сигнал скану: той самий «пік», що на Android ----------
@@ -109,7 +110,14 @@ class ScanGate(private val gapMs: Long = 800) {
 }
 
 /** Режими сканера — перемикаються на місці, без нового екрана (як на Android). */
-enum class ScanTab(val title: String) { PRODUCT("Товар"), CART("У кошик") }
+enum class ScanTab(val title: String) { PRODUCT("Товар"), CART("У кошик"), PRICE("Цінник") }
+
+/** Що сказати після скану в режимі «Цінник» — як на Android. */
+fun tagScanStatus(name: String?, barcode: String, already: Boolean): String = when {
+    name == null -> "Немає в 1С: $barcode"
+    already -> "Уже в цінниках: $barcode"
+    else -> "До цінників: $name"
+}
 
 private val CameraInk = Color(0xFF14161A)
 
@@ -128,6 +136,9 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
     var error by remember { mutableStateOf<String?>(null) }
     val lines by graph.cart.lines.collectAsState()
     val options by graph.prefs.scanner.collectAsState()
+    val tags by graph.tags.items.collectAsState()
+    var tagStatus by remember { mutableStateOf<String?>(null) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val gate = remember { ScanGate() }
     val clock = remember { TimeSource.Monotonic.markNow() }
     val currentTab by rememberUpdatedState(tab)
@@ -142,6 +153,20 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
                 scanSignal(options.sound, options.vibrate)
                 graph.cart.add(value)
                 cartStatus = "Додано: $value"
+            }
+            ScanTab.PRICE -> if (gate.accept(value, clock.elapsedNow().inWholeMilliseconds)) {
+                scanSignal(options.sound, options.vibrate)
+                if (graph.tags.contains(value)) { tagStatus = tagScanStatus(value, value, already = true); return }
+                tagStatus = "Шукаю $value…"
+                scope.launch {
+                    // Дані 1С: збережені на телефоні залишки, далі мережа.
+                    val off = graph.offlineStock.snapshot.value?.byBarcode(value)
+                    val c = off?.let { TagCandidate(it.barcode, it.name, it.code, it.article) }
+                        ?: employee.let { e -> optional { graph.stock.byBarcode(e.shopId, value) } }
+                            ?.let { TagCandidate(it.barcode, it.item.name, it.item.code, it.item.article) }
+                    c?.let(graph.tags::add)
+                    tagStatus = tagScanStatus(c?.name?.ifBlank { value }, value, already = false)
+                }
             }
         }
     }
@@ -208,12 +233,19 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
                     Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    val hint = error ?: if (tab == ScanTab.CART) cartStatus ?: "Скануйте товари підряд" else "Наведіть на штрихкод — скан спрацює сам"
+                    val hint = error ?: when (tab) {
+                        ScanTab.CART -> cartStatus ?: "Скануйте товари підряд"
+                        ScanTab.PRICE -> tagStatus ?: "Скануйте товари підряд — потім «Цінники»"
+                        ScanTab.PRODUCT -> "Наведіть на штрихкод — скан спрацює сам"
+                    }
                     Text(hint, Modifier.padding(bottom = 12.dp), color = Color.White, fontSize = 16.sp, textAlign = TextAlign.Center, maxLines = 2)
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         CameraAction("Ввести код", Modifier.weight(1f)) { manual = true }
-                        if (tab == ScanTab.CART) CameraAction("Кошик · ${Cart.units(lines)}", Modifier.weight(1f), light = true) { nav.replace(Screen.Cart) }
-                        else CameraAction("Пошук", Modifier.weight(1f)) { nav.replace(Screen.Results("")) }
+                        when (tab) {
+                            ScanTab.CART -> CameraAction("Кошик · ${Cart.units(lines)}", Modifier.weight(1f), light = true) { nav.replace(Screen.Cart) }
+                            ScanTab.PRICE -> CameraAction("Цінники · ${tags.size}", Modifier.weight(1f), light = true) { nav.replace(Screen.Labels) }
+                            ScanTab.PRODUCT -> CameraAction("Пошук", Modifier.weight(1f)) { nav.replace(Screen.Results("")) }
+                        }
                     }
                 }
             }

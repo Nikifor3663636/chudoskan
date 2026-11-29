@@ -440,6 +440,7 @@ fun ProductScreen(urlKey: String, barcode: String?, nav: Navigator, scanned: Str
     }
     val employee = LocalEmployee.current
     var net by remember { mutableStateOf<ua.chudo.shared.data.NetAvailability?>(null) }
+    var printing by remember { mutableStateOf(false) }
     // Залишки 1С: один запит за штрихкодом (без нього — за артикулом із сайту).
     LaunchedEffect(product?.id) {
         val p = product ?: return@LaunchedEffect
@@ -483,6 +484,10 @@ fun ProductScreen(urlKey: String, barcode: String?, nav: Navigator, scanned: Str
                         PriceLine(p.price, big = true)
                         StockBadge(p.stock)
                     }
+                }
+                // «Цінник» — як на Android: ціна й назва з сайту, штрихкод, код і артикул з 1С.
+                item {
+                    AppButton(onClick = { printing = true }, modifier = Modifier.fillMaxWidth()) { Text("Цінник", fontSize = 17.sp) }
                 }
                 if (p.images.isNotEmpty()) item {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -536,7 +541,17 @@ fun ProductScreen(urlKey: String, barcode: String?, nav: Navigator, scanned: Str
         }
     }
     if (pickRegion) RegionPicker(region.code, onPick = { graph.prefs.setRegion(it); pickRegion = false }, onDismiss = { pickRegion = false })
+    val printed = product
+    if (printing && printed != null) PrintSheet(listOf(productTag(printed, net, scanned ?: barcode)), onDismiss = { printing = false })
 }
+
+/** Дані цінника з картки: сайт (назва, ціна) + 1С (штрихкод, код, артикул) — як TagData на Android. */
+fun productTag(p: ProductDetails, net: ua.chudo.shared.data.NetAvailability?, barcode: String?): ua.chudo.shared.print.PriceTag =
+    ua.chudo.shared.print.TagData.merge(
+        ua.chudo.shared.print.TagData.Site(p.name, p.article, p.price?.finalPrice, p.price?.regularPrice),
+        net?.let { ua.chudo.shared.print.TagData.OneC(it.barcode, it.item.name, it.item.code, it.item.article) },
+        barcode,
+    )
 
 // ---------- Профиль ----------
 
