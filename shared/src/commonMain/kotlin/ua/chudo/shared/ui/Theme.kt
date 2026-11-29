@@ -110,7 +110,8 @@ private fun appTypography(): Typography {
         bodyLarge = TextStyle(fontFamily = plexSans, fontFeatureSettings = "tnum", fontSize = 16.sp, lineHeight = 24.sp),
         bodyMedium = TextStyle(fontFamily = plexSans, fontFeatureSettings = "tnum", fontSize = 15.sp, lineHeight = 22.5.sp),
         bodySmall = TextStyle(fontFamily = plexSans, fontFeatureSettings = "tnum", fontSize = 13.sp, lineHeight = 19.5.sp),
-        labelLarge = TextStyle(fontFamily = plexSans, fontFeatureSettings = "tnum", fontSize = 15.sp, fontWeight = FontWeight.Medium),
+        // Підписи кнопок — 16 sp, як на Android.
+        labelLarge = TextStyle(fontFamily = plexSans, fontFeatureSettings = "tnum", fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium),
         labelMedium = TextStyle(fontFamily = plexSans, fontFeatureSettings = "tnum", fontSize = 13.sp, fontWeight = FontWeight.Medium),
         labelSmall = TextStyle(fontFamily = plexSans, fontFeatureSettings = "tnum", fontSize = 13.sp),
     )

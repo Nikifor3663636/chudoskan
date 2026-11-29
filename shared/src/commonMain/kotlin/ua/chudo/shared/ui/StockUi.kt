@@ -189,10 +189,10 @@ internal fun NetworkAvailabilityContent(cities: List<NetCity>?, title: String, o
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             cities.forEach { c ->
-                FilterChip(
+                AppFilterChip(
                     selected = c.name == city?.name, onClick = { picked = c.name },
                     label = { Text("${c.name} · ${qtyText(c.total)}", fontSize = 15.sp) },
-                    modifier = Modifier.height(40.dp),
+                    
                 )
             }
         }
@@ -306,19 +306,19 @@ private fun ScanResultContent(code: String, summary: ScanSummary?, employee: Emp
         }
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             val urlKey = s.urlKey
-            if (urlKey != null) OutlinedButton(
+            if (urlKey != null) AppOutlinedButton(
                 onClick = { nav.go(Screen.Product(urlKey, null, code)) }, modifier = Modifier.fillMaxWidth().height(56.dp),
             ) { Text("Картка товару", fontSize = 17.sp) }
-            else OutlinedButton(
+            else AppOutlinedButton(
                 onClick = { nav.go(Screen.Results(s.article ?: code)) }, modifier = Modifier.fillMaxWidth().height(56.dp),
             ) { Text("Шукати", fontSize = 17.sp) }
-            if (urlKey == null && s.net == null) OutlinedButton(
+            if (urlKey == null && s.net == null) AppOutlinedButton(
                 onClick = { openUrl(Core.siteSearchUrl(code)) }, modifier = Modifier.fillMaxWidth().height(56.dp),
             ) { Text("Шукати на сайті", fontSize = 17.sp) }
-            OutlinedButton(
+            AppOutlinedButton(
                 onClick = { graph.cart.add(code); nav.replace(Screen.Cart) }, modifier = Modifier.fillMaxWidth().height(56.dp),
             ) { Text("У кошик покупця", fontSize = 17.sp) }
-            Button(onClick = { nav.replace(Screen.Scan) }, modifier = Modifier.fillMaxWidth().height(56.dp)) {
+            AppButton(onClick = { nav.replace(Screen.Scan) }, modifier = Modifier.fillMaxWidth().height(56.dp)) {
                 Text("Сканувати далі", fontSize = 17.sp)
             }
         }

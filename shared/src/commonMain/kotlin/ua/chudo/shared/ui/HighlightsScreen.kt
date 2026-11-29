@@ -87,8 +87,8 @@ internal fun HighlightsScreen(nav: Navigator, initial: String = "new") {
 
     val tabs: @Composable () -> Unit = {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(kind == "new", { kind = "new"; offset = 0 }, { Text("Новинки") })
-            FilterChip(kind == "promo", { kind = "promo"; offset = 0 }, { Text("Акції") })
+            AppFilterChip(kind == "new", { kind = "new"; offset = 0 }, { Text("Новинки") })
+            AppFilterChip(kind == "promo", { kind = "promo"; offset = 0 }, { Text("Акції") })
         }
     }
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {

@@ -103,7 +103,7 @@ private fun SectionTitle(text: String) {
 private fun Retry(message: String, onRetry: () -> Unit) {
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Button(onClick = onRetry) { Text("Повторити") }
+        AppButton(onClick = onRetry) { Text("Повторити") }
     }
 }
 

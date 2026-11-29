@@ -228,7 +228,7 @@ fun ScanScreen(nav: Navigator, onCode: ((String) -> Unit)? = null) {
             Spacer(Modifier.weight(1f))
             Text(error ?: "Наведи рамку на штрихкод", color = Color.White, style = MaterialTheme.typography.titleMedium, modifier = Modifier.align(Alignment.CenterHorizontally))
             Spacer(Modifier.height(12.dp))
-            Button(onClick = { nav.back() }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("Ввести вручну") }
+            AppButton(onClick = { nav.back() }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("Ввести вручну") }
         }
     }
 }
@@ -374,7 +374,7 @@ private fun Message(icon: androidx.compose.ui.graphics.vector.ImageVector, title
         Spacer(Modifier.height(8.dp))
         Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(16.dp))
-        Button(onClick = action.second) { Text(action.first) }
+        AppButton(onClick = action.second) { Text(action.first) }
     }
 }
 
@@ -481,12 +481,12 @@ fun ProductScreen(urlKey: String, barcode: String?, nav: Navigator, scanned: Str
                 }
                 if (barcode != null) item {
                     if (remembered) Text("Штрихкод $barcode прив'язано до цього товару ✓", color = InStockGreen, style = MaterialTheme.typography.bodySmall)
-                    else OutlinedButton(onClick = { graph.prefs.rememberBarcode(barcode, p.urlKey); remembered = true }) { Text("Запам'ятати штрихкод $barcode") }
+                    else AppOutlinedButton(onClick = { graph.prefs.rememberBarcode(barcode, p.urlKey); remembered = true }) { Text("Запам'ятати штрихкод $barcode") }
                 }
                 item {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Наявність у магазинах", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                        AssistChip(onClick = { pickRegion = true }, label = { Text(region.name) }, leadingIcon = { Icon(Icons.Rounded.LocationOn, null, Modifier.size(18.dp)) })
+                        AppAssistChip(onClick = { pickRegion = true }, label = { Text(region.name) }, leadingIcon = { Icon(Icons.Rounded.LocationOn, null, Modifier.size(18.dp)) })
                     }
                 }
                 val list = shops
@@ -551,7 +551,7 @@ fun ProfileScreen(employee: Employee, nav: Navigator) {
         Text("Магазин змінює адміністратор.", Modifier.padding(start = 4.dp, top = 6.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if ((employee.admin || employee.superAdmin) && graph.auth.isSupabase) {
             Spacer(Modifier.height(16.dp))
-            Button(onClick = { nav.go(Screen.MyShop) }, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("Мій магазин", fontSize = 17.sp) }
+            AppButton(onClick = { nav.go(Screen.MyShop) }, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("Мій магазин", fontSize = 17.sp) }
         }
         Spacer(Modifier.height(16.dp))
         OfflineStockSection(employee.shopId)
@@ -559,7 +559,7 @@ fun ProfileScreen(employee: Employee, nav: Navigator) {
         Text("Тема оформлення", style = MaterialTheme.typography.titleMedium)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(ThemePreference.entries) { option ->
-                FilterChip(selected = theme == option, onClick = { graph.prefs.setTheme(option) }, label = { Text(option.title) })
+                AppFilterChip(selected = theme == option, onClick = { graph.prefs.setTheme(option) }, label = { Text(option.title) })
             }
         }
         Spacer(Modifier.height(16.dp))
