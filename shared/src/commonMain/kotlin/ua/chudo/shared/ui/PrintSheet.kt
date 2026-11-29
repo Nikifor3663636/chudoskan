@@ -44,6 +44,9 @@ import ua.chudo.shared.print.Printers
 import ua.chudo.shared.print.ShopPrinter
 import ua.chudo.shared.print.Template
 import ua.chudo.shared.print.printTags
+import ua.chudo.shared.print.renderTags
+import ua.chudo.shared.print.prepareSystemPrint
+import ua.chudo.shared.print.openSystemPrint
 import ua.chudo.shared.print.toItem
 
 /** Вибраний на цьому iPhone Brother (екран «Принтери»). */
@@ -96,7 +99,11 @@ fun PrintSheet(tags: List<PriceTag>, onDismiss: () -> Unit, onDone: (String) -> 
     val canPromo = items.any { it.canPromo }
     val single = tags.size == 1
 
+    // Браузер (Safari на iPhone): друк через AirPrint — спершу готуємо аркуші, далі «Відкрити друк» з натискання.
+    val web = ua.chudo.shared.print.printsViaSystemDialog
+    var ready by remember(format, landscape, promo, qty) { mutableStateOf(false) }
     LaunchedEffect(employee?.shopId) {
+        if (web) { printerState = "Друк через AirPrint: у вікні друку оберіть Brother магазину"; return@LaunchedEffect }
         val shop = employee?.shopId ?: return@LaunchedEffect
         try {
             printer = Printers.forPhone(Printers.parse(graph.auth.restGet(Printers.path(shop))), graph.kv.get(PREFERRED_PRINTER))
@@ -139,7 +146,30 @@ fun PrintSheet(tags: List<PriceTag>, onDismiss: () -> Unit, onDone: (String) -> 
             HorizontalDivider()
             Text(printerState, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             error?.let { Text(it, fontSize = 15.sp, color = MaterialTheme.colorScheme.error) }
-            AppButton(
+            if (web) AppButton(
+                onClick = {
+                    if (ready) {
+                        // Вікно друку відкриваємо саме з натискання — інакше Safari його не покаже.
+                        openSystemPrint()
+                        graph.logActivity(employee, ua.chudo.shared.data.ActivityKind.PRINT, "Надруковано", if (single) tags[0].name else "${tags.size} товарів")
+                        onDone("Надруковано")
+                        return@AppButton
+                    }
+                    busy = true; error = null
+                    scope.launch {
+                        try {
+                            prepareSystemPrint(renderTags(tags, format, promo && canPromo, landscape, qty))
+                            ready = true
+                        } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                            error = e.message ?: "Не вдалося підготувати цінники"
+                        } finally { busy = false }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(), enabled = !busy,
+            ) {
+                if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                else Text(if (ready) "Відкрити друк (AirPrint)" else if (error != null) "Спробувати ще" else printButtonText(qty * tags.size), fontSize = 16.sp)
+            } else AppButton(
                 onClick = {
                     val p = printer ?: return@AppButton
                     busy = true; error = null

@@ -71,6 +71,11 @@ fun PrintersScreen(employee: Employee, nav: Navigator) {
     val active = printers?.let { Printers.forPhone(it, preferred) }
     Column(Modifier.fillMaxSize().background(c.background).safeDrawingPadding()) {
         TopBar("Принтери", onBack = { nav.back() })
+        // Браузер (Safari на iPhone): друк лише через AirPrint — Brother обирають у вікні друку.
+        if (ua.chudo.shared.print.printsViaSystemDialog) {
+            Text("У браузері цінники друкуються через AirPrint: натисніть «Друкувати», далі «Відкрити друк» і оберіть Brother магазину. Телефон має бути в Wi-Fi магазину.", Modifier.padding(16.dp), fontSize = 16.sp)
+            return@Column
+        }
         val list = printers
         when {
             list == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }

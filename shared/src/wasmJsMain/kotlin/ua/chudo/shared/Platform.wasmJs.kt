@@ -1,5 +1,8 @@
 package ua.chudo.shared
 
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -77,8 +80,25 @@ private external fun scanPhoto(onCode: (String) -> Unit, onError: (String) -> Un
 
 @Composable
 actual fun BarcodeScannerView(modifier: Modifier, onCode: (String) -> Unit, onUnavailable: (String) -> Unit) {
+    // Живий скан камерою, як на Android; якщо браузер не дав камеру — запасний варіант «Сфотографувати штрихкод».
+    var liveFailed by remember { mutableStateOf<String?>(null) }
+    val density = androidx.compose.ui.platform.LocalDensity.current.density
+    val currentOnCode by androidx.compose.runtime.rememberUpdatedState(onCode)
+    if (liveFailed == null) {
+        androidx.compose.runtime.DisposableEffect(Unit) {
+            liveStart({ code -> currentOnCode(code) }, { error -> liveFailed = error.ifBlank { "Камера недоступна" } })
+            onDispose { liveStop() }
+        }
+        androidx.compose.foundation.layout.Box(
+            modifier.onGloballyPositioned { c ->
+                val r = c.boundsInWindow()
+                livePlace(r.left / density, r.top / density, r.width / density, r.height / density)
+            },
+        )
+        return
+    }
     var busy by remember { mutableStateOf(false) }
-    var hint by remember { mutableStateOf("Сфотографуйте штрихкод зблизька, щоб він займав більшу частину кадру") }
+    var hint by remember { mutableStateOf("Камера недоступна (${liveFailed}). Сфотографуйте штрихкод зблизька.") }
     Column(modifier.padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         if (busy) {
             CircularProgressIndicator(color = Color.White)
@@ -97,6 +117,15 @@ actual fun BarcodeScannerView(modifier: Modifier, onCode: (String) -> Unit, onUn
         Text(hint, color = Color.White, modifier = Modifier.padding(top = 16.dp))
     }
 }
+
+@JsFun("(onCode, onError) => globalThis.chudoScan.live.start(onCode, onError)")
+private external fun liveStart(onCode: (String) -> Unit, onError: (String) -> Unit)
+
+@JsFun("(x, y, w, h) => globalThis.chudoScan.live.place(x, y, w, h)")
+private external fun livePlace(x: Float, y: Float, w: Float, h: Float)
+
+@JsFun("() => globalThis.chudoScan.live.stop()")
+private external fun liveStop()
 
 @JsFun(
     """(ms) => { const d = new Date(ms); const p = (n) => String(n).padStart(2, '0');
@@ -124,6 +153,7 @@ actual fun todayYmd(): Int = jsTodayYmd()
             if (!Ctx) return;
             window.__chudoAudio = window.__chudoAudio || new Ctx();
             const ctx = window.__chudoAudio;
+            if (ctx.state === 'suspended') ctx.resume();
             const osc = ctx.createOscillator();
             const gain = ctx.createGain();
             osc.type = 'sine';

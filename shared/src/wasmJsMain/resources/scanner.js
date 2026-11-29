@@ -25,3 +25,52 @@ globalThis.chudoScan = {
     });
   },
 };
+
+// Живий скан у браузері (Safari на iPhone): відео з задньої камери поверх області сканера в застосунку,
+// розпізнавання ZXing з кожного кадру. Область задає застосунок через place(x, y, w, h) у CSS-пікселях.
+globalThis.chudoScan.live = {
+  reader: null,
+  video: null,
+  start(onCode, onError) {
+    this.stop();
+    const v = document.createElement("video");
+    v.setAttribute("playsinline", "");
+    v.setAttribute("muted", "");
+    v.muted = true;
+    v.style.cssText = "position:fixed;left:0;top:0;width:0;height:0;object-fit:cover;z-index:10;border-radius:16px;background:#000;display:none";
+    document.body.appendChild(v);
+    this.video = v;
+    const F = ZXing.BarcodeFormat;
+    const hints = new Map([[ZXing.DecodeHintType.POSSIBLE_FORMATS, [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.CODE_128]]]);
+    this.reader = new ZXing.BrowserMultiFormatReader(hints, 150);
+    this.reader
+      .decodeFromConstraints({ video: { facingMode: "environment" } }, v, (result) => {
+        if (result) onCode(result.getText());
+      })
+      .catch((e) => onError(String((e && e.message) || e || "Камера недоступна")));
+  },
+  place(x, y, w, h) {
+    const v = this.video;
+    if (!v) return;
+    const show = w > 0 && h > 0;
+    Object.assign(v.style, { left: x + "px", top: y + "px", width: w + "px", height: h + "px", display: show ? "block" : "none" });
+  },
+  stop() {
+    if (this.reader) { try { this.reader.reset(); } catch (e) {} this.reader = null; }
+    if (this.video) { this.video.remove(); this.video = null; }
+  },
+};
+
+// Safari на iPhone вмикає звук лише після дотику: при першому дотику створюємо й «будимо» Web Audio,
+// щоб «пік» сканера звучав і далі (вібрації в Safari на iPhone немає — обмеження Apple).
+(function () {
+  const unlock = () => {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      window.__chudoAudio = window.__chudoAudio || new Ctx();
+      if (window.__chudoAudio.state === "suspended") window.__chudoAudio.resume();
+    } catch (e) {}
+  };
+  ["touchend", "click"].forEach((t) => document.addEventListener(t, unlock, { once: false, passive: true }));
+})();

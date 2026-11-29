@@ -185,7 +185,9 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
     }
 
     Box(Modifier.fillMaxSize().background(Color(0xFF0D0F12))) {
-        BarcodeScannerView(Modifier.fillMaxSize(), onCode = ::accept, onUnavailable = { error = it })
+        // Браузер: відео камери — у вікні між панеллю й кнопками (нижче); телефон — на весь екран.
+        val web = ua.chudo.shared.platformName.startsWith("Web")
+        if (!web) BarcodeScannerView(Modifier.fillMaxSize(), onCode = ::accept, onUnavailable = { error = it })
         // Рамка — лише над живою камерою (iOS); у вебі замість камери кнопка «Сфотографувати штрихкод».
         if (!ua.chudo.shared.platformName.startsWith("Web")) ScanFrame(Modifier.align(Alignment.Center), hit = code != null)
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -221,7 +223,9 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
                     color = Color.White, fontSize = 15.sp,
                 )
             }
-            Spacer(Modifier.weight(1f))
+            if (web) Box(Modifier.weight(1f).fillMaxWidth().padding(16.dp)) {
+                BarcodeScannerView(Modifier.fillMaxSize(), onCode = ::accept, onUnavailable = { error = it })
+            } else Spacer(Modifier.weight(1f))
             val c = code
             if (tab == ScanTab.PRODUCT && c != null) {
                 ScanSheet(c, summary, employee, nav, onNext = { code = null; summary = null }, onCart = {
