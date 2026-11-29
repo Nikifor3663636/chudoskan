@@ -41,17 +41,28 @@ object Printers {
 /** Надіслати байти на принтер (TCP 9100). Лише iPhone; веб і Android-модуль shared — помилка. */
 expect suspend fun sendToPrinter(ip: String, port: Int, bytes: ByteArray)
 
-/**
- * Друк пакета цінників на Brother з iPhone: кожен товар × [copies], аркуші A4 300 dpi → PCL → TCP 9100.
- * Без ціни цінник не друкується ([requirePrices]).
- */
-suspend fun printTags(
-    printer: ShopPrinter, tags: List<PriceTag>, template: Template, promo: Boolean, landscape: Boolean, copies: Int,
-): Int {
+/** Браузер (Safari на iPhone): друк через системне вікно друку — AirPrint на Brother магазину. */
+expect val printsViaSystemDialog: Boolean
+
+/** Підготувати аркуші для системного вікна друку (браузер). */
+expect suspend fun prepareSystemPrint(pages: List<MonoImage>)
+
+/** Відкрити системне вікно друку — лише з натискання кнопки (вимога Safari). */
+expect fun openSystemPrint()
+
+/** Цінники × кількість → аркуші A4 300 dpi, як на Android. Без ціни цінник не друкується. */
+suspend fun renderTags(tags: List<PriceTag>, template: Template, promo: Boolean, landscape: Boolean, copies: Int): List<MonoImage> {
     val items = expand(tags.map { it.toItem() to copies })
     requirePrices(items)
     val withPromo = promo && items.any { it.canPromo }
-    val pages = sheetPages(items, template, withPromo, landscape, loadTagFonts())
+    return sheetPages(items, template, withPromo, landscape, loadTagFonts())
+}
+
+/** Друк на Brother по мережі (TCP 9100) — там, де це можливо (не в браузері). */
+suspend fun printTags(
+    printer: ShopPrinter, tags: List<PriceTag>, template: Template, promo: Boolean, landscape: Boolean, copies: Int,
+): Int {
+    val pages = renderTags(tags, template, promo, landscape, copies)
     sendToPrinter(printer.ip, printer.port, PclRaster().render(PrintJob(pages.map { PrintPage(it) })))
     return pages.size
 }

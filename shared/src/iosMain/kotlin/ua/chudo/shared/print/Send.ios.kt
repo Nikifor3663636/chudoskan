@@ -32,3 +32,7 @@ actual suspend fun sendToPrinter(ip: String, port: Int, bytes: ByteArray) {
         selector.close()
     }
 }
+
+actual val printsViaSystemDialog: Boolean = false
+actual suspend fun prepareSystemPrint(pages: List<MonoImage>) = Unit
+actual fun openSystemPrint() = Unit
