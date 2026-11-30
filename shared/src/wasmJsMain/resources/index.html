@@ -34,6 +34,14 @@
     #loading .bar i { display: block; width: 40%; height: 100%; border-radius: 2px; background: #FF7500; animation: run 1.1s ease-in-out infinite; }
     @keyframes run { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
     #loading.error .bar { display: none; }
+    /* Підказка «На екран „Додому“» — раз, лише в Safari, поки застосунок не додано. */
+    #a2hs { position: fixed; left: 12px; right: 12px; bottom: calc(env(safe-area-inset-bottom) + 12px); z-index: 30;
+      display: flex; gap: 12px; align-items: center; padding: 14px 16px; border-radius: 16px;
+      font: 15px/1.4 -apple-system, system-ui, sans-serif; color: #15171C; background: #FFF0E3;
+      box-shadow: 0 6px 24px rgba(0,0,0,.18); }
+    #a2hs[hidden] { display: none; }
+    #a2hs button { flex: none; min-height: 44px; padding: 0 16px; border: 0; border-radius: 22px;
+      font: 600 15px -apple-system, system-ui, sans-serif; color: #1C0D00; background: #FF7500; }
   </style>
   <script>
     // Посредник для сайта сети (proxy/): браузер не ходит туда напрямую из-за CORS.
@@ -46,15 +54,37 @@
           integrity="sha384-BzBxP10ZE72aitqj5UMmUsbKFliP/DZqA8Wq+BNNhlIJDGoEd1tpkMYXOg9+n6sB"
           crossorigin="anonymous" defer></script>
   <script src="scanner.js" defer></script>
+  <script src="keyboard.js"></script>
   <script src="core-loader.js"></script>
 </head>
 <body>
   <div id="app"></div>
+  <div id="a2hs" hidden>
+    <div>Щоб відкривати як застосунок: кнопка «Поділитися» <b>⎙</b> → «На екран „Додому“».</div>
+    <button type="button">Зрозуміло</button>
+  </div>
   <div id="loading">
     <img src="apple-touch-icon.png" alt="">
     <div id="loading-text">Завантаження ЧудоСкан…</div>
     <div class="bar"><i></i></div>
   </div>
+  <script>
+    // Safari на iPhone, застосунок ще не на екрані «Додому» — один раз підказуємо, як додати.
+    (() => {
+      const ua = navigator.userAgent;
+      const ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+      const standalone = navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
+      let seen = false;
+      try { seen = localStorage.getItem("a2hs_seen") === "1"; } catch (e) {}
+      if (!ios || standalone || seen) return;
+      const box = document.getElementById("a2hs");
+      box.hidden = false;
+      box.querySelector("button").addEventListener("click", () => {
+        box.remove();
+        try { localStorage.setItem("a2hs_seen", "1"); } catch (e) {}
+      });
+    })();
+  </script>
   <script>
     // Робота без мережі: service worker зберігає файли застосунку й фото товарів.
     // Файли, завантажені до його появи (wasm, шрифти), передаємо йому, щоб і вони були в кеші.

@@ -1,5 +1,6 @@
 package ua.chudo.shared.ui
 
+import ua.chudo.shared.keyboardTarget
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -342,7 +343,7 @@ private fun ManualDialog(onDismiss: () -> Unit, onAdd: (String, LabelKind) -> Un
         title = { Text("Додати вручну") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(ip, { ip = it.filter { c -> c.isDigit() || c == '.' } }, singleLine = true, label = { Text("IP принтера") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                OutlinedTextField(ip, { ip = it.filter { c -> c.isDigit() || c == '.' } }, Modifier.keyboardTarget(), singleLine = true, label = { Text("IP принтера") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AppFilterChip(kind == LabelKind.STICKY, { kind = LabelKind.STICKY }, { Text("Етикетки 40×24") })
                     AppFilterChip(kind == LabelKind.PLAIN, { kind = LabelKind.PLAIN }, { Text("A4") })
@@ -368,7 +369,7 @@ private fun PairDialog(onDismiss: () -> Unit, onPair: (String, (String) -> Unit)
             Column {
                 Text("Відкрий на комп'ютері з Godex програму «ЧудоСкан Друк» і введи код із синьої смуги.", fontSize = 15.sp, lineHeight = 20.sp)
                 OutlinedTextField(
-                    code, { v -> code = v.filter(Char::isDigit).take(6); error = null }, Modifier.padding(top = 12.dp).fillMaxWidth(),
+                    code, { v -> code = v.filter(Char::isDigit).take(6); error = null }, Modifier.padding(top = 12.dp).fillMaxWidth().keyboardTarget(),
                     label = { Text("Код, 6 цифр") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                 )
                 error?.let { Text(it, Modifier.padding(top = 8.dp), fontSize = 14.sp, color = Mine.colors.warningText) }

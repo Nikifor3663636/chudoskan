@@ -58,3 +58,11 @@ expect fun SystemBack(depth: Int, canGoBack: () -> Boolean, onBack: () -> Unit)
 
 /** Жест «Назад» від лівого краю екрана — для застосунку на екрані «Додому» iPhone, де свого жесту немає. */
 expect val edgeSwipeBack: Boolean
+
+/**
+ * Поле вводу, для якого на iPhone у браузері клавіатура має відкриватися з першого дотику.
+ * Compose Web 1.9 передає фокус своєму полю лише в наступному кадрі, а iOS (особливо застосунок
+ * на екрані «Додому») відкриває клавіатуру тільки під час самого дотику — див. wasmJsMain/resources/keyboard.js.
+ * На Android і в iOS-застосунку нічого не змінює.
+ */
+expect fun Modifier.keyboardTarget(): Modifier

@@ -1,5 +1,6 @@
 package ua.chudo.shared.ui
 
+import ua.chudo.shared.keyboardTarget
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -197,7 +198,7 @@ fun AuthTextInput(
             textStyle = TextStyle(fontSize = 16.sp, color = m.text),
             cursorBrush = SolidColor(m.info),
             keyboardOptions = KeyboardOptions(keyboardType = keyboard),
-            modifier = Modifier.weight(1f).onFocusChanged { focused = it.isFocused },
+            modifier = Modifier.weight(1f).keyboardTarget().onFocusChanged { focused = it.isFocused },
             decorationBox = { inner ->
                 if (value.isEmpty() && placeholder.isNotEmpty()) Text(placeholder, fontSize = 16.sp, color = m.textTertiary)
                 inner()
@@ -229,7 +230,7 @@ fun MinePhoneField(
             visualTransformation = PhoneMask,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = imeAction),
             keyboardActions = KeyboardActions(onAny = { onIme() }),
-            modifier = Modifier.weight(1f).onFocusChanged { focused = it.isFocused },
+            modifier = Modifier.weight(1f).keyboardTarget().onFocusChanged { focused = it.isFocused },
             decorationBox = { inner ->
                 if (digits.isEmpty()) Text("XX XXX XX XX", fontSize = 16.sp, color = m.textTertiary)
                 inner()
@@ -266,7 +267,7 @@ fun MinePasswordField(
             visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = imeAction),
             keyboardActions = KeyboardActions(onAny = { onIme() }),
-            modifier = modifier.weight(1f).onFocusChanged { focused = it.isFocused },
+            modifier = modifier.weight(1f).keyboardTarget().onFocusChanged { focused = it.isFocused },
         )
         IconButton(onClick = { visible = !visible }, modifier = Modifier.size(48.dp)) {
             Icon(

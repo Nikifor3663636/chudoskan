@@ -192,3 +192,5 @@ actual fun reloadApp() = Unit
 actual fun SystemBack(depth: Int, canGoBack: () -> Boolean, onBack: () -> Unit) = Unit
 
 actual val edgeSwipeBack: Boolean = false
+
+actual fun androidx.compose.ui.Modifier.keyboardTarget(): androidx.compose.ui.Modifier = this
