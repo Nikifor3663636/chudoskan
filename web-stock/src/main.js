@@ -8,7 +8,8 @@ import {
 } from 'firebase/firestore';
 import { match, parseReport, plan, storesToWrite, StockFileError } from './report.js';
 import {
-  adminQuery, adminSections, canViewSection, sectionKey, staffActions, staffPatch, commandMatches, enrichRows, importDrop, navCount, PAGE_SIZE, shopLines, toCsv,
+  adminQuery, adminSections, auditTitle, canViewSection, detailsText, JOB_TITLES, lastSeenText, permissionRows, permissionValue, resetErrorText, sectionKey,
+  STAFF_LOG, staffActions, staffPatch, stockStale, commandMatches, enrichRows, importDrop, navCount, PAGE_SIZE, shopLines, toCsv,
 } from './admin.js';
 import { highlightReport } from './highlights.js';
 import { readXlsx } from './xlsx.js';
@@ -134,7 +135,7 @@ onAuthStateChanged(auth, async (user) => {
     }
     me = { uid: user.uid, name: (u.name || 'Адмін').slice(0, 100), canImport, shopAdmin, superAdmin: u.superAdmin === true };
     await loadCounts();
-    if (sb && canViewSection('staff', me)) await adminView('staff');
+    if (sb && canViewSection('overview', me)) await overviewView();
     else await homeView();
   } catch (e) {
     render(`<div class="card"><p class="error">${esc(errorText(e))}</p><button id="out">Вийти</button></div>`);
@@ -171,6 +172,10 @@ const navIcons = {
   keyboard: '<path d="M10 8h.01" /> <path d="M12 12h.01" /> <path d="M14 8h.01" /> <path d="M16 12h.01" /> <path d="M18 8h.01" /> <path d="M6 8h.01" /> <path d="M7 16h10" /> <path d="M8 12h.01" /> <rect width="20" height="16" x="2" y="4" rx="2" />',
   download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /> <polyline points="7 10 12 15 17 10" /> <line x1="12" x2="12" y1="15" y2="3" />',
   clock: '<circle cx="12" cy="12" r="10" /> <path d="M12 6v6l4 2" />',
+  overview: '<rect width="7" height="9" x="3" y="3" rx="1" /> <rect width="7" height="5" x="14" y="3" rx="1" /> <rect width="7" height="9" x="14" y="12" rx="1" /> <rect width="7" height="5" x="3" y="16" rx="1" />',
+  passwords: '<circle cx="7.5" cy="15.5" r="5.5" /> <path d="m21 2-9.6 9.6" /> <path d="m15.5 7.5 3 3L22 7l-3-3" />',
+  close: '<path d="M18 6 6 18" /> <path d="m6 6 12 12" />',
+  copy: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2" /> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />',
 
 };
 const navIcon = key => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${navIcons[key]}</svg>`;
@@ -186,15 +191,16 @@ async function loadCounts() {
   };
   const meta = (await timed(sb.from('meta_stock').select('items, stores').maybeSingle(), READ_TIMEOUT, 'лічильники').catch(() => null))?.data;
   const staffVisible = canViewSection('staff', me);
-  const [shops, printers, pending, staffAll, approved, blocked] = await Promise.all([
+  const [shops, printers, pending, staffAll, approved, blocked, passwords] = await Promise.all([
     canViewSection('shops', me) ? count('shops') : null,
     canViewSection('printers', me) ? count('printers') : null,
     staffVisible ? count('users', q => q.eq('approved', false).eq('blocked', false).neq('shop', '')) : null,
     staffVisible ? count('users') : null,
     staffVisible ? count('users', q => q.eq('approved', true)) : null,
     staffVisible ? count('users', q => q.eq('blocked', true)) : null,
+    canViewSection('passwords', me) ? count('password_requests', q => q.eq('status', 'new')) : null,
   ]);
-  counts = { products: meta?.items ?? null, stores: meta?.stores ?? null, shops, printers, pending, staffAll, approved, blocked };
+  counts = { products: meta?.items ?? null, stores: meta?.stores ?? null, shops, printers, pending, staffAll, approved, blocked, passwords };
 }
 
 function navItems() {
@@ -202,8 +208,8 @@ function navItems() {
     [key, { key, label: item.title }]));
   const imports = Object.fromEntries(importKinds.map(item => [item.key, item]));
   return [
-    ['Робота', [sections.products, imports.stock, imports.new, imports.promo]],
-    ['Мережа', [sections.shops, sections.staff, sections.printers, sections.devices]],
+    ['Робота', [{ key: 'overview', label: 'Огляд' }, sections.products, imports.stock, imports.new, imports.promo]],
+    ['Мережа', [sections.shops, sections.staff, sections.passwords, sections.printers, sections.devices]],
     ['Безпека', [sections.deviceAccess, sections.security, sections.audit]],
     ['Дані', [imports.history]],
   ].map(([label, items]) => [label, items.filter(item =>
@@ -211,7 +217,8 @@ function navItems() {
 }
 
 function navigateTo(kind) {
-  if (kind === 'stock') homeView();
+  if (kind === 'overview') overviewView();
+  else if (kind === 'stock') homeView();
   else if (kind === 'history') historyView();
   else if (adminSections[kind]) adminView(kind);
   else highlightsView(kind);
@@ -369,16 +376,53 @@ async function homeView(note = '') {
 
 const STAFF_FILTERS = [['', 'Усі'], ['pending', 'Очікують'], ['approved', 'Активні']];
 const PRODUCT_FILTERS = [['', 'Усі'], ['promo', 'Акції'], ['new', 'Новинки']];
+const PASSWORD_FILTERS = [['', 'Нові'], ['done', 'Скинуто'], ['rejected', 'Відхилено']];
 const STAFF_ACTION_LABELS = { unblock: 'Розблокувати', block: 'Заблокувати', makeAdmin: 'Зробити адміном магазину', dropAdmin: 'Зняти права адміна' };
+
+// Фільтр «Магазин» адміна мережі: один на всі розділи (співробітники, принтери, журнал, запити пароля).
+let shopFilter = '';
+let shopOptions = null;
+
+async function loadShopOptions() {
+  if (shopOptions || !sb || !me?.superAdmin) return shopOptions ?? [];
+  const rows = await timed(sb.from('shops').select('id,address,region').order('region').order('address'), READ_TIMEOUT, 'магазини')
+    .then(must).catch(() => null);
+  if (rows) shopOptions = rows.map(row => ({ id: row.id, label: shopLines(row.address)[0] || row.id, region: row.region ?? '' }));
+  return shopOptions ?? [];
+}
+
+/** Запис у журнал дій від свого імені; журнал — додаткове, тому помилка дію не скасовує. */
+async function logAction(action, target, shopId, text = '') {
+  try {
+    await timed(sb.from('admin_log').insert({
+      by_uid: me.uid, action, target: String(target ?? '').slice(0, 200), shop_id: String(shopId ?? '').slice(0, 40),
+      ...(text ? { details: { text: text.slice(0, 1000) } } : {}),
+    }), WRITE_TIMEOUT, 'журнал');
+  } catch (error) { console.warn('admin_log', error); }
+}
+
+/** Повідомлення-«тост» унизу екрана: що щойно зроблено. */
+function toast(text, kind = 'ok') {
+  document.querySelector('.toast')?.remove();
+  const box = document.createElement('div');
+  box.className = `toast ${kind}`;
+  box.setAttribute('role', kind === 'error' ? 'alert' : 'status');
+  box.textContent = text;
+  document.body.append(box);
+  setTimeout(() => box.remove(), 4500);
+}
 
 async function adminView(key, search = '', offset = 0, status = '') {
   const section = adminSections[sectionKey(key, status)];
   if (!me || !canViewSection(key, me)) return;
   const staff = key === 'staff';
   const manageDevices = key === 'deviceAccess';
+  const passwords = key === 'passwords';
   const filters = staff || manageDevices ? [...STAFF_FILTERS, ['blocked', 'Заблоковані']]
-    : key === 'products' ? PRODUCT_FILTERS : [];
-  const filterCount = value => staff ? { '': counts.staffAll, pending: counts.pending, approved: counts.approved, blocked: counts.blocked }[value] : null;
+    : key === 'products' ? PRODUCT_FILTERS : passwords ? PASSWORD_FILTERS : [];
+  const shopPicker = me.superAdmin && section.shopField ? await loadShopOptions() : [];
+  const shop = shopPicker.length ? shopFilter : '';
+  const filterCount = value => staff && !shop ? { '': counts.staffAll, pending: counts.pending, approved: counts.approved, blocked: counts.blocked }[value] : null;
   const pendingWord = n => n % 10 === 1 && n % 100 !== 11 ? 'анкета чекає' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'анкети чекають' : 'анкет чекають';
   const banner = staff && counts.pending && status !== 'pending'
     ? `<div class="banner warn" role="status">${navIcon('clock')}<span><b>${counts.pending} ${pendingWord(counts.pending)} підтвердження.</b> Виберіть рядки й натисніть «Підтвердити».</span><button type="button" class="link" data-filter="pending">Показати</button></div>`
@@ -393,6 +437,11 @@ async function adminView(key, search = '', offset = 0, status = '') {
       </form>
       ${filters.length ? `<div class="filters" role="group" aria-label="Статус">${filters.map(([value, label]) =>
         `<button type="button" data-filter="${value}" aria-pressed="${value === status}">${label}${filterCount(value) != null ? ` <span class="n">${fmt(filterCount(value))}</span>` : ''}</button>`).join('')}</div>` : ''}
+      ${shopPicker.length ? `<select class="shop-filter" id="shop-filter" aria-label="Магазин">
+        <option value="">Усі магазини</option>
+        ${[...new Set(shopPicker.map(item => item.region))].map(region => `<optgroup label="${esc(region || 'Без регіону')}">${shopPicker.filter(item => item.region === region)
+          .map(item => `<option value="${esc(item.id)}"${item.id === shop ? ' selected' : ''}>${esc(item.label)}</option>`).join('')}</optgroup>`).join('')}
+      </select>` : ''}
     </div>
     <div id="admin-results" aria-live="polite"><p class="admin-message muted">Завантаження…</p></div>
   </div>`, `<button type="button" class="head-action" id="export" disabled>${navIcon('download')}Експорт</button>`, section.sub ?? '');
@@ -404,8 +453,10 @@ async function adminView(key, search = '', offset = 0, status = '') {
   app.querySelectorAll('[data-filter]').forEach(button => {
     button.onclick = () => adminView(key, search, 0, button.dataset.filter);
   });
+  const picker = $('#shop-filter');
+  if (picker) picker.onchange = () => { shopFilter = picker.value; adminView(key, search, 0, status); };
   try {
-    const rows = await timed(adminQuery(sb, key, search, offset, status).then(must).then(found => enrichRows(sb, sectionKey(key, status), found)),
+    const rows = await timed(adminQuery(sb, key, search, offset, status, shop).then(must).then(found => enrichRows(sb, sectionKey(key, status), found)),
       READ_TIMEOUT, section.title);
     if (!result.isConnected) return;
     const cell = (column, row) => {
@@ -413,8 +464,14 @@ async function adminView(key, search = '', offset = 0, status = '') {
       if (staff && column.key === 'name') {
         const name = String(row.name || '').trim() || 'Без імені';
         const initials = name.split(/\s+/u).slice(0, 2).map(part => Array.from(part)[0]).join('').toUpperCase();
-        return `<div class="staff-person"><span class="initials" aria-hidden="true">${esc(initials)}</span>
-          <div><strong>${esc(name)}</strong>${row.phone ? `<small>${esc(row.phone)}</small>` : ''}</div></div>`;
+        return `<button type="button" class="staff-person" data-card="${esc(row.uid)}" title="Відкрити картку"><span class="initials" aria-hidden="true">${esc(initials)}</span>
+          <div><strong>${esc(name)}</strong>${row.phone ? `<small>${esc(row.phone)}</small>` : ''}</div></button>`;
+      }
+      if (passwords && column.key === 'who') {
+        return row.uid ? `<strong class="cell-strong">${esc(value)}</strong>` : `<span class="muted">${esc(value)}</span>`;
+      }
+      if (passwords && column.key === 'status') {
+        return `<span class="status-pill ${{ new: 'pending', done: 'approved', rejected: 'replaced' }[row.status] ?? ''}">${esc(value)}</span>`;
       }
       if (value == null || value === '') return '—';
       if (staff && column.key === 'shop') {
@@ -428,7 +485,9 @@ async function adminView(key, search = '', offset = 0, status = '') {
         const state = ['approved', 'pending', 'blocked', 'replaced'].includes(row.status) ? row.status : '';
         return `<span class="status-pill ${state}">${esc(value)}</span>`;
       }
-      if (['at', 'paired_at', 'requested_at', 'seen_at'].includes(column.key)) return esc(when(value));
+      if (['at', 'paired_at', 'requested_at', 'seen_at', 'created_at'].includes(column.key)) return esc(when(value));
+      if (key === 'audit' && column.key === 'action') return `<span class="cell-strong">${esc(value)}</span>`;
+      if (key === 'audit' && column.key === 'details') return `<span class="cell-wrap">${esc(value)}</span>`;
       if (key === 'printers' && column.key === 'state') {
         const pill = { online: 'approved', error: 'pending', offline: 'blocked', network: 'replaced' }[row.state.kind] ?? '';
         return `<span class="status-pill ${pill}">${esc(value)}</span>`;
@@ -461,11 +520,16 @@ async function adminView(key, search = '', offset = 0, status = '') {
           + (more.length ? `<details class="row-menu"><summary aria-label="Ще дії: ${esc(row.name || 'співробітник')}" title="Ще дії">⋯</summary><div class="menu">${more.map(action =>
             `<button type="button" data-decision="staff:${action}"${action === 'block' ? ' class="danger"' : ''}>${STAFF_ACTION_LABELS[action]}</button>`).join('')}</div></details>` : '');
       }
+      if (passwords) {
+        if (row.status !== 'new') return row.done_at ? `<small>${esc(when(row.done_at))}</small>` : '';
+        return (row.uid ? '<button type="button" class="tonal" data-decision="password:reset">Скинути пароль</button> ' : '')
+          + '<button type="button" data-decision="password:reject">Відхилити</button>';
+      }
       if (row.status === 'pending') return '<button type="button" data-decision="approve">Підтвердити</button> <button type="button" data-decision="block">Заблокувати</button>';
       if (row.status === 'approved') return '<button type="button" data-decision="block">Заблокувати</button>';
       return '';
     };
-    const hasActions = manageDevices || canApproveStaff;
+    const hasActions = manageDevices || canApproveStaff || passwords;
     const selectable = row => canApproveStaff && staffActions(row, me).includes('approve');
     const bulk = canApproveStaff && page.some(selectable);
     result.innerHTML = `${bulk ? `<div class="bulkbar" hidden><b>Вибрано: <span id="bulk-count">0</span></b>
@@ -498,25 +562,21 @@ async function adminView(key, search = '', offset = 0, status = '') {
           const cell = button.closest('[data-action-row]');
           const row = page[Number(cell.dataset.actionRow)];
           const action = button.dataset.decision;
-          const who = row.name || 'співробітника';
-          const question = {
-            'staff:approve': `Підтвердити доступ для ${who}?`,
-            'staff:unblock': `Розблокувати ${who}? Доступ відкриється знову.`,
-            'staff:block': `Заблокувати ${who}? Вхід закриється на всіх пристроях одразу. Історію дій буде збережено.`,
-            'staff:makeAdmin': `Зробити ${who} адміном магазину? З’явиться доступ до співробітників і принтерів магазину.`,
-            'staff:dropAdmin': `Зняти з ${who} права адміна магазину?`,
-            approve: 'Підтвердити цей пристрій? Попередній пристрій цього типу втратить доступ.',
-            block: 'Заблокувати цей пристрій? Його активні сеанси завершаться.',
-          }[action];
+          const question = action.startsWith('staff:') ? staffQuestion(action.slice(6), row)
+            : action.startsWith('password:') ? passwordQuestion(action.slice(9), row)
+              : {
+                approve: 'Підтвердити цей пристрій? Попередній пристрій цього типу втратить доступ.',
+                block: 'Заблокувати цей пристрій? Його активні сеанси завершаться.',
+              }[action];
           if (!window.confirm(question)) return;
           cell.querySelectorAll('button').forEach(control => { control.disabled = true; });
           cell.querySelector('[role="alert"]')?.remove();
           try {
-            const request = action.startsWith('staff:')
-              ? sb.from('users').update(staffPatch(action.slice(6), me.uid, new Date().toISOString()))
-                .eq('uid', row.uid).eq('blocked', action === 'staff:unblock').select('uid').maybeSingle()
-              : sb.rpc('decide_device_access', { p_id: row.id, p_action: action });
-            const changed = must(await timed(request, WRITE_TIMEOUT, 'підтвердження доступу'));
+            let changed = true;
+            if (action.startsWith('staff:')) await runStaffAction(action.slice(6), row);
+            else if (action === 'password:reset') showTempPassword(row, await resetPassword(row));
+            else if (action === 'password:reject') await rejectPassword(row);
+            else changed = must(await timed(sb.rpc('decide_device_access', { p_id: row.id, p_action: action }), WRITE_TIMEOUT, 'підтвердження доступу'));
             if (result.isConnected) {
               if (!changed) throw new Error('Запит змінився або у вас немає доступу.');
               await loadCounts();
@@ -571,6 +631,7 @@ async function adminView(key, search = '', offset = 0, status = '') {
             const changed = must(await timed(sb.from('users').update({ approved: true, approved_by: me.uid, changed_at: new Date().toISOString() })
               .eq('uid', row.uid).eq('approved', false).select('uid').maybeSingle(), WRITE_TIMEOUT, 'підтвердження доступу'));
             if (!changed) failed.push(row.name || row.uid);
+            else await logAction('approve', row.uid, row.shop_id);
           } catch {
             failed.push(row.name || row.uid);
           }
@@ -581,6 +642,10 @@ async function adminView(key, search = '', offset = 0, status = '') {
         if (failed.length) window.alert(`Не вдалося підтвердити: ${failed.join(', ')}`);
       };
     }
+    const reload = () => (result.isConnected ? adminView(key, search, offset, status) : null);
+    result.querySelectorAll('[data-card]').forEach(button => {
+      button.onclick = () => openStaffCard(page.find(row => row.uid === button.dataset.card), reload);
+    });
     const previous = $('#previous-page');
     const next = $('#next-page');
     if (previous) previous.onclick = () => adminView(key, search, offset - PAGE_SIZE, status);
@@ -590,6 +655,275 @@ async function adminView(key, search = '', offset = 0, status = '') {
     result.innerHTML = `<p class="error" role="alert">${esc(errorText(error))}</p><button type="button" id="retry-admin">Повторити</button>`;
     $('#retry-admin').onclick = () => adminView(key, search, offset, status);
   }
+}
+
+// ---------- Співробітники: дії, картка, запити пароля ----------
+
+function staffQuestion(action, row) {
+  const who = row.name || 'співробітника';
+  return {
+    approve: `Підтвердити доступ для ${who}?`,
+    unblock: `Розблокувати ${who}? Доступ відкриється знову.`,
+    block: `Заблокувати ${who}? Вхід закриється на всіх пристроях одразу. Історію дій буде збережено.`,
+    makeAdmin: `Зробити ${who} адміном магазину? З’явиться доступ до співробітників і принтерів магазину.`,
+    dropAdmin: `Зняти з ${who} права адміна магазину?`,
+  }[action];
+}
+
+/** Дія з меню «⋯» або картки: запис у users (умова на blocked — щоб не перезаписати чужу зміну) і журнал. */
+async function runStaffAction(action, row) {
+  const changed = must(await timed(sb.from('users').update(staffPatch(action, me.uid, new Date().toISOString()))
+    .eq('uid', row.uid).eq('blocked', action === 'unblock').select('uid').maybeSingle(), WRITE_TIMEOUT, 'зміна доступу'));
+  if (!changed) throw new Error('Запис змінився або у вас немає доступу. Оновіть сторінку.');
+  await logAction(STAFF_LOG[action], row.uid, row.shop_id);
+}
+
+function passwordQuestion(action, row) {
+  return action === 'reset'
+    ? `Скинути пароль для ${row.who} (${row.phone})? Буде створено тимчасовий пароль — передайте його особисто. Під час входу застосунок попросить придумати новий.`
+    : `Відхилити запит з номера ${row.phone}? Співробітник зможе надіслати новий.`;
+}
+
+/** Тимчасовий пароль з функції reset-password; показується один раз і ніде не зберігається. */
+async function resetPassword(row) {
+  const { data, error } = await timed(sb.functions.invoke('reset-password', { body: { request_id: row.id } }), WRITE_TIMEOUT, 'скидання пароля');
+  if (error) {
+    const response = error.context;
+    const body = typeof response?.json === 'function' ? await response.json().catch(() => null) : null;
+    throw new Error(resetErrorText(response?.status ?? 0, body?.error));
+  }
+  if (!data?.password) throw new Error(resetErrorText(0, null));
+  return data.password;
+}
+
+async function rejectPassword(row) {
+  const changed = must(await timed(sb.from('password_requests')
+    .update({ status: 'rejected', done_by: me.uid, done_at: new Date().toISOString() })
+    .eq('id', row.id).eq('status', 'new').select('id').maybeSingle(), WRITE_TIMEOUT, 'запит пароля'));
+  if (!changed) throw new Error('Запит уже закрито.');
+  await logAction('passwordReject', row.uid ?? row.phone, row.shop_id, row.phone);
+}
+
+/** Діалог з тимчасовим паролем: великим шрифтом, «Копіювати», закривається лише кнопкою. */
+function showTempPassword(row, password) {
+  const wrap = document.createElement('div');
+  wrap.className = 'cmd-wrap';
+  wrap.innerHTML = `<div class="cmd-box temp-password" role="dialog" aria-modal="true" aria-labelledby="temp-title">
+    <h2 id="temp-title">Тимчасовий пароль</h2>
+    <p class="muted">${esc(row.who)} · ${esc(row.phone)}</p>
+    <output class="secret" id="temp-secret">${esc(password)}</output>
+    <p class="muted">Передайте пароль особисто. Він показується лише зараз — після закриття його не буде видно ніде.
+      Під час входу застосунок попросить придумати новий.</p>
+    <div class="row end"><button type="button" id="temp-copy">${navIcon('copy')}Копіювати</button><button type="button" class="primary" id="temp-close">Готово</button></div>
+  </div>`;
+  document.body.append(wrap);
+  const close = () => wrap.remove();
+  wrap.querySelector('#temp-close').onclick = close;
+  wrap.onkeydown = event => { if (event.key === 'Escape') close(); };
+  wrap.querySelector('#temp-copy').onclick = async () => {
+    try { await navigator.clipboard.writeText(password); toast('Пароль скопійовано'); } catch { toast('Не вдалося скопіювати — перепишіть вручну', 'error'); }
+  };
+  wrap.querySelector('#temp-close').focus();
+}
+
+/**
+ * Картка співробітника (бічна панель): дані, дії, посада, права за функціями,
+ * для адміна мережі — «Керівництво» й журнал свого магазину, останні дії щодо нього.
+ * Права, доступ і журнал — окремі запити: якщо щось із них не вдалося, решта картки працює.
+ */
+async function openStaffCard(row, onChange, changedBefore = false) {
+  if (!row) return;
+  document.querySelector('.drawer-wrap')?.remove();
+  const wrap = document.createElement('div');
+  wrap.className = 'drawer-wrap';
+  wrap.innerHTML = `<aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="card-title"><p class="muted">Завантаження…</p></aside>`;
+  document.body.append(wrap);
+  const drawer = wrap.querySelector('.drawer');
+  let dirty = changedBefore;
+  const close = () => { wrap.remove(); if (dirty) onChange?.(); };
+  wrap.onclick = event => { if (event.target === wrap) close(); };
+  wrap.onkeydown = event => { if (event.key === 'Escape') close(); };
+
+  const optional = promise => timed(promise, READ_TIMEOUT, 'картка').then(r => (r.error ? null : r.data)).catch(() => null);
+  const [fresh, access, overrides, history] = await Promise.all([
+    optional(sb.from('users').select('uid,name,phone,shop,shop_id,approved,admin,blocked,super_admin,stock_admin,job_title').eq('uid', row.uid).maybeSingle()),
+    me.superAdmin ? optional(sb.from('users').select('leadership,audit_access').eq('uid', row.uid).maybeSingle()) : null,
+    optional(sb.from('staff_permissions').select('perm,allowed').eq('uid', row.uid)),
+    optional(sb.from('admin_log').select('at,action,by_uid,target,shop_id,details').eq('target', row.uid).order('id', { ascending: false }).limit(8)),
+  ]);
+  if (!wrap.isConnected) return;
+  const person = { ...row, ...(fresh ?? {}) };
+  const lines = history?.length ? await enrichRows(sb, 'audit', history).catch(() => history) : [];
+  if (!wrap.isConnected) return;
+
+  const name = String(person.name || '').trim() || 'Без імені';
+  const initials = name.split(/\s+/u).slice(0, 2).map(part => Array.from(part)[0]).join('').toUpperCase();
+  const actions = staffActions(person, me);
+  const isAdmin = person.admin || person.super_admin;
+  const editable = person.uid !== me.uid && !(person.super_admin && !me.superAdmin);
+  const [shopName, mall] = shopLines(person.shop);
+  const role = person.super_admin ? 'Адмін мережі' : person.stock_admin ? 'Адмін залишків' : person.admin ? 'Адмін магазину' : 'Консультант';
+  const state = person.blocked ? ['blocked', 'Заблоковано'] : person.approved ? ['approved', 'Активний'] : ['pending', 'Очікує'];
+  const perms = permissionRows(person.job_title, overrides ?? []);
+
+  drawer.innerHTML = `
+    <header class="drawer-head">
+      <span class="initials" aria-hidden="true">${esc(initials)}</span>
+      <div><h2 id="card-title">${esc(name)}</h2><small>${esc(person.phone || '')}</small></div>
+      <button type="button" class="link icon-only" id="card-close" aria-label="Закрити" title="Закрити (Esc)">${navIcon('close')}</button>
+    </header>
+    <div class="drawer-body">
+      <dl class="facts">
+        <dt>Магазин</dt><dd>${esc(shopName || '—')}${mall ? `<small>${esc(mall)}</small>` : ''}</dd>
+        <dt>Роль</dt><dd>${role}</dd>
+        <dt>Статус</dt><dd><span class="status-pill ${state[0]}">${state[1]}</span></dd>
+        <dt>Останній вхід</dt><dd>${esc(person.seen === undefined ? '—' : lastSeenText(person.seen))}</dd>
+      </dl>
+      ${actions.length ? `<div class="row card-actions">${actions.map(action => `<button type="button" data-act="${action}" class="${action === 'approve' || action === 'unblock' ? 'primary' : action === 'block' ? 'danger-outline' : ''}">${action === 'approve' ? 'Підтвердити' : STAFF_ACTION_LABELS[action]}</button>`).join('')}</div>` : ''}
+      <p class="error" role="alert" id="card-error" hidden></p>
+
+      <section class="card-section">
+        <h3>Посада</h3>
+        <select id="card-job" aria-label="Посада" ${editable && !person.super_admin ? '' : 'disabled'}>
+          <option value="">Не вказано</option>
+          ${Object.entries(JOB_TITLES).map(([code, title]) => `<option value="${code}"${code === person.job_title ? ' selected' : ''}>${title}</option>`).join('')}
+        </select>
+        <small>Від посади залежать типові права нижче.</small>
+      </section>
+
+      <section class="card-section">
+        <h3>Права в застосунку</h3>
+        ${isAdmin ? '<p class="muted">Адмін має всі права — окремі позначки не потрібні.</p>'
+          : overrides == null ? '<p class="muted">Права за функціями ще не ввімкнені на сервері (міграція staff_permissions).</p>'
+            : `<ul class="perm-list">${perms.map(item => `<li><label class="switch-row">
+                <input type="checkbox" role="switch" data-perm="${item.perm}" ${item.allowed ? 'checked' : ''} ${editable ? '' : 'disabled'}>
+                <span>${esc(item.label)}</span>${item.custom ? '<span class="tag-custom" title="Відрізняється від типового для посади">окремо</span>' : ''}
+              </label></li>`).join('')}</ul>
+              <small>«Окремо» — змінено вручну; зняти позначку = повернути як у посади.</small>`}
+      </section>
+
+      ${me.superAdmin && !person.super_admin ? `<section class="card-section">
+        <h3>Доступ</h3>
+        ${access == null ? '<p class="muted">Ще не ввімкнено на сервері.</p>' : `
+          <label class="switch-row"><input type="checkbox" role="switch" id="card-leadership" ${access.leadership ? 'checked' : ''} ${editable ? '' : 'disabled'}>
+            <span>Керівництво<small>Бачить усю мережу, лише перегляд</small></span></label>
+          <label class="switch-row"><input type="checkbox" role="switch" id="card-audit" ${access.audit_access ? 'checked' : ''} ${editable ? '' : 'disabled'}>
+            <span>Журнал дій свого магазину<small>Діє для керуючого й старшого продавця</small></span></label>`}
+      </section>` : ''}
+
+      <section class="card-section">
+        <h3>Останні дії щодо співробітника</h3>
+        ${lines.length ? `<ol class="timeline">${lines.map(line => `<li><b>${esc(auditTitle(line.action))}</b>
+            <small>${esc(when(line.at))} · ${esc(line.who ?? 'Адмін')}${detailsText(line.details) ? ` · ${esc(detailsText(line.details))}` : ''}</small></li>`).join('')}</ol>`
+          : `<p class="muted">${history == null ? 'Журнал недоступний.' : 'Записів немає.'}</p>`}
+      </section>
+    </div>`;
+
+  drawer.querySelector('#card-close').onclick = close;
+  drawer.querySelector('#card-close').focus();
+  const errorBox = drawer.querySelector('#card-error');
+  const fail = error => { errorBox.hidden = false; errorBox.textContent = errorText(error); };
+  const refresh = async message => { dirty = true; toast(message); await loadCounts(); openStaffCard(person, onChange, true); };
+
+  drawer.querySelectorAll('[data-act]').forEach(button => {
+    button.onclick = async () => {
+      const action = button.dataset.act;
+      if (!window.confirm(staffQuestion(action, person))) return;
+      button.disabled = true;
+      try { await runStaffAction(action, person); await refresh('Збережено'); } catch (error) { button.disabled = false; fail(error); }
+    };
+  });
+
+  const job = drawer.querySelector('#card-job');
+  job.onchange = async () => {
+    job.disabled = true;
+    try {
+      const changed = must(await timed(sb.from('users').update({ job_title: job.value }).eq('uid', person.uid).select('uid').maybeSingle(), WRITE_TIMEOUT, 'посада'));
+      if (!changed) throw new Error('Немає прав змінити посаду.');
+      await logAction('jobTitle', person.uid, person.shop_id, JOB_TITLES[job.value] ?? 'Без посади');
+      await refresh(`Посада: ${JOB_TITLES[job.value] ?? 'не вказано'}`);
+    } catch (error) { job.disabled = false; job.value = person.job_title ?? ''; fail(error); }
+  };
+
+  drawer.querySelectorAll('[data-perm]').forEach(box => {
+    box.onchange = async () => {
+      box.disabled = true;
+      try {
+        must(await timed(sb.rpc('set_staff_permission', {
+          p_uid: person.uid, p_perm: box.dataset.perm, p_allowed: permissionValue(person.job_title, box.dataset.perm, box.checked),
+        }), WRITE_TIMEOUT, 'права'));
+        await refresh('Права збережено');
+      } catch (error) { box.disabled = false; box.checked = !box.checked; fail(error); }
+    };
+  });
+
+  const leadership = drawer.querySelector('#card-leadership');
+  const audit = drawer.querySelector('#card-audit');
+  [leadership, audit].filter(Boolean).forEach(box => {
+    box.onchange = async () => {
+      box.disabled = true;
+      try {
+        must(await timed(sb.rpc('set_staff_access', {
+          p_uid: person.uid, p_leadership: box === leadership ? box.checked : null, p_audit_access: box === audit ? box.checked : null,
+        }), WRITE_TIMEOUT, 'доступ'));
+        await refresh('Доступ збережено');
+      } catch (error) { box.disabled = false; box.checked = !box.checked; fail(error); }
+    };
+  });
+}
+
+// ---------- Огляд: усе, що потребує уваги, на одному екрані ----------
+
+async function overviewView() {
+  const account = me;
+  importWorkspace('overview', 'Огляд', '<div class="card" role="status">Завантаження…</div>');
+  const shell = app.querySelector('.workspace');
+  const optional = promise => timed(promise, READ_TIMEOUT, 'огляд').then(r => (r.error ? null : r.data)).catch(() => null);
+  await loadCounts();
+  const [meta, printers, log] = await Promise.all([
+    optional(sb.from('meta_stock').select('updated_at, updated_by, items, stores').maybeSingle()),
+    optional(sb.from('printers').select('id,name,model,shop_id,transport,agent_id,last_seen').limit(500)),
+    optional(sb.from('admin_log').select('at,action,by_uid,target,shop_id,details').order('id', { ascending: false }).limit(8)),
+  ]);
+  const [printerRows, lines] = await Promise.all([
+    printers?.length ? enrichRows(sb, 'printers', printers).catch(() => []) : [],
+    log?.length ? enrichRows(sb, 'audit', log).catch(() => log) : [],
+  ]);
+  if (!account || me !== account || !shell.isConnected) return;
+  const broken = printerRows.filter(row => ['offline', 'error'].includes(row.state?.kind));
+  const stale = stockStale(meta?.updated_at);
+  const tile = (go, value, label, note, attention = false) => `<button type="button" class="tile${attention ? ' attn' : ''}" data-go="${go}">
+    <b>${value == null ? '—' : fmt(value)}</b><span>${label}</span>${note ? `<small>${note}</small>` : ''}</button>`;
+  const attention = [
+    counts.pending ? `<li><button type="button" class="link" data-go="staff:pending">${fmt(counts.pending)} — анкети чекають підтвердження</button></li>` : '',
+    counts.passwords ? `<li><button type="button" class="link" data-go="passwords">${fmt(counts.passwords)} — запити на скидання пароля</button></li>` : '',
+    broken.length ? `<li><button type="button" class="link" data-go="printers">${fmt(broken.length)} — принтери Godex без зв’язку: ${esc(broken.slice(0, 3).map(row => `${row.name || row.model} (${row.shop})`).join(', '))}${broken.length > 3 ? '…' : ''}</button></li>` : '',
+    stale && me.canImport ? `<li><button type="button" class="link" data-go="stock">Залишки не оновлювались ${fmt(stale)} дн — завантажте свіжий звіт 1С</button></li>` : '',
+  ].filter(Boolean);
+  importWorkspace('overview', 'Огляд', `
+    <div class="tiles">
+      ${tile('staff:pending', counts.pending ?? 0, 'Анкети чекають', 'Підтвердити або заблокувати', counts.pending > 0)}
+      ${tile('passwords', counts.passwords ?? 0, 'Запити пароля', 'Скинути тимчасовим паролем', counts.passwords > 0)}
+      ${tile('staff', counts.approved, 'Активні співробітники', counts.blocked ? `${fmt(counts.blocked)} заблоковано` : '')}
+      ${tile('printers', counts.printers, 'Принтери', broken.length ? `${fmt(broken.length)} без зв’язку` : 'Усі на зв’язку', broken.length > 0)}
+      ${!me.canImport ? '' : tile('stock', meta?.items, 'Товари в залишках', meta ? `Оновлено ${esc(when(meta.updated_at))}` : 'Ще не завантажувались', Boolean(stale))}
+    </div>
+    <div class="card">
+      <h2>Потребує уваги</h2>
+      ${attention.length ? `<ul class="attention">${attention.join('')}</ul>` : '<p><span class="dot ok"></span>Усе гаразд — нових анкет, запитів і збоїв немає.</p>'}
+    </div>
+    ${lines.length ? `<div class="card">
+      <div class="row between"><h2>Останні дії</h2>${canViewSection('audit', me) ? '<button type="button" class="link" data-go="audit">Увесь журнал</button>' : ''}</div>
+      <ol class="timeline">${lines.map(line => `<li><b>${esc(auditTitle(line.action))}</b>${line.whom ? ` — ${esc(line.whom)}` : ''}
+        <small>${esc(when(line.at))} · ${esc(line.who ?? 'Адмін')}${line.shop ? ` · ${esc(line.shop)}` : ''}${detailsText(line.details) ? ` · ${esc(detailsText(line.details))}` : ''}</small></li>`).join('')}</ol>
+    </div>` : ''}`);
+  app.querySelectorAll('.page-body [data-go]').forEach(button => {
+    button.onclick = () => {
+      const [kind, status] = button.dataset.go.split(':');
+      if (status) adminView(kind, '', 0, status);
+      else navigateTo(kind);
+    };
+  });
 }
 
 async function historyView() {

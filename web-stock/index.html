@@ -439,7 +439,74 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     .admin-toolbar .search-field { background: var(--card); box-shadow: var(--elev-1); }
     .admin-toolbar .search-field:hover { background: color-mix(in srgb, var(--text) 4%, var(--card)); }
 
-    @media (prefers-reduced-motion: reduce) { button { transition: none; } }
+    /* Огляд: плитки-лічильники, «Потребує уваги», стрічка останніх дій. */
+    .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 12px; }
+    .tile { display: grid; gap: 2px; justify-items: start; align-content: start; min-height: 120px; padding: 20px; text-align: left; border: 0; border-radius: var(--radius-card); background: var(--card); box-shadow: var(--elev-1); }
+    .tile:hover { background: color-mix(in srgb, var(--text) 4%, var(--card)); box-shadow: var(--elev-2); }
+    .tile b { font-size: 32px; font-weight: 400; line-height: 1.2; }
+    .tile span { font-size: 15px; font-weight: 500; color: var(--text); }
+    .tile small { font-size: 13px; font-weight: 400; color: var(--subtle); }
+    .tile.attn { background: var(--tone); box-shadow: inset 0 0 0 1px var(--tone-line); }
+    .tile.attn b { color: var(--link); }
+    .attention { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+    .attention .link { min-height: 40px; padding: 0 12px; text-align: left; font-size: 15px; }
+    .timeline { margin: 0; padding: 0; list-style: none; display: grid; }
+    .timeline li { padding: 10px 0 10px 16px; border-left: 2px solid var(--line); position: relative; }
+    .timeline li::before { content: ""; position: absolute; left: -5px; top: 17px; width: 8px; height: 8px; border-radius: 50%; background: var(--strong); }
+    .timeline b { font-weight: 500; }
+    .timeline small { display: block; font-size: 13px; color: var(--subtle); }
+
+    /* Таблиці: ім'я співробітника — кнопка картки; фільтр магазину. */
+    button.staff-person { min-height: 44px; padding: 0 12px 0 0; border: 0; border-radius: var(--radius-full); background: transparent; text-align: left; font-weight: 400; color: inherit; }
+    button.staff-person:hover strong { color: var(--link); text-decoration: underline; }
+    .cell-strong { font-weight: 500; }
+    .cell-wrap { display: block; max-width: 340px; white-space: normal; font-size: 14px; color: var(--muted); }
+    .shop-filter { width: auto; min-width: 220px; max-width: 320px; min-height: 40px; border-radius: var(--radius-chip); font-size: 14px; margin-inline-start: auto; }
+    button.tonal { background: var(--tone); border-color: var(--tone); color: var(--text); }
+    button.danger-outline { color: var(--err); border-color: color-mix(in srgb, var(--err) 40%, var(--card)); }
+    .row.end { justify-content: flex-end; }
+
+    /* Картка співробітника — бічна панель M3 (modal side sheet). */
+    .drawer-wrap { position: fixed; inset: 0; z-index: 30; background: rgba(15,17,20,.4); display: flex; justify-content: flex-end; }
+    .drawer { width: min(460px, 100%); height: 100%; overflow-y: auto; background: var(--card); box-shadow: var(--elev-3); border-radius: var(--radius-card) 0 0 var(--radius-card); animation: slide-in 200ms var(--ease); font-size: 15px; }
+    .drawer > .muted { padding: 24px; }
+    @keyframes slide-in { from { transform: translateX(40px); opacity: 0; } }
+    .drawer-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 12px; padding: 16px 16px 16px 24px; background: var(--card); box-shadow: 0 1px 0 var(--line); }
+    .drawer-head > div { flex: 1; min-width: 0; }
+    .drawer-head h2 { font-size: 22px; font-weight: 400; overflow-wrap: anywhere; }
+    .drawer-head small { font-size: 14px; }
+    .drawer-head .icon-only { width: 40px; min-height: 40px; padding: 0; display: grid; place-items: center; color: var(--muted); }
+    .drawer-body { display: grid; gap: 20px; padding: 20px 24px 32px; }
+    .facts { display: grid; grid-template-columns: 130px 1fr; gap: 10px 16px; margin: 0; }
+    .facts dt { color: var(--subtle); font-size: 14px; }
+    .facts dd { margin: 0; }
+    .facts dd small { display: block; font-size: 13px; color: var(--subtle); }
+    .card-actions { gap: 8px; }
+    .card-section { display: grid; gap: 10px; padding-top: 16px; border-top: 1px solid var(--line); }
+    .card-section h3 { margin: 0; font-size: 16px; font-weight: 500; }
+    .card-section > small { font-size: 13px; color: var(--subtle); }
+    .perm-list { margin: 0; padding: 0; list-style: none; display: grid; }
+    .switch-row { display: flex; align-items: center; gap: 12px; min-height: 48px; font-size: 15px; font-weight: 400; color: var(--text); cursor: pointer; }
+    .switch-row span { flex: 1; }
+    .switch-row span small { display: block; font-size: 13px; color: var(--subtle); }
+    .switch-row input { width: 40px; height: 24px; min-height: 0; padding: 0; flex: none; accent-color: var(--accent); cursor: inherit; }
+    .tag-custom { flex: none !important; padding: 2px 8px; border-radius: var(--radius-chip); background: var(--tone); color: var(--link); font-size: 13px; font-weight: 500; }
+
+    /* Тимчасовий пароль і повідомлення-«тост». */
+    .temp-password { gap: 14px; }
+    .temp-password .secret { display: block; padding: 16px; text-align: center; border-radius: var(--radius-control); background: var(--surface); font: 500 30px/1.2 "IBM Plex Mono", monospace; letter-spacing: .08em; user-select: all; overflow-wrap: anywhere; }
+    .temp-password .row button { display: inline-flex; align-items: center; gap: 8px; }
+    .temp-password .icon { width: 18px; height: 18px; }
+    .toast { position: fixed; left: 50%; bottom: 24px; z-index: 50; transform: translateX(-50%); max-width: min(560px, calc(100% - 32px)); padding: 14px 20px; border-radius: var(--radius-field); background: #2B2E33; color: #F2F3F5; font-size: 15px; box-shadow: var(--elev-3); }
+    .toast.error { background: #5C1714; }
+
+    @media (prefers-reduced-motion: reduce) { button { transition: none; } .drawer { animation: none; } }
+    @media (max-width: 740px) {
+      .drawer { border-radius: 0; }
+      .shop-filter { width: 100%; max-width: none; margin: 0; }
+      .facts { grid-template-columns: 1fr; gap: 2px; }
+      .facts dd { margin-bottom: 8px; }
+    }
     @media (max-width: 740px) {
       .import-nav { box-shadow: 0 1px 0 var(--line); }
       .sidebar-brand { height: 56px; }
