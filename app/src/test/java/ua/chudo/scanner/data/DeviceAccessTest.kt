@@ -40,6 +40,20 @@ class DeviceAccessTest {
         assertNull(deviceIdOf("9774d56d682e549c"))
     }
 
+    /** Render Free спить чи немає мережі: у м'якому режимі співробітник працює, обов'язкову прив'язку не послаблюємо. */
+    @Test fun gatewayDownInSoftModeLetsStaffIn() {
+        assertEquals(DeviceAccess.Unconfirmed, accessWhenGatewayDown(lastRequired = false))
+    }
+
+    @Test fun gatewayDownBeforeFirstAnswerLetsStaffIn() {
+        // Дані все одно захищає сервер: без сесії підтвердженого телефону Supabase їх не віддасть.
+        assertEquals(DeviceAccess.Unconfirmed, accessWhenGatewayDown(lastRequired = null))
+    }
+
+    @Test fun gatewayDownWhenRequiredStaysAnError() {
+        assertNull(accessWhenGatewayDown(lastRequired = true))
+    }
+
     @Test fun otherStatusesAreHandledByTheCaller() {
         assertNull(deviceAccessOf("enroll", required = false))
         assertNull(deviceAccessOf("prove", required = true))

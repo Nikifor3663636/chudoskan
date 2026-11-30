@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import io.ktor.client.HttpClient
@@ -246,3 +247,23 @@ actual fun SystemBack(depth: Int, canGoBack: () -> Boolean, onBack: () -> Unit) 
 private external fun jsStandalone(): Boolean
 
 actual val edgeSwipeBack: Boolean = runCatching { jsStandalone() }.getOrDefault(false)
+
+@JsFun("(id, x, y, w, h) => { const k = globalThis.chudoKeyboard; if (k) k.targets.set(id, [x, y, w, h]); }")
+private external fun jsKeyboardTargetSet(id: Int, x: Float, y: Float, w: Float, h: Float)
+
+@JsFun("(id) => { const k = globalThis.chudoKeyboard; if (k) k.targets.delete(id); }")
+private external fun jsKeyboardTargetRemove(id: Int)
+
+private var nextKeyboardTarget = 0
+
+/** Місце поля на екрані (CSS-пікселі відносно #app) — для keyboard.js, що відкриває клавіатуру iPhone з першого дотику. */
+actual fun Modifier.keyboardTarget(): Modifier = composed {
+    val id = remember { nextKeyboardTarget++ }
+    val density = androidx.compose.ui.platform.LocalDensity.current.density
+    androidx.compose.runtime.DisposableEffect(id) { onDispose { jsKeyboardTargetRemove(id) } }
+    onGloballyPositioned { c ->
+        val r = c.boundsInWindow()
+        if (r.width > 0f && r.height > 0f) jsKeyboardTargetSet(id, r.left / density, r.top / density, r.width / density, r.height / density)
+        else jsKeyboardTargetRemove(id)
+    }
+}

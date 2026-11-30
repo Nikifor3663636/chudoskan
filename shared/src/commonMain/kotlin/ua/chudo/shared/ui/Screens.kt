@@ -1,5 +1,6 @@
 package ua.chudo.shared.ui
 
+import ua.chudo.shared.keyboardTarget
 import ua.chudo.shared.res.ic_redesign_external_link
 import ua.chudo.shared.res.ic_redesign_scan_barcode
 import ua.chudo.shared.res.ic_redesign_shopping_cart
@@ -204,7 +205,7 @@ fun RegionPicker(selected: String, onPick: (String) -> Unit, onDismiss: () -> Un
         title = { Text("Місто для наявності") },
         text = {
             Column {
-                OutlinedTextField(filter, { filter = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Пошук міста") })
+                OutlinedTextField(filter, { filter = it }, Modifier.fillMaxWidth().keyboardTarget(), singleLine = true, placeholder = { Text("Пошук міста") })
                 LazyColumn(Modifier.height(360.dp)) {
                     items(graph.prefs.allRegions.filter { it.name.contains(filter.trim(), ignoreCase = true) }, key = { it.code }) { r ->
                         Text(
@@ -369,7 +370,7 @@ fun ProfileScreen(employee: Employee, nav: Navigator) {
             title = { Text("Ім'я та прізвище") },
             text = {
                 Column {
-                    OutlinedTextField(name, { name = it }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(name, { name = it }, singleLine = true, modifier = Modifier.fillMaxWidth().keyboardTarget())
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 }
             },

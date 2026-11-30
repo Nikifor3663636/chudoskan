@@ -64,6 +64,16 @@ internal fun deviceIdOf(androidId: String?): String? = androidId?.trim()?.takeIf
 }
 
 /**
+ * Шлюз не відповів (Render Free спить, немає мережі, збій): пускати чи ні.
+ * [lastRequired] — що шлюз казав востаннє для цього облікового запису. Обов'язкову прив'язку не послаблюємо
+ * (`null` → помилка «Не вдалося перевірити доступ»). У м'якому режимі чи поки невідомо — пускаємо: дані все одно
+ * захищає сервер (Supabase без сесії підтвердженого телефону не віддасть їх, коли прив'язка обов'язкова).
+ */
+internal fun accessWhenGatewayDown(lastRequired: Boolean?): DeviceAccess? =
+    if (lastRequired == true) null else DeviceAccess.Unconfirmed
+
+
+/**
  * Назва телефону для адміна мережі («Доступ пристроїв»): «Samsung SM-A525F, Android 14, 3.3.22».
  * Виробник не дублюється, якщо модель уже з нього починається.
  */
@@ -100,6 +110,13 @@ internal object DeviceGateway {
 
     private fun JSONObject.withDevice(): JSONObject = apply { deviceId?.let { put("device_id", it) } }
 
+    /** Чи обов'язкова прив'язка — з останньої відповіді шлюзу з полем «required» (для [accessWhenGatewayDown]). */
+    private data class Requirement(val uid: String, val required: Boolean)
+    @Volatile private var requirement: Requirement? = null
+    @Volatile private var checking: String? = null
+
+    fun lastRequired(uid: String): Boolean? = requirement?.takeIf { it.uid == uid }?.required
+
     private const val KEYSTORE = "AndroidKeyStore"
     private const val PURPOSE: Byte = 1
     private const val ENCODING = Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
@@ -118,6 +135,7 @@ internal object DeviceGateway {
 
     suspend fun check(user: FirebaseUser): DeviceAccess {
         val token = user.getIdToken(false).await().token ?: error("Відсутній токен входу")
+        checking = user.uid
         return withContext(Dispatchers.IO) {
             val alias = "chudoscan.device.v1." + encode(MessageDigest.getInstance("SHA-256").digest(user.uid.encodeToByteArray()))
             val store = KeyStore.getInstance(KEYSTORE).apply { load(null) }
@@ -186,7 +204,10 @@ internal object DeviceGateway {
             .build()
         return http.newCall(request).execute().use { response ->
             check(response.isSuccessful) { "Сервер пристроїв: HTTP ${response.code}" }
-            JSONObject(checkNotNull(response.body).string())
+            JSONObject(checkNotNull(response.body).string()).also { body ->
+                val uid = checking
+                if (uid != null && body.has("required")) requirement = Requirement(uid, body.optBoolean("required"))
+            }
         }
     }
 

@@ -56,6 +56,7 @@ small a{color:inherit}
       <a class="btn" id="tf" href="#">Встановити через TestFlight</a>
     </div>
     <div id="ios-soon">
+      <p id="ios-safari" hidden><b>Відкрийте цю сторінку в Safari:</b> кнопка «⋯» або «Поділитися» → «Відкрити в Safari». У вбудованому браузері месенджера не відкривається клавіатура.</p>
       <p>Відкрийте ЧудоСкан у Safari — працює одразу, без App Store. Потрібна iOS 18.2 або новіша.</p>
       <a class="btn" href="app/">Відкрити у браузері</a>
       <small>Щоб була іконка, як у застосунку: кнопка «Поділитися» <b>⎙</b> → «На екран „Додому“».</small>
@@ -74,9 +75,24 @@ if (TESTFLIGHT) {
   document.getElementById("ios-soon").hidden = true;
 }
 
-// Свій телефон — першим і з підсвіткою.
 const ua = navigator.userAgent;
 const isIOS = /iPhone|iPad|iPod/.test(ua) || (ua.includes("Mac") && "ontouchend" in document);
+
+// iPhone: одразу в застосунок, без зайвого натискання (сторінку можна лишити адресою з #stay).
+// Посилання відкрили всередині Telegram, Viber, Instagram… — спершу в справжній Safari (iOS 17+):
+// лише там працюють клавіатура й «На екран „Додому“».
+if (isIOS && !TESTFLIGHT && location.hash !== "#stay") {
+  const app = new URL("app/", location.href).href;
+  const inAppBrowser = /FBAN|FBAV|Instagram|Telegram|Viber|WhatsApp|Line\/|GSA\/|MicroMessenger/.test(ua) || !/Safari\//.test(ua);
+  if (inAppBrowser) {
+    document.getElementById("ios-safari").hidden = false;
+    location.href = "x-safari-" + app;
+  } else {
+    location.replace(app);
+  }
+}
+
+// Свій телефон — першим і з підсвіткою.
 const mine = document.getElementById(isIOS ? "ios" : /Android/.test(ua) ? "android" : "");
 if (mine) { mine.classList.add("mine"); mine.parentNode.insertBefore(mine, document.getElementById("android")); }
 
