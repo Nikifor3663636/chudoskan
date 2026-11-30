@@ -14,9 +14,11 @@ function el(tag) {
 test("живий скан кладе відео в <html>, а не в <body>", async () => {
   const html = { kids: [], appendChild(e) { this.kids.push(e); } };
   const body = { kids: [], appendChild(e) { this.kids.push(e); } };
+  // #app зсунутий на виріз екрана iPhone; спершу його немає (null) — тоді без зсуву.
+  let app = null;
   class Reader { decodeFromConstraints() { return Promise.resolve(); } reset() {} }
   const ctx = {
-    document: { documentElement: html, body, createElement: el, addEventListener() {} },
+    document: { documentElement: html, body, createElement: el, addEventListener() {}, getElementById: () => app },
     ZXing: { BarcodeFormat: {}, DecodeHintType: {}, BrowserMultiFormatReader: Reader },
     window: {},
   };
@@ -30,4 +32,9 @@ test("живий скан кладе відео в <html>, а не в <body>", a
   ctx.chudoScan.live.place(0, 100, 400, 500);
   assert.equal(html.kids[0].style.display, "block");
   assert.equal(html.kids[0].style.width, "400px");
+  assert.equal(html.kids[0].style.top, "100px");
+
+  app = { getBoundingClientRect: () => ({ left: 0, top: 47 }) };
+  ctx.chudoScan.live.place(0, 100, 400, 500);
+  assert.equal(html.kids[0].style.top, "147px");
 });
