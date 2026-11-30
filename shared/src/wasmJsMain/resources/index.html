@@ -4,21 +4,36 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <title>ЧудоСкан</title>
-  <meta name="description" content="ЧудоСкан у браузері: наявність іграшок, залишки магазину, план «де лежить товар»">
-  <meta name="theme-color" content="#FF7500">
+  <meta name="description" content="ЧудоСкан у браузері: наявність іграшок «Чудо Острів», ціни, залишки магазину, цінники">
+  <meta name="theme-color" content="#FFFFFF">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="ЧудоСкан">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="format-detection" content="telephone=no">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" href="apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
+  <!-- Завантажуємо одразу й паралельно: застосунок, його wasm і ядро (а не по черзі). -->
+  <link rel="preload" href="chudoscan.js" as="script">
+  <link rel="preload" href="composeResources/ua.chudo.shared.res/font/ibm_plex_sans_400.ttf" as="fetch" crossorigin>
+  <link rel="preload" href="composeResources/ua.chudo.shared.res/font/ibm_plex_sans_500.ttf" as="fetch" crossorigin>
+  <link rel="preload" href="composeResources/ua.chudo.shared.res/font/ibm_plex_sans_600.ttf" as="fetch" crossorigin>
+  <!--PRELOAD-->
   <style>
-    html, body { margin: 0; height: 100%; background: #fff; overflow: hidden; overscroll-behavior: none; }
-    @media (prefers-color-scheme: dark) { html, body { background: #121212; color: #eee; } }
-    #loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
-      font: 16px/1.5 system-ui, -apple-system, sans-serif; gap: 16px; padding: 24px; text-align: center; }
+    html, body { margin: 0; height: 100%; background: #fff; overflow: hidden; overscroll-behavior: none;
+      -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
+    @media (prefers-color-scheme: dark) { html, body { background: #171A1E; color: #ECEEF1; } }
+    /* Застосунок — лише в безпечній зоні: нижня панель не ховається під полоску «Додому», шапка — під виріз. */
+    #app { position: fixed; top: env(safe-area-inset-top); right: env(safe-area-inset-right);
+      bottom: env(safe-area-inset-bottom); left: env(safe-area-inset-left); }
+    #loading { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      font: 16px/1.5 -apple-system, system-ui, sans-serif; gap: 16px; padding: 24px; text-align: center; background: inherit; }
     #loading img { width: 96px; height: 96px; border-radius: 22px; }
+    #loading .bar { width: 160px; height: 4px; border-radius: 2px; background: rgba(127,127,127,.2); overflow: hidden; }
+    #loading .bar i { display: block; width: 40%; height: 100%; border-radius: 2px; background: #FF7500; animation: run 1.1s ease-in-out infinite; }
+    @keyframes run { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+    #loading.error .bar { display: none; }
   </style>
   <script>
     // Посредник для сайта сети (proxy/): браузер не ходит туда напрямую из-за CORS.
@@ -34,9 +49,11 @@
   <script src="core-loader.js"></script>
 </head>
 <body>
+  <div id="app"></div>
   <div id="loading">
     <img src="apple-touch-icon.png" alt="">
     <div id="loading-text">Завантаження ЧудоСкан…</div>
+    <div class="bar"><i></i></div>
   </div>
   <script>
     // Робота без мережі: service worker зберігає файли застосунку й фото товарів.
@@ -51,15 +68,26 @@
     }
   </script>
   <script>
+    const loadingFail = (html) => {
+      const box = document.getElementById("loading");
+      if (!box) return;
+      box.classList.add("error");
+      document.getElementById("loading-text").innerHTML = html;
+    };
     // Kotlin/Wasm потребує WebAssembly GC: Safari 18.2+ (iOS 18.2+), Chrome 119+.
     const gcOk = (() => { try { return WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,0,0,1,5,1,95,1,120,0])); } catch { return false; } })();
     if (!gcOk) {
-      document.getElementById("loading-text").innerHTML =
-        "Цей браузер застарий для ЧудоСкан.<br>Оновіть iOS до 18.2 або новішої (Параметри → Загальні → Оновлення ПЗ).";
+      loadingFail("Цей браузер застарий для ЧудоСкан.<br>Оновіть iOS до 18.2 або новішої (Параметри → Загальні → Оновлення ПЗ).");
     } else {
       const s = document.createElement("script");
       s.src = "chudoscan.js";
+      s.onerror = () => loadingFail("Не вдалося завантажити ЧудоСкан.<br>Перевірте інтернет і відкрийте ще раз.");
       document.body.appendChild(s);
+      // Повільний Wi-Fi магазину: підказуємо, що все гаразд, просто довго.
+      setTimeout(() => {
+        const t = document.getElementById("loading-text");
+        if (t && !document.getElementById("loading").classList.contains("error")) t.textContent = "Ще трохи… перше завантаження довше, далі — швидко";
+      }, 6000);
     }
   </script>
 </body>

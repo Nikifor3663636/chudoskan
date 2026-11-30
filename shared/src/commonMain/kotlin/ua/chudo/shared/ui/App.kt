@@ -121,6 +121,18 @@ class Navigator(start: Screen) {
     /** Заменить верхний экран (результаты → карточка товара). */
     fun replace(s: Screen) { stack[stack.lastIndex] = s }
     fun back(): Boolean = if (stack.size > 1) { stack.removeAt(stack.lastIndex); true } else false
+
+    /** Внутрішні рівні екрана (каталог: розділ → група): системне «Назад» спершу закриває їх. */
+    class InnerBack(val active: () -> Boolean, val onBack: () -> Unit)
+    val inner = mutableStateListOf<InnerBack>()
+    /** Глибина для «Назад» браузера: екрани стеку й відкриті внутрішні рівні. */
+    val backDepth: Int get() = stack.size + inner.count { it.active() }
+    fun canSystemBack(): Boolean = backDepth > 1
+    /** «Назад» браузера чи жест від краю: внутрішній рівень, інакше попередній екран. */
+    fun systemBack() {
+        val level = inner.lastOrNull { it.active() }
+        if (level != null) level.onBack() else back()
+    }
     fun home() { while (stack.size > 1) stack.removeAt(stack.lastIndex) }
 
     /** Вкладка нижньої панелі: стек починається з неї (як на Android). */
@@ -129,13 +141,16 @@ class Navigator(start: Screen) {
 
 /** Точка входа общего UI: iOS — MainViewController, Android — setContent { App() }. */
 @Composable
-fun App() {
+fun App(onSurfaceColor: (androidx.compose.ui.graphics.Color) -> Unit = {}) {
     val graph = remember { AppGraph() }
     setSingletonImageLoaderFactory { ctx ->
         ImageLoader.Builder(ctx).components { add(KtorNetworkFetcherFactory(httpClient = { graph.http })) }.build()
     }
     val theme by graph.prefs.theme.collectAsStateWithLifecycle()
     ChudoTheme(theme) {
+        // Веб: смуга під полоскою «Додому» iPhone — того ж кольору, що й нижня панель.
+        val surface = MaterialTheme.colorScheme.surface
+        LaunchedEffect(surface) { onSurfaceColor(surface) }
         CompositionLocalProvider(LocalGraph provides graph) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 val state by graph.auth.state.collectAsStateWithLifecycle()
@@ -179,7 +194,9 @@ private fun MainScreens(employee: Employee) {
 private fun Screens(nav: Navigator, employee: Employee) {
     val graph = LocalGraph.current
     val tab = MainTab.of(nav.current)
-    androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
+    // «Назад» браузера (кнопка, жест Safari) — на попередній екран, а не геть із застосунку.
+    ua.chudo.shared.SystemBack(nav.backDepth, canGoBack = nav::canSystemBack, onBack = nav::systemBack)
+    androidx.compose.foundation.layout.Column(Modifier.fillMaxSize().edgeSwipeBack(nav::systemBack)) {
     AnimatedContent(nav.current, Modifier.weight(1f), transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "nav") { screen ->
         when (screen) {
             Screen.Home -> HomeScreen(nav)

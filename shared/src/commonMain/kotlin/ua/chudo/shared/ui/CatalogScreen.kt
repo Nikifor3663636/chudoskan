@@ -1,25 +1,41 @@
 package ua.chudo.shared.ui
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material3.Button
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import org.jetbrains.compose.resources.painterResource
+import ua.chudo.shared.res.Res
+import ua.chudo.shared.res.ic_redesign_chevron_left
+import ua.chudo.shared.res.ic_redesign_chevron_right
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -38,6 +54,7 @@ import ua.chudo.shared.core.ProductSummary
 import ua.chudo.shared.data.Catalog
 
 /** «Каталог»: меню сайту розділ → група → пункт; пункт відкриває товари категорії. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CatalogScreen(nav: Navigator) {
     val graph = LocalGraph.current
@@ -63,22 +80,67 @@ fun CatalogScreen(nav: Navigator) {
             else -> nav.back()
         }
     }
-    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+    // «Назад» браузера й жест від краю — на рівень вище в меню, як стрілка в шапці.
+    androidx.compose.runtime.DisposableEffect(nav) {
+        val level = Navigator.InnerBack(active = { section != null }, onBack = up)
+        nav.inner.add(level)
+        onDispose { nav.inner.remove(level) }
+    }
+    // Як CatalogContent на Android 3.3.28: шапка 64 dp, рядки на картках, «Популярні категорії» — чипами.
+    val m = Mine.colors
+    Column(Modifier.fillMaxSize().background(m.bg).safeDrawingPadding()) {
         val page = menu?.let { Catalog.page(it, section, group) }
-        TopBar(page?.title ?: "Каталог", onBack = if (section == null) null else up)
+        Row(
+            Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (section != null) IconButton(onClick = up, modifier = Modifier.size(48.dp)) {
+                Icon(painterResource(Res.drawable.ic_redesign_chevron_left), "Назад", Modifier.size(24.dp), tint = m.textSecondary)
+            } else Spacer(Modifier.width(12.dp))
+            Text(
+                page?.title ?: "Каталог", Modifier.weight(1f).padding(start = 4.dp, end = 12.dp),
+                fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = m.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        val failed = error
         when {
-            error != null -> Retry(error!!) { attempt++ }
-            page == null -> LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp))
-            else -> LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
+            failed != null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                ErrorState(UiError("Каталог не завантажився", failed), null) { attempt++ }
+            }
+            menu == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = m.text, strokeWidth = 2.dp, modifier = Modifier.size(28.dp))
+            }
+            page == null || menu!!.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                ErrorState(UiError("Каталог порожній", "Сайт не віддав жодної категорії. Спробуй пізніше."), null) { attempt++ }
+            }
+            else -> LazyColumn(Modifier.fillMaxSize()) {
+                item { HorizontalDivider(color = m.line) }
                 page.all?.let { all ->
-                    item { CatalogRow("Усі товари: ${all.name}", accent = true, chevron = false) { nav.go(Screen.CatalogProducts(all.name, all.path)) } }
+                    item(key = "all") { CatalogRow("Усі товари категорії", accent = true, chevron = false) { nav.go(Screen.CatalogProducts(all.name, all.path)) } }
                 }
-                if (page.popular.isNotEmpty()) {
-                    item { SectionTitle("Популярні категорії") }
-                    items(page.popular) { link -> CatalogRow(link.name, chevron = false) { nav.go(Screen.CatalogProducts(link.name, link.path)) } }
-                    item { SectionTitle("Усі категорії") }
+                if (page.popular.isNotEmpty()) item(key = "popular") {
+                    Column(
+                        Modifier.fillMaxWidth().background(m.card).padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text("Популярні категорії", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = m.textTertiary)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            page.popular.forEach { link ->
+                                Surface(
+                                    onClick = { nav.go(Screen.CatalogProducts(link.name, link.path)) }, shape = RoundedCornerShape(50),
+                                    color = m.surface, border = BorderStroke(1.dp, m.line), contentColor = m.text,
+                                ) {
+                                    Text(
+                                        link.name, Modifier.heightIn(min = 40.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+                                        fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    HorizontalDivider(color = m.line)
                 }
-                items(page.rows) { row ->
+                items(page.rows, key = { "${it.name}|${it.drill}|${it.open?.path}" }) { row ->
                     CatalogRow(row.name, chevron = row.drill != null) {
                         val open = row.open
                         val drill = row.drill
@@ -95,11 +157,6 @@ fun CatalogScreen(nav: Navigator) {
 }
 
 @Composable
-private fun SectionTitle(text: String) {
-    Text(text, Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp), style = MaterialTheme.typography.titleMedium)
-}
-
-@Composable
 private fun Retry(message: String, onRetry: () -> Unit) {
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -109,18 +166,20 @@ private fun Retry(message: String, onRetry: () -> Unit) {
 
 @Composable
 private fun CatalogRow(name: String, accent: Boolean = false, chevron: Boolean, onClick: () -> Unit) {
+    val m = Mine.colors
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        Modifier.fillMaxWidth().background(m.card).clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            name, Modifier.weight(1f), fontSize = 17.sp,
-            fontWeight = if (accent) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (accent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            name, Modifier.weight(1f), fontSize = 16.sp, lineHeight = 21.sp,
+            fontWeight = if (accent) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (accent) m.link else m.text, maxLines = 2, overflow = TextOverflow.Ellipsis,
         )
-        if (chevron) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (chevron) Icon(painterResource(Res.drawable.ic_redesign_chevron_right), null, Modifier.size(20.dp), tint = m.textTertiary)
     }
-    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+    HorizontalDivider(color = m.line)
 }
 
 /** Товари пункту меню, як на сайті («Перші 60 з 2 234»). */

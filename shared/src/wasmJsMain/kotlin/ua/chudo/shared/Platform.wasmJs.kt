@@ -180,7 +180,69 @@ private external fun jsScanSignal(sound: Boolean, vibrate: Boolean)
 /** Веб: «пік» 1,8 кГц через Web Audio; вібрація — де браузер її підтримує (Android Chrome). */
 actual fun scanSignal(sound: Boolean, vibrate: Boolean) = jsScanSignal(sound, vibrate)
 
-/** Браузер не змінює яскравість екрана. */
-actual fun setMaxBrightness(on: Boolean) = Unit
+@JsFun(
+    """(on) => {
+        try {
+            if (!on) { if (window.__chudoWake) window.__chudoWake.release(); window.__chudoWake = null; return; }
+            if (!navigator.wakeLock) return;
+            navigator.wakeLock.request('screen').then((l) => { window.__chudoWake = l; }).catch(() => {});
+        } catch (e) {}
+    }""",
+)
+private external fun jsKeepAwake(on: Boolean)
 
-actual fun reloadApp() = window.location.reload()
+/** Яскравість браузер не змінює, але екран не згасне, поки касир дивиться (Screen Wake Lock, Safari 16.4+). */
+actual fun setMaxBrightness(on: Boolean) = jsKeepAwake(on)
+
+/** Файли застосунку service worker віддає з кешу — для «Перевірити оновлення» спершу забуваємо їх. */
+@JsFun(
+    """() => {
+        const go = () => location.reload();
+        if (!globalThis.caches) return go();
+        caches.keys()
+            .then((keys) => Promise.all(keys.filter((k) => k.startsWith('chudoskan-shell')).map((k) => caches.delete(k))))
+            .then(go, go);
+    }""",
+)
+private external fun jsReloadFresh()
+
+actual fun reloadApp() = jsReloadFresh()
+
+@JsFun("(onPop) => window.addEventListener('popstate', () => onPop())")
+private external fun jsOnPopState(onPop: () -> Unit)
+
+@JsFun("() => history.pushState({ chudo: 1 }, '')")
+private external fun jsPushGuard()
+
+/** Запис в історії браузера, який «з'їдає» «Назад», поки в застосунку є куди повертатися. */
+private var guardArmed = false
+private var popHandler: (() -> Unit)? = null
+private var popInstalled = false
+
+@Composable
+actual fun SystemBack(depth: Int, canGoBack: () -> Boolean, onBack: () -> Unit) {
+    val back by androidx.compose.runtime.rememberUpdatedState(onBack)
+    val can by androidx.compose.runtime.rememberUpdatedState(canGoBack)
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        if (!popInstalled) {
+            popInstalled = true
+            jsOnPopState { popHandler?.invoke() }
+        }
+        popHandler = {
+            guardArmed = false
+            if (can()) {
+                back()
+                if (can()) { jsPushGuard(); guardArmed = true }
+            }
+        }
+        onDispose { popHandler = null }
+    }
+    androidx.compose.runtime.LaunchedEffect(depth) {
+        if (depth > 1 && !guardArmed) { jsPushGuard(); guardArmed = true }
+    }
+}
+
+@JsFun("() => navigator.standalone === true || (!!window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)")
+private external fun jsStandalone(): Boolean
+
+actual val edgeSwipeBack: Boolean = runCatching { jsStandalone() }.getOrDefault(false)

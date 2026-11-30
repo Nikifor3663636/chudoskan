@@ -184,7 +184,7 @@ fun StockScreen(employee: Employee, nav: Navigator) {
         }
         item {
             Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp)) {
-                StockSearchField(query, { query = it; if (it.isEmpty()) find = null }, "Артикул, штрихкод або назва", ::search)
+                MineSearchField(query, { query = it; if (it.isEmpty()) find = null }, "Артикул, штрихкод або назва", ::search)
             }
         }
         when (val f = find) {
@@ -282,7 +282,7 @@ private fun StockBanner(info: StockInfo?, stores: Int, modifier: Modifier = Modi
 
 /** Поле пошуку-пігулка 56 dp, як `MineSearchField` на Android. */
 @Composable
-private fun StockSearchField(value: String, onChange: (String) -> Unit, placeholder: String, onSubmit: () -> Unit) {
+internal fun MineSearchField(value: String, onChange: (String) -> Unit, placeholder: String, onSubmit: () -> Unit) {
     val m = Mine.colors
     Row(
         Modifier.fillMaxWidth().height(56.dp).clip(Mine.pillShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(start = 16.dp, end = 4.dp),

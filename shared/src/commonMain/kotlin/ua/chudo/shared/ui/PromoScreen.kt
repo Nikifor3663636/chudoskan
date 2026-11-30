@@ -4,18 +4,19 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -28,12 +29,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
+import org.jetbrains.compose.resources.painterResource
 import ua.chudo.shared.data.PromoCampaign
 import ua.chudo.shared.formatDateTime
+import ua.chudo.shared.res.Res
+import ua.chudo.shared.res.ic_redesign_badge_percent
 import ua.chudo.shared.todayYmd
 
 /**
@@ -47,11 +51,12 @@ internal fun visiblePromos(all: List<PromoCampaign>, storeCode: String?, query: 
         .sortedBy { if (it.isActive(today)) 0 else 1 }
 }
 
-/** «Акції»: текстові кампанії з таблиці мережі, лише ті, що діють у своєму магазині. */
+/** «Акції»: текстові кампанії з таблиці мережі, лише ті, що діють у своєму магазині (вигляд — як на Android). */
 @Composable
-internal fun PromoList(header: @Composable () -> Unit) {
+internal fun PromoList() {
     val graph = LocalGraph.current
     val employee = LocalEmployee.current
+    val m = Mine.colors
     var campaigns by remember { mutableStateOf<List<PromoCampaign>?>(null) }
     var savedAt by remember { mutableStateOf<Long?>(null) }
     var storeCode by remember { mutableStateOf<String?>(null) }
@@ -74,24 +79,23 @@ internal fun PromoList(header: @Composable () -> Unit) {
     }
     val today = todayYmd()
     val visible = visiblePromos(campaigns.orEmpty(), storeCode, query, today)
-    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { header() }
-        item { OfflineBanner() }
+    LazyColumn(Modifier.fillMaxSize()) {
         item {
-            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
-                label = { Text("Назва акції, ТМ або постачальник") })
+            Box(Modifier.padding(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 12.dp)) {
+                MineSearchField(query, { query = it }, "Назва акції, ТМ або постачальник", onSubmit = {})
+            }
         }
+        item { OfflineBanner(Modifier.padding(horizontal = 16.dp)) }
         savedAt?.let { at ->
-            item { Text("Без мережі: таблиця акцій від ${formatDateTime(at)}.", style = MaterialTheme.typography.bodySmall) }
+            item { Text("Без мережі: таблиця акцій від ${formatDateTime(at)}.", Modifier.padding(horizontal = 16.dp, vertical = 4.dp), fontSize = 13.sp, color = m.textTertiary) }
         }
         when {
             failure && campaigns == null -> item {
-                Text("Не вдалося завантажити акції.")
-                TextButton({ attempt++ }) { Text("Повторити") }
+                HighlightState("Не вдалося завантажити акції.") { TextButton({ attempt++ }) { Text("Оновити") } }
             }
-            campaigns == null -> item { CircularProgressIndicator() }
-            visible.isEmpty() -> item { Text(if (query.isBlank()) "Акцій для вашого магазину поки немає." else "Акцій не знайдено.") }
-            else -> items(visible) { c -> PromoCard(c, today) { opened = c } }
+            campaigns == null -> item { HighlightLoading() }
+            visible.isEmpty() -> item { HighlightState(if (query.isBlank()) "Активних акцій поки немає." else "Акцій не знайдено.") }
+            else -> items(visible) { c -> PromoCard(c, today, Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) { opened = c } }
         }
     }
     opened?.let { c ->
@@ -99,50 +103,45 @@ internal fun PromoList(header: @Composable () -> Unit) {
             onDismissRequest = { opened = null },
             title = { Text(c.title) },
             text = {
-                Text(
-                    (listOfNotNull(
-                        who(c).ifBlank { null },
-                        dates(c).ifBlank { null }?.let { "Період: $it" },
-                        c.status.ifBlank { null }?.let { "Статус: $it" },
-                        if (c.limitedToStores) "Діє лише в окремих магазинах, зокрема у вашому." else null,
-                    ) + c.details.map { (k, v) -> "$k: $v" }).joinToString("\n\n"),
-                )
+                val labels = listOf("ТМ" to c.brand, "Постачальник" to c.supplier, "Початок" to c.startsOn, "Кінець" to c.endsOn, "Статус" to c.status)
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items((labels + c.details).filter { it.second.isNotBlank() }) { (label, value) -> Text("$label · $value") }
+                    if (c.limitedToStores) item { Text("Діє лише в окремих магазинах, зокрема у вашому.") }
+                }
             },
             confirmButton = { TextButton({ opened = null }) { Text("Закрити") } },
         )
     }
 }
 
-private fun who(c: PromoCampaign) = listOf(c.brand, c.supplier).filter(String::isNotBlank).distinct().joinToString(" · ")
-private fun dates(c: PromoCampaign) = listOf(c.startsOn, c.endsOn).filter(String::isNotBlank).joinToString(" – ")
-
+/** Акція — текстова картка: значок, назва, ТМ / постачальник, перші умови, дати й статус (як PromoCampaignRow на Android). */
 @Composable
-private fun PromoCard(c: PromoCampaign, today: Int, onClick: () -> Unit) {
-    Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(c.title, style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
-            who(c).takeIf { it.isNotBlank() }?.let {
-                Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+private fun PromoCard(c: PromoCampaign, today: Int, modifier: Modifier, onClick: () -> Unit) {
+    val m = Mine.colors
+    val dates = listOf(c.startsOn, c.endsOn).filter(String::isNotBlank).joinToString(" – ")
+    val who = listOf(c.brand, c.supplier).filter(String::isNotBlank).distinct().joinToString(" · ")
+    Surface(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = m.card, contentColor = m.text) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+                Box(Modifier.size(40.dp).background(m.accentTone, CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(painterResource(Res.drawable.ic_redesign_badge_percent), null, Modifier.size(22.dp), tint = m.link)
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(c.title, style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    if (who.isNotBlank()) Text(who, fontSize = 14.sp, color = m.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
-            c.details.firstOrNull { it.first == "Умови" }?.let { (k, v) ->
-                Text("$k: $v", style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            c.details.filter { it.second.isNotBlank() }.take(2).forEach { (label, value) ->
+                Text("$label: $value", fontSize = 14.sp, lineHeight = 20.sp, color = m.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(dates(c), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (c.limitedToStores) Badge("Ваш магазин", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
+                if (dates.isNotBlank()) Text(dates, Modifier.weight(1f), fontSize = 13.sp, color = m.textTertiary) else Box(Modifier.weight(1f))
+                if (c.limitedToStores) HighlightBadge("Ваш магазин", m.accentTone, m.link)
                 if (c.status.isNotBlank()) {
                     val active = c.isActive(today)
-                    Badge(c.status, if (active) InStockGreen.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceVariant,
-                        if (active) InStockGreen else MaterialTheme.colorScheme.onSurfaceVariant)
+                    HighlightBadge(c.status, if (active) m.successTint else m.surface, if (active) m.success else m.textSecondary)
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun Badge(text: String, background: Color, color: Color) {
-    Box(Modifier.background(background, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 3.dp)) {
-        Text(text, style = MaterialTheme.typography.labelMedium, color = color, maxLines = 1)
     }
 }

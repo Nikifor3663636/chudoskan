@@ -59,3 +59,8 @@ actual fun scanSignal(sound: Boolean, vibrate: Boolean) = Unit
 actual fun setMaxBrightness(on: Boolean) = Unit
 
 actual fun reloadApp() = Unit
+
+@Composable
+actual fun SystemBack(depth: Int, canGoBack: () -> Boolean, onBack: () -> Unit) = Unit
+
+actual val edgeSwipeBack: Boolean = false

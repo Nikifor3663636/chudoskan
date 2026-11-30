@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { route, SHELL_FILES } = require("../../shared/src/wasmJsMain/resources/sw.js");
+const { route, strategy, SHELL_FILES } = require("../../shared/src/wasmJsMain/resources/sw.js");
 const origin = "https://example.github.io";
 
 test("файли застосунку й бібліотека сканера — кеш застосунку", () => {
@@ -32,4 +32,20 @@ test("запити до сайту, бази й входу не кешуємо",
 
 test("основні файли застосунку беремо в кеш одразу при встановленні", () => {
   for (const f of ["index.html", "chudoscan.js", "scanner.js", "core-loader.js"]) assert.ok(SHELL_FILES.includes(f), f);
+});
+
+test("сторінка — мережа з обмеженням часу, щоб помітити нову версію", () => {
+  assert.equal(strategy(`${origin}/app/`, "navigate"), "page");
+  assert.equal(strategy(`${origin}/app/index.html`, "no-cors"), "page");
+});
+
+test("wasm із хешем у назві й бібліотека з версією — лише з кешу, без очікування мережі", () => {
+  assert.equal(strategy(`${origin}/app/3b1f0a9c2d4e5f60718293a4b5c6d7e8.wasm`, "cors"), "immutable");
+  assert.equal(strategy("https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js", "cors"), "immutable");
+});
+
+test("решта файлів застосунку — одразу з кешу, оновлення у фоні", () => {
+  for (const f of ["chudoscan.js", "chudo_core.wasm", "skiko.wasm", "composeResources/ua.chudo.shared.res/font/ibm_plex_sans_400.ttf"]) {
+    assert.equal(strategy(`${origin}/app/${f}`, "cors"), "swr", f);
+  }
 });

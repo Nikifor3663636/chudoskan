@@ -187,3 +187,8 @@ actual fun setMaxBrightness(on: Boolean) {
 }
 
 actual fun reloadApp() = Unit
+
+@androidx.compose.runtime.Composable
+actual fun SystemBack(depth: Int, canGoBack: () -> Boolean, onBack: () -> Unit) = Unit
+
+actual val edgeSwipeBack: Boolean = false

@@ -130,6 +130,12 @@ fun OrdersScreen(employee: Employee, nav: Navigator) {
     }
 
     val opened = orders.firstOrNull { it.number == openNumber }
+    // «Назад» браузера й жест від краю — зі збирання замовлення до списку, як стрілка в шапці.
+    androidx.compose.runtime.DisposableEffect(nav) {
+        val level = Navigator.InnerBack(active = { openNumber != null }, onBack = { openNumber = null })
+        nav.inner.add(level)
+        onDispose { nav.inner.remove(level) }
+    }
     Box(Modifier.fillMaxSize()) {
         if (opened != null) OrderPick(
             opened,

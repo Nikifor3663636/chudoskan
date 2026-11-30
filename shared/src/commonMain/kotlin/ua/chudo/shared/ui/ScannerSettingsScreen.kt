@@ -15,8 +15,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -35,6 +33,20 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import ua.chudo.shared.auth.Employee
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.IntOffset
+import org.jetbrains.compose.resources.painterResource
+import ua.chudo.shared.res.Res
+import ua.chudo.shared.res.ic_redesign_chevron_left
 
 /** «Сканер і офлайн» як на Android: звук, вібрація, підряд; залишки свого магазину без інтернету. */
 @Composable
@@ -57,19 +69,26 @@ fun ScannerSettingsScreen(employee: Employee, nav: Navigator) {
     }
     androidx.compose.runtime.LaunchedEffect(employee.shopId) { graph.offlineStock.load(employee.shopId) }
 
-    Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState())) {
-        TopBar("Сканер і офлайн", onBack = { nav.back() })
-        HorizontalDivider()
+    // Як ScannerSettingsContent на Android 3.3.28: шапка 72 dp, рядки на картках, свій перемикач 56×32.
+    val m = Mine.colors
+    Column(Modifier.fillMaxSize().background(m.bg).safeDrawingPadding().verticalScroll(rememberScrollState())) {
+        Row(Modifier.fillMaxWidth().height(72.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { nav.back() }, modifier = Modifier.size(52.dp)) {
+                Icon(painterResource(Res.drawable.ic_redesign_chevron_left), "Назад", Modifier.size(28.dp), tint = m.textSecondary)
+            }
+            Text("Сканер і офлайн", Modifier.padding(start = 8.dp), fontSize = 21.sp, fontWeight = FontWeight.SemiBold, color = m.text)
+        }
+        HorizontalDivider(color = m.line)
         Setting("Звук при успішному скані", "Гучний «пік», як у сканера на касі", options.sound) { graph.prefs.setScanner(options.copy(sound = it)) }
         Setting("Вібрація", "Сильна, відчутно навіть у кишені", options.vibrate) { graph.prefs.setScanner(options.copy(vibrate = it)) }
         Setting("Сканувати підряд", "Камера не закривається після скану", options.continuous) { graph.prefs.setScanner(options.copy(continuous = it)) }
-        Row(Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Офлайн", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Box(Modifier.background(MaterialTheme.colorScheme.tertiaryContainer, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 2.dp)) {
-                Text("Нове", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.tertiary)
+        Row(Modifier.padding(start = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ProfileSection("Офлайн")
+            Box(Modifier.padding(top = 8.dp).background(m.infoTint, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 2.dp)) {
+                Text("Нове", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = m.info)
             }
         }
-        HorizontalDivider()
+        HorizontalDivider(color = m.line)
         val rows = snapshot?.rows?.size
         Setting(
             "Зберігати залишки свого магазину",
@@ -81,24 +100,33 @@ fun ScannerSettingsScreen(employee: Employee, nav: Navigator) {
             rows != null, enabled = !loading, onChange = ::offline,
         )
         if (rows != null) TextButton(onClick = { offline(true) }, enabled = !loading, modifier = Modifier.padding(horizontal = 8.dp)) {
-            Text("Оновити копію", fontSize = 17.sp)
+            Text("Оновити копію", fontSize = 17.sp, color = if (loading) m.textTertiary else m.link)
         }
-        error?.let { Text(it, Modifier.padding(16.dp), fontSize = 16.sp, color = MaterialTheme.colorScheme.error) }
+        error?.let { Text(it, Modifier.padding(16.dp), fontSize = 16.sp, color = m.warningText) }
     }
 }
 
 @Composable
-private fun Setting(title: String, subtitle: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+private fun Setting(title: String, detail: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+    val m = Mine.colors
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 72.dp).toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().background(m.card).toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
+            .heightIn(min = 76.dp).padding(horizontal = 16.dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 18.sp, fontWeight = FontWeight.Medium)
-            Text(subtitle, fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, fontWeight = FontWeight.Medium, color = m.text, fontSize = 18.sp, lineHeight = 23.sp)
+            Text(detail, color = m.textTertiary, fontSize = 15.sp, lineHeight = 20.sp)
         }
-        Switch(checked, null, enabled = enabled)
+        val offset by animateDpAsState(if (checked) 27.dp else 3.dp, tween(200), label = "settingSwitch")
+        val track = if (checked) m.text else m.outline
+        Box(Modifier.size(width = 56.dp, height = 32.dp).background(track.copy(alpha = if (enabled) 1f else 0.5f), CircleShape)) {
+            Box(
+                Modifier.align(Alignment.CenterStart).offset { IntOffset(offset.roundToPx(), 0) }.size(26.dp)
+                    .shadow(1.dp, CircleShape).background(Color.White, CircleShape),
+            )
+        }
     }
-    HorizontalDivider()
+    HorizontalDivider(color = m.line)
 }
