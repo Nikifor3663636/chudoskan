@@ -86,7 +86,8 @@ export const adminSections = {
 {
   const { deviceAccess, security, audit } = adminSections;
   deviceAccess.columns.splice(3, 0, by('device', 'Телефон'));
-  deviceAccess.columns.push(by('enforced', 'Лише з телефону', row => row.enforced ? 'Так' : 'Ні'));
+  deviceAccess.columns.push(by('enforced', 'Лише з телефону', row => row.enforced ? 'Так' : 'Ні'),
+    by('device_owner', 'Телефон уже в', row => row.device_owner || null));
   security.columns.splice(security.columns.findIndex(column => column.key === 'ip') + 1, 0, by('device', 'Телефон'));
   audit.columns.push(by('ip', 'IP'), by('device', 'Телефон'));
 }
@@ -202,7 +203,7 @@ export const AUDIT_TITLES = {
   pairPc: 'Підключено комп’ютер', devicePair: 'Підключено комп’ютер', unpairPc: 'Відключено комп’ютер',
   linkStore: 'Прив’язано склад 1С', printerRename: 'Перейменовано принтер', printerDelete: 'Видалено принтер', actAs: 'Адмін мережі працював у магазині', jobTitle: 'Змінено посаду',
   stockImport: 'Завантажено залишки', 'staff.permission': 'Змінено право', 'staff.access': 'Змінено доступ',
-  'device.required': 'Лише з прив’язаного телефону', 'device.policy': 'Прив’язка телефонів для мережі', 'device.exempt': 'Виняток для браузера',
+  'device.oneAccount': 'Один телефон — один обліковий запис', 'device.required': 'Лише з прив’язаного телефону', 'device.policy': 'Прив’язка телефонів для мережі', 'device.exempt': 'Виняток для браузера',
 };
 
 export const auditTitle = action => AUDIT_TITLES[action] ?? action ?? '';

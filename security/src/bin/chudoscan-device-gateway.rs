@@ -234,6 +234,9 @@ impl Gateway {
             .get("public_key")
             .map(|key| decode_field(Some(key), 65))
             .transpose()?;
+        if let Some(blocked) = Self::device_gate(db, uid, &data)? {
+            return Ok(blocked);
+        }
         let status: String = db
             .query_one("select app.android_enrollment_status($1,$2)", &[&uid, &key])?
             .get(0);
@@ -272,6 +275,9 @@ impl Gateway {
         ip: IpAddr,
         data: Value,
     ) -> Result<Value, Failure> {
+        if let Some(blocked) = Self::device_gate(db, uid, &data)? {
+            return Ok(blocked);
+        }
         let nonce = decode_field(data.get("nonce"), 32)?;
         let chain = data
             .get("certificates")
@@ -328,11 +334,25 @@ impl Gateway {
             &attested.leaf_pubkey_sec1,
             device_label(&data).as_deref(),
         );
+        gateway::label_enrollment_device(
+            db,
+            uid,
+            DeviceUse::AndroidSignIn,
+            &attested.leaf_pubkey_sec1,
+            device_id(&data).as_deref(),
+        );
         Ok(json!({"status": match status {
             Enrollment::Pending | Enrollment::Approved => "pending",
             Enrollment::Blocked => "blocked",
             Enrollment::AnotherPending => "another_pending",
         }, "required": Self::required(db, uid)?}))
+    }
+
+    /// «Один телефон — один обліковий запис» (вмикається в адмінці): телефон уже прив'язаний до
+    /// іншого співробітника — "device_taken"; застосунок старий, без device_id — "update_app".
+    fn device_gate(db: &mut Client, uid: &str, data: &Value) -> Result<Option<Value>, Failure> {
+        Ok(gateway::device_gate(db, uid, device_id(data).as_deref())?
+            .map(|reason| json!({"status": "blocked", "reason": reason, "required": true})))
     }
 
     /// М'який режим: поки прив'язка для облікового запису не обов'язкова (`enforce_all` вимкнено,
@@ -344,6 +364,9 @@ impl Gateway {
     }
 
     fn prove(&self, db: &mut Client, uid: &str, ip: IpAddr, data: Value) -> Result<Value, Failure> {
+        if let Some(blocked) = Self::device_gate(db, uid, &data)? {
+            return Ok(blocked);
+        }
         let nonce = decode_field(data.get("nonce"), 32)?
             .try_into()
             .map_err(|_| Failure::BadRequest)?;
@@ -365,6 +388,13 @@ impl Gateway {
             DeviceUse::AndroidSignIn,
             &session,
             device_label(&data).as_deref(),
+        );
+        gateway::label_session_device(
+            db,
+            uid,
+            DeviceUse::AndroidSignIn,
+            &session,
+            device_id(&data).as_deref(),
         );
         Ok(json!({"status": "approved", "session": session}))
     }
@@ -430,6 +460,10 @@ fn decode_field(value: Option<&Value>, max: usize) -> Result<Vec<u8>, Failure> {
         return Err(Failure::BadRequest);
     }
     Ok(bytes)
+}
+
+fn device_id(data: &Value) -> Option<String> {
+    gateway::device_id(data.get("device_id").and_then(Value::as_str))
 }
 
 fn device_label(data: &Value) -> Option<String> {

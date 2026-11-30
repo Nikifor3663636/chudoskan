@@ -179,6 +179,63 @@ pub fn label_enrollment(
     }
 }
 
+/// Телефон з застосунку (SHA-256 від Android ID): рівно 64 малі шістнадцяткові символи, інакше нічого.
+pub fn device_id(value: Option<&str>) -> Option<String> {
+    value
+        .filter(|id| id.len() == 64 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')))
+        .map(str::to_owned)
+}
+
+/// «Один телефон — один обліковий запис»: None — можна далі; Some("device_taken" | "update_app") — ні.
+pub fn device_gate(
+    db: &mut impl GenericClient,
+    account: &str,
+    device_id: Option<&str>,
+) -> Result<Option<String>, GatewayError> {
+    match db.query_one("select app.android_device_gate($1,$2)", &[&account, &device_id]) {
+        Ok(row) => Ok(row.get(0)),
+        // Шлюз розгорнули раніше за міграцію 20261130110000: правила ще немає — пускаємо як раніше.
+        Err(error) if error.code() == Some(&postgres::error::SqlState::UNDEFINED_FUNCTION) => Ok(None),
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// Best effort: запам'ятати телефон заявки (для правила й «Доступ пристроїв»).
+pub fn label_enrollment_device(
+    db: &mut impl GenericClient,
+    account: &str,
+    purpose: DeviceUse,
+    attested_key: &[u8],
+    device_id: Option<&str>,
+) {
+    if let Some(id) = device_id {
+        if let Err(error) = db.execute(
+            "select app.label_enrollment_device_id($1,$2,$3,$4)",
+            &[&account, &(purpose as i32), &attested_key, &id],
+        ) {
+            eprintln!("Device id not saved (SQLSTATE {:?})", error.code());
+        }
+    }
+}
+
+/// Best effort: прив'язка, створена до оновлення застосунку, дізнається свій телефон.
+pub fn label_session_device(
+    db: &mut impl GenericClient,
+    account: &str,
+    purpose: DeviceUse,
+    session: &str,
+    device_id: Option<&str>,
+) {
+    if let Some(id) = device_id {
+        if let Err(error) = db.execute(
+            "select app.label_session_device_id($1,$2,$3::text::uuid,$4)",
+            &[&account, &(purpose as i32), &session, &id],
+        ) {
+            eprintln!("Device id not saved (SQLSTATE {:?})", error.code());
+        }
+    }
+}
+
 /// Best effort: the session is already verified; the label only describes it.
 pub fn label_session(
     db: &mut impl GenericClient,
@@ -194,6 +251,21 @@ pub fn label_session(
         ) {
             eprintln!("Device label not saved (SQLSTATE {:?})", error.code());
         }
+    }
+}
+
+#[cfg(test)]
+mod device_id_tests {
+    use super::device_id;
+
+    #[test]
+    fn device_id_accepts_only_lowercase_sha256_hex() {
+        let good = "ab".repeat(32);
+        assert_eq!(device_id(Some(&good)).as_deref(), Some(good.as_str()));
+        assert_eq!(device_id(Some(&"AB".repeat(32))), None);
+        assert_eq!(device_id(Some(&"ab".repeat(31))), None);
+        assert_eq!(device_id(Some(&format!("{}zz", "ab".repeat(31)))), None);
+        assert_eq!(device_id(None), None);
     }
 }
 

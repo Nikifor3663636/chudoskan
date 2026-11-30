@@ -936,5 +936,55 @@ reset role;
 delete from app.device_required;
 delete from app.device_exempt;
 
+-- ===================== Один телефон — один обліковий запис (20261130110000) =====================
+reset role;
+select set_config('request.headers', '{}', true);
+select set_config('tests.phone', repeat('ab', 32), true);
+select is(app.request_device_enrollment('emp62', 1, decode('04' || repeat('03', 64), 'hex'), '192.0.2.10'),
+  'pending', 'перший обліковий запис подає телефон');
+select app.label_enrollment_device_id('emp62', 1, decode('04' || repeat('03', 64), 'hex'), current_setting('tests.phone'));
+select tests.login('sup');
+select ok(decide_device_access((select id from device_access where uid = 'emp62' and status = 'pending'), 'approve'),
+  'телефон підтверджено першому');
+reset role;
+select is(app.request_device_enrollment('emp22', 1, decode('04' || repeat('04', 64), 'hex'), '192.0.2.11'),
+  'pending', 'другий обліковий запис з того самого телефону подає заявку');
+select app.label_enrollment_device_id('emp22', 1, decode('04' || repeat('04', 64), 'hex'), current_setting('tests.phone'));
+select tests.login('sup');
+select ok((select device_owner from device_access where uid = 'emp22' and status = 'pending') is not null,
+  'у «Доступ пристроїв» видно, що телефон уже чийсь');
+select ok((select shared_devices from security_policy()) >= 1, 'спільні телефони видно ще до ввімкнення правила');
+select ok((select shared_with from security_live() where uid = 'emp22') is not null, '«Онлайн» показує, з ким спільний телефон');
+select ok(tests.no($q$select decide_device_access((select id from device_access where uid = 'emp22' and status = 'pending'), 'approve')$q$),
+  'чужий телефон просто так не підтвердити');
+select ok(decide_device_access((select id from device_access where uid = 'emp22' and status = 'pending'), 'move'),
+  '«Перенести сюди» знімає з попереднього й підтверджує');
+select is((select count(*)::int from device_access where uid = 'emp62' and status = 'approved'), 0,
+  'попередній власник телефону втратив прив''язку');
+reset role;
+select is((select count(*)::int from app.device_bindings where purpose = 1 and device_id = current_setting('tests.phone')), 1,
+  'телефон прив''язаний рівно до одного облікового запису');
+
+select is(app.android_device_gate('emp62', current_setting('tests.phone')), null, 'правило вимкнено — шлюз не заважає');
+update app.device_policy set one_account_per_device = true;
+select is(app.android_device_gate('emp62', current_setting('tests.phone')), 'device_taken', 'з чужого телефону — ні');
+select is(app.android_device_gate('emp22', current_setting('tests.phone')), null, 'власник телефону — так');
+select is(app.android_device_gate('emp62', null), 'update_app', 'старий застосунок без device_id — оновити');
+select is(app.android_device_gate('emp62', repeat('cd', 32)), null, 'зі свого іншого телефону — так (далі звичайне підтвердження)');
+update app.device_policy set one_account_per_device = false;
+
+select tests.login('adm22');
+select ok(tests.no($$select set_one_account_per_device(true)$$), 'адмін магазину не вмикає правило');
+select tests.login('sup');
+select set_one_account_per_device(true);
+select is((select one_account_per_device from security_policy()), true, 'адмін мережі вмикає правило');
+select set_one_account_per_device(false);
+select is((select count(*)::int from admin_log where action = 'device.oneAccount'), 2, 'перемикання — у журналі');
+reset role;
+select ok(not has_function_privilege('authenticated', 'app.android_device_gate(text, text)', 'execute'),
+  'клієнт не викликає функції шлюзу');
+select ok(has_function_privilege('chudoscan_device_gateway', 'app.android_device_gate(text, text)', 'execute'),
+  'шлюз — викликає');
+
 select * from finish();
 rollback;

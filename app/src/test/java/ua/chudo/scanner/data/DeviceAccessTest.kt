@@ -24,6 +24,22 @@ class DeviceAccessTest {
         assertEquals(DeviceAccess.Blocked, deviceAccessOf("blocked", required = true))
     }
 
+    @Test fun oneAccountPerPhone() {
+        assertEquals(DeviceAccess.Taken, deviceAccessOf("blocked", required = true, reason = "device_taken"))
+        assertEquals(DeviceAccess.UpdateApp, deviceAccessOf("blocked", required = true, reason = "update_app"))
+        assertEquals(DeviceAccess.Blocked, deviceAccessOf("blocked", required = true, reason = "something_new"))
+    }
+
+    @Test fun deviceIdIsStableHashWithoutRawAndroidId() {
+        val id = deviceIdOf("a1b2c3d4e5f60718")
+        assertEquals(64, id?.length)
+        assertEquals(id, deviceIdOf(" a1b2c3d4e5f60718 "))
+        assertEquals(false, id!!.contains("a1b2c3d4e5f60718"))
+        assertNull(deviceIdOf(null))
+        assertNull(deviceIdOf(""))
+        assertNull(deviceIdOf("9774d56d682e549c"))
+    }
+
     @Test fun otherStatusesAreHandledByTheCaller() {
         assertNull(deviceAccessOf("enroll", required = false))
         assertNull(deviceAccessOf("prove", required = true))

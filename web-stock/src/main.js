@@ -90,6 +90,7 @@ function errorText(e) {
   if (e instanceof RangeError) return 'Забракло памʼяті для розбору файлу.';
   if (String(e?.message ?? '').includes('would lock yourself out')) return 'Так ви втратите доступ з браузера. Спершу додайте собі «Виняток для браузера» або зайдіть з прив’язаного телефону.';
   if (String(e?.message ?? '').includes('network admin only')) return 'Це може лише адмін мережі.';
+  if (String(e?.message ?? '').includes('device belongs to another account')) return `Цей телефон уже прив’язаний до іншого співробітника${e?.details ? ` (${e.details})` : ''}. Скористайтеся «Перенести сюди».`;
   return e?.message || String(e);
 }
 
@@ -596,6 +597,7 @@ async function adminView(key, search = '', offset = 0, status = '') {
           <button type="button" class="danger" data-decision="printer:delete">Видалити зі списку</button></div></details>`;
       }
       if (key === 'devices') return '<button type="button" class="danger-outline" data-decision="device:unpair">Відключити</button>';
+      if (row.status === 'pending' && row.device_owner) return '<button type="button" class="tonal" data-decision="move">Перенести сюди</button> <button type="button" data-decision="block">Заблокувати</button>';
       if (row.status === 'pending') return '<button type="button" data-decision="approve">Підтвердити</button> <button type="button" data-decision="block">Заблокувати</button>';
       if (row.status === 'approved') return '<button type="button" data-decision="block">Заблокувати</button>';
       return '';
@@ -657,6 +659,7 @@ async function adminView(key, search = '', offset = 0, status = '') {
             : action.startsWith('password:') ? passwordQuestion(action.slice(9), row)
               : {
                 approve: 'Підтвердити цей пристрій? Попередній пристрій цього типу втратить доступ.',
+                move: `Цей телефон зараз прив’язаний до «${row.device_owner}». Перенести його на «${row.name}»? «${row.device_owner}» втратить доступ з цього телефону.`,
                 block: 'Заблокувати цей пристрій? Його активні сеанси завершаться.',
               }[action];
           if (!window.confirm(question)) return;
@@ -1256,9 +1259,29 @@ function renderPolicy() {
       <button type="button" class="stat-link ${counts.pending ? 'warn-stat' : ''}" id="policy-pending"><b>${fmt(counts.pending)}</b><span>нових телефонів чекають</span></button>
       <div><b>${fmt(policy.exempt_count)}</b><span>винятків для браузера</span></div>
     </div>
+    ${policy.one_account_per_device == null ? '' : `<div class="row between one-account">
+      <div><b>Один телефон — один обліковий запис</b>
+        <small>${policy.one_account_per_device ? 'Увімкнено: з телефону, прив’язаного до іншого співробітника, увійти не можна.' : 'Вимкнено: лише видно, де на одному телефоні кілька облікових записів.'}
+          ${policy.shared_devices ? ` Зараз таких телефонів: <b>${fmt(policy.shared_devices)}</b>.` : ' Спільних телефонів не знайдено.'}</small></div>
+      <button type="button" class="${policy.one_account_per_device ? 'danger-outline' : 'tonal'}" id="one-account-toggle">${policy.one_account_per_device ? 'Вимкнути' : 'Увімкнути'}</button>
+    </div>`}
     ${!policy.me_device && !policy.me_exempt ? '<p class="muted">Ви працюєте з браузера. Якщо ввімкнути прив’язку, вас автоматично додасть у винятки — доступ до адмінки не зникне.</p>' : ''}
   </div>`;
   $('#policy-pending').onclick = () => adminView('deviceAccess', '', 0, 'pending');
+  const oneAccount = $('#one-account-toggle');
+  if (oneAccount) oneAccount.onclick = async () => {
+    const on = !policy.one_account_per_device;
+    if (!window.confirm(on
+      ? `Увімкнути «Один телефон — один обліковий запис»?\n\n• З телефону, прив’язаного до іншого співробітника, увійти не можна.\n• Старі версії застосунку попросять оновитися.\n• Спільних телефонів зараз: ${policy.shared_devices}. Перенесіть їх на потрібних людей у «Доступ пристроїв».`
+      : 'Вимкнути правило? На одному телефоні знову зможуть працювати кілька облікових записів.')) return;
+    try {
+      must(await timed(sb.rpc('set_one_account_per_device', { p_on: on }), WRITE_TIMEOUT, 'правило'));
+      toast(on ? 'Один телефон — один обліковий запис: увімкнено' : 'Правило вимкнено');
+      await loadLive();
+      renderPolicy();
+      renderLive();
+    } catch (error) { toast(errorText(error), 'error'); }
+  };
   $('#policy-toggle').onclick = async () => {
     const on = !policy.enforce_all;
     const question = on
@@ -1308,7 +1331,7 @@ function renderLive() {
         const [pill, text] = bindingState(row, enforce);
         return `<tr class="${row.blocked ? 'muted-row' : ''}">
           <td><button type="button" class="row-link" data-person="${index}"><span class="cell-2"><span>${esc(row.name || 'Без імені')}</span><small>${esc(shopLines(row.shop)[0] || '—')}${row.blocked ? ' · заблоковано' : !row.approved ? ' · не підтверджено' : ''}</small></span></button></td>
-          <td>${esc(row.device || '—')}</td>
+          <td>${esc(row.device || '—')}${row.shared_with ? `<small class="shared">Також на цьому телефоні: ${esc(row.shared_with)}</small>` : ''}</td>
           <td class="mono">${esc(row.last_ip || '—')}</td>
           <td><span class="seen ${state.online ? 'on' : ''}"><span class="dot ${state.online ? 'ok pulse' : 'off'}"></span>${esc(state.text)}</span></td>
           <td>${row.web_seen_at ? esc(lastSeenText(row.web_seen_at, now)) : '—'}</td>

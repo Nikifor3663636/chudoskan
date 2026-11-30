@@ -1,5 +1,7 @@
 package ua.chudo.scanner.data
 
+import android.content.Context
+import android.provider.Settings
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -29,17 +31,37 @@ import java.util.UUID
  * [Unconfirmed] — телефон ще не підтверджено в «Доступ пристроїв», але прив'язка для облікового запису
  * не обов'язкова (м'який режим): співробітник працює як раніше, а адмін бачить телефон і може підтвердити.
  */
-internal enum class DeviceAccess { Approved, Unconfirmed, Pending, Blocked }
+internal enum class DeviceAccess { Approved, Unconfirmed, Pending, Blocked, Taken, UpdateApp }
 
-/** Відповідь шлюзу → доступ. Старий шлюз без поля «required» — як обов'язкова прив'язка. */
-internal fun deviceAccessOf(status: String, required: Boolean?): DeviceAccess? = when (status) {
+/**
+ * Відповідь шлюзу → доступ. Старий шлюз без поля «required» — як обов'язкова прив'язка.
+ * [reason] «device_taken» — телефон прив'язаний до іншого співробітника; «update_app» — потрібна новіша версія.
+ */
+internal fun deviceAccessOf(status: String, required: Boolean?, reason: String? = null): DeviceAccess? = when (status) {
     "pending", "another_pending" -> if (required != false) DeviceAccess.Pending else DeviceAccess.Unconfirmed
-    "blocked" -> DeviceAccess.Blocked
+    "blocked" -> when (reason) {
+        "device_taken" -> DeviceAccess.Taken
+        "update_app" -> DeviceAccess.UpdateApp
+        else -> DeviceAccess.Blocked
+    }
     else -> null
 }
 
-private fun deviceAccessOf(response: JSONObject): DeviceAccess? =
-    deviceAccessOf(response.optString("status"), if (response.has("required")) response.optBoolean("required") else null)
+private fun deviceAccessOf(response: JSONObject): DeviceAccess? = deviceAccessOf(
+    response.optString("status"),
+    if (response.has("required")) response.optBoolean("required") else null,
+    response.optString("reason").takeIf { it.isNotEmpty() },
+)
+
+/**
+ * Телефон для правила «один телефон — один обліковий запис»: SHA-256 від Android ID.
+ * Android ID однаковий для всіх облікових записів у застосунку на цьому телефоні й не змінюється після
+ * перевстановлення; сам Android ID на сервер не потрапляє.
+ */
+internal fun deviceIdOf(androidId: String?): String? = androidId?.trim()?.takeIf { it.isNotEmpty() && it != "9774d56d682e549c" }?.let { raw ->
+    MessageDigest.getInstance("SHA-256").digest("chudoscan/device-id/v1:$raw".encodeToByteArray())
+        .joinToString("") { "%02x".format(it) }
+}
 
 /**
  * Назва телефону для адміна мережі («Доступ пристроїв»): «Samsung SM-A525F, Android 14, 3.3.22».
@@ -61,6 +83,17 @@ internal object DeviceGateway {
     fun sessionFor(uid: String): String? = session?.takeIf { it.uid == uid }?.id
 
     fun clear() { session = null }
+
+    @Volatile private var deviceId: String? = null
+
+    /** Викликає AuthRepository при старті: Android ID читаємо один раз. */
+    fun init(context: Context) {
+        if (deviceId == null) {
+            deviceId = runCatching { deviceIdOf(Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID)) }.getOrNull()
+        }
+    }
+
+    private fun JSONObject.withDevice(): JSONObject = apply { deviceId?.let { put("device_id", it) } }
 
     private const val KEYSTORE = "AndroidKeyStore"
     private const val PURPOSE: Byte = 1
@@ -86,7 +119,7 @@ internal object DeviceGateway {
             val key = store.getCertificate(alias)?.publicKey as? ECPublicKey
             val begin = post(token, "begin", JSONObject().apply {
                 key?.let { put("public_key", encode(sec1(it))) }
-            })
+            }.withDevice())
             val access = deviceAccessOf(begin) ?: when (begin.getString("status")) {
                 "enroll" -> enroll(token, store, alias, begin)
                 "prove" -> prove(token, user.uid, store, alias, begin)
@@ -110,7 +143,7 @@ internal object DeviceGateway {
         val submitted = post(token, "enroll", JSONObject()
             .put("nonce", encode(challenge))
             .put("certificates", JSONArray(chain.map { encode(it.encoded) }))
-            .put("device", device))
+            .put("device", device).withDevice())
         return deviceAccessOf(submitted) ?: error("Невідома відповідь на заявку пристрою")
     }
 
@@ -127,7 +160,7 @@ internal object DeviceGateway {
             sign()
         }
         val verified = post(token, "prove", JSONObject()
-            .put("nonce", encode(nonce)).put("signature", encode(proof)).put("device", device))
+            .put("nonce", encode(nonce)).put("signature", encode(proof)).put("device", device).withDevice())
         return when (verified.getString("status")) {
             "approved" -> {
                 val id = UUID.fromString(verified.getString("session")).toString()

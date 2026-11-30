@@ -68,6 +68,10 @@ sealed interface AuthState {
     data class Ready(val employee: Employee) : AuthState
     data object DevicePending : AuthState
     data object DeviceBlocked : AuthState
+    /** Телефон прив'язаний до іншого співробітника («один телефон — один обліковий запис»). */
+    data object DeviceTaken : AuthState
+    /** Правила безпеки потребують новішої версії застосунку. */
+    data object DeviceUpdate : AuthState
     data class Failed(val message: String) : AuthState
 }
 
@@ -100,6 +104,7 @@ class AuthRepository(context: Context) {
     private var profileJob: kotlinx.coroutines.Job? = null
 
     init {
+        DeviceGateway.init(context)
         if (configured) auth.addAuthStateListener { onUser(it.currentUser) }
     }
 
@@ -164,6 +169,8 @@ class AuthRepository(context: Context) {
                     else -> when (DeviceGateway.check(user)) {
                         DeviceAccess.Pending -> AuthState.DevicePending
                         DeviceAccess.Blocked -> AuthState.DeviceBlocked
+                        DeviceAccess.Taken -> AuthState.DeviceTaken
+                        DeviceAccess.UpdateApp -> AuthState.DeviceUpdate
                         DeviceAccess.Approved, DeviceAccess.Unconfirmed -> AuthState.Ready(employee)
                     }
                 }

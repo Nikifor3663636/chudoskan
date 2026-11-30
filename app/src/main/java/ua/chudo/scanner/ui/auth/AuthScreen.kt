@@ -379,6 +379,16 @@ private fun AuthScreen(state: AuthState) {
         AuthState.DeviceBlocked -> NoticePage(
             R.drawable.ic_redesign_triangle_alert, "Пристрій заблоковано", "Зверніться до адміна мережі.", app.auth::signOut,
         )
+        AuthState.DeviceTaken -> NoticePage(
+            R.drawable.ic_redesign_triangle_alert, "Цей телефон уже прив’язаний",
+            "На одному телефоні працює лише один співробітник. Увійдіть зі свого телефону або попросіть адміна мережі перенести цей телефон на вас.",
+            app.auth::signOut,
+        )
+        AuthState.DeviceUpdate -> NoticePage(
+            R.drawable.ic_redesign_circle_alert, "Оновіть застосунок",
+            "Ця версія ЧудоСкан не підтримує нові правила безпеки. Оновіть застосунок до останньої версії й увійдіть знову.",
+            app.auth::signOut,
+        )
         is AuthState.Failed -> NoticePage(
             R.drawable.ic_redesign_triangle_alert, "Не вдалося завантажити профіль", state.message, app.auth::signOut,
         )
