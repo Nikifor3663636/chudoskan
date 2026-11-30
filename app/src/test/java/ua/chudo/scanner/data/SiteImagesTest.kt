@@ -64,4 +64,49 @@ class SiteImagesTest {
         assertEquals("https://site/b/o/boc354839_1.jpg", images.image("BOC354839", "42233, BOC354839.jpg"))
         assertEquals("42233", asked.first())
     }
+
+    private fun named(name: String, image: String) =
+        ProductSummary(1, "x", name, "p", ".html", StockStatus.IN_STOCK, null, image, false)
+
+    @Test fun codeFromNameIsSearchedAsArticle() {
+        assertEquals(listOf("200471"), nameCodes("200471 Пазл на 28 елементів «Paw Patrol. Молодші патрульні»"))
+        assertEquals(listOf("11396"), nameCodes("11396 PERFETTI драже жув. Mentos Веселка 37 г"))
+        assertEquals(emptyList<String>(), nameCodes("\"Крейда для малювання на асфальті\"тонка 18 шт укр (24)"))
+    }
+
+    @Test fun nameQueriesAreShortPhrasesWithoutQuotesAndCode() {
+        assertEquals(listOf("Multi truck вантажівка", "Multi truck"), nameQueries("\"Multi truck\"вантажівка"))
+        assertEquals(listOf("Пазл на 28", "Пазл на"), nameQueries("200471 Пазл на 28 елементів"))
+        assertEquals(emptyList<String>(), nameQueries("Lego"))
+    }
+
+    // Справжня відповідь сайту на «Multi truck»: беремо саме «вантажівку», а не з конструктором чи кеглями.
+    @Test fun nameImagePrefersSameWordsInOrder() {
+        val site = listOf(
+            named("Вантажівка з конструктором Wader Multi truck (39221)", "constructor.jpg"),
+            named("Ігровий набір Wader Multi truck вантажівка з трактором (39219)", "tractor.jpg"),
+            named("Машинка Wader Multi truck вантажівка з кеглями (39220)", "skittles.jpg"),
+            named("Машинка Wader Multi truck вантажівка (39217)", "truck.png"),
+            named("Машинка Wader Multi truck пожежна (39218)", "fire.jpg"),
+        )
+        assertEquals("truck.png", nameImage(site, "\"Multi truck\"вантажівка"))
+        assertEquals("skittles.jpg", nameImage(site, "\"Multi truck\"вантажівка з кеглями"))
+    }
+
+    @Test fun nameImageNeedsMostWords() {
+        val site = listOf(named("Набір канцелярський Kangaru (8785)", "k.jpg"))
+        assertNull(nameImage(site, "11396 PERFETTI драже жув. Mentos Веселка 37 г"))
+        val chalk = listOf(named("Крейда для малювання Danko Toys на асфальті, тонкі (MEL-02-04U)", "chalk.jpg"))
+        assertEquals("chalk.jpg", nameImage(chalk, "\"Крейда для малювання на асфальті\"тонка 18 шт укр (24)"))
+    }
+
+    @Test fun nameIsTheLastResort() = runBlocking {
+        val asked = mutableListOf<String>()
+        val images = SiteImages { q ->
+            asked += q
+            if (q == "Multi truck") listOf(named("Машинка Wader Multi truck вантажівка (39217)", "truck.png")) else emptyList()
+        }
+        assertEquals("truck.png", images.image("4820000000002", "", "\"Multi truck\"вантажівка"))
+        assertEquals(listOf("4820000000002", "Multi truck вантажівка", "Multi truck"), asked)
+    }
 }

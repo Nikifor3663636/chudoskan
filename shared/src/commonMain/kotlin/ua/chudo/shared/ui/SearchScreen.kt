@@ -346,7 +346,7 @@ private fun OfflineResults(result: ResultsState.Offline, nav: Navigator, onRetry
                     )
                 }
                 Text(
-                    if (item.qty > 0) "${qtyText(item.qty)} шт" else "немає",
+                    ua.chudo.shared.data.stockLabel(item.qty, ua.chudo.shared.data.StockCounts.visible, ::qtyText),
                     fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                     color = when {
                         item.qty <= 0 -> m.textTertiary
@@ -393,10 +393,10 @@ internal fun NetworkStockCard(av: NetAvailability, modifier: Modifier = Modifier
             if (own != null) {
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(
-                        qtyText(own), style = PriceStyle, fontWeight = FontWeight.ExtraBold, fontSize = 48.sp, lineHeight = 52.sp,
+                        ua.chudo.shared.data.stockBig(own, ua.chudo.shared.data.StockCounts.visible, ::qtyText), style = PriceStyle, fontWeight = FontWeight.ExtraBold, fontSize = 48.sp, lineHeight = 52.sp,
                         color = if (own > 0) m.success else m.logout,
                     )
-                    Text(" шт", Modifier.padding(bottom = 8.dp), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    if (ua.chudo.shared.data.StockCounts.visible) Text(" шт", Modifier.padding(bottom = 8.dp), fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 }
             } else {
                 Text(
@@ -746,7 +746,7 @@ private fun ShopQtyPill(qty: Double) {
         else -> m.successTint to m.success
     }
     Box(Modifier.padding(top = 2.dp).height(24.dp).background(tone, RoundedCornerShape(50)).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
-        Text(if (qty > 0) "${qtyText(qty)} шт" else "немає", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = ink, maxLines = 1)
+        Text(ua.chudo.shared.data.stockLabel(qty, ua.chudo.shared.data.StockCounts.visible, ::qtyText), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = ink, maxLines = 1)
     }
 }
 

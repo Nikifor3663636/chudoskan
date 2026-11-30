@@ -9,7 +9,7 @@ import ua.chudo.shared.core.ProductSummary
 
 /**
  * Фото товару з 1С через пошук на сайті: спершу за артикулом, далі за штрихкодом і назвою фото;
- * беремо лише точний збіг. Відповіді (і «фото немає») тримаємо до кінця сесії,
+ * беремо лише точний збіг; немає — схожу назву ([nameImage]). Відповіді (і «фото немає») тримаємо до кінця сесії,
  * одночасно — не більше трьох запитів, щоб список не засипав сайт.
  */
 class SiteImages(private val search: suspend (String) -> List<ProductSummary>) {
@@ -20,15 +20,17 @@ class SiteImages(private val search: suspend (String) -> List<ProductSummary>) {
     fun cached(barcode: String): String? = cache[barcode]
 
     /** [article] — як у звіті 1С, можна з назвою фото: «42233, BOC354839.jpg». */
-    suspend fun image(barcode: String, article: String): String? {
+    suspend fun image(barcode: String, article: String, name: String = ""): String? {
         lock.withLock { if (barcode in cache) return cache[barcode] }
         val oneC = parseOneCArticle(article)
         val found = try {
             gate.withPermit {
-                listOfNotNull(oneC.article, barcode.trim(), oneC.photo?.uppercase()).filter(String::isNotEmpty).distinct().firstNotNullOfOrNull { q ->
-                    val results = search(q)
-                    exactImage(results) ?: photoImage(results, oneC.photo)
-                }
+                // Артикул, штрихкод, назва фото з 1С і коди з назви — точний збіг; далі — схожа назва на сайті.
+                (listOf(oneC.article, barcode.trim(), oneC.photo?.uppercase().orEmpty()) + nameCodes(name))
+                    .filter(String::isNotEmpty).distinct().firstNotNullOfOrNull { q ->
+                        val results = search(q)
+                        exactImage(results) ?: photoImage(results, oneC.photo)
+                    } ?: nameQueries(name).firstNotNullOfOrNull { q -> nameImage(search(q), name) }
             }
         } catch (e: CancellationException) {
             throw e
@@ -67,3 +69,56 @@ internal fun photoImage(results: List<ProductSummary>, photo: String?): String? 
 /** Фото єдиного точного збігу; кілька або жодного — `null`. */
 internal fun exactImage(results: List<ProductSummary>): String? =
     results.filter { it.exactMatch }.singleOrNull()?.image?.takeIf(String::isNotBlank)
+
+/** Коди з назви 1С: «200471 Пазл…» → «200471» (від 5 символів, є цифра) — шукаємо їх як артикул. */
+fun nameCodes(name: String): List<String> =
+    name.split(' ', '\t', '\n', ' ').map { it.trim('"', '«', '»', '“', '”', '\'', '(', ')', ',', '.', ';', ':') }
+        .filter { it.length >= 5 && it.any(Char::isDigit) && it.all { c -> c.isLetterOrDigit() || c == '-' } }
+        .distinct().take(2)
+
+/** Слова назви без лапок і коду на початку: «"Multi truck" вантажівка» → [Multi, truck, вантажівка]. */
+private fun nameWords(name: String): List<String> =
+    name.replace(Regex("[\"«»“”]"), " ").split(' ', '\t', '\n', ' ').map { it.trim(',', ';', ':', '.') }.filter(String::isNotBlank)
+        .let { w -> if (w.firstOrNull()?.any(Char::isDigit) == true) w.drop(1) else w }
+
+/** Запити на сайт за назвою: перші три, далі перші два слова (сайт шукає фразу підряд, повна назва з 1С не знаходиться). */
+fun nameQueries(name: String): List<String> {
+    val words = nameWords(name)
+    return listOf(3, 2).filter { words.size >= it }.map { words.take(it).joinToString(" ") }
+        .filter { q -> q.count(Char::isLetter) >= 6 }.distinct()
+}
+
+/** Слова з літер і цифр (без класів літер у регулярних виразах — однаково в Android і браузері). */
+private fun tokens(s: String): List<String> = buildList {
+    val w = StringBuilder()
+    for (c in s) if (c.isLetterOrDigit()) w.append(c) else if (w.isNotEmpty()) { add(w.toString()); w.clear() }
+    if (w.isNotEmpty()) add(w.toString())
+}
+
+private val STOP_WORDS = setOf("для", "укр", "рос", "англ", "шт")
+
+/** Значущі слова назви (основа — перші 4 літери, щоб «тонка» = «тонкі»). */
+internal fun nameStems(name: String): Set<String> =
+    name.lowercase().let(::tokens)
+        .filter { w -> w.length >= 3 && w.any(Char::isLetter) && w !in STOP_WORDS }
+        .map { it.take(4) }.toSet()
+
+private fun phrase(s: String): String = s.lowercase().let(::tokens).filter(String::isNotEmpty).joinToString(" ")
+
+/**
+ * Фото за назвою: товар сайту, у назві якого щонайменше 3/4 значущих слів з 1С (і не менше двох).
+ * З рівних — де назва з 1С стоїть підряд, далі — з меншою кількістю зайвих слів, далі — вищий на сайті.
+ */
+internal fun nameImage(results: List<ProductSummary>, name: String): String? {
+    val want = nameStems(name)
+    if (want.size < 2) return null
+    val exact = phrase(nameWords(name).joinToString(" "))
+    class Hit(val image: String, val common: Int, val inOrder: Boolean, val extra: Int)
+    return results.mapNotNull { p ->
+        val image = p.image?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+        val have = nameStems(p.name)
+        val common = want.count { it in have }
+        Hit(image, common, exact.isNotEmpty() && " ${phrase(p.name)} ".contains(" $exact "), have.size - common)
+    }.filter { it.common >= 2 && it.common * 4 >= want.size * 3 }
+        .maxWithOrNull(compareBy<Hit> { it.common }.thenBy { it.inOrder }.thenBy { -it.extra })?.image
+}

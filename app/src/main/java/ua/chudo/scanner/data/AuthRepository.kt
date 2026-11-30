@@ -141,7 +141,7 @@ class AuthRepository(context: Context) {
             if (auth.currentUser?.uid != user.uid) return
             _state.value = when {
                 row == null -> AuthState.NoProfile(phoneOf(user))
-                else -> row.employee(phoneOf(user)).let { if (it.approved) AuthState.Ready(it) else AuthState.Pending(it) }
+                else -> row.employee(phoneOf(user)).let { if (it.approved) AuthState.Ready(it.also { e -> refreshStockCounts(e) }) else AuthState.Pending(it) }
             }
         }
         try {
@@ -156,6 +156,17 @@ class AuthRepository(context: Context) {
             throw e
         } catch (e: Exception) {
             if (auth.currentUser?.uid == user.uid) _state.value = AuthState.Failed(e.message ?: e.javaClass.simpleName)
+        }
+    }
+
+    /** Галочка «Показувати кількість» (сервер); не відповів — лише адмінам ([stockCountsFallback]). */
+    private suspend fun refreshStockCounts(e: Employee) {
+        StockCounts.visible = try {
+            SupabaseUsers.myStockCounts()
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Exception) {
+            stockCountsFallback(e)
         }
     }
 
@@ -180,7 +191,7 @@ class AuthRepository(context: Context) {
                         DeviceAccess.Blocked -> AuthState.DeviceBlocked
                         DeviceAccess.Taken -> AuthState.DeviceTaken
                         DeviceAccess.UpdateApp -> AuthState.DeviceUpdate
-                        DeviceAccess.Approved, DeviceAccess.Unconfirmed -> AuthState.Ready(employee)
+                        DeviceAccess.Approved, DeviceAccess.Unconfirmed -> AuthState.Ready(employee.also { refreshStockCounts(it) })
                     }
                 }
             } catch (e: CancellationException) {

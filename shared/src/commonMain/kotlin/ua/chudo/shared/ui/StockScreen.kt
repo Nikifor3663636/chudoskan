@@ -339,7 +339,7 @@ private fun StoreItemRow(line: StoreLine, online: Boolean, onClick: () -> Unit) 
     val graph = LocalGraph.current
     val m = Mine.colors
     val image by produceState(graph.images.cached(line.barcode), line.barcode, online) {
-        if (online) value = graph.images.image(line.barcode, line.article)
+        if (online) value = graph.images.image(line.barcode, line.article, line.name)
     }
     Row(
         Modifier.fillMaxWidth().background(m.card).clickable(onClick = onClick).heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 10.dp),
@@ -357,7 +357,7 @@ private fun StoreItemRow(line: StoreLine, online: Boolean, onClick: () -> Unit) 
                 fontSize = 13.sp, color = m.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
-        Text("${qtyText(line.qty)} шт", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = m.text)
+        Text(ua.chudo.shared.data.stockLabel(line.qty, ua.chudo.shared.data.StockCounts.visible, ::qtyText), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = m.text)
     }
     HorizontalDivider(color = m.line)
 }

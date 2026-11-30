@@ -651,7 +651,7 @@ fun StockScreen(
                         else -> items(list, key = { "store-" + storeCode + "-" + it.barcode }) { row ->
                             // Фото — з сайту за артикулом / штрихкодом, лише для видимих рядків.
                             val image by androidx.compose.runtime.produceState(app.siteImages.cached(row.barcode), row.barcode) {
-                                value = app.siteImages.image(row.barcode, row.item.article)
+                                value = app.siteImages.image(row.barcode, row.item.article, row.item.name)
                             }
                             StoreItemRow(row, image) {
                                 savedScroll = listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
@@ -798,7 +798,7 @@ private fun ProductHeader(p: ProductDetails?, item: StockItem?, net: NetAvailabi
     val barcode = net?.barcode ?: item?.barcode
     val article = net?.item?.article?.ifBlank { null } ?: item?.article ?: p?.article ?: ""
     val image by androidx.compose.runtime.produceState(stockHeaderImage(own, barcode?.let(app.siteImages::cached)), own, barcode) {
-        if (own == null && barcode != null) value = stockHeaderImage(null, app.siteImages.image(barcode, article))
+        if (own == null && barcode != null) value = stockHeaderImage(null, app.siteImages.image(barcode, article, net?.item?.name ?: item?.name ?: p?.name.orEmpty()))
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ProductImage(
@@ -838,10 +838,10 @@ private fun MyShopCard(e: Employee, st: StockState.Ready, uploaded: Boolean) {
             when {
                 item != null -> Row(verticalAlignment = Alignment.Bottom) {
                     Text(
-                        item.qty.qty(), fontFamily = PriceFont, fontWeight = FontWeight.ExtraBold, fontSize = 48.sp, lineHeight = 52.sp,
+                        ua.chudo.scanner.data.stockBig(item.qty, ua.chudo.scanner.data.StockCounts.visible) { it.qty() }, fontFamily = PriceFont, fontWeight = FontWeight.ExtraBold, fontSize = 48.sp, lineHeight = 52.sp,
                         color = if (item.qty > 0) m.success else m.logout,
                     )
-                    Text(" шт", Modifier.padding(bottom = 8.dp), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    if (ua.chudo.scanner.data.StockCounts.visible) Text(" шт", Modifier.padding(bottom = 8.dp), fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 }
                 st.stockError != null -> Text(st.stockError, Modifier.padding(top = 6.dp), fontSize = 15.sp, color = m.warningText)
                 !uploaded -> Text("Залишки ще не завантажені адміністратором.", Modifier.padding(top = 6.dp), fontSize = 16.sp)

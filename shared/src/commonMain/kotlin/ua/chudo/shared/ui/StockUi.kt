@@ -88,7 +88,8 @@ internal suspend fun <T> optional(read: suspend () -> T): T? = try {
 /** «У вашому магазині»: велике число з кольором за рівнем і підказка. */
 @Composable
 internal fun OwnStockCard(quantity: Double, modifier: Modifier = Modifier) {
-    val level = stockLevel(quantity)
+    val counts = ua.chudo.shared.data.StockCounts.visible
+    val level = stockLevel(quantity).let { if (!counts && it == StockLevel.LOW) StockLevel.OK else it }
     val (tone, ink) = stockTone(level)
     Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)) {
         Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -96,8 +97,8 @@ internal fun OwnStockCard(quantity: Double, modifier: Modifier = Modifier) {
                 Modifier.size(76.dp).background(tone, RoundedCornerShape(16.dp)),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
             ) {
-                Text(qtyText(quantity), style = PriceStyle.copy(fontSize = 30.sp, lineHeight = 32.sp), color = ink, maxLines = 1)
-                Text("шт", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = ink)
+                Text(ua.chudo.shared.data.stockBig(quantity, counts, ::qtyText), style = PriceStyle.copy(fontSize = 30.sp, lineHeight = 32.sp), color = ink, maxLines = 1)
+                if (counts) Text("шт", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = ink)
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("У вашому магазині", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
