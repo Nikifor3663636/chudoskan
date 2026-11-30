@@ -19,6 +19,7 @@ import {
 } from './promos.js';
 import { loadSiteShops } from './siteShops.js';
 import { stockCountsQuestion, stockCountsState } from './stockCounts.js';
+import { confirmDialog, settingHtml } from './ui.js';
 import { loadSnapshot, saveSnapshot, useSnapshot } from './snapshot.js';
 import { asError, backend, commitStock, ensureRole, supabaseFor, uploadStock } from './supabase.js';
 
@@ -244,6 +245,10 @@ const navIcons = {
   online: '<path d="M12 20h.01" /> <path d="M2 8.82a15 15 0 0 1 20 0" /> <path d="M5 12.86a10 10 0 0 1 14 0" /> <path d="M8.5 16.43a5 5 0 0 1 7 0" />',
   passwords: '<circle cx="7.5" cy="15.5" r="5.5" /> <path d="m21 2-9.6 9.6" /> <path d="m15.5 7.5 3 3L22 7l-3-3" />',
   close: '<path d="M18 6 6 18" /> <path d="m6 6 12 12" />',
+  settings: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" /> <circle cx="12" cy="12" r="3" />',
+  phone: '<rect width="14" height="20" x="5" y="2" rx="2" ry="2" /> <path d="M12 18h.01" />',
+  eye: '<path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0" /> <circle cx="12" cy="12" r="3" />',
+  lock: '<rect width="18" height="11" x="3" y="11" rx="2" ry="2" /> <path d="M7 11V7a5 5 0 0 1 10 0v4" />',
   copy: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2" /> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />',
 
 };
@@ -281,6 +286,7 @@ function navItems() {
     ['Мережа', [sections.shops, sections.staff, sections.passwords, sections.printers, sections.devices]],
     ['Безпека', [{ key: 'online', label: 'Онлайн і прив’язка' }, sections.deviceAccess, sections.security, sections.audit]],
     ['Дані', [imports.history]],
+    ['Налаштування', [{ key: 'settings', label: 'Налаштування мережі' }]],
   ].map(([label, items]) => [label, items.filter(item =>
     (sb || item.key === 'stock') && canViewSection(item.key, me))]);
 }
@@ -288,6 +294,7 @@ function navItems() {
 function navigateTo(kind) {
   if (kind === 'overview') overviewView();
   else if (kind === 'online') onlineView();
+  else if (kind === 'settings') settingsView();
   else if (kind === 'stock') homeView();
   else if (kind === 'history') historyView();
   else if (adminSections[kind]) adminView(kind);
@@ -422,12 +429,9 @@ async function homeView(note = '') {
   if (!account || me !== account) return;
   importWorkspace('stock', 'Залишки мережі', `
     ${note ? `<div class="card" role="status">${note}</div>` : ''}
-    ${counts ? `<div class="card">
-      <label class="row between" for="stock-counts">
-        <span><b>Показувати кількість співробітникам</b><br><small class="muted">${esc(counts.text)}</small></span>
-        <input type="checkbox" id="stock-counts" ${counts.visible ? 'checked' : ''}>
-      </label>
-    </div>` : ''}
+    ${counts ? `<div class="card m3-settings">${settingHtml({
+      id: 'stock-counts', icon: navIcon('eye'), title: 'Показувати кількість співробітникам', checked: counts.visible, text: counts.text,
+    })}</div>` : ''}
     <div class="card">
       <h2>Останній імпорт</h2>
       ${meta
@@ -448,7 +452,7 @@ async function homeView(note = '') {
   const countsBox = $('#stock-counts');
   if (countsBox) countsBox.onchange = async () => {
     const on = countsBox.checked;
-    if (!window.confirm(stockCountsQuestion(on))) { countsBox.checked = !on; return; }
+    if (!await confirmDialog(stockCountsQuestion(on))) { countsBox.checked = !on; return; }
     countsBox.disabled = true;
     try {
       must(await timed(sb.rpc('set_stock_counts_visible', { p_on: on }), WRITE_TIMEOUT, 'кількість'));
@@ -693,7 +697,7 @@ async function adminView(key, search = '', offset = 0, status = '') {
                 move: `Цей телефон зараз прив’язаний до «${row.device_owner}». Перенести його на «${row.name}»? «${row.device_owner}» втратить доступ з цього телефону.`,
                 block: 'Заблокувати цей пристрій? Його активні сеанси завершаться.',
               }[action];
-          if (!window.confirm(question)) return;
+          if (!await confirmDialog(question)) return;
           cell.querySelectorAll('button').forEach(control => { control.disabled = true; });
           cell.querySelector('[role="alert"]')?.remove();
           try {
@@ -755,7 +759,7 @@ async function adminView(key, search = '', offset = 0, status = '') {
       $('#bulk-clear').onclick = () => { boxes.forEach(box => { box.checked = false; }); sync(); };
       $('#bulk-approve').onclick = async () => {
         const rowsToApprove = boxes.filter(box => box.checked).map(box => page[Number(box.dataset.select)]);
-        if (!rowsToApprove.length || !window.confirm(`Підтвердити доступ для ${rowsToApprove.length} співробітників?`)) return;
+        if (!rowsToApprove.length || !await confirmDialog(`Підтвердити доступ для ${rowsToApprove.length} співробітників?`)) return;
         bar.querySelectorAll('button').forEach(control => { control.disabled = true; });
         const failed = [];
         for (const row of rowsToApprove) {
@@ -1003,7 +1007,7 @@ async function openStaffCard(row, onChange, changedBefore = false) {
   drawer.querySelectorAll('[data-act]').forEach(button => {
     button.onclick = async () => {
       const action = button.dataset.act;
-      if (!window.confirm(staffQuestion(action, person))) return;
+      if (!await confirmDialog(staffQuestion(action, person))) return;
       button.disabled = true;
       try { await runStaffAction(action, person); await refresh('Збережено'); } catch (error) { button.disabled = false; fail(error); }
     };
@@ -1015,7 +1019,7 @@ async function openStaffCard(row, onChange, changedBefore = false) {
     target.onchange = () => { transfer.disabled = !target.value; };
     transfer.onclick = async () => {
       const shop = shopOptions.find(item => item.id === target.value);
-      if (!shop || !window.confirm(`Перевести ${name} у «${shop.label}»? Права адміна буде знято, співробітник побачить дані нового магазину.`)) return;
+      if (!shop || !await confirmDialog(`Перевести ${name} у «${shop.label}»? Права адміна буде знято, співробітник побачить дані нового магазину.`)) return;
       transfer.disabled = true;
       try {
         const changed = must(await timed(sb.from('users').update(transferPatch(shop, me.uid)).eq('uid', person.uid).select('uid').maybeSingle(), WRITE_TIMEOUT, 'перевід'));
@@ -1052,7 +1056,7 @@ async function openStaffCard(row, onChange, changedBefore = false) {
     box.onchange = async () => {
       const role = box.dataset.role;
       const title = role === 'super' ? 'адміна мережі' : 'адміна залишків';
-      if (!window.confirm(box.checked ? `Дати ${name} права ${title}?${role === 'super' ? ' Людина бачитиме й змінюватиме все в мережі, крім власника.' : ''}` : `Зняти з ${name} права ${title}?`)) {
+      if (!await confirmDialog(box.checked ? `Дати ${name} права ${title}?${role === 'super' ? ' Людина бачитиме й змінюватиме все в мережі, крім власника.' : ''}` : `Зняти з ${name} права ${title}?`)) {
         box.checked = !box.checked;
         return;
       }
@@ -1252,7 +1256,7 @@ async function openShopCard(row, onChange, changedBefore = false) {
     save.onclick = async () => {
       const code = select.value;
       const taken = stores.find(item => item.code === code && item.shop_id && item.shop_id !== row.id);
-      if (!window.confirm(code ? `Прив’язати склад 1С ${code} до «${shopName}»?${taken ? ' Зараз він прив’язаний до іншого магазину — там «У вашому магазині» зникне.' : ''}` : `Відв’язати склад 1С від «${shopName}»? Продавці не бачитимуть «У вашому магазині».`)) return;
+      if (!await confirmDialog(code ? `Прив’язати склад 1С ${code} до «${shopName}»?${taken ? ' Зараз він прив’язаний до іншого магазину — там «У вашому магазині» зникне.' : ''}` : `Відв’язати склад 1С від «${shopName}»? Продавці не бачитимуть «У вашому магазині».`)) return;
       save.disabled = true;
       const errorBox = body.querySelector('#shop-error');
       errorBox.hidden = true;
@@ -1270,6 +1274,83 @@ async function openShopCard(row, onChange, changedBefore = false) {
       }
     };
   }
+}
+
+// ---------- «Налаштування мережі»: усі перемикачі мережі в одному місці, як у налаштуваннях Google ----------
+
+async function settingsView() {
+  if (!me || !canViewSection('settings', me)) return;
+  const title = 'Налаштування мережі';
+  const sub = 'Що бачать співробітники і як вони входять';
+  importWorkspace('settings', title, '<div class="card" role="status">Завантаження…</div>', '', sub);
+  const shell = app.querySelector('.workspace');
+  const [countsRows, policyRows, liveRows] = await Promise.all([
+    timed(sb.rpc('stock_counts_setting'), READ_TIMEOUT, 'кількість').then(must).catch(() => null),
+    timed(sb.rpc('security_policy'), READ_TIMEOUT, 'прив’язка').then(must).catch(() => null),
+    timed(sb.rpc('security_live'), READ_TIMEOUT, 'онлайн').then(must).catch(() => null),
+  ]);
+  if (!shell.isConnected) return;
+  const counts = stockCountsState(countsRows);
+  const policy = (policyRows ?? [])[0] ?? null;
+  const unbound = (liveRows ?? []).filter(row => row.approved && !row.blocked && !row.bound && !row.exempt).length;
+  const missing = '<p class="muted">Не вдалося завантажити. Оновіть сторінку; якщо не допоможе — на сервері ще немає міграції.</p>';
+  const security = policy
+    ? settingHtml({
+      id: 'set-enforce', icon: navIcon('lock'), title: 'Лише з прив’язаного телефону', checked: policy.enforce_all,
+      text: policy.enforce_all
+        ? 'Увімкнено для всієї мережі: без підтвердженого телефону доступу до даних немає.'
+        : 'Вільний режим: входять як раніше; новий телефон чекає підтвердження в «Доступ пристроїв».',
+      note: unbound ? `Без прив’язаного телефону зараз: ${unbound}` : '',
+    }) + (policy.one_account_per_device == null ? '' : settingHtml({
+      id: 'set-one-account', icon: navIcon('phone'), title: 'Один телефон — один обліковий запис', checked: policy.one_account_per_device,
+      text: policy.one_account_per_device
+        ? 'З телефону, прив’язаного до іншого співробітника, увійти не можна.'
+        : 'Вимкнено: лише видно, де на одному телефоні кілька облікових записів.',
+      note: policy.shared_devices ? `Спільних телефонів зараз: ${policy.shared_devices}` : '',
+    }))
+    : missing;
+  importWorkspace('settings', title, `
+    <section class="card m3-settings" aria-labelledby="set-stock">
+      <h2 id="set-stock">Залишки</h2>
+      ${counts ? settingHtml({
+        id: 'set-counts', icon: navIcon('eye'), title: 'Показувати кількість співробітникам', checked: counts.visible, text: counts.text,
+      }) : missing}
+    </section>
+    <section class="card m3-settings" aria-labelledby="set-security">
+      <h2 id="set-security">Безпека входу</h2>
+      ${security}
+    </section>
+    <p class="muted m3-settings-note">Кожна зміна записується в «Журнал дій».</p>`, '', sub);
+
+  // Перемикач: питаємо, зберігаємо, показуємо результат; відмова чи помилка — повертаємо як було.
+  const bind = (id, question, save, done) => {
+    const box = $('#' + id);
+    if (!box) return;
+    box.onchange = async () => {
+      const on = box.checked;
+      if (!await confirmDialog(question(on), { ok: on ? 'Увімкнути' : 'Вимкнути', danger: !on })) { box.checked = !on; return; }
+      box.disabled = true;
+      try {
+        must(await timed(save(on), WRITE_TIMEOUT, 'налаштування'));
+        toast(done(on));
+        await settingsView();
+      } catch (error) {
+        box.checked = !on;
+        box.disabled = false;
+        toast(errorText(error), 'error');
+      }
+    };
+  };
+  bind('set-counts', stockCountsQuestion, on => sb.rpc('set_stock_counts_visible', { p_on: on }),
+    on => (on ? 'Кількість показується співробітникам' : 'Кількість приховано: лише «є» / «немає»'));
+  bind('set-enforce', on => (on
+    ? `Увімкнути прив’язку до телефону для всієї мережі?\n\n• Співробітник працює лише з підтвердженого телефону; з іншого — доступу немає.\n• Зараз без телефону: ${unbound} — вони втратять доступ, доки не підтвердите їхній телефон.\n• Адмінам, які працюють з ПК, додайте «Виняток для браузера».`
+    : 'Вимкнути обов’язкову прив’язку?\n\nСпівробітники знову зможуть входити з будь-якого телефону (нові все одно з’являтимуться в «Доступ пристроїв»).'),
+  on => sb.rpc('set_device_policy', { p_enforce: on }), on => (on ? 'Прив’язку ввімкнено для всієї мережі' : 'Прив’язку вимкнено'));
+  bind('set-one-account', on => (on
+    ? `Увімкнути «Один телефон — один обліковий запис»?\n\n• З телефону, прив’язаного до іншого співробітника, увійти не можна.\n• Старі версії застосунку попросять оновитися.\n• Спільних телефонів зараз: ${policy?.shared_devices ?? 0}. Перенесіть їх на потрібних людей у «Доступ пристроїв».`
+    : 'Вимкнути правило?\n\nНа одному телефоні знову зможуть працювати кілька облікових записів.'),
+  on => sb.rpc('set_one_account_per_device', { p_on: on }), on => (on ? 'Один телефон — один обліковий запис: увімкнено' : 'Правило вимкнено'));
 }
 
 // ---------- «Онлайн і прив'язка»: хто зараз працює, з якого телефону, і керування прив'язкою ----------
@@ -1346,7 +1427,7 @@ function renderPolicy() {
   const oneAccount = $('#one-account-toggle');
   if (oneAccount) oneAccount.onclick = async () => {
     const on = !policy.one_account_per_device;
-    if (!window.confirm(on
+    if (!await confirmDialog(on
       ? `Увімкнути «Один телефон — один обліковий запис»?\n\n• З телефону, прив’язаного до іншого співробітника, увійти не можна.\n• Старі версії застосунку попросять оновитися.\n• Спільних телефонів зараз: ${policy.shared_devices}. Перенесіть їх на потрібних людей у «Доступ пристроїв».`
       : 'Вимкнути правило? На одному телефоні знову зможуть працювати кілька облікових записів.')) return;
     try {
@@ -1362,7 +1443,7 @@ function renderPolicy() {
     const question = on
       ? `Увімкнути прив’язку до телефону для всієї мережі?\n\n• Співробітник працює лише з підтвердженого телефону; з іншого — доступу немає.\n• Зараз без телефону: ${unbound.length} — вони втратять доступ, доки не підтвердите їхній телефон.\n• Адмінам, які працюють з ПК, додайте «Виняток для браузера».`
       : 'Вимкнути обов’язкову прив’язку? Співробітники знову зможуть входити з будь-якого телефону (нові все одно з’являтимуться в «Доступ пристроїв»).';
-    if (!window.confirm(question)) return;
+    if (!await confirmDialog(question)) return;
     try {
       must(await timed(sb.rpc('set_device_policy', { p_enforce: on }), WRITE_TIMEOUT, 'прив’язка'));
       toast(on ? 'Прив’язку ввімкнено для всієї мережі' : 'Прив’язку вимкнено');
@@ -1448,14 +1529,14 @@ function renderLive() {
       try {
         if (act === 'required') {
           const on = !row.required;
-          if (!window.confirm(on
+          if (!await confirmDialog(on
             ? `Лише з прив’язаного телефону для ${row.name}?${row.bound ? `\nПрацюватиме тільки з «${row.device || 'поточного телефону'}».` : '\nТелефон ще не прив’язано — доступу не буде, доки не підтвердите його в «Доступ пристроїв».'}`
             : `Зняти обов’язкову прив’язку з ${row.name}?`)) return;
           must(await timed(sb.rpc('set_device_required', { p_uid: row.uid, p_on: on }), WRITE_TIMEOUT, 'прив’язка'));
           toast(on ? `${row.name}: лише з прив’язаного телефону` : `${row.name}: прив’язку знято`);
         } else if (act === 'exempt') {
           if (row.exempt) {
-            if (!window.confirm(`Прибрати виняток для ${row.name}? Якщо прив’язка обов’язкова, з браузера доступу не буде.`)) return;
+            if (!await confirmDialog(`Прибрати виняток для ${row.name}? Якщо прив’язка обов’язкова, з браузера доступу не буде.`)) return;
             must(await timed(sb.rpc('set_device_exempt', { p_uid: row.uid, p_on: false }), WRITE_TIMEOUT, 'виняток'));
             toast('Виняток прибрано');
           } else {
@@ -1501,14 +1582,22 @@ async function overviewView() {
   const broken = printerRows.filter(row => ['offline', 'error'].includes(row.state?.kind));
   const stale = stockStale(meta?.updated_at);
   const tile = (go, value, label, note, attention = false) => `<button type="button" class="tile${attention ? ' attn' : ''}" data-go="${go}">
-    <b>${value == null ? '—' : fmt(value)}</b><span>${label}</span>${note ? `<small>${note}</small>` : ''}</button>`;
+    <span class="tile-icon">${navIcon(go.split(':')[0])}</span><b>${value == null ? '—' : fmt(value)}</b><span>${label}</span>${note ? `<small>${note}</small>` : ''}</button>`;
   const attention = [
     counts.pending ? `<li><button type="button" class="link" data-go="staff:pending">${fmt(counts.pending)} — анкети чекають підтвердження</button></li>` : '',
     counts.passwords ? `<li><button type="button" class="link" data-go="passwords">${fmt(counts.passwords)} — запити на скидання пароля</button></li>` : '',
     broken.length ? `<li><button type="button" class="link" data-go="printers">${fmt(broken.length)} — принтери Godex без зв’язку: ${esc(broken.slice(0, 3).map(row => `${row.name || row.model} (${row.shop})`).join(', '))}${broken.length > 3 ? '…' : ''}</button></li>` : '',
     stale && me.canImport ? `<li><button type="button" class="link" data-go="stock">Залишки не оновлювались ${fmt(stale)} дн — завантажте свіжий звіт 1С</button></li>` : '',
   ].filter(Boolean);
+  // Швидкі дії — чипи M3, як у консолі адміністратора Google.
+  const quick = [
+    me.canImport ? ['stock', 'Завантажити залишки'] : null,
+    me.canImport ? ['new', 'Новинки'] : null,
+    canViewSection('staff', me) ? ['staff', 'Співробітники'] : null,
+    canViewSection('settings', me) ? ['settings', 'Налаштування мережі'] : null,
+  ].filter(Boolean);
   importWorkspace('overview', 'Огляд', `
+    ${quick.length ? `<nav class="quick-actions" aria-label="Швидкі дії">${quick.map(([go, label]) => `<button type="button" class="assist-chip" data-go="${go}">${navIcon(go)}${label}</button>`).join('')}</nav>` : ''}
     <div class="tiles">
       ${tile('staff:pending', counts.pending ?? 0, 'Анкети чекають', 'Підтвердити або заблокувати', counts.pending > 0)}
       ${tile('passwords', counts.passwords ?? 0, 'Запити пароля', 'Скинути тимчасовим паролем', counts.passwords > 0)}

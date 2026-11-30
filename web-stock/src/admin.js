@@ -249,7 +249,7 @@ export function stockStale(updatedAt, now = Date.now(), days = 2) {
 }
 
 export function canViewSection(key, account) {
-  if (['audit', 'security', 'deviceAccess', 'online'].includes(key)) return account.superAdmin;
+  if (['audit', 'security', 'deviceAccess', 'online', 'settings'].includes(key)) return account.superAdmin;
   if (key === 'history' || ['stock', 'new', 'promo'].includes(key)) return account.canImport;
   if (['staff', 'printers', 'devices', 'passwords', 'overview'].includes(key)) return account.superAdmin || account.shopAdmin;
   return account.canImport || account.shopAdmin;

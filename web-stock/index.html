@@ -632,6 +632,80 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       #admin-search, .search-field { width: 100%; }
       .card, .workspace .card { padding: 20px 16px; }
     }
+  
+    /* ---------- Компоненти M3: перемикач, налаштування, діалог, снекбар ---------- */
+    /* Перемикач M3: доріжка 52×32, повзунок 16 px (вимкнено) → 24 px (увімкнено), фірмовий помаранчевий. */
+    input[type="checkbox"][role="switch"] { appearance: none; -webkit-appearance: none; position: relative; flex: none; width: 52px; height: 32px; min-height: 0; margin: 0; padding: 0;
+      border: 2px solid var(--strong); border-radius: var(--radius-full); background: var(--surface); cursor: pointer;
+      transition: background-color 200ms var(--ease), border-color 200ms var(--ease); }
+    input[type="checkbox"][role="switch"]::before { content: ""; position: absolute; top: 50%; left: 6px; width: 16px; height: 16px; border-radius: 50%;
+      background: var(--muted); transform: translateY(-50%); transition: left 200ms var(--ease), width 200ms var(--ease), height 200ms var(--ease), background-color 200ms var(--ease); }
+    input[type="checkbox"][role="switch"]:checked { background: var(--accent); border-color: var(--accent); }
+    input[type="checkbox"][role="switch"]:checked::before { left: 22px; width: 24px; height: 24px; background: #FFFFFF; }
+    input[type="checkbox"][role="switch"]:active::before { width: 28px; height: 28px; }
+    input[type="checkbox"][role="switch"]:checked:active::before { left: 18px; }
+    input[type="checkbox"][role="switch"]:hover { box-shadow: 0 0 0 8px color-mix(in srgb, var(--text) var(--state-hover), transparent); }
+    input[type="checkbox"][role="switch"]:checked:hover { box-shadow: 0 0 0 8px color-mix(in srgb, var(--accent) 14%, transparent); }
+    input[type="checkbox"][role="switch"]:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+    input[type="checkbox"][role="switch"]:disabled { opacity: .38; cursor: default; box-shadow: none; }
+    .switch-row input[type="checkbox"][role="switch"] { width: 52px; height: 32px; }
+
+    /* Налаштування як у Google: картка з заголовком, рядки «іконка · назва й пояснення · перемикач». */
+    .m3-settings, .workspace .card.m3-settings { display: grid; gap: 0; padding: 8px 0; }
+    .m3-settings h2 { margin: 0; padding: 16px 24px 8px; font-size: 16px; font-weight: 500; color: var(--link); }
+    .m3-setting { display: flex; align-items: center; gap: 16px; min-height: 72px; padding: 12px 24px; color: var(--text); font-size: 16px; font-weight: 400; cursor: pointer;
+      transition: background-color 150ms var(--ease); }
+    .m3-setting:hover { background: color-mix(in srgb, var(--text) 4%, transparent); }
+    .m3-setting + .m3-setting { box-shadow: inset 0 1px 0 var(--line); }
+    .m3-setting.disabled { cursor: default; }
+    .m3-setting__icon { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--tone); color: var(--link); }
+    .m3-setting__icon .icon { width: 22px; height: 22px; }
+    .m3-setting__text { display: grid; gap: 2px; flex: 1; min-width: 0; }
+    .m3-setting__text b { font-size: 16px; font-weight: 500; line-height: 1.4; }
+    .m3-setting__text small { font-size: 14px; line-height: 1.45; color: var(--muted); }
+    .m3-setting__text .m3-setting__note { color: var(--warn); font-weight: 500; }
+    .m3-settings-note { margin: 4px 8px 24px; font-size: 14px; }
+
+    /* Діалог M3: скрім, поверхня з кутом 28 px, заголовок 24 px, кнопки праворуч. */
+    .m3-scrim { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 24px; background: rgba(15,17,20,.48);
+      animation: m3-fade 150ms var(--ease); }
+    .m3-scrim.closing { animation: m3-fade 150ms var(--ease) reverse forwards; }
+    .m3-dialog { width: min(560px, 100%); max-height: calc(100vh - 48px); overflow: auto; padding: 24px; border-radius: 28px; background: var(--card); color: var(--text);
+      box-shadow: var(--elev-3); animation: m3-rise 200ms var(--ease); }
+    .m3-dialog h2 { margin: 0 0 16px; font-size: 24px; line-height: 1.33; font-weight: 400; }
+    .m3-dialog p { margin: 0 0 12px; font-size: 15px; line-height: 1.5; color: var(--muted); }
+    .m3-dialog ul { margin: 0 0 8px; padding-inline-start: 20px; display: grid; gap: 8px; font-size: 15px; line-height: 1.5; color: var(--muted); }
+    .m3-dialog__actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24px; }
+    .m3-dialog__actions button.text { border: 0; background: transparent; color: var(--link); }
+    .m3-dialog__actions button.text:hover { background: color-mix(in srgb, var(--link) var(--state-hover), transparent); }
+    .m3-dialog__actions button.danger { border: 0; background: var(--err); color: #FFFFFF; min-height: 40px; }
+    .m3-dialog__actions button.danger:hover { background: color-mix(in srgb, #000000 12%, var(--err)); }
+    .m3-dialog__actions button.primary { min-height: 40px; }
+    @keyframes m3-fade { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes m3-rise { from { opacity: 0; transform: translateY(16px) scale(.98); } to { opacity: 1; transform: none; } }
+
+    /* Снекбар: виїжджає знизу. */
+    .toast { animation: m3-snack 250ms var(--ease); border-radius: var(--radius-field); }
+    @keyframes m3-snack { from { opacity: 0; transform: translate(-50%, 16px); } to { opacity: 1; transform: translate(-50%, 0); } }
+    @media (prefers-reduced-motion: reduce) { .m3-scrim, .m3-dialog, .toast { animation: none; } input[type="checkbox"][role="switch"], input[type="checkbox"][role="switch"]::before { transition: none; } }
+  
+    /* «Огляд»: плитки з іконкою в колі й швидкі дії-чипи, як у консолі адміністратора Google. */
+    .tile { gap: 4px; padding: 20px 20px 18px; transition: box-shadow 150ms var(--ease), background-color 150ms var(--ease); }
+    .tile .tile-icon { display: grid; place-items: center; width: 40px; height: 40px; margin-bottom: 8px; border-radius: 50%; background: var(--surface); color: var(--muted); }
+    .tile .tile-icon .icon { width: 22px; height: 22px; }
+    .tile.attn .tile-icon { background: var(--accent); color: #FFFFFF; }
+    .quick-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+    .assist-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px 0 12px; border: 1px solid var(--strong); border-radius: var(--radius-chip);
+      background: var(--card); color: var(--text); font-size: 14px; font-weight: 500; }
+    .assist-chip .icon { width: 18px; height: 18px; color: var(--link); }
+    .assist-chip:hover { background: color-mix(in srgb, var(--text) var(--state-hover), var(--card)); box-shadow: var(--elev-1); }
+  
+    /* Телефон: без іконки, щоб назва й пояснення мали місце. */
+    @media (max-width: 600px) {
+      .m3-settings h2 { padding: 16px 16px 4px; }
+      .m3-setting { padding: 12px 16px; gap: 12px; }
+      .m3-setting__icon { display: none; }
+    }
   </style>
 </head>
 <body>
