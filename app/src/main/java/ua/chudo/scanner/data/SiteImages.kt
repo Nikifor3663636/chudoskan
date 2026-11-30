@@ -18,11 +18,13 @@ class SiteImages(private val search: suspend (String) -> List<ProductSummary>) {
     private val gate = Semaphore(3)
 
     /** Уже відоме фото (для першого кадру без мерехтіння). */
-    fun cached(barcode: String): String? = cache[barcode]
+    /** [barcode] порожній (новинки з сайту) — ключ кешу з артикулу й назви, як у [image]. */
+    fun cached(barcode: String, article: String = "", name: String = ""): String? = cache[imageKey(barcode, article, name)]
 
     /** [article] — як у звіті 1С, можна з назвою фото: «42233, BOC354839.jpg». */
     suspend fun image(barcode: String, article: String, name: String = ""): String? {
-        lock.withLock { if (barcode in cache) return cache[barcode] }
+        val key = imageKey(barcode, article, name)
+        lock.withLock { if (key in cache) return cache[key] }
         val oneC = parseOneCArticle(article)
         val found = try {
             gate.withPermit {
@@ -38,7 +40,7 @@ class SiteImages(private val search: suspend (String) -> List<ProductSummary>) {
         } catch (_: Exception) {
             return null // мережа — спробуємо наступного разу, не запам'ятовуємо
         }
-        lock.withLock { cache[barcode] = found }
+        lock.withLock { cache[key] = found }
         return found
     }
 }
@@ -126,3 +128,7 @@ internal fun nameImage(results: List<ProductSummary>, name: String): String? {
     }.filter { it.common >= 2 && it.common * 4 >= want.size * 3 }
         .maxWithOrNull(compareBy<Hit> { it.common }.thenBy { it.inOrder }.thenBy { -it.extra })?.image
 }
+
+/** Ключ кешу фото: штрихкод; без нього — артикул і назва (щоб товари без штрихкоду не ділили одне фото). */
+internal fun imageKey(barcode: String, article: String, name: String): String =
+    barcode.trim().ifEmpty { "art:" + article.trim() + "|" + name.trim() }

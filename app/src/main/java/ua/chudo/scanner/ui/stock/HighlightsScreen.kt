@@ -208,7 +208,13 @@ fun HighlightsScreen(
             }
             if (rows.isNotEmpty()) item { HorizontalDivider(color = Mine.colors.line) }
             items(rows) { row ->
-                HighlightProductRow(row, kind) { selected = row }
+                // Одразу відкриваємо картку товару, без проміжного вікна.
+                // Фото — із сайту за артикулом / штрихкодом / назвою (кеш спільний із «Залишками»).
+                val images = ctx.chudoApp.siteImages
+                val image by androidx.compose.runtime.produceState(images.cached(row.barcode, row.article, row.name), row.barcode, row.article) {
+                    value = images.image(row.barcode, row.article, row.name)
+                }
+                HighlightProductRow(row, kind, image) { if (!working) selected = row }
             }
             if (loading) item { HighlightLoading() }
             if (more && !loading) item {
@@ -260,41 +266,24 @@ fun HighlightsScreen(
         )
     }
 
-    selected?.let { row ->
-        AlertDialog(
-            onDismissRequest = { if (!working) selected = null },
-            title = { Text(row.name) },
-            text = {
-                val dates = listOfNotNull(
-                    row.startsOn?.let { "Початок $it" }, row.endsOn?.let { "До $it включно" },
-                    row.promoPrice?.let(::highlightPrice),
-                )
-                if (dates.isNotEmpty()) Text(dates.joinToString("\n"))
-            },
-            confirmButton = {
-                TextButton(enabled = !working, onClick = {
-                    val code = row.article.ifBlank { row.barcode }
-                    working = true
-                    scope.launch {
-                        try {
-                            val result = ctx.chudoApp.repository.lookup(code)
-                            selected = null
-                            onBrowseCatalog(rows.map { it.article.ifBlank { it.barcode } }.distinct(), code)
-                            if (result is LookupResult.Single) onProduct(result.urlKey, row.barcode.ifBlank { null })
-                            else onSearch(code)
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            selected = null
-                            note = "Не вдалося відкрити картку з каталогу."
-                        } finally {
-                            working = false
-                        }
-                    }
-                }) { Text(if (working) "Шукаю…" else "Картка товару") }
-            },
-            dismissButton = { TextButton({ selected = null }, enabled = !working) { Text("Закрити") } },
-        )
+    // Натиснули товар — шукаємо його на сайті й одразу відкриваємо картку (кілька збігів — результати пошуку).
+    LaunchedEffect(selected) {
+        val row = selected ?: return@LaunchedEffect
+        val code = row.article.ifBlank { row.barcode }
+        working = true
+        try {
+            val result = ctx.chudoApp.repository.lookup(code)
+            onBrowseCatalog(rows.map { it.article.ifBlank { it.barcode } }.distinct(), code)
+            if (result is LookupResult.Single) onProduct(result.urlKey, row.barcode.ifBlank { null })
+            else onSearch(code)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            note = "Не вдалося відкрити картку з каталогу."
+        } finally {
+            selected = null
+            working = false
+        }
     }
 
     preview?.let { (category, report) ->
@@ -343,14 +332,15 @@ internal fun HighlightsHeader(kind: HighlightKind, onBack: () -> Unit) {
 }
 
 @Composable
-internal fun HighlightProductRow(product: ProductHighlight, kind: HighlightKind, onClick: () -> Unit) {
+internal fun HighlightProductRow(product: ProductHighlight, kind: HighlightKind, image: String? = null, onClick: () -> Unit) {
     val m = Mine.colors
     val codes = listOfNotNull(
         product.article.takeIf { it.isNotBlank() }?.let { "арт. $it" },
         product.barcode.takeIf { it.isNotBlank() },
     ).joinToString(" · ")
-    HighlightListRow(product.name, codes, R.drawable.ic_redesign_package, onClick) {
-        if (kind == HighlightKind.NEW) HighlightBadge(kind.badge, m.infoTint, m.info)
+    HighlightListRow(product.name, codes, R.drawable.ic_redesign_package, onClick, image) {
+        // «Новинка» — зелена мітка, як на сайті й у картці товару.
+        if (kind == HighlightKind.NEW) ua.chudo.scanner.ui.product.CardLabels(listOf(ua.chudo.scanner.data.CardLabel.NEW))
         else Column(horizontalAlignment = Alignment.End) {
             product.promoPrice?.let {
                 Text(
@@ -410,6 +400,7 @@ private fun HighlightListRow(
     detail: String,
     @DrawableRes icon: Int,
     onClick: () -> Unit,
+    image: String? = null,
     trailing: @Composable () -> Unit,
 ) {
     val m = Mine.colors
@@ -424,7 +415,8 @@ private fun HighlightListRow(
             Modifier.size(48.dp).background(m.surface, shape).border(1.dp, m.line, shape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(painterResource(icon), null, Modifier.size(22.dp), tint = m.textTertiary)
+            if (image != null) ua.chudo.scanner.ui.common.ProductImage(image, Modifier.fillMaxSize())
+            else Icon(painterResource(icon), null, Modifier.size(22.dp), tint = m.textTertiary)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(

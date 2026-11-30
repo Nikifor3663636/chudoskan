@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -18,7 +20,6 @@ import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -75,7 +76,6 @@ private fun NewProductsList(nav: Navigator) {
     val graph = LocalGraph.current
     var query by rememberSaveable { mutableStateOf("") }
     var rows by remember { mutableStateOf(emptyList<ProductHighlight>()) }
-    var selected by remember { mutableStateOf<ProductHighlight?>(null) }
     var openProduct by remember { mutableStateOf<ProductHighlight?>(null) }
     var loading by remember { mutableStateOf(true) }
     var failure by remember { mutableStateOf(false) }
@@ -115,7 +115,6 @@ private fun NewProductsList(nav: Navigator) {
             null
         }
         openProduct = null
-        selected = null
         if (result is LookupResult.Single) nav.go(Screen.Product(result.urlKey, row.barcode.ifBlank { null }))
         else nav.go(Screen.Results(code))
     }
@@ -132,7 +131,8 @@ private fun NewProductsList(nav: Navigator) {
             HighlightState(if (query.isNotBlank()) "За цим запитом товарів немає." else "Активних новинок поки немає.")
         }
         if (rows.isNotEmpty()) item { HorizontalDivider(color = Mine.colors.line) }
-        items(rows) { row -> HighlightProductRow(row) { selected = row } }
+        // Одразу відкриваємо картку товару, без проміжного вікна.
+        items(rows) { row -> HighlightProductRow(row) { if (openProduct == null) openProduct = row } }
         if (loading) item { HighlightLoading() }
         if (failure && rows.isNotEmpty()) item {
             Text("Не вдалося завантажити наступні товари.", Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
@@ -142,22 +142,6 @@ private fun NewProductsList(nav: Navigator) {
         }
     }
 
-    selected?.let { row ->
-        AlertDialog(
-            onDismissRequest = { if (openProduct == null) selected = null },
-            title = { Text(row.name) },
-            text = {
-                val dates = listOfNotNull(row.startsOn?.let { "Початок $it" }, row.endsOn?.let { "До $it включно" })
-                if (dates.isNotEmpty()) Text(dates.joinToString("\n"))
-            },
-            confirmButton = {
-                TextButton({ openProduct = row }, enabled = openProduct == null) {
-                    Text(if (openProduct == null) "Картка товару" else "Шукаю…")
-                }
-            },
-            dismissButton = { TextButton({ selected = null }, enabled = openProduct == null) { Text("Закрити") } },
-        )
-    }
 }
 
 /** Заголовок як M3 Top App Bar: «Назад» 48 dp і назва — «Новинки» або «Акції», без перемикача між ними. */
@@ -179,13 +163,19 @@ private fun HighlightProductRow(product: ProductHighlight, onClick: () -> Unit) 
         product.article.takeIf { it.isNotBlank() }?.let { "арт. $it" },
         product.barcode.takeIf { it.isNotBlank() },
     ).joinToString(" · ")
-    HighlightListRow(product.name, codes, Res.drawable.ic_redesign_package, onClick) {
-        HighlightBadge("Новинка", m.infoTint, m.info)
+    // Фото — із сайту за артикулом / штрихкодом / назвою (кеш спільний із «Залишками»).
+    val graph = LocalGraph.current
+    val image by produceState(graph.images.cached(product.barcode, product.article, product.name), product.barcode, product.article) {
+        value = graph.images.image(product.barcode, product.article, product.name)
+    }
+    HighlightListRow(product.name, codes, Res.drawable.ic_redesign_package, onClick, image) {
+        // «Новинка» — зелена мітка, як на сайті й у картці товару.
+        CardLabels(listOf(ua.chudo.shared.data.CardLabel.NEW))
     }
 }
 
 @Composable
-private fun HighlightListRow(title: String, detail: String, icon: DrawableResource, onClick: () -> Unit, trailing: @Composable () -> Unit) {
+private fun HighlightListRow(title: String, detail: String, icon: DrawableResource, onClick: () -> Unit, image: String? = null, trailing: @Composable () -> Unit) {
     val m = Mine.colors
     Row(
         Modifier.fillMaxWidth().background(m.card).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
@@ -194,7 +184,8 @@ private fun HighlightListRow(title: String, detail: String, icon: DrawableResour
     ) {
         val shape = RoundedCornerShape(12.dp)
         Box(Modifier.size(48.dp).background(m.surface, shape).border(1.dp, m.line, shape), contentAlignment = Alignment.Center) {
-            Icon(painterResource(icon), null, Modifier.size(22.dp), tint = m.textTertiary)
+            if (image != null) coil3.compose.AsyncImage(image, null, Modifier.fillMaxSize().clip(shape).background(androidx.compose.ui.graphics.Color.White), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+            else Icon(painterResource(icon), null, Modifier.size(22.dp), tint = m.textTertiary)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, fontSize = 15.sp, lineHeight = 19.5.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis, color = m.text)
