@@ -27,6 +27,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
@@ -45,12 +46,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -71,19 +75,23 @@ import ua.chudo.shared.res.logo_wordmark
 
 // Екрани входу й станів акаунта — 1:1 з Android 3.3.28 (ui/auth/LoginMine.kt).
 
-/** Сторінка входу й станів акаунта: біла поверхня, відступи 28/20/20. */
+/**
+ * Сторінка входу й станів акаунта: біла поверхня, відступи 20, ширина до 460 dp (планшет — по центру).
+ * Відступи під виріз, полоску «Додому» й клавіатуру — зовні прокрутки: вміст рівно на висоту
+ * видимої області й не з'їжджає під годинник (раніше сторінка була вищою за екран на ці відступи).
+ */
 @Composable
 fun AuthPage(content: @Composable ColumnScope.() -> Unit) {
     val m = Mine.colors
-    BoxWithConstraints(Modifier.fillMaxSize().background(m.card)) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(m.card).safeDrawingPadding().imePadding()) {
         val minHeight = maxHeight
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).safeDrawingPadding().imePadding(),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Column(
                 Modifier.widthIn(max = 460.dp).fillMaxWidth().heightIn(min = minHeight)
-                    .padding(start = 20.dp, top = 28.dp, end = 20.dp, bottom = 20.dp),
+                    .padding(start = 20.dp, top = 20.dp, end = 20.dp, bottom = 20.dp),
                 content = content,
             )
         }
@@ -115,7 +123,13 @@ fun AuthNavPage(
         }
         HorizontalDivider(color = m.line)
         header()
-        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()), content = content)
+        // Планшет / альбомна орієнтація: форма не розтягується на всю ширину, а стоїть по центру.
+        Column(
+            Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Column(Modifier.widthIn(max = 560.dp).fillMaxWidth(), content = content)
+        }
     }
 }
 
@@ -156,7 +170,7 @@ fun AuthInputBox(
         else -> m.outline
     }
     Row(
-        modifier.fillMaxWidth().height(56.dp)
+        modifier.fillMaxWidth().heightIn(min = 56.dp)
             .border(if (isError || focused) 2.dp else 1.dp, ring, Mine.fieldShape).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -194,7 +208,14 @@ fun AuthTextInput(
 
 /** «+380» сірим і 9 цифр з маскою XX XXX XX XX. Приймає й вставку «0671234567» / «+380…». */
 @Composable
-fun MinePhoneField(digits: String, enabled: Boolean, isError: Boolean = false, onChange: (String) -> Unit) {
+fun MinePhoneField(
+    digits: String,
+    enabled: Boolean,
+    isError: Boolean = false,
+    imeAction: ImeAction = ImeAction.Default,
+    onIme: () -> Unit = {},
+    onChange: (String) -> Unit,
+) {
     val m = Mine.colors
     var focused by remember { mutableStateOf(false) }
     AuthInputBox(focused, isError = isError) {
@@ -206,7 +227,8 @@ fun MinePhoneField(digits: String, enabled: Boolean, isError: Boolean = false, o
             textStyle = TextStyle(fontSize = 16.sp, color = m.text),
             cursorBrush = SolidColor(m.info),
             visualTransformation = PhoneMask,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = imeAction),
+            keyboardActions = KeyboardActions(onAny = { onIme() }),
             modifier = Modifier.weight(1f).onFocusChanged { focused = it.isFocused },
             decorationBox = { inner ->
                 if (digits.isEmpty()) Text("XX XXX XX XX", fontSize = 16.sp, color = m.textTertiary)
@@ -224,7 +246,15 @@ fun phoneDigits(raw: String): String {
 }
 
 @Composable
-fun MinePasswordField(value: String, enabled: Boolean, isError: Boolean = false, onChange: (String) -> Unit) {
+fun MinePasswordField(
+    value: String,
+    enabled: Boolean,
+    isError: Boolean = false,
+    imeAction: ImeAction = ImeAction.Default,
+    onIme: () -> Unit = {},
+    modifier: Modifier = Modifier,
+    onChange: (String) -> Unit,
+) {
     val m = Mine.colors
     var focused by remember { mutableStateOf(false) }
     var visible by rememberSaveable { mutableStateOf(false) }
@@ -234,8 +264,9 @@ fun MinePasswordField(value: String, enabled: Boolean, isError: Boolean = false,
             textStyle = TextStyle(fontSize = 16.sp, color = m.text),
             cursorBrush = SolidColor(m.info),
             visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-            modifier = Modifier.weight(1f).onFocusChanged { focused = it.isFocused },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = imeAction),
+            keyboardActions = KeyboardActions(onAny = { onIme() }),
+            modifier = modifier.weight(1f).onFocusChanged { focused = it.isFocused },
         )
         IconButton(onClick = { visible = !visible }, modifier = Modifier.size(48.dp)) {
             Icon(
@@ -246,17 +277,20 @@ fun MinePasswordField(value: String, enabled: Boolean, isError: Boolean = false,
     }
 }
 
-/** Основна кнопка M3 (filled): 56 dp, пігулка. */
+/** Висота кнопок входу: 52 dp — зручно пальцем; з великим шрифтом системи кнопка росте, текст не обрізається. */
+val AuthButtonHeight = 52.dp
+
+/** Основна кнопка M3 (filled): 52 dp, пігулка. */
 @Composable
 fun AuthPrimaryButton(text: String, busy: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val m = Mine.colors
     Surface(
-        onClick = onClick, enabled = !busy, modifier = modifier.fillMaxWidth().height(56.dp),
+        onClick = onClick, enabled = !busy, modifier = modifier.fillMaxWidth().heightIn(min = AuthButtonHeight),
         shape = Mine.pillShape, color = m.accent, contentColor = m.onAccent,
     ) {
-        Box(contentAlignment = Alignment.Center) {
+        Box(Modifier.padding(horizontal = 20.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
             if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = m.onAccent)
-            else Text(text, style = MaterialTheme.typography.titleMedium)
+            else Text(text, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
         }
     }
 }
@@ -265,23 +299,23 @@ fun AuthPrimaryButton(text: String, busy: Boolean, modifier: Modifier = Modifier
 @Composable
 fun AuthGhostButton(text: String, modifier: Modifier = Modifier, color: Color = Mine.colors.link, onClick: () -> Unit) {
     Box(
-        modifier.fillMaxWidth().height(48.dp).clip(Mine.pillShape).clickable(onClick = onClick),
+        modifier.fillMaxWidth().heightIn(min = 48.dp).clip(Mine.pillShape).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, style = MaterialTheme.typography.labelLarge, color = color)
+        Text(text, style = MaterialTheme.typography.labelLarge, color = color, textAlign = TextAlign.Center)
     }
 }
 
-/** Outlined-кнопка M3: висота як у всіх кнопок, пігулка. */
+/** Outlined-кнопка M3: пігулка; [fill] — на всю ширину (як основна), інакше за текстом. */
 @Composable
-fun AuthSecondarySmall(text: String, onClick: () -> Unit) {
+fun AuthSecondarySmall(text: String, modifier: Modifier = Modifier, fill: Boolean = false, onClick: () -> Unit) {
     val m = Mine.colors
     Surface(
-        onClick = onClick, modifier = Modifier.height(ButtonHeight), shape = Mine.pillShape,
-        color = Color.Transparent, contentColor = m.link, border = BorderStroke(1.dp, m.outline),
+        onClick = onClick, modifier = modifier.then(if (fill) Modifier.fillMaxWidth() else Modifier).heightIn(min = AuthButtonHeight),
+        shape = Mine.pillShape, color = Color.Transparent, contentColor = m.link, border = BorderStroke(1.dp, m.outline),
     ) {
-        Box(Modifier.padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
-            Text(text, style = MaterialTheme.typography.labelLarge)
+        Box(Modifier.padding(horizontal = 24.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
+            Text(text, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
         }
     }
 }
@@ -300,27 +334,39 @@ fun ColumnScope.LoginMineForm(
     onRegister: () -> Unit,
 ) {
     val m = Mine.colors
+    val passwordFocus = remember { FocusRequester() }
+    AuthLogo(132.dp, Modifier.padding(top = 4.dp))
+    // Високий екран: форма нижче, ближче до великого пальця; низький (чи з клавіатурою) — одразу під логотипом.
+    Spacer(Modifier.height(24.dp))
+    Spacer(Modifier.weight(0.5f))
     Column(Modifier.fillMaxWidth()) {
-        AuthLogo(132.dp, Modifier.padding(top = 12.dp, bottom = 28.dp))
         Text("Вхід для співробітників", fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.39).sp, color = m.text)
         Text("Номер телефону й пароль, які ви вказали в анкеті.", Modifier.padding(top = 6.dp), fontSize = 15.sp, lineHeight = 22.sp, color = m.textSecondary)
-        Column(Modifier.padding(top = 26.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            AuthField("Телефон") { MinePhoneField(digits, !busy, onChange = onDigits) }
-            AuthField("Пароль", error = error) { MinePasswordField(password, !busy, isError = error != null, onChange = onPassword) }
+        Column(Modifier.padding(top = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            // «Далі» на клавіатурі — у поле пароля, «Готово» — увійти.
+            AuthField("Телефон") {
+                MinePhoneField(digits, !busy, imeAction = ImeAction.Next, onIme = { passwordFocus.requestFocus() }, onChange = onDigits)
+            }
+            AuthField("Пароль", error = error) {
+                MinePasswordField(
+                    password, !busy, isError = error != null, imeAction = ImeAction.Done, onIme = onSubmit,
+                    modifier = Modifier.focusRequester(passwordFocus), onChange = onPassword,
+                )
+            }
         }
         AuthPrimaryButton("Увійти", busy, Modifier.padding(top = 24.dp), onSubmit)
-        AuthGhostButton("Забули пароль?", Modifier.padding(top = 6.dp), onClick = onForgot)
+        AuthGhostButton("Забули пароль?", Modifier.padding(top = 4.dp), onClick = onForgot)
     }
+    Spacer(Modifier.height(24.dp))
     Spacer(Modifier.weight(1f))
-    Column(Modifier.fillMaxWidth().padding(top = 24.dp)) {
+    // Анкета — текст і кнопка на всю ширину: не тісно навіть із великим шрифтом і на вузькому екрані.
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         HorizontalDivider(color = m.line)
-        Row(
-            Modifier.fillMaxWidth().padding(top = 24.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("Ще немає акаунта?", Modifier.weight(1f), fontSize = 14.sp, color = m.textSecondary)
-            AuthSecondarySmall("Заповнити анкету", onRegister)
-        }
+        Text(
+            "Ще немає акаунта?", Modifier.fillMaxWidth().padding(top = 8.dp),
+            fontSize = 15.sp, color = m.textSecondary, textAlign = TextAlign.Center,
+        )
+        AuthSecondarySmall("Заповнити анкету", fill = true, onClick = onRegister)
     }
 }
 
