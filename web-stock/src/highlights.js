@@ -68,3 +68,18 @@ export function highlightReport(kind) {
     },
   };
 }
+
+/** Підсумок перевіреного звіту для екрана «Перевірка»: скільки з періодом, з ціною, уже закінчились чи ще не почались. */
+export function highlightSummary(rows, today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Kyiv' })) {
+  const summary = { total: rows.length, withPeriod: 0, withPrice: 0, expired: 0, upcoming: 0 };
+  for (const row of rows) {
+    if (row.starts_on || row.ends_on) summary.withPeriod++;
+    if (row.promo_price != null) summary.withPrice++;
+    if (row.ends_on && row.ends_on < today) summary.expired++;
+    else if (row.starts_on && row.starts_on > today) summary.upcoming++;
+  }
+  return summary;
+}
+
+/** РРРР-ММ-ДД → ДД.ММ.РРРР; порожнє — порожнє. */
+export const dayText = value => (/^\d{4}-\d{2}-\d{2}$/.test(value ?? '') ? `${value.slice(8, 10)}.${value.slice(5, 7)}.${value.slice(0, 4)}` : '');

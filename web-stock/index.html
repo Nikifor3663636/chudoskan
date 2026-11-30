@@ -500,6 +500,17 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     .toast { position: fixed; left: 50%; bottom: 24px; z-index: 50; transform: translateX(-50%); max-width: min(560px, calc(100% - 32px)); padding: 14px 20px; border-radius: var(--radius-field); background: #2B2E33; color: #F2F3F5; font-size: 15px; box-shadow: var(--elev-3); }
     .toast.error { background: #5C1714; }
 
+    /* «Новинки» / «Акції»: підказка про колонки, банери результату. */
+    .banner.error, .banner-error { background: var(--err-tint); color: var(--err); }
+    .banner-error { padding: 14px 16px; border-radius: var(--radius-control); }
+    .banner-error[hidden] { display: none; }
+    .banner.ok-banner { background: var(--ok-tint); color: var(--ok); }
+    .columns-help { display: grid; gap: 10px; }
+    .columns-help summary { cursor: pointer; font-size: 15px; font-weight: 500; color: var(--link); padding: 4px 0; }
+    .columns-help .table-wrap { box-shadow: none; border: 1px solid var(--line); }
+    .columns-help td { height: 48px; }
+    .columns-help > small { font-size: 13px; color: var(--subtle); }
+
     @media (prefers-reduced-motion: reduce) { button { transition: none; } .drawer { animation: none; } }
     @media (max-width: 740px) {
       .drawer { border-radius: 0; }
