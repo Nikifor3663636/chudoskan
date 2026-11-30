@@ -548,7 +548,10 @@ mod card_tests {
         let d = parse_details(&product(nv_categories(), 879.0, 539.0)).unwrap();
         assert_eq!(d.labels, vec!["Акція"]);
         let all = json!([{"id": 551}, {"id": 550}, {"id": 549}]);
-        assert_eq!(parse_details(&product(all, 100.0, 100.0)).unwrap().labels, vec!["Новинка", "Хіт", "Акція"]);
+        assert_eq!(
+            parse_details(&product(all, 100.0, 100.0)).unwrap().labels,
+            vec!["Новинка", "Хіт", "Акція"]
+        );
         // Знижка без категорії «Акційний» — теж акція; без знижки й категорій — без міток.
         assert_eq!(parse_details(&product(json!([]), 100.0, 90.0)).unwrap().labels, vec!["Акція"]);
         assert!(parse_details(&product(json!([]), 100.0, 100.0)).unwrap().labels.is_empty());
@@ -575,7 +578,10 @@ mod card_tests {
 
     #[test]
     fn similar_is_deepest_meaningful_category() {
-        assert_eq!(parse_details(&product(nv_categories(), 879.0, 539.0)).unwrap().similar_uid.as_deref(), Some("OTA="));
+        assert_eq!(
+            parse_details(&product(nv_categories(), 879.0, 539.0)).unwrap().similar_uid.as_deref(),
+            Some("OTA=")
+        );
         // З однаково глибоких — найменша (від двох товарів): «Адвент-календарі», а не «Конструктори класичні».
         let lego = json!([
             {"id": 234, "uid": "MjM0", "level": 3, "product_count": 1982},
