@@ -13,6 +13,7 @@ import {
 } from './admin.js';
 import { dayText, highlightReport, highlightSummary } from './highlights.js';
 import { readXlsx } from './xlsx.js';
+import { bindingState, browserLabel, liveCounts, liveFilter, onlineState, outcomeText, securityTitle } from './security.js';
 import {
   filterPromos, kyivToday, normalizeStoreCode, parsePromoRows, parsePromoSheet, promoCounts, PROMO_SHEET_CSV, PROMO_SHEET_TAB, PROMO_SHEET_URL,
 } from './promos.js';
@@ -87,6 +88,12 @@ function errorText(e) {
   if (code.includes('permission-denied')) return 'Немає прав на це (потрібен адмін залишків).';
   if (code.includes('resource-exhausted')) return 'Вичерпано добовий безкоштовний ліміт Firestore. Спробуй завтра.';
   if (e instanceof RangeError) return 'Забракло памʼяті для розбору файлу.';
+  if (String(e?.message ?? '').includes('would lock yourself out')) return 'Так ви втратите доступ з браузера. Спершу додайте собі «Виняток для браузера» або зайдіть з прив’язаного телефону.';
+  if (String(e?.message ?? '').includes('network admin only')) return 'Це може лише адмін мережі.';
+  if (String(e?.message ?? '').includes('only the network owner')) return 'Адміна мережі призначає лише власник мережі.';
+  if (String(e?.message ?? '').includes('network owner')) return 'Власника мережі з адмінки не змінити й не заблокувати.';
+  if (String(e?.message ?? '').includes('only approved, not blocked')) return 'Роль можна дати лише підтвердженому, не заблокованому співробітнику.';
+  if (String(e?.message ?? '').includes('device belongs to another account')) return `Цей телефон уже прив’язаний до іншого співробітника${e?.details ? ` (${e.details})` : ''}. Скористайтеся «Перенести сюди».`;
   return e?.message || String(e);
 }
 
@@ -189,7 +196,11 @@ onAuthStateChanged(auth, async (user) => {
       $('#out').onclick = () => signOut(auth);
       return;
     }
+    // Вхід у вебадмінку — у «Події безпеки» (раз на 10 хв; помилка не заважає працювати).
+    if (sb) sb.rpc('note_web_login', { p_agent: browserLabel() }).then(() => {}, () => {});
     me = { uid: user.uid, name: (u.name || 'Адмін').slice(0, 100), canImport, shopAdmin, superAdmin: u.superAdmin === true };
+    // Власник мережі призначає адмінів мережі (міграція network_roles); немає функції — просто ні.
+    if (sb && me.superAdmin) me.owner = await timed(sb.rpc('am_network_owner'), READ_TIMEOUT, 'права').then(r => r.data === true, () => false);
     await loadCounts();
     if (sb && canViewSection('overview', me)) await overviewView();
     else await homeView();
@@ -229,6 +240,7 @@ const navIcons = {
   download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /> <polyline points="7 10 12 15 17 10" /> <line x1="12" x2="12" y1="15" y2="3" />',
   clock: '<circle cx="12" cy="12" r="10" /> <path d="M12 6v6l4 2" />',
   overview: '<rect width="7" height="9" x="3" y="3" rx="1" /> <rect width="7" height="5" x="14" y="3" rx="1" /> <rect width="7" height="9" x="14" y="12" rx="1" /> <rect width="7" height="5" x="3" y="16" rx="1" />',
+  online: '<path d="M12 20h.01" /> <path d="M2 8.82a15 15 0 0 1 20 0" /> <path d="M5 12.86a10 10 0 0 1 14 0" /> <path d="M8.5 16.43a5 5 0 0 1 7 0" />',
   passwords: '<circle cx="7.5" cy="15.5" r="5.5" /> <path d="m21 2-9.6 9.6" /> <path d="m15.5 7.5 3 3L22 7l-3-3" />',
   close: '<path d="M18 6 6 18" /> <path d="m6 6 12 12" />',
   copy: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2" /> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />',
@@ -250,10 +262,10 @@ async function loadCounts() {
   const [shops, printers, pending, staffAll, approved, blocked, passwords] = await Promise.all([
     canViewSection('shops', me) ? count('shops') : null,
     canViewSection('printers', me) ? count('printers') : null,
-    staffVisible ? count('users', q => q.eq('approved', false).eq('blocked', false).neq('shop', '')) : null,
-    staffVisible ? count('users') : null,
-    staffVisible ? count('users', q => q.eq('approved', true)) : null,
-    staffVisible ? count('users', q => q.eq('blocked', true)) : null,
+    staffVisible ? count('users', q => q.eq('super_admin', false).eq('approved', false).eq('blocked', false).neq('shop', '')) : null,
+    staffVisible ? count('users', q => q.eq('super_admin', false)) : null,
+    staffVisible ? count('users', q => q.eq('super_admin', false).eq('approved', true)) : null,
+    staffVisible ? count('users', q => q.eq('super_admin', false).eq('blocked', true)) : null,
     canViewSection('passwords', me) ? count('password_requests', q => q.eq('status', 'new')) : null,
   ]);
   counts = { products: meta?.items ?? null, stores: meta?.stores ?? null, shops, printers, pending, staffAll, approved, blocked, passwords };
@@ -266,7 +278,7 @@ function navItems() {
   return [
     ['Робота', [{ key: 'overview', label: 'Огляд' }, sections.products, imports.stock, imports.new, imports.promo]],
     ['Мережа', [sections.shops, sections.staff, sections.passwords, sections.printers, sections.devices]],
-    ['Безпека', [sections.deviceAccess, sections.security, sections.audit]],
+    ['Безпека', [{ key: 'online', label: 'Онлайн і прив’язка' }, sections.deviceAccess, sections.security, sections.audit]],
     ['Дані', [imports.history]],
   ].map(([label, items]) => [label, items.filter(item =>
     (sb || item.key === 'stock') && canViewSection(item.key, me))]);
@@ -274,6 +286,7 @@ function navItems() {
 
 function navigateTo(kind) {
   if (kind === 'overview') overviewView();
+  else if (kind === 'online') onlineView();
   else if (kind === 'stock') homeView();
   else if (kind === 'history') historyView();
   else if (adminSections[kind]) adminView(kind);
@@ -589,6 +602,7 @@ async function adminView(key, search = '', offset = 0, status = '') {
           <button type="button" class="danger" data-decision="printer:delete">Видалити зі списку</button></div></details>`;
       }
       if (key === 'devices') return '<button type="button" class="danger-outline" data-decision="device:unpair">Відключити</button>';
+      if (row.status === 'pending' && row.device_owner) return '<button type="button" class="tonal" data-decision="move">Перенести сюди</button> <button type="button" data-decision="block">Заблокувати</button>';
       if (row.status === 'pending') return '<button type="button" data-decision="approve">Підтвердити</button> <button type="button" data-decision="block">Заблокувати</button>';
       if (row.status === 'approved') return '<button type="button" data-decision="block">Заблокувати</button>';
       return '';
@@ -650,6 +664,7 @@ async function adminView(key, search = '', offset = 0, status = '') {
             : action.startsWith('password:') ? passwordQuestion(action.slice(9), row)
               : {
                 approve: 'Підтвердити цей пристрій? Попередній пристрій цього типу втратить доступ.',
+                move: `Цей телефон зараз прив’язаний до «${row.device_owner}». Перенести його на «${row.name}»? «${row.device_owner}» втратить доступ з цього телефону.`,
                 block: 'Заблокувати цей пристрій? Його активні сеанси завершаться.',
               }[action];
           if (!window.confirm(question)) return;
@@ -843,11 +858,15 @@ async function openStaffCard(row, onChange, changedBefore = false) {
   wrap.onkeydown = event => { if (event.key === 'Escape') close(); };
 
   const optional = promise => timed(promise, READ_TIMEOUT, 'картка').then(r => (r.error ? null : r.data)).catch(() => null);
-  const [fresh, access, overrides, history] = await Promise.all([
+  const [fresh, access, overrides, history, live, sessions, owners] = await Promise.all([
     optional(sb.from('users').select('uid,name,phone,shop,shop_id,approved,admin,blocked,super_admin,stock_admin,job_title').eq('uid', row.uid).maybeSingle()),
     me.superAdmin ? optional(sb.from('users').select('leadership,audit_access').eq('uid', row.uid).maybeSingle()) : null,
     optional(sb.from('staff_permissions').select('perm,allowed').eq('uid', row.uid)),
     optional(sb.from('admin_log').select('at,action,by_uid,target,shop_id,details').eq('target', row.uid).order('id', { ascending: false }).limit(8)),
+    me.superAdmin ? optional(sb.rpc('security_live')).then(rows => (rows ?? []).find(item => item.uid === row.uid) ?? null) : null,
+    me.superAdmin ? optional(sb.from('security_events').select('at,action,ip,device,outcome').eq('by_uid', row.uid)
+      .in('action', ['session.allowed', 'session.denied', 'session.revoked', 'session.web']).order('id', { ascending: false }).limit(10)) : null,
+    me.superAdmin ? optional(sb.rpc('network_owner_uids')) : null,
   ]);
   if (!wrap.isConnected) return;
   const person = { ...row, ...(fresh ?? {}) };
@@ -879,6 +898,30 @@ async function openStaffCard(row, onChange, changedBefore = false) {
       </dl>
       ${actions.length ? `<div class="row card-actions">${actions.map(action => `<button type="button" data-act="${action}" class="${action === 'approve' || action === 'unblock' ? 'primary' : action === 'block' ? 'danger-outline' : ''}">${action === 'approve' ? 'Підтвердити' : STAFF_ACTION_LABELS[action]}</button>`).join('')}</div>` : ''}
       <p class="error" role="alert" id="card-error" hidden></p>
+
+      ${me.superAdmin ? `<section class="card-section">
+        <h3>Входи й пристрій</h3>
+        ${live ? `<dl class="facts">
+          <dt>Зараз</dt><dd><span class="seen ${onlineState(live.last_seen_at).online ? 'on' : ''}"><span class="dot ${onlineState(live.last_seen_at).online ? 'ok pulse' : 'off'}"></span>${esc(onlineState(live.last_seen_at).text)}</span></dd>
+          <dt>Телефон</dt><dd>${esc(live.device || 'Не прив’язано')}${live.shared_with ? `<small class="shared">Також на цьому телефоні: ${esc(live.shared_with)}</small>` : ''}</dd>
+          <dt>IP телефону</dt><dd class="mono">${esc(live.last_ip || '—')}</dd>
+          <dt>Вебадмінка</dt><dd>${live.web_seen_at ? esc(when(live.web_seen_at)) : 'Не входив'}</dd>
+          <dt>Прив’язка</dt><dd><span class="status-pill ${bindingState(live)[0]}">${esc(bindingState(live)[1])}</span></dd>
+        </dl>` : '<p class="muted">Дані про входи з’являться після оновлення бази (міграція security_control).</p>'}
+        ${sessions?.length ? `<ol class="timeline">${sessions.map(item => `<li><b>${esc(securityTitle(item.action))}</b>
+          <small>${esc(when(item.at))}${item.ip ? ` · IP ${esc(item.ip)}` : ''}${item.device ? ` · ${esc(item.device)}` : ''}${outcomeText(item.outcome) ? ` · ${esc(outcomeText(item.outcome))}` : ''}</small></li>`).join('')}</ol>`
+          : sessions ? '<p class="muted">Входів ще не записано.</p>' : ''}
+        <small>Телефон підтверджує себе кожні 30 с; у журнал вхід пишеться за новим IP або раз на годину.</small>
+      </section>
+      ${owners?.includes(person.uid) ? '<section class="card-section"><h3>Ролі в мережі</h3><p class="muted">Власник мережі: ролі й доступ з адмінки не змінюються.</p></section>'
+        : person.approved && !person.blocked && person.uid !== me.uid ? `<section class="card-section">
+        <h3>Ролі в мережі</h3>
+        ${me.owner ? `<label class="switch-row"><input type="checkbox" role="switch" data-role="super" ${person.super_admin ? 'checked' : ''}>
+          <span>Адмін мережі<small>Усі магазини, співробітники, безпека, журнали — як у вас</small></span></label>` : ''}
+        <label class="switch-row"><input type="checkbox" role="switch" data-role="stock" ${person.stock_admin ? 'checked' : ''}>
+          <span>Адмін залишків<small>Завантаження залишків, новинок і акцій</small></span></label>
+        ${me.owner ? '' : '<small>Адміна мережі призначає лише власник мережі.</small>'}
+      </section>` : ''}` : ''}
 
       ${me.superAdmin && editable && !person.super_admin ? `<section class="card-section">
         <h3>Перевести в інший магазин</h3>
@@ -979,6 +1022,21 @@ async function openStaffCard(row, onChange, changedBefore = false) {
     };
   });
 
+  drawer.querySelectorAll('[data-role]').forEach(box => {
+    box.onchange = async () => {
+      const role = box.dataset.role;
+      const title = role === 'super' ? 'адміна мережі' : 'адміна залишків';
+      if (!window.confirm(box.checked ? `Дати ${name} права ${title}?${role === 'super' ? ' Людина бачитиме й змінюватиме все в мережі, крім власника.' : ''}` : `Зняти з ${name} права ${title}?`)) {
+        box.checked = !box.checked;
+        return;
+      }
+      box.disabled = true;
+      try {
+        must(await timed(sb.rpc('set_network_role', { p_uid: person.uid, p_role: role, p_on: box.checked }), WRITE_TIMEOUT, 'ролі'));
+        await refresh(box.checked ? `Призначено ${title}` : `Права ${title} знято`);
+      } catch (error) { box.disabled = false; box.checked = !box.checked; fail(error); }
+    };
+  });
   const leadership = drawer.querySelector('#card-leadership');
   const audit = drawer.querySelector('#card-audit');
   [leadership, audit].filter(Boolean).forEach(box => {
@@ -1124,7 +1182,7 @@ async function openShopCard(row, onChange, changedBefore = false) {
   ]);
   const printerRows = printers?.length ? await enrichRows(sb, 'printers', printers).catch(() => printers) : [];
   if (!wrap.isConnected) return;
-  const people = (staff ?? []).sort((a, b) => Number(a.approved) - Number(b.approved) || String(a.name).localeCompare(String(b.name), 'uk'));
+  const people = (staff ?? []).filter(person => !person.super_admin).sort((a, b) => Number(a.approved) - Number(b.approved) || String(a.name).localeCompare(String(b.name), 'uk'));
   const store = (stores ?? []).find(item => item.code === row.code1c);
   const pill = person => (person.blocked ? ['blocked', 'Заблоковано'] : person.approved ? ['approved', 'Активний'] : ['pending', 'Очікує']);
   body.innerHTML = `
@@ -1188,6 +1246,207 @@ async function openShopCard(row, onChange, changedBefore = false) {
   }
 }
 
+// ---------- «Онлайн і прив'язка»: хто зараз працює, з якого телефону, і керування прив'язкою ----------
+
+const liveState = { filter: 'online', query: '', rows: [], policy: null, at: 0, timer: null, error: null };
+const LIVE_REFRESH_MS = 15_000;
+
+async function loadLive() {
+  const [rows, policy] = await Promise.all([
+    timed(sb.rpc('security_live'), READ_TIMEOUT, 'онлайн').then(must),
+    timed(sb.rpc('security_policy'), READ_TIMEOUT, 'прив’язка').then(must),
+  ]);
+  liveState.rows = rows ?? [];
+  liveState.policy = (policy ?? [])[0] ?? null;
+  liveState.at = Date.now();
+  liveState.error = null;
+}
+
+async function onlineView() {
+  if (!me || !canViewSection('online', me)) return;
+  importWorkspace('online', 'Онлайн і прив’язка', '<div class="card" role="status">Завантаження…</div>', '', 'Хто зараз працює, з якого телефону і звідки');
+  const shell = app.querySelector('.workspace');
+  try { await loadLive(); } catch (error) { liveState.error = error; }
+  if (!shell.isConnected) return;
+  importWorkspace('online', 'Онлайн і прив’язка', '<div id="live-policy"></div><div class="card" id="live-card"></div>', '', 'Хто зараз працює, з якого телефону і звідки');
+  renderPolicy();
+  renderLive();
+  clearInterval(liveState.timer);
+  liveState.timer = setInterval(async () => {
+    if (!$('#live-card')) { clearInterval(liveState.timer); return; }
+    if (document.hidden || document.querySelector('.drawer-wrap, .cmd-wrap')) return;
+    try { await loadLive(); } catch (error) { liveState.error = error; }
+    if ($('#live-card')) { renderPolicy(); renderLive(); }
+  }, LIVE_REFRESH_MS);
+}
+
+function renderPolicy() {
+  const box = $('#live-policy');
+  if (!box) return;
+  const policy = liveState.policy;
+  if (!policy) {
+    box.innerHTML = liveState.error ? `<div class="card"><p class="error" role="alert">${esc(errorText(liveState.error))}</p>
+      <p class="muted">Якщо це перший запуск — на сервері ще немає міграції security_control.</p></div>` : '';
+    return;
+  }
+  const counts = liveCounts(liveState.rows);
+  const approved = liveState.rows.filter(row => row.approved && !row.blocked);
+  const bound = approved.filter(row => row.bound).length;
+  const unbound = approved.filter(row => !row.bound && !row.exempt);
+  box.innerHTML = `<div class="card policy-card ${policy.enforce_all ? 'on' : ''}">
+    <div class="row between">
+      <div><h2>Прив’язка до телефону</h2>
+        <p class="policy-state">${policy.enforce_all
+          ? '<span class="status-pill approved">Увімкнено для всієї мережі</span> Без підтвердженого телефону доступу до даних немає.'
+          : '<span class="status-pill replaced">Вільний режим</span> Входять як раніше; новий телефон з’являється в «Доступ пристроїв» і чекає підтвердження.'}</p></div>
+      <button type="button" class="${policy.enforce_all ? 'danger-outline' : 'primary'}" id="policy-toggle">${policy.enforce_all ? 'Вимкнути' : 'Увімкнути для всієї мережі'}</button>
+    </div>
+    <div class="stats">
+      <div><b>${fmt(bound)} / ${fmt(approved.length)}</b><span>активних з прив’язаним телефоном</span></div>
+      <div class="${unbound.length ? 'warn-stat' : ''}"><b>${fmt(unbound.length)}</b><span>без телефону${policy.enforce_all ? ' — без доступу' : ''}</span></div>
+      <button type="button" class="stat-link ${counts.pending ? 'warn-stat' : ''}" id="policy-pending"><b>${fmt(counts.pending)}</b><span>нових телефонів чекають</span></button>
+      <div><b>${fmt(policy.exempt_count)}</b><span>винятків для браузера</span></div>
+    </div>
+    ${policy.one_account_per_device == null ? '' : `<div class="row between one-account">
+      <div><b>Один телефон — один обліковий запис</b>
+        <small>${policy.one_account_per_device ? 'Увімкнено: з телефону, прив’язаного до іншого співробітника, увійти не можна.' : 'Вимкнено: лише видно, де на одному телефоні кілька облікових записів.'}
+          ${policy.shared_devices ? ` Зараз таких телефонів: <b>${fmt(policy.shared_devices)}</b>.` : ' Спільних телефонів не знайдено.'}</small></div>
+      <button type="button" class="${policy.one_account_per_device ? 'danger-outline' : 'tonal'}" id="one-account-toggle">${policy.one_account_per_device ? 'Вимкнути' : 'Увімкнути'}</button>
+    </div>`}
+    ${me.owner ? '<p class="muted">Ви — власник мережі: призначаєте адмінів мережі, вас з адмінки не зняти й не заблокувати.</p>' : '<div class="banner warn" role="status"><span><b>Ви не власник мережі.</b> Адмінів мережі призначає лише власник. Якщо власника ще не призначено — його додають у Supabase Dashboard (app.network_owners).</span></div>'}
+    ${!policy.me_device && !policy.me_exempt ? '<p class="muted">Ви працюєте з браузера. Якщо ввімкнути прив’язку, вас автоматично додасть у винятки — доступ до адмінки не зникне.</p>' : ''}
+  </div>`;
+  $('#policy-pending').onclick = () => adminView('deviceAccess', '', 0, 'pending');
+  const oneAccount = $('#one-account-toggle');
+  if (oneAccount) oneAccount.onclick = async () => {
+    const on = !policy.one_account_per_device;
+    if (!window.confirm(on
+      ? `Увімкнути «Один телефон — один обліковий запис»?\n\n• З телефону, прив’язаного до іншого співробітника, увійти не можна.\n• Старі версії застосунку попросять оновитися.\n• Спільних телефонів зараз: ${policy.shared_devices}. Перенесіть їх на потрібних людей у «Доступ пристроїв».`
+      : 'Вимкнути правило? На одному телефоні знову зможуть працювати кілька облікових записів.')) return;
+    try {
+      must(await timed(sb.rpc('set_one_account_per_device', { p_on: on }), WRITE_TIMEOUT, 'правило'));
+      toast(on ? 'Один телефон — один обліковий запис: увімкнено' : 'Правило вимкнено');
+      await loadLive();
+      renderPolicy();
+      renderLive();
+    } catch (error) { toast(errorText(error), 'error'); }
+  };
+  $('#policy-toggle').onclick = async () => {
+    const on = !policy.enforce_all;
+    const question = on
+      ? `Увімкнути прив’язку до телефону для всієї мережі?\n\n• Співробітник працює лише з підтвердженого телефону; з іншого — доступу немає.\n• Зараз без телефону: ${unbound.length} — вони втратять доступ, доки не підтвердите їхній телефон.\n• Адмінам, які працюють з ПК, додайте «Виняток для браузера».`
+      : 'Вимкнути обов’язкову прив’язку? Співробітники знову зможуть входити з будь-якого телефону (нові все одно з’являтимуться в «Доступ пристроїв»).';
+    if (!window.confirm(question)) return;
+    try {
+      must(await timed(sb.rpc('set_device_policy', { p_enforce: on }), WRITE_TIMEOUT, 'прив’язка'));
+      toast(on ? 'Прив’язку ввімкнено для всієї мережі' : 'Прив’язку вимкнено');
+      await loadLive();
+      renderPolicy();
+      renderLive();
+    } catch (error) { toast(errorText(error), 'error'); }
+  };
+}
+
+function renderLive() {
+  const box = $('#live-card');
+  if (!box) return;
+  if (liveState.error && !liveState.rows.length) {
+    box.innerHTML = `<p class="error" role="alert">${esc(errorText(liveState.error))}</p><div class="row"><button type="button" id="live-retry">Повторити</button></div>`;
+    $('#live-retry').onclick = onlineView;
+    return;
+  }
+  const now = Date.now();
+  const enforce = Boolean(liveState.policy?.enforce_all);
+  const counts = liveCounts(liveState.rows, now);
+  const rows = liveFilter(liveState.rows, liveState.filter, liveState.query, now);
+  const chip = (value, label, count) => `<button type="button" data-live="${value}" aria-pressed="${liveState.filter === value}">${label} <span class="n">${fmt(count)}</span></button>`;
+  const focused = document.activeElement?.id === 'live-query';
+  box.innerHTML = `
+    <div class="row between">
+      <h2>Співробітники зараз</h2>
+      <small class="live-tick"><span class="dot ${liveState.error ? 'err' : 'ok'} pulse"></span>${liveState.error ? 'Немає зв’язку — показано останнє' : `Оновлюється кожні 15 с · ${esc(new Date(liveState.at).toLocaleTimeString('uk-UA'))}`}</small>
+    </div>
+    <div class="admin-toolbar">
+      <label class="search-field">${navIcon('search')}<input type="search" id="live-query" aria-label="Пошук" placeholder="Ім’я, магазин, телефон, IP" value="${esc(liveState.query)}" maxlength="100"></label>
+      <div class="filters" role="group" aria-label="Відбір">
+        ${chip('online', 'Онлайн зараз', counts.online)}${chip('', 'Усі', counts.all)}${chip('nophone', 'Без телефону', counts.nophone)}
+        ${chip('pending', 'Чекають підтвердження', counts.pending)}${chip('required', 'Обов’язкова й винятки', counts.required)}
+      </div>
+    </div>
+    ${rows.length ? `<div class="table-wrap" tabindex="0" role="region" aria-label="Співробітники зараз" id="live-table"><table>
+      <thead><tr><th scope="col">Співробітник</th><th scope="col">Телефон</th><th scope="col">IP</th><th scope="col">Телефон на зв’язку</th><th scope="col">Вебадмінка</th><th scope="col">Прив’язка</th><th scope="col">Дії</th></tr></thead>
+      <tbody>${rows.map((row, index) => {
+        const state = onlineState(row.last_seen_at, now);
+        const [pill, text] = bindingState(row, enforce);
+        return `<tr class="${row.blocked ? 'muted-row' : ''}">
+          <td><button type="button" class="row-link" data-person="${index}"><span class="cell-2"><span>${esc(row.name || 'Без імені')}</span><small>${esc(shopLines(row.shop)[0] || '—')}${row.blocked ? ' · заблоковано' : !row.approved ? ' · не підтверджено' : ''}</small></span></button></td>
+          <td>${esc(row.device || '—')}${row.shared_with ? `<small class="shared">Також на цьому телефоні: ${esc(row.shared_with)}</small>` : ''}</td>
+          <td class="mono">${esc(row.last_ip || '—')}</td>
+          <td><span class="seen ${state.online ? 'on' : ''}"><span class="dot ${state.online ? 'ok pulse' : 'off'}"></span>${esc(state.text)}</span></td>
+          <td>${row.web_seen_at ? esc(lastSeenText(row.web_seen_at, now)) : '—'}</td>
+          <td>${pill || text ? `<span class="status-pill ${pill}">${esc(text)}</span>` : ''}</td>
+          <td><details class="row-menu"><summary aria-label="Дії: ${esc(row.name || '')}" title="Дії">⋯</summary><div class="menu">
+            ${row.pending ? '<button type="button" data-act="approve-phone">Підтвердити новий телефон…</button>' : ''}
+            <button type="button" data-act="required">${row.required ? 'Зняти «лише з цього телефону»' : 'Лише з прив’язаного телефону'}</button>
+            <button type="button" data-act="exempt">${row.exempt ? 'Прибрати виняток для браузера' : 'Виняток для браузера…'}</button>
+            <button type="button" data-act="card">Картка співробітника</button>
+          </div></details></td>
+        </tr>`;
+      }).join('')}</tbody></table></div>`
+      : `<p class="admin-message muted">${liveState.filter === 'online' ? 'Зараз ніхто не працює.' : 'За цим відбором нікого немає.'}</p>`}`;
+
+  box.querySelectorAll('[data-live]').forEach(button => { button.onclick = () => { liveState.filter = button.dataset.live; renderLive(); }; });
+  const query = $('#live-query');
+  query.oninput = () => { liveState.query = query.value; renderLive(); };
+  if (focused) { const q = $('#live-query'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
+  box.querySelectorAll('[data-person]').forEach(button => {
+    button.onclick = () => openStaffCard(rows[Number(button.dataset.person)], () => onlineView());
+  });
+  box.querySelectorAll('.row-menu').forEach(menu => {
+    menu.ontoggle = () => {
+      if (!menu.open) return;
+      box.querySelectorAll('.row-menu[open]').forEach(other => { if (other !== menu) other.open = false; });
+      const anchor = menu.querySelector('summary').getBoundingClientRect();
+      const list = menu.querySelector('.menu');
+      list.style.top = `${Math.max(8, Math.min(anchor.bottom + 4, innerHeight - list.offsetHeight - 8))}px`;
+      list.style.left = `${Math.max(8, anchor.right - list.offsetWidth)}px`;
+    };
+  });
+  box.querySelectorAll('[data-act]').forEach(button => {
+    button.onclick = async () => {
+      const row = rows[Number(button.closest('tr').querySelector('[data-person]').dataset.person)];
+      const act = button.dataset.act;
+      button.closest('details').open = false;
+      if (act === 'card') { openStaffCard(row, () => onlineView()); return; }
+      if (act === 'approve-phone') { adminView('deviceAccess', row.name ?? '', 0, 'pending'); return; }
+      try {
+        if (act === 'required') {
+          const on = !row.required;
+          if (!window.confirm(on
+            ? `Лише з прив’язаного телефону для ${row.name}?${row.bound ? `\nПрацюватиме тільки з «${row.device || 'поточного телефону'}».` : '\nТелефон ще не прив’язано — доступу не буде, доки не підтвердите його в «Доступ пристроїв».'}`
+            : `Зняти обов’язкову прив’язку з ${row.name}?`)) return;
+          must(await timed(sb.rpc('set_device_required', { p_uid: row.uid, p_on: on }), WRITE_TIMEOUT, 'прив’язка'));
+          toast(on ? `${row.name}: лише з прив’язаного телефону` : `${row.name}: прив’язку знято`);
+        } else if (act === 'exempt') {
+          if (row.exempt) {
+            if (!window.confirm(`Прибрати виняток для ${row.name}? Якщо прив’язка обов’язкова, з браузера доступу не буде.`)) return;
+            must(await timed(sb.rpc('set_device_exempt', { p_uid: row.uid, p_on: false }), WRITE_TIMEOUT, 'виняток'));
+            toast('Виняток прибрано');
+          } else {
+            const reason = await askText(`Виняток для ${row.name}`, 'Навіщо працювати з браузера без прив’язаного телефону (буде в журналі).', 'Працює з вебадмінки на ПК', 200);
+            if (!reason) return;
+            must(await timed(sb.rpc('set_device_exempt', { p_uid: row.uid, p_on: true, p_reason: reason }), WRITE_TIMEOUT, 'виняток'));
+            toast('Виняток додано');
+          }
+        }
+        await loadLive();
+        renderPolicy();
+        renderLive();
+      } catch (error) { toast(errorText(error), 'error'); }
+    };
+  });
+}
+
 // ---------- Огляд: усе, що потребує уваги, на одному екрані ----------
 
 async function overviewView() {
@@ -1198,12 +1457,15 @@ async function overviewView() {
   await loadCounts();
   const promoList = me.canImport ? timed(fetch(PROMO_SHEET_CSV, { cache: 'no-store' }).then(r => (r.ok ? r.text() : Promise.reject(new Error(String(r.status))))), READ_TIMEOUT, 'акції')
     .then(parsePromoSheet).catch(() => null) : Promise.resolve(null);
-  const [meta, printers, log, promos] = await Promise.all([
+  const live = me.superAdmin ? timed(sb.rpc('security_live'), READ_TIMEOUT, 'онлайн').then(r => (r.error ? null : r.data)).catch(() => null) : Promise.resolve(null);
+  const [meta, printers, log, promos, liveRows] = await Promise.all([
     optional(sb.from('meta_stock').select('updated_at, updated_by, items, stores').maybeSingle()),
     optional(sb.from('printers').select('id,name,model,shop_id,transport,agent_id,last_seen').limit(500)),
     optional(sb.from('admin_log').select('at,action,by_uid,target,shop_id,details').order('id', { ascending: false }).limit(8)),
     promoList,
+    live,
   ]);
+  const liveNow = liveRows ? liveCounts(liveRows) : null;
   const promoNow = promos ? promoCounts(promos) : null;
   const [printerRows, lines] = await Promise.all([
     printers?.length ? enrichRows(sb, 'printers', printers).catch(() => []) : [],
@@ -1225,6 +1487,7 @@ async function overviewView() {
       ${tile('staff:pending', counts.pending ?? 0, 'Анкети чекають', 'Підтвердити або заблокувати', counts.pending > 0)}
       ${tile('passwords', counts.passwords ?? 0, 'Запити пароля', 'Скинути тимчасовим паролем', counts.passwords > 0)}
       ${tile('staff', counts.approved, 'Активні співробітники', counts.blocked ? `${fmt(counts.blocked)} заблоковано` : '')}
+      ${liveNow ? tile('online', liveNow.online, 'Онлайн зараз', `${fmt(liveNow.nophone)} без телефону · ${fmt(liveNow.pending)} чекають підтвердження`, liveNow.pending > 0) : ''}
       ${promoNow ? tile('promo', promoNow.active, 'Акції сьогодні', `${fmt(promoNow.network)} для всієї мережі · ${fmt(promoNow.stores)} для окремих ЧО`) : ''}
       ${tile('printers', counts.printers, 'Принтери', broken.length ? `${fmt(broken.length)} без зв’язку` : 'Усі на зв’язку', broken.length > 0)}
       ${!me.canImport ? '' : tile('stock', meta?.items, 'Товари в залишках', meta ? `Оновлено ${esc(when(meta.updated_at))}` : 'Ще не завантажувались', Boolean(stale))}

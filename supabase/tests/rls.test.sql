@@ -872,5 +872,153 @@ select ok((select count(*) from admin_log where shop_id = '22') > 0, 'з доз�
 select is((select count(*)::int from admin_log where shop_id = '62'), 0, 'чужого магазину — ні');
 select ok(not has_function_privilege('anon', 'public.my_permissions()', 'execute'), 'анонім — без прав');
 
+-- ===================== Контроль безпеки з вебадмінки (20261130100000_security_control) =====================
+reset role;
+select set_config('request.headers', '{}', true);
+delete from app.device_required;
+delete from app.device_exempt;
+update app.device_policy set enforce_all = false;
+
+select tests.login('emp22');
+select is((select count(*)::int from security_live()), 0, 'співробітник не бачить «Онлайн»');
+select is((select count(*)::int from security_policy()), 0, 'співробітник не бачить стан прив''язки');
+select ok(tests.no($$select set_device_required('emp62', true)$$), 'співробітник не вмикає прив''язку');
+select tests.login('adm22');
+select is((select count(*)::int from security_live()), 0, 'адмін магазину не бачить «Онлайн»');
+select ok(tests.no($$select set_device_policy(true)$$), 'адмін магазину не вмикає прив''язку для мережі');
+select ok(tests.no($$select set_device_exempt('adm22', true, 'сам собі')$$), 'адмін магазину не дає собі виняток');
+
+select tests.login('sup');
+select ok((select count(*) from security_live()) >= 5, 'адмін мережі бачить усіх співробітників');
+select is((select count(*)::int from security_live() where uid = 'emp22' and bound is not null), 1, 'по кожному — чи є прив''язаний телефон');
+select is((select required from security_live() where uid = 'emp62'), false, 'прив''язка ще не обов''язкова');
+select set_device_required('emp62', true);
+select is((select required from security_live() where uid = 'emp62'), true, 'обов''язкова для однієї людини');
+select is((select count(*)::int from admin_log where action = 'device.required' and target = 'emp62'), 1, 'зміна — у журналі');
+select ok(tests.no($$select set_device_required('sup', true)$$), 'собі з браузера — не можна (самоблокування)');
+
+select set_device_policy(true);
+select is((select enforce_all from security_policy()), true, 'прив''язка для всієї мережі ввімкнена');
+select is((select me_exempt from security_policy()), true, 'хто вмикав з браузера — у винятках автоматично');
+select is(app.firebase_ok(), true, 'адмін мережі з браузера не втратив доступ');
+select ok(tests.no($$select set_device_exempt('sup', false)$$), 'зняти виняток із себе з браузера — не можна');
+select set_device_exempt('adm22', true, 'Працює з ПК');
+select is((select exempt from security_live() where uid = 'adm22'), true, 'виняток для адміна магазину');
+
+select tests.login('emp62');
+select is(app.firebase_ok(), false, 'без телефону — без доступу, коли прив''язка обов''язкова');
+select tests.login('adm22');
+select is(app.firebase_ok(), true, 'виняток пускає з браузера');
+select tests.login('adm62');
+select is(app.firebase_ok(), false, 'адмін магазину без винятку з браузера — ні');
+
+select tests.login('sup');
+select set_device_policy(false);
+select is((select enforce_all from security_policy()), false, 'прив''язку для мережі вимкнено');
+select is((select count(*)::int from admin_log where action = 'device.policy'), 2, 'обидва перемикання — у журналі');
+select tests.login('adm62');
+select is(app.firebase_ok(), true, 'після вимкнення — знову можна з браузера');
+
+-- Вхід у вебадмінку.
+select tests.login('sup');
+select is(note_web_login('Chrome 131, Windows'), true, 'вхід у вебадмінку записано');
+select is(note_web_login('Chrome 131, Windows'), false, 'повторний за 10 хв не засмічує журнал');
+select is((select device from security_events where action = 'session.web' and by_uid = 'sup' order by id desc limit 1),
+  'Браузер: Chrome 131, Windows', 'назва браузера позначена як слова клієнта');
+select ok((select web_seen_at from security_live() where uid = 'sup') is not null, '«Онлайн» показує вхід з браузера');
+select tests.login('new22');
+select is(note_web_login('x'), false, 'непідтверджений не пише входи');
+
+select tests.anon();
+select ok(not has_function_privilege('anon', 'public.security_live()', 'execute'), 'анонім — без «Онлайн»');
+select ok(not has_function_privilege('anon', 'public.set_device_policy(boolean)', 'execute'), 'анонім — без перемикача');
+reset role;
+delete from app.device_required;
+delete from app.device_exempt;
+
+-- ===================== Один телефон — один обліковий запис (20261130110000) =====================
+reset role;
+select set_config('request.headers', '{}', true);
+select set_config('tests.phone', repeat('ab', 32), true);
+select is(app.request_device_enrollment('emp62', 1, decode('04' || repeat('0a', 64), 'hex'), '192.0.2.10'),
+  'pending', 'перший обліковий запис подає телефон');
+select app.label_enrollment_device_id('emp62', 1, decode('04' || repeat('0a', 64), 'hex'), current_setting('tests.phone'));
+select tests.login('sup');
+select ok(decide_device_access((select id from device_access where uid = 'emp62' and status = 'pending'), 'approve'),
+  'телефон підтверджено першому');
+reset role;
+select is(app.request_device_enrollment('emp22', 1, decode('04' || repeat('0b', 64), 'hex'), '192.0.2.11'),
+  'pending', 'другий обліковий запис з того самого телефону подає заявку');
+select app.label_enrollment_device_id('emp22', 1, decode('04' || repeat('0b', 64), 'hex'), current_setting('tests.phone'));
+select tests.login('sup');
+select ok((select device_owner from device_access where uid = 'emp22' and status = 'pending') is not null,
+  'у «Доступ пристроїв» видно, що телефон уже чийсь');
+select ok((select shared_devices from security_policy()) >= 1, 'спільні телефони видно ще до ввімкнення правила');
+select ok((select shared_with from security_live() where uid = 'emp22') is not null, '«Онлайн» показує, з ким спільний телефон');
+select ok(tests.no($q$select decide_device_access((select id from device_access where uid = 'emp22' and status = 'pending'), 'approve')$q$),
+  'чужий телефон просто так не підтвердити');
+select ok(decide_device_access((select id from device_access where uid = 'emp22' and status = 'pending'), 'move'),
+  '«Перенести сюди» знімає з попереднього й підтверджує');
+select is((select count(*)::int from device_access where uid = 'emp62' and status = 'approved'), 0,
+  'попередній власник телефону втратив прив''язку');
+reset role;
+select is((select count(*)::int from app.device_bindings where purpose = 1 and device_id = current_setting('tests.phone')), 1,
+  'телефон прив''язаний рівно до одного облікового запису');
+
+select is(app.android_device_gate('emp62', current_setting('tests.phone')), null, 'правило вимкнено — шлюз не заважає');
+update app.device_policy set one_account_per_device = true;
+select is(app.android_device_gate('emp62', current_setting('tests.phone')), 'device_taken', 'з чужого телефону — ні');
+select is(app.android_device_gate('emp22', current_setting('tests.phone')), null, 'власник телефону — так');
+select is(app.android_device_gate('emp62', null), 'update_app', 'старий застосунок без device_id — оновити');
+select is(app.android_device_gate('emp62', repeat('cd', 32)), null, 'зі свого іншого телефону — так (далі звичайне підтвердження)');
+update app.device_policy set one_account_per_device = false;
+
+select tests.login('adm22');
+select ok(tests.no($$select set_one_account_per_device(true)$$), 'адмін магазину не вмикає правило');
+select tests.login('sup');
+select set_one_account_per_device(true);
+select is((select one_account_per_device from security_policy()), true, 'адмін мережі вмикає правило');
+select set_one_account_per_device(false);
+select is((select count(*)::int from admin_log where action = 'device.oneAccount'), 2, 'перемикання — у журналі');
+reset role;
+select ok(not has_function_privilege('authenticated', 'app.android_device_gate(text, text)', 'execute'),
+  'клієнт не викликає функції шлюзу');
+select ok(has_function_privilege('chudoscan_device_gateway', 'app.android_device_gate(text, text)', 'execute'),
+  'шлюз — викликає');
+
+-- ===================== Ролі мережі з вебадмінки (20261130120000_network_roles) =====================
+reset role;
+select set_config('request.headers', '{}', true);
+insert into app.network_owners (uid) values ('sup') on conflict do nothing;
+insert into users (uid, name, approved, admin, super_admin, stock_admin, shop_id)
+  values ('sup2', 'Другий адмін мережі', true, false, true, false, '1') on conflict (uid) do update set super_admin = true, approved = true;
+
+select tests.login('adm22');
+select ok(tests.no($$select set_network_role('emp22', 'stock', true)$$), 'адмін магазину не призначає адміна залишків');
+select is(am_network_owner(), false, 'адмін магазину — не власник');
+
+select tests.login('sup2');
+select is(am_network_owner(), false, 'адмін мережі, призначений не власником, — не власник');
+select set_network_role('emp22', 'stock', true);
+select is((select stock_admin from users where uid = 'emp22'), true, 'адмін мережі призначає адміна залишків');
+select set_network_role('emp22', 'stock', false);
+select ok(tests.no($$select set_network_role('emp62', 'super', true)$$), 'адміна мережі призначає лише власник');
+select ok(tests.no($$select set_network_role('sup', 'super', false)$$), 'власника не зняти');
+select ok(tests.no($$update users set blocked = true, approved = false, admin = false where uid = 'sup'$$), 'власника не заблокувати');
+
+select tests.login('sup');
+select is(am_network_owner(), true, 'власник бачить себе власником');
+select set_network_role('emp62', 'super', true);
+select is((select super_admin from users where uid = 'emp62'), true, 'власник призначає адміна мережі');
+select set_network_role('emp62', 'super', false);
+select is((select super_admin from users where uid = 'emp62'), false, 'і знімає');
+select ok(tests.no($$select set_network_role('new22', 'stock', true)$$), 'непідтвердженому ролі не даються');
+select ok(tests.no($$select set_network_role('emp22', 'boss', true)$$), 'невідома роль — ні');
+select is((select count(*)::int from admin_log where action = 'networkRole'), 4, 'усе — у журналі дій');
+
+select tests.anon();
+select ok(not has_function_privilege('anon', 'public.set_network_role(text, text, boolean)', 'execute'), 'анонім — ні');
+reset role;
+
 select * from finish();
 rollback;
