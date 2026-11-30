@@ -1,0 +1,25 @@
+// node --test web-host/test — посередник на Pages: свій сайт пускає, чужий хост і чужий Origin — 403, cookie не віддає.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+const calls = [];
+globalThis.fetch = async (u, init) => { calls.push([u, init.method]); return new Response("ok", { status: 200, headers: { "set-cookie": "x" } }); };
+const { onRequest } = await import("../functions/proxy/[[path]].js");
+const base = "https://chudoskan.pages.dev";
+
+test("graphql зі своєї сторінки", async () => {
+  const r = await onRequest({ request: new Request(base + "/proxy/chudo-ostriv.com.ua/graphql?q=1", { method: "POST", headers: { Origin: base }, body: "{}" }) });
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get("set-cookie"), null);
+  assert.deepEqual(calls.at(-1), ["https://chudo-ostriv.com.ua/graphql?q=1", "POST"]);
+});
+
+test("той самий сайт без Origin", async () => {
+  const r = await onRequest({ request: new Request(base + "/proxy/chudo-ostriv.com.ua/ua/search_page/?q=lego", { headers: { "Sec-Fetch-Site": "same-origin" } }) });
+  assert.equal(r.status, 200);
+});
+
+test("чужий хост і чужий Origin — 403", async () => {
+  assert.equal((await onRequest({ request: new Request(base + "/proxy/evil.com/x", { headers: { Origin: base } }) })).status, 403);
+  assert.equal((await onRequest({ request: new Request(base + "/proxy/chudo-ostriv.com.ua/graphql", { method: "POST", headers: { Origin: "https://evil.com" }, body: "{}" }) })).status, 403);
+});
