@@ -244,10 +244,10 @@ fun MinePhoneField(
 fun MinePasswordField(
     value: String,
     enabled: Boolean,
+    modifier: Modifier = Modifier,
     isError: Boolean = false,
     imeAction: ImeAction = ImeAction.Default,
     onIme: () -> Unit = {},
-    modifier: Modifier = Modifier,
     onChange: (String) -> Unit,
 ) {
     val m = Mine.colors
