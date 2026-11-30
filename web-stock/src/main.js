@@ -9,7 +9,7 @@ import {
 import { match, parseReport, plan, storesToWrite, StockFileError } from './report.js';
 import {
   adminQuery, adminSections, auditTitle, canViewSection, detailsText, JOB_TITLES, lastSeenText, permissionRows, permissionValue, resetErrorText, sectionKey,
-  STAFF_LOG, staffActions, staffPatch, stockStale, commandMatches, enrichRows, importDrop, navCount, PAGE_SIZE, shopLines, toCsv,
+  proxyBase, siteProduct, siteSearchBody, stockByShop, STAFF_LOG, staffActions, staffPatch, stockStale, commandMatches, enrichRows, importDrop, navCount, PAGE_SIZE, shopLines, toCsv,
 } from './admin.js';
 import { dayText, highlightReport, highlightSummary } from './highlights.js';
 import { readXlsx } from './xlsx.js';
@@ -497,10 +497,10 @@ async function adminView(key, search = '', offset = 0, status = '') {
       }
       if (key === 'shops' && column.key === 'address') {
         const [shopName, mall] = shopLines(value);
-        return `<div class="cell-2"><span>${esc(shopName)}</span>${mall ? `<small>${esc(mall)}</small>` : ''}</div>`;
+        return `<button type="button" class="row-link" data-open="${esc(row.id)}" title="Відкрити картку магазину"><span class="cell-2"><span>${esc(shopName)}</span>${mall ? `<small>${esc(mall)}</small>` : ''}</span></button>`;
       }
       if (key === 'products' && column.key === 'name') {
-        return `<div class="product-cell"><span class="thumb" aria-hidden="true">${navIcon('products')}</span><span class="cell-title">${esc(value)}</span></div>`;
+        return `<button type="button" class="row-link product-cell" data-open="${esc(row.barcode)}" title="Фото, ціна й залишки по магазинах"><span class="thumb" aria-hidden="true">${navIcon('products')}</span><span class="cell-title">${esc(value)}</span></button>`;
       }
       if (column.key === 'promo_price') return esc(new Intl.NumberFormat('uk-UA', { style: 'currency', currency: 'UAH' }).format(value));
       if (key === 'products' && column.key === 'q') return `${esc(fmt(value))} шт`;
@@ -528,11 +528,17 @@ async function adminView(key, search = '', offset = 0, status = '') {
         return (row.uid ? '<button type="button" class="tonal" data-decision="password:reset">Скинути пароль</button> ' : '')
           + '<button type="button" data-decision="password:reject">Відхилити</button>';
       }
+      if (key === 'printers') {
+        return `<details class="row-menu"><summary aria-label="Дії з принтером ${esc(row.name || row.model || '')}" title="Дії">⋯</summary><div class="menu">
+          <button type="button" data-decision="printer:rename">Перейменувати</button>
+          <button type="button" class="danger" data-decision="printer:delete">Видалити зі списку</button></div></details>`;
+      }
+      if (key === 'devices') return '<button type="button" class="danger-outline" data-decision="device:unpair">Відключити</button>';
       if (row.status === 'pending') return '<button type="button" data-decision="approve">Підтвердити</button> <button type="button" data-decision="block">Заблокувати</button>';
       if (row.status === 'approved') return '<button type="button" data-decision="block">Заблокувати</button>';
       return '';
     };
-    const hasActions = manageDevices || canApproveStaff || passwords;
+    const hasActions = manageDevices || canApproveStaff || passwords || ((key === 'printers' || key === 'devices') && (me.superAdmin || me.shopAdmin));
     const selectable = row => canApproveStaff && staffActions(row, me).includes('approve');
     const bulk = canApproveStaff && page.some(selectable);
     result.innerHTML = `${bulk ? `<div class="bulkbar" hidden><b>Вибрано: <span id="bulk-count">0</span></b>
@@ -565,7 +571,20 @@ async function adminView(key, search = '', offset = 0, status = '') {
           const cell = button.closest('[data-action-row]');
           const row = page[Number(cell.dataset.actionRow)];
           const action = button.dataset.decision;
-          const question = action.startsWith('staff:') ? staffQuestion(action.slice(6), row)
+          if (action === 'printer:rename') {
+            const name = await askText('Назва принтера', 'Як його називають у магазині, напр. «Каса» або «Склад».', row.name || row.model || '');
+            if (name == null || name === (row.name ?? '')) return;
+            try {
+              must(await timed(sb.from('printers').update({ name }).eq('shop_id', row.shop_id).eq('id', row.id).select('id').maybeSingle(), WRITE_TIMEOUT, 'принтер'));
+              await logAction('printerRename', row.id, row.shop_id, name);
+              toast('Принтер перейменовано');
+              await adminView(key, search, offset, status);
+            } catch (error) { toast(errorText(error), 'error'); }
+            return;
+          }
+          const question = action === 'printer:delete' ? `Видалити «${row.name || row.model}» зі списку принтерів магазину? Якщо принтер у мережі, телефон знайде його знову.`
+            : action === 'device:unpair' ? `Відключити комп’ютер «${row.name || 'без назви'}»? Програма «ЧудоСкан Друк» на ньому перестане друкувати, доки його не підключать знову кодом.`
+            : action.startsWith('staff:') ? staffQuestion(action.slice(6), row)
             : action.startsWith('password:') ? passwordQuestion(action.slice(9), row)
               : {
                 approve: 'Підтвердити цей пристрій? Попередній пристрій цього типу втратить доступ.',
@@ -579,6 +598,13 @@ async function adminView(key, search = '', offset = 0, status = '') {
             if (action.startsWith('staff:')) await runStaffAction(action.slice(6), row);
             else if (action === 'password:reset') showTempPassword(row, await resetPassword(row));
             else if (action === 'password:reject') await rejectPassword(row);
+            else if (action === 'printer:delete') {
+              must(await timed(sb.from('printers').delete().eq('shop_id', row.shop_id).eq('id', row.id), WRITE_TIMEOUT, 'принтер'));
+              await logAction('printerDelete', row.id, row.shop_id, row.name || row.model || '');
+            } else if (action === 'device:unpair') {
+              must(await timed(sb.from('devices').delete().eq('uid', row.uid), WRITE_TIMEOUT, 'комп’ютер'));
+              await logAction('unpairPc', row.uid, row.shop_id, row.name || '');
+            }
             else changed = must(await timed(sb.rpc('decide_device_access', { p_id: row.id, p_action: action }), WRITE_TIMEOUT, 'підтвердження доступу'));
             if (result.isConnected) {
               if (!changed) throw new Error('Запит змінився або у вас немає доступу.');
@@ -646,6 +672,10 @@ async function adminView(key, search = '', offset = 0, status = '') {
       };
     }
     const reload = () => (result.isConnected ? adminView(key, search, offset, status) : null);
+    result.querySelectorAll('[data-open]').forEach(button => {
+      const row = page.find(item => (key === 'shops' ? item.id : item.barcode) === button.dataset.open);
+      button.onclick = () => (key === 'shops' ? openShopCard(row, reload) : openProductCard(row));
+    });
     result.querySelectorAll('[data-card]').forEach(button => {
       button.onclick = () => openStaffCard(page.find(row => row.uid === button.dataset.card), reload);
     });
@@ -873,6 +903,200 @@ async function openStaffCard(row, onChange, changedBefore = false) {
       } catch (error) { box.disabled = false; box.checked = !box.checked; fail(error); }
     };
   });
+}
+
+// ---------- Картки товару й магазину ----------
+
+/** Діалог з одним полем (замість window.prompt): Enter — зберегти, Esc — скасувати. Повертає текст або null. */
+function askText(title, hint, value = '', max = 60) {
+  return new Promise(resolve => {
+    const wrap = document.createElement('div');
+    wrap.className = 'cmd-wrap';
+    wrap.innerHTML = `<form class="cmd-box ask-box" role="dialog" aria-modal="true" aria-labelledby="ask-title">
+      <h2 id="ask-title">${esc(title)}</h2>
+      <label><span class="muted">${esc(hint)}</span><input id="ask-value" maxlength="${max}" value="${esc(value)}" required autocomplete="off"></label>
+      <div class="row end"><button type="button" id="ask-cancel">Скасувати</button><button type="submit" class="primary">Зберегти</button></div>
+    </form>`;
+    document.body.append(wrap);
+    const input = wrap.querySelector('#ask-value');
+    const done = result => { wrap.remove(); resolve(result); };
+    wrap.querySelector('form').onsubmit = event => { event.preventDefault(); done(input.value.trim().slice(0, max) || null); };
+    wrap.querySelector('#ask-cancel').onclick = () => done(null);
+    wrap.onkeydown = event => { if (event.key === 'Escape') done(null); };
+    wrap.onclick = event => { if (event.target === wrap) done(null); };
+    input.focus();
+    input.select();
+  });
+}
+
+/** Бічна панель-картка: шапка з назвою й «Закрити»; тіло заповнює виклик. */
+function drawerShell(title, sub, badge) {
+  document.querySelector('.drawer-wrap')?.remove();
+  const wrap = document.createElement('div');
+  wrap.className = 'drawer-wrap';
+  wrap.innerHTML = `<aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
+    <header class="drawer-head">${badge}
+      <div><h2 id="drawer-title">${esc(title)}</h2><small>${esc(sub)}</small></div>
+      <button type="button" class="link icon-only" id="drawer-close" aria-label="Закрити" title="Закрити (Esc)">${navIcon('close')}</button>
+    </header>
+    <div class="drawer-body"><p class="muted">Завантаження…</p></div></aside>`;
+  document.body.append(wrap);
+  const handlers = [];
+  const close = () => { wrap.remove(); handlers.forEach(fn => fn()); };
+  wrap.onclick = event => { if (event.target === wrap) close(); };
+  wrap.onkeydown = event => { if (event.key === 'Escape') close(); };
+  wrap.querySelector('#drawer-close').onclick = close;
+  wrap.querySelector('#drawer-close').focus();
+  return { wrap, body: wrap.querySelector('.drawer-body'), onClose: fn => handlers.push(fn) };
+}
+
+/** Товар на сайті мережі через посередника: за артикулом, інакше за штрихкодом. */
+async function findOnSite(row) {
+  const ask = async query => {
+    const response = await fetch(`${proxyBase()}/chudo-ostriv.com.ua/graphql`, {
+      method: 'POST', headers: { 'content-type': 'application/json', store: 'ua', accept: 'application/json' }, body: siteSearchBody(query),
+    });
+    if (!response.ok) throw new Error(`Сайт не відповів (${response.status}).`);
+    return response.json();
+  };
+  if (row.article) {
+    const found = siteProduct(await ask(row.article), { article: row.article });
+    if (found) return found;
+  }
+  return row.barcode ? siteProduct(await ask(row.barcode), { article: row.article, byBarcode: true }) : null;
+}
+
+/** Картка товару: фото й ціна з сайту, дані 1С, залишки по магазинах мережі. */
+async function openProductCard(row) {
+  if (!row) return;
+  const money = value => esc(new Intl.NumberFormat('uk-UA', { style: 'currency', currency: 'UAH' }).format(value));
+  const { wrap, body } = drawerShell(row.name || 'Товар', [row.article && `Арт. ${row.article}`, row.barcode].filter(Boolean).join(' · '),
+    `<span class="initials" aria-hidden="true">${navIcon('products')}</span>`);
+  const optional = promise => timed(promise, READ_TIMEOUT, 'картка товару').then(r => (r.error ? null : r.data)).catch(() => null);
+  const [stock, stores, shops, site] = await Promise.all([
+    row.q ? row.q : optional(sb.from('stock').select('q').eq('barcode', row.barcode).maybeSingle()).then(r => r?.q ?? {}),
+    optional(sb.from('stores').select('code,name,city,shop_id')),
+    optional(sb.from('shops').select('id,address')),
+    timed(findOnSite(row), 15_000, 'сайт').catch(error => ({ error })),
+  ]);
+  if (!wrap.isConnected) return;
+  const byShop = stockByShop(stock, stores ?? [], shops ?? []);
+  const siteBlock = site?.error ? `<p class="muted">Сайт зараз недоступний: ${esc(errorText(site.error))}</p>`
+    : !site ? `<p class="muted">На сайті не знайдено${row.article ? ` за артикулом ${esc(row.article)}` : ''}${row.barcode ? ` чи штрихкодом ${esc(row.barcode)}` : ''}.</p>`
+      : `<div class="site-product">
+          ${site.image ? `<img src="${esc(site.image)}" alt="" loading="lazy">` : `<span class="no-photo">${navIcon('products')}<small>Без фото</small></span>`}
+          <div>
+            <p class="price">${site.price != null ? money(site.price) : '—'}${site.oldPrice ? ` <s>${money(site.oldPrice)}</s>` : ''}${site.discount ? ` <span class="scope-chip stores">−${site.discount}%</span>` : ''}</p>
+            <p><span class="status-pill ${site.inStock ? 'approved' : 'replaced'}">${site.inStock ? 'Є на сайті' : 'Немає на сайті'}</span></p>
+            ${site.name && site.name !== row.name ? `<small>На сайті: ${esc(site.name)}</small>` : ''}
+            ${site.url ? `<a class="link-out" href="${esc(site.url)}" target="_blank" rel="noopener">Відкрити на сайті ↗</a>` : ''}
+          </div>
+        </div>`;
+  body.innerHTML = `
+    <section class="card-section first">${siteBlock}</section>
+    <section class="card-section">
+      <h3>Дані 1С</h3>
+      <dl class="facts">
+        <dt>Артикул</dt><dd class="mono">${esc(row.article || '—')}</dd>
+        <dt>Штрихкод</dt><dd class="mono">${esc(row.barcode || '—')}</dd>
+        <dt>Код 1С</dt><dd class="mono">${esc(row.code || '—')}</dd>
+        ${row.promo_price != null ? `<dt>Акційна ціна</dt><dd>${money(row.promo_price)}</dd>` : ''}
+      </dl>
+    </section>
+    <section class="card-section">
+      <div class="row between"><h3>Залишки по магазинах</h3><b class="total">${fmt(byShop.total)} шт</b></div>
+      ${byShop.rows.length ? `${byShop.rows.length > 8 ? '<label class="search-field mini">' + navIcon('search') + '<input type="search" id="stock-filter" placeholder="Магазин або місто" aria-label="Знайти магазин"></label>' : ''}
+        <ul class="stock-list">${byShop.rows.map(item => `<li data-text="${esc(`${item.name} ${item.mall} ${item.city}`.toLowerCase())}">
+          <span><b>${esc(item.name)}</b>${item.mall || item.city ? `<small>${esc([item.mall, item.city].filter(Boolean).join(' · '))}</small>` : ''}</span><span class="qty">${fmt(item.qty)}</span></li>`).join('')}</ul>
+        ${byShop.empty ? `<small>Ще в ${fmt(byShop.empty)} магазинах — 0 шт.</small>` : ''}`
+        : '<p class="muted">У жодному магазині немає (за останнім звітом 1С).</p>'}
+    </section>`;
+  const filter = body.querySelector('#stock-filter');
+  if (filter) filter.oninput = () => {
+    const term = filter.value.trim().toLowerCase();
+    body.querySelectorAll('.stock-list li').forEach(item => { item.hidden = Boolean(term) && !item.dataset.text.includes(term); });
+  };
+}
+
+/** Картка магазину: склад 1С (перепривʼязати), співробітники, принтери, комп’ютери. */
+async function openShopCard(row, onChange, changedBefore = false) {
+  if (!row) return;
+  const [shopName, mall] = shopLines(row.address);
+  const { wrap, body, onClose } = drawerShell(shopName || row.id, [mall, row.city].filter(Boolean).join(' · '),
+    `<span class="initials" aria-hidden="true">${navIcon('shops')}</span>`);
+  let dirty = changedBefore;
+  onClose(() => { if (dirty) onChange?.(); });
+  const optional = promise => timed(promise, READ_TIMEOUT, 'картка магазину').then(r => (r.error ? null : r.data)).catch(() => null);
+  const [staff, printers, devices, stores] = await Promise.all([
+    optional(sb.from('users').select('uid,name,phone,shop,shop_id,approved,admin,blocked,super_admin,stock_admin,job_title').eq('shop_id', row.id)),
+    optional(sb.from('printers').select('id,name,model,shop_id,kind,transport,agent_id,last_seen').eq('shop_id', row.id)),
+    optional(sb.from('devices').select('uid,name,shop_id,paired_at').eq('shop_id', row.id)),
+    me.canImport ? optional(sb.from('stores').select('code,name,city,shop_id').order('code')) : null,
+  ]);
+  const printerRows = printers?.length ? await enrichRows(sb, 'printers', printers).catch(() => printers) : [];
+  if (!wrap.isConnected) return;
+  const people = (staff ?? []).sort((a, b) => Number(a.approved) - Number(b.approved) || String(a.name).localeCompare(String(b.name), 'uk'));
+  const store = (stores ?? []).find(item => item.code === row.code1c);
+  const pill = person => (person.blocked ? ['blocked', 'Заблоковано'] : person.approved ? ['approved', 'Активний'] : ['pending', 'Очікує']);
+  body.innerHTML = `
+    <dl class="facts">
+      <dt>Місто</dt><dd>${esc(row.city || row.region || '—')}</dd>
+      <dt>Склад 1С</dt><dd>${row.code1c ? `<b class="mono">${esc(row.code1c)}</b>${store?.name ? `<small>${esc(store.name)}</small>` : ''}` : '<span class="status-pill pending">Не прив’язано</span>'}</dd>
+      <dt>Код магазину</dt><dd class="mono">${esc(row.id)}</dd>
+    </dl>
+    ${stores ? `<section class="card-section">
+      <h3>Склад 1С для залишків</h3>
+      <div class="row link-store"><select id="shop-store" aria-label="Склад 1С">
+        <option value="">— не прив’язано —</option>
+        ${stores.map(item => `<option value="${esc(item.code)}"${item.code === row.code1c ? ' selected' : ''}>${esc(item.code)} · ${esc(item.name || 'без назви')}${item.city ? ` (${esc(item.city)})` : ''}${item.shop_id && item.shop_id !== row.id ? ' — зайнятий' : ''}</option>`).join('')}
+      </select><button type="button" class="tonal" id="shop-store-save" disabled>Зберегти</button></div>
+      <small>Від складу залежить «У вашому магазині» в застосунку. Зайнятий склад перейде до цього магазину.</small>
+      <p class="error" role="alert" id="shop-error" hidden></p>
+    </section>` : ''}
+    <section class="card-section">
+      <div class="row between"><h3>Співробітники</h3><small>${fmt(people.filter(person => person.approved).length)} активних</small></div>
+      ${people.length ? `<ul class="people">${people.map((person, index) => `<li><button type="button" class="row-link" data-person="${index}">
+        <span><b>${esc(person.name || 'Без імені')}</b><small>${esc(JOB_TITLES[person.job_title] ?? (person.admin ? 'Адмін магазину' : 'Посада не вказана'))}</small></span>
+        <span class="status-pill ${pill(person)[0]}">${pill(person)[1]}</span></button></li>`).join('')}</ul>` : `<p class="muted">${staff == null ? 'Немає доступу до співробітників цього магазину.' : 'Ще ніхто не зареєструвався.'}</p>`}
+    </section>
+    <section class="card-section">
+      <h3>Принтери</h3>
+      ${printerRows.length ? `<ul class="people">${printerRows.map(item => `<li><span><b>${esc(item.name || item.model || item.id)}</b><small>${esc([item.model, item.kind === 'a4' ? 'A4' : '40×24'].filter(Boolean).join(' · '))}</small></span>
+        <span class="status-pill ${{ online: 'approved', error: 'pending', offline: 'blocked', network: 'replaced' }[item.state?.kind] ?? ''}">${esc(item.state?.text ?? '—')}</span></li>`).join('')}</ul>` : '<p class="muted">Принтерів ще немає — телефон знайде їх у мережі магазину.</p>'}
+    </section>
+    <section class="card-section">
+      <h3>Комп’ютери з «ЧудоСкан Друк»</h3>
+      ${devices?.length ? `<ul class="people">${devices.map(item => `<li><span><b>${esc(item.name || 'Без назви')}</b><small>Підключено ${esc(when(item.paired_at))}</small></span></li>`).join('')}</ul>` : '<p class="muted">Не підключено.</p>'}
+    </section>`;
+
+  body.querySelectorAll('[data-person]').forEach(button => {
+    button.onclick = () => openStaffCard(people[Number(button.dataset.person)], onChange);
+  });
+  const select = body.querySelector('#shop-store');
+  const save = body.querySelector('#shop-store-save');
+  if (select) {
+    select.onchange = () => { save.disabled = select.value === (row.code1c ?? ''); };
+    save.onclick = async () => {
+      const code = select.value;
+      const taken = stores.find(item => item.code === code && item.shop_id && item.shop_id !== row.id);
+      if (!window.confirm(code ? `Прив’язати склад 1С ${code} до «${shopName}»?${taken ? ' Зараз він прив’язаний до іншого магазину — там «У вашому магазині» зникне.' : ''}` : `Відв’язати склад 1С від «${shopName}»? Продавці не бачитимуть «У вашому магазині».`)) return;
+      save.disabled = true;
+      const errorBox = body.querySelector('#shop-error');
+      errorBox.hidden = true;
+      try {
+        if (row.code1c && row.code1c !== code) must(await timed(sb.rpc('store_link', { p_code: row.code1c, p_shop: null }), WRITE_TIMEOUT, 'склад 1С'));
+        if (code) must(await timed(sb.rpc('store_link', { p_code: code, p_shop: row.id }), WRITE_TIMEOUT, 'склад 1С'));
+        await logAction('linkStore', code || row.code1c, row.id, code ? `склад ${code}` : 'відв’язано');
+        dirty = true;
+        toast(code ? `Склад ${code} прив’язано` : 'Склад відв’язано');
+        openShopCard({ ...row, code1c: code || null }, onChange, true);
+      } catch (error) {
+        save.disabled = false;
+        errorBox.hidden = false;
+        errorBox.textContent = errorText(error);
+      }
+    };
+  }
 }
 
 // ---------- Огляд: усе, що потребує уваги, на одному екрані ----------
