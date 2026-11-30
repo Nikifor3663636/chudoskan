@@ -105,10 +105,7 @@ sealed interface Screen {
     data object Recent : Screen
     /** «Новинки» / «Акції»: [kind] — new | promo. */
     data class Highlights(val kind: String = "new") : Screen
-    data object Layout : Screen
 
-    /** Сканер для «Планування»: код возвращается через [Navigator.layoutCode]. */
-    data object ScanLayout : Screen
 }
 
 class Navigator(start: Screen) {
@@ -116,8 +113,6 @@ class Navigator(start: Screen) {
     val current get() = stack.last()
     fun go(s: Screen) { stack.add(s) }
 
-    /** Штрихкод из сканера для экрана «Планування». */
-    var layoutCode by mutableStateOf<String?>(null)
     var orderCode by mutableStateOf<String?>(null)
     /** Код зі сканера для вкладки «Залишки». */
     var stockCode by mutableStateOf<String?>(null)
@@ -212,8 +207,6 @@ private fun Screens(nav: Navigator, employee: Employee) {
             Screen.Profile -> ProfileScreen(employee, nav)
             Screen.Recent -> RecentScreen(nav)
             is Screen.Highlights -> HighlightsScreen(nav, screen.kind)
-            Screen.Layout -> LayoutScreen(employee, nav)
-            Screen.ScanLayout -> ScanScreen(nav) { code -> nav.layoutCode = code; nav.back() }
         }
     }
     // На вкладці «Залишки» скан шукає код у залишках (як на Android: scan?mode=stock).
