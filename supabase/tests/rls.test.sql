@@ -527,6 +527,11 @@ select is((select count(*)::int from product_highlights where kind = 'promo'), 3
 select is(tests.rows($q$select app.site_novelties_publish('{"data":{"products":{"items":[]}}}')$q$),
   -1, 'порожній список на сайті не стирає новинки');
 select is(tests.rows($q$select app.site_novelties_publish('<html>')$q$), -1, 'сайт відповів не JSON — помилка');
+select is(tests.rows($q$select app.site_novelties_publish('{"data":{"products":{"total_count":5,"items":[{"external_id":"X","name":"Один"}]}}}')$q$),
+  -1, 'сайт віддав не всі новинки — список не міняємо');
+select is((select count(*)::int from product_highlights where kind = 'new'), 2, 'неповна відповідь новинки не стирає');
+select ok((select prosrc like '%category_id:{eq:"551"}%' from pg_proc where oid = 'app.site_novelties_request(text)'::regprocedure),
+  'новинки — категорія сайту 551 («novinki»)');
 insert into app.site_novelties_sync (requested_by, request_id) values ('cron', -42);
 insert into net._http_response (id, status_code, content, timed_out, created)
 values (-42, 200, '{"data":{"products":{"items":[{"external_id":"ME 3","name":"Гойдалка"}]}}}', false, now());
