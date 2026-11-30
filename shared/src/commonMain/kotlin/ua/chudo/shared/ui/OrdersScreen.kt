@@ -82,7 +82,7 @@ import kotlin.math.roundToInt
 
 private val WarnText = Color(0xFFB45309)
 
-private fun money(v: Double) = "${PriceFormat.tag(v).first} ₴"
+private fun money(v: Double) = "${PriceFormat.tag(v).first} грн"
 
 /** «5 товарів», «1 товар», «2 товари» — як на Android. */
 fun goods(n: Int): String {
@@ -306,7 +306,7 @@ private fun OrderPick(
             Column(Modifier.weight(1f).padding(start = 4.dp)) {
                 Text("№${order.number}", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 Text(
-                    "${order.customer} · ${PriceFormat.tag(order.total).first} ₴ · ${if (order.paid) "оплачено" else "оплата при отриманні"}",
+                    "${order.customer} · ${PriceFormat.tag(order.total).first} грн · ${if (order.paid) "оплачено" else "оплата при отриманні"}",
                     fontSize = 12.sp, lineHeight = 14.sp, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }

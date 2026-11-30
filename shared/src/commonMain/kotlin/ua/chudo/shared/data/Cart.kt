@@ -88,13 +88,13 @@ object Cart {
     /** Кількість більша, ніж за 1С є в магазині. */
     fun overStock(l: CartLine): Boolean = l.inShop != null && l.qty > l.inShop
 
-    /** 123450 → «1 234,50 ₴», 64900 → «649 ₴»: копійки лише коли вони є. */
+    /** 123450 → «1 234,50 грн», 64900 → «649 грн»: копійки лише коли вони є. */
     fun money(kop: Long): String {
         val neg = kop < 0
         val abs = if (neg) -kop else kop
         val whole = (abs / 100).toString().reversed().chunked(3).joinToString(" ").reversed()
         val cents = abs % 100
-        return (if (neg) "−" else "") + whole + (if (cents == 0L) "" else "," + cents.toString().padStart(2, '0')) + " ₴"
+        return (if (neg) "−" else "") + whole + (if (cents == 0L) "" else "," + cents.toString().padStart(2, '0')) + " грн"
     }
 
     /** Сума для термінала: усі рядки знайдені й з ціною, без переповнення; інакше `null`. */

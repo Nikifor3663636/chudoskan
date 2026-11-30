@@ -145,7 +145,7 @@ private fun money(v: Double): String {
     val whole = v.toLong()
     val frac = ((v - whole) * 100 + 0.5).toInt()
     val grouped = whole.toString().reversed().chunked(3).joinToString(" ").reversed()
-    return if (frac == 0) "$grouped ₴" else "$grouped,${frac.toString().padStart(2, '0')} ₴"
+    return if (frac == 0) "$grouped грн" else "$grouped,${frac.toString().padStart(2, '0')} грн"
 }
 
 @Composable
