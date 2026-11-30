@@ -13,6 +13,9 @@ import {
 } from './admin.js';
 import { dayText, highlightReport, highlightSummary } from './highlights.js';
 import { readXlsx } from './xlsx.js';
+import {
+  filterPromos, kyivToday, normalizeStoreCode, parsePromoRows, parsePromoSheet, promoCounts, PROMO_SHEET_CSV, PROMO_SHEET_TAB, PROMO_SHEET_URL,
+} from './promos.js';
 import { loadSiteShops } from './siteShops.js';
 import { loadSnapshot, saveSnapshot, useSnapshot } from './snapshot.js';
 import { asError, backend, commitStock, ensureRole, supabaseFor, uploadStock } from './supabase.js';
@@ -969,7 +972,7 @@ async function highlightsView(kind, notice = '') {
   const title = kind === 'new' ? 'Новинки' : 'Акції';
   const what = kind === 'new' ? 'новинок' : 'акційних товарів';
   const account = me;
-  importWorkspace(kind, title, '<div class="card" role="status">Завантаження…</div>', '', 'Список для всієї мережі з файлу 1С');
+  importWorkspace(kind, title, '<div class="card" role="status">Завантаження…</div>', '', (kind === 'promo' ? 'Акції мережі й акційні ціни товарів' : 'Список для всієї мережі з файлу 1С'));
   const shell = app.querySelector('.workspace');
   const current = await timed(sb.from('product_highlights').select('*', { count: 'exact', head: true }).eq('kind', kind), READ_TIMEOUT, title)
     .then(r => (r.error ? null : r.count ?? 0)).catch(() => null);
@@ -977,19 +980,21 @@ async function highlightsView(kind, notice = '') {
 
   importWorkspace(kind, title, `
     ${notice}
+    ${kind === 'promo' ? '<div class="card" id="promo-campaigns"><p class="muted">Завантажую акції з таблиці мережі…</p></div>' : ''}
     <div class="card">
-      <div class="row between"><h2>Зараз у мережі</h2>
+      <div class="row between"><h2>${kind === 'promo' ? 'Акційні ціни по товарах' : 'Зараз у мережі'}</h2>
         ${current ? `<button type="button" class="link" id="show-current">Переглянути в «Товари»</button>` : ''}</div>
       ${current == null ? '<p class="muted">Не вдалося дізнатися, скільки зараз опубліковано.</p>'
         : current ? `<div class="stats"><div><b>${fmt(current)}</b><span>${kind === 'new' ? 'новинок' : 'акційних товарів'} діють сьогодні</span></div></div>`
           : `<p class="muted">Чинних ${what} немає — продавці бачать порожній список.</p>`}
     </div>
     <div class="card">
-      <h2>Завантажити звіт</h2>
+      <h2>${kind === 'promo' ? 'Завантажити файл' : 'Завантажити звіт'}</h2>
+      ${kind === 'promo' ? '<p class="muted">Підходить і перелік товарів з акційними цінами, і таблиця «Акції ЧО» (.xlsx або .csv) — тип файлу визначиться сам.</p>' : ''}
       <p class="error banner-error" role="alert" id="hl-error" hidden></p>
       <div class="drop" id="drop">
         ${icon(importKinds.find(item => item.key === kind).path)}
-        <input type="file" id="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+        <input type="file" id="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet${kind === 'promo' ? ',.csv,text/csv' : ''}" hidden>
         <b>Перетягніть файл .xlsx сюди</b>
         <button type="button" class="primary" id="choose-file">Вибрати файл</button>
         <small>Повний список ${what} — новий файл замінить поточний. До 10 000 товарів, до 10 МБ.</small>
@@ -1001,10 +1006,11 @@ async function highlightsView(kind, notice = '') {
         </tbody></table></div>
         <small>Заголовки шукаються в перших 40 рядках, регістр не важливий. Решту колонок файлу пропускаємо.</small>
       </details>
-    </div>`, '', 'Список для всієї мережі з файлу 1С');
+    </div>`, '', (kind === 'promo' ? 'Акції мережі й акційні ціни товарів' : 'Список для всієї мережі з файлу 1С'));
 
   const show = $('#show-current');
   if (show) show.onclick = () => adminView('products', '', 0, kind);
+  if (kind === 'promo') loadPromoTable();
   const errorBox = $('#hl-error');
   const input = $('#file');
   const drop = $('#drop');
@@ -1016,6 +1022,11 @@ async function highlightsView(kind, notice = '') {
 
   async function check(file) {
     errorBox.hidden = true;
+    if (kind === 'promo' && /\.csv$/i.test(file.name) && file.size <= 2 * 1024 * 1024) {
+      try { showPromoFile(parsePromoSheet(await file.text()), file.name); } catch (error) { errorBox.hidden = false; errorBox.textContent = errorText(error); }
+      input.value = '';
+      return;
+    }
     if (!/\.xlsx$/i.test(file.name) || file.size > 10 * 1024 * 1024) {
       errorBox.hidden = false;
       errorBox.textContent = 'Потрібен файл Excel .xlsx до 10 МБ (у 1С: Файл → Сохранить как → .xlsx).';
@@ -1024,8 +1035,17 @@ async function highlightsView(kind, notice = '') {
     }
     drop.innerHTML = `<b>Перевіряю ${esc(file.name)}…</b><div class="bar" style="width:min(100%,360px)"><div id="hl-bar" style="width:0%"></div></div>`;
     try {
+      // Акції: спершу дивимось, чи це таблиця «Акції ЧО» (вкладка «Акції»), інакше — перелік товарів.
+      const sheetRows = [];
+      await readXlsx(new Uint8Array(await file.arrayBuffer()), (index, cells) => sheetRows.push([index, cells]),
+        p => { const bar = $('#hl-bar'); if (bar) bar.style.width = `${Math.round(p * 100)}%`; }, kind === 'promo' ? { sheet: PROMO_SHEET_TAB } : {});
+      if (kind === 'promo' && sheetRows.slice(0, 40).some(([, cells]) => cells.some(cell => String(cell).trim() === 'Тема акції'))) {
+        const campaigns = parsePromoRows(sheetRows.map(([, cells]) => cells));
+        if (me === account && shell.isConnected) { await highlightsView(kind); showPromoFile(campaigns, file.name); }
+        return;
+      }
       const report = highlightReport(kind);
-      await readXlsx(new Uint8Array(await file.arrayBuffer()), report.row, p => { const bar = $('#hl-bar'); if (bar) bar.style.width = `${Math.round(p * 100)}%`; });
+      for (const [index, cells] of sheetRows) report.row(index, cells);
       const rows = report.finish();
       if (me === account && shell.isConnected) previewHighlights(kind, title, file, rows, current);
     } catch (error) {
@@ -1033,6 +1053,163 @@ async function highlightsView(kind, notice = '') {
       highlightsView(kind, `<div class="banner error" role="alert">${navIcon('close')}<span><b>Файл не прийнято.</b> ${esc(errorText(error))}</span></div>`);
     }
   }
+}
+
+// ---------- «Акції мережі»: таблиця «Акції ЧО», як у застосунку ----------
+
+// Що показуємо: таблиця мережі (той самий CSV, що читає застосунок) або завантажений файл того ж формату.
+let promoBook = null; // {list, source: 'table' | 'file', name, at}
+const promoFilter = { when: 'active', scope: '', code: '', query: '' };
+let promoShops = null; // [{code, label}] — склади 1С з назвами магазинів
+
+async function loadPromoShops() {
+  if (promoShops) return promoShops;
+  const optional = promise => timed(promise, READ_TIMEOUT, 'магазини').then(r => (r.error ? [] : r.data ?? [])).catch(() => []);
+  const [stores, shops] = await Promise.all([
+    optional(sb.from('stores').select('code,name,city,shop_id')),
+    optional(sb.from('shops').select('id,address')),
+  ]);
+  const address = new Map(shops.map(shop => [shop.id, shopLines(shop.address)[0]]));
+  promoShops = stores.map(store => ({ code: normalizeStoreCode(store.code), label: address.get(store.shop_id) || store.name || `ЧО ${store.code}`, city: store.city ?? '' }))
+    .sort((a, b) => Number(a.code) - Number(b.code));
+  return promoShops;
+}
+
+const shopLabel = code => promoShops?.find(shop => shop.code === code)?.label ?? `ЧО ${code}`;
+
+async function loadPromoTable(force = false) {
+  const box = $('#promo-campaigns');
+  if (!box) return;
+  if (promoBook && (promoBook.source === 'file' || (!force && Date.now() - promoBook.at < 60_000))) { renderCampaigns(); return; }
+  box.innerHTML = '<p class="muted">Завантажую акції з таблиці мережі…</p>';
+  try {
+    const [csv] = await Promise.all([
+      timed(fetch(PROMO_SHEET_CSV, { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error(`Таблиця акцій недоступна (${r.status}).`); return r.text(); }), READ_TIMEOUT, 'таблиця акцій'),
+      loadPromoShops(),
+    ]);
+    // Поки вантажили, відкрили файл — його не перезаписуємо.
+    if (promoBook?.source !== 'file') promoBook = { list: parsePromoSheet(csv), source: 'table', name: 'Таблиця «Акції ЧО»', at: Date.now() };
+  } catch (error) {
+    if (!box.isConnected) return;
+    box.innerHTML = `<div class="row between"><h2>Акції мережі</h2><a class="link-out" href="${PROMO_SHEET_URL}" target="_blank" rel="noopener">Відкрити таблицю ↗</a></div>
+      <p class="error" role="alert">${esc(error?.code === 'timeout' ? 'Таблиця акцій не відповідає. Перевірте інтернет.' : errorText(error))}</p>
+      <div class="row"><button type="button" id="promo-retry">Повторити</button></div>`;
+    $('#promo-retry').onclick = () => loadPromoTable(true);
+    return;
+  }
+  renderCampaigns();
+}
+
+async function showPromoFile(list, name) {
+  await loadPromoShops();
+  promoBook = { list, source: 'file', name, at: Date.now() };
+  Object.assign(promoFilter, { when: '', scope: '', code: '', query: '' });
+  renderCampaigns();
+  $('#promo-campaigns')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  toast(`Розпізнано ${fmt(list.length)} акцій з файлу`);
+}
+
+const SCOPE_LABEL = { network: 'Уся мережа', stores: 'Окремі ЧО', online: 'Лише онлайн' };
+const STATE_PILL = { active: ['approved', 'Діє'], planned: ['pending', 'Заплановано'], ended: ['replaced', 'Завершено'] };
+
+function scopeChip(campaign) {
+  if (campaign.scope === 'stores') {
+    const codes = campaign.stores;
+    const shown = codes.slice(0, 4).map(code => `ЧО ${code}`).join(', ') + (codes.length > 4 ? ` +${codes.length - 4}` : '');
+    return `<span class="scope-chip stores" title="${esc(codes.map(shopLabel).join(', '))}">${esc(shown)}</span>`;
+  }
+  return `<span class="scope-chip ${campaign.scope}">${SCOPE_LABEL[campaign.scope]}</span>`;
+}
+
+function renderCampaigns() {
+  const box = $('#promo-campaigns');
+  if (!box || !promoBook) return;
+  const today = kyivToday();
+  const counts = promoCounts(promoBook.list, today);
+  const list = filterPromos(promoBook.list, promoFilter, today);
+  const chip = (group, value, label, count) => `<button type="button" data-${group}="${value}" aria-pressed="${promoFilter[group] === value}">${label}${count != null ? ` <span class="n">${fmt(count)}</span>` : ''}</button>`;
+  const fromFile = promoBook.source === 'file';
+  box.innerHTML = `
+    <div class="row between">
+      <div><h2>Акції мережі</h2>
+        <small>${fromFile ? `З файлу ${esc(promoBook.name)} — так їх побачать продавці, коли таблицю оновлять` : `Те саме джерело, що в застосунку · оновлено ${esc(when(promoBook.at))}`}</small></div>
+      <div class="row">
+        ${fromFile ? '<button type="button" id="promo-back">Показати таблицю мережі</button>' : '<button type="button" class="link" id="promo-refresh">Оновити</button>'}
+        <a class="link-out" href="${PROMO_SHEET_URL}" target="_blank" rel="noopener">Відкрити таблицю ↗</a>
+      </div>
+    </div>
+    <div class="stats promo-stats">
+      <div><b>${fmt(counts.active)}</b><span>діють сьогодні</span></div>
+      <div><b>${fmt(counts.network)}</b><span>для всієї мережі</span></div>
+      <div><b>${fmt(counts.stores)}</b><span>лише для окремих ЧО</span></div>
+      ${counts.online ? `<div><b>${fmt(counts.online)}</b><span>лише онлайн</span></div>` : ''}
+    </div>
+    <div class="admin-toolbar">
+      <label class="search-field">${navIcon('search')}<input type="search" id="promo-query" aria-label="Пошук акції" placeholder="Назва, ТМ, постачальник" value="${esc(promoFilter.query)}" maxlength="100"></label>
+      <div class="filters" role="group" aria-label="Коли">${chip('when', 'active', 'Діють')}${chip('when', 'planned', 'Заплановані')}${chip('when', 'ended', 'Завершені')}${chip('when', '', 'Усі', counts.all)}</div>
+      <div class="filters" role="group" aria-label="Для кого">${chip('scope', '', 'Будь-які')}${chip('scope', 'network', 'Уся мережа')}${chip('scope', 'stores', 'Окремі ЧО')}${counts.online ? chip('scope', 'online', 'Лише онлайн') : ''}</div>
+      <select class="shop-filter" id="promo-shop" aria-label="Що бачить магазин">
+        <option value="">Що бачить магазин: усі</option>
+        ${(promoShops ?? []).map(shop => `<option value="${esc(shop.code)}"${shop.code === promoFilter.code ? ' selected' : ''}>ЧО ${esc(shop.code)} · ${esc(shop.label)}</option>`).join('')}
+      </select>
+    </div>
+    ${promoFilter.code ? `<div class="banner ok-banner" role="status"><span>Так «Акції» бачить продавець <b>ЧО ${esc(promoFilter.code)} · ${esc(shopLabel(promoFilter.code))}</b>: акції всієї мережі й ті, де цей магазин названо окремо.</span></div>` : ''}
+    ${list.length ? `<div class="table-wrap" tabindex="0" role="region" aria-label="Акції мережі"><table>
+      <thead><tr><th scope="col">Акція</th><th scope="col">Для кого</th><th scope="col">Період</th><th scope="col">Стан</th></tr></thead>
+      <tbody>${list.map((campaign, index) => `<tr>
+        <td><button type="button" class="promo-title" data-promo="${index}"><strong>${esc(campaign.title)}</strong>${campaign.brand || campaign.supplier ? `<small>${esc([campaign.brand, campaign.supplier].filter(Boolean).join(' · '))}</small>` : ''}</button></td>
+        <td>${scopeChip(campaign)}</td>
+        <td>${esc([campaign.startsOn, campaign.endsOn || 'до розпродажу'].filter(Boolean).join(' – '))}</td>
+        <td><span class="status-pill ${STATE_PILL[campaign.state][0]}">${STATE_PILL[campaign.state][1]}</span></td>
+      </tr>`).join('')}</tbody></table></div>`
+      : '<p class="admin-message muted">За цим відбором акцій немає.</p>'}`;
+
+  box.querySelectorAll('[data-when]').forEach(button => { button.onclick = () => { promoFilter.when = button.dataset.when; renderCampaigns(); }; });
+  box.querySelectorAll('[data-scope]').forEach(button => { button.onclick = () => { promoFilter.scope = button.dataset.scope; renderCampaigns(); }; });
+  $('#promo-shop').onchange = event => { promoFilter.code = event.currentTarget.value; renderCampaigns(); };
+  const query = $('#promo-query');
+  let timer;
+  query.oninput = () => { clearTimeout(timer); timer = setTimeout(() => { promoFilter.query = query.value; renderCampaigns(); $('#promo-query')?.focus(); const q = $('#promo-query'); if (q) q.setSelectionRange(q.value.length, q.value.length); }, 250); };
+  box.querySelectorAll('[data-promo]').forEach(button => { button.onclick = () => openPromoCard(list[Number(button.dataset.promo)]); });
+  const refresh = $('#promo-refresh');
+  if (refresh) refresh.onclick = () => loadPromoTable(true);
+  const back = $('#promo-back');
+  if (back) back.onclick = () => { promoBook = null; Object.assign(promoFilter, { when: 'active', scope: '', code: '', query: '' }); loadPromoTable(true); };
+}
+
+/** Картка акції: охоплення з назвами магазинів і всі поля таблиці. */
+function openPromoCard(campaign) {
+  if (!campaign) return;
+  document.querySelector('.drawer-wrap')?.remove();
+  const wrap = document.createElement('div');
+  wrap.className = 'drawer-wrap';
+  const [pill, state] = STATE_PILL[campaign.state];
+  wrap.innerHTML = `<aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="promo-title">
+    <header class="drawer-head">
+      <span class="initials" aria-hidden="true">%</span>
+      <div><h2 id="promo-title">${esc(campaign.title)}</h2><small>${esc([campaign.brand, campaign.supplier].filter(Boolean).join(' · '))}</small></div>
+      <button type="button" class="link icon-only" id="promo-close" aria-label="Закрити" title="Закрити (Esc)">${navIcon('close')}</button>
+    </header>
+    <div class="drawer-body">
+      <dl class="facts">
+        <dt>Стан</dt><dd><span class="status-pill ${pill}">${state}</span></dd>
+        <dt>Період</dt><dd>${esc(campaign.startsOn || '—')} – ${esc(campaign.endsOn || 'до розпродажу')}</dd>
+        <dt>Для кого</dt><dd>${scopeChip(campaign)}</dd>
+      </dl>
+      ${campaign.scope === 'stores' ? `<section class="card-section"><h3>Магазини (${campaign.stores.length})</h3>
+        <ul class="shop-list">${campaign.stores.map(code => `<li><b>ЧО ${esc(code)}</b> ${esc(shopLabel(code))}</li>`).join('')}</ul>
+        <small>Продавці інших магазинів цієї акції в застосунку не бачать.</small></section>`
+        : campaign.scope === 'online' ? '<section class="card-section"><p class="muted">Лише на сайті — у застосунку продавцям не показується.</p></section>'
+          : '<section class="card-section"><p class="muted">Діє в усіх магазинах — її бачать продавці всієї мережі.</p></section>'}
+      ${campaign.details.filter(([name]) => name !== 'Канали і магазини').map(([name, value]) => `<section class="card-section"><h3>${esc(name)}</h3><p class="prewrap">${esc(value)}</p></section>`).join('')}
+      ${campaign.channels ? `<section class="card-section"><h3>Канали і магазини — як у таблиці</h3><p class="prewrap muted">${esc(campaign.channels)}</p></section>` : ''}
+    </div></aside>`;
+  document.body.append(wrap);
+  const close = () => wrap.remove();
+  wrap.onclick = event => { if (event.target === wrap) close(); };
+  wrap.onkeydown = event => { if (event.key === 'Escape') close(); };
+  wrap.querySelector('#promo-close').onclick = close;
+  wrap.querySelector('#promo-close').focus();
 }
 
 function previewHighlights(kind, title, file, rows, current) {

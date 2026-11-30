@@ -144,12 +144,42 @@ export function columnIndex(ref) {
   return n - 1;
 }
 
+/** Текст невеликого запису zip (workbook.xml, rels) цілком. */
+async function entryText(buf, e) {
+  let out = '';
+  await streamEntry(buf, e, (t) => { out += t; });
+  return out;
+}
+
 /**
- * Читає перший аркуш: [onRow] отримує номер рядка (з 1) і клітинки з порожніми рядками на місці пропусків.
+ * Аркуш за назвою (як у вкладках Excel / Google Таблиць): workbook.xml → r:id → шлях у workbook.xml.rels.
+ * Немає такого аркуша — null.
+ */
+async function sheetByName(buf, entries, name) {
+  const find = (path) => entries.find((e) => e.name.toLowerCase() === path);
+  const book = find('xl/workbook.xml');
+  const rels = find('xl/_rels/workbook.xml.rels');
+  if (!book || !rels) return null;
+  const want = name.trim().toLowerCase();
+  const sheets = [...(await entryText(buf, book)).matchAll(/<(?:\w+:)?sheet\s([^>]*?)\/?>/g)].map((m) => m[1]);
+  const tag = sheets.find((a) => (attr(a, 'name') ?? '').trim().toLowerCase() === want);
+  const id = tag && /\br:id\s*=\s*"([^"]*)"/.exec(tag)?.[1];
+  if (!id) return null;
+  const rel = [...(await entryText(buf, rels)).matchAll(/<(?:\w+:)?Relationship\s([^>]*?)\/?>/g)].map((m) => m[1])
+    .find((a) => attr(a, 'Id') === id);
+  const target = rel && attr(rel, 'Target');
+  if (!target) return null;
+  const path = target.startsWith('/') ? target.slice(1) : 'xl/' + target.replace(/^\.\//, '');
+  return find(path.toLowerCase()) ?? null;
+}
+
+/**
+ * Читає перший аркуш (або [options.sheet] за назвою, якщо такий є): [onRow] отримує номер рядка (з 1) і клітинки з порожніми рядками на місці пропусків.
  * [onProgress] — 0..1 за стиснутими байтами аркуша.
  */
-export async function readXlsx(buf, onRow, onProgress = () => {}) {
+export async function readXlsx(buf, onRow, onProgress = () => {}, options = {}) {
   const entries = zipEntries(buf);
+  const named = options.sheet ? await sheetByName(buf, entries, options.sheet) : null;
   let sheet = null;
   let sheetNo = Infinity;
   let shared = null;
@@ -162,6 +192,7 @@ export async function readXlsx(buf, onRow, onProgress = () => {}) {
       if (sheet == null || no < sheetNo) { sheet = e; sheetNo = no; }
     }
   }
+  if (named) sheet = named;
   if (!sheet) throw new StockFileError('У файлі Excel немає аркушів.');
 
   const strings = [];
