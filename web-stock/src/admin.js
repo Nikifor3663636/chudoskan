@@ -24,9 +24,20 @@ export const adminSections = {
   },
   staff: {
     title: 'Співробітники', placeholder: 'Ім’я, телефон, магазин', table: 'users', search: 'name', order: 'uid',
-    columns: [by('name', 'Співробітник'), by('shop', 'Магазин'), by('admin', 'Роль', staffRole),
-      by('approved', 'Статус', staffStatus), extra('seen', 'Останній вхід', row => (row.seen === undefined ? null : lastSeenText(row.seen)))],
-    fields: ['uid', 'phone', 'stock_admin', 'super_admin', 'blocked'],
+    columns: [by('name', 'Співробітник'), by('shop', 'Магазин'), by('job_title', 'Посада', row => JOB_TITLES[row.job_title] ?? null),
+      by('admin', 'Роль', staffRole), by('approved', 'Статус', staffStatus),
+      extra('seen', 'Останній вхід', row => (row.seen === undefined ? null : lastSeenText(row.seen)))],
+    fields: ['uid', 'phone', 'shop_id', 'stock_admin', 'super_admin', 'blocked'],
+    shopField: 'shop_id',
+  },
+  passwords: {
+    title: 'Запити пароля', sub: 'Співробітник забув пароль і лишив запит на екрані входу', placeholder: 'Телефон',
+    table: 'password_requests', search: 'phone', order: 'created_at', tie: 'id', descending: true,
+    columns: [extra('who', 'Співробітник', row => row.who), by('phone', 'Телефон'),
+      by('shop_id', 'Магазин', row => row.shop ?? row.shop_id), by('created_at', 'Надіслано'),
+      by('status', 'Стан', row => ({ new: 'Новий', done: 'Скинуто', rejected: 'Відхилено' })[row.status])],
+    fields: ['id'],
+    shopField: 'shop_id',
   },
   printers: {
     title: 'Принтери', sub: 'Мережеві принтери магазинів і Godex через комп’ютер', placeholder: 'Модель принтера', table: 'printers', search: 'model', order: 'shop_id', tie: 'id',
@@ -35,6 +46,7 @@ export const adminSections = {
       by('transport', 'Підключення', row => TRANSPORTS[row.transport] ?? row.transport),
       extra('state', 'Стан', row => row.state?.text), extra('queue', 'Черга', row => row.state?.queue)],
     fields: ['id', 'agent_id', 'last_seen'],
+    shopField: 'shop_id',
   },
   devices: {
     title: "Комп'ютери", table: 'devices', search: 'name', order: 'uid',
@@ -53,8 +65,12 @@ export const adminSections = {
       by('shop_id', 'Магазин'), by('ip', 'IP'), by('outcome', 'Результат')],
   },
   audit: {
-    title: 'Журнал дій', sub: 'Хто й що змінив в адмінці та застосунку', placeholder: 'Дія', table: 'admin_log', search: 'action', order: 'id', descending: true,
-    columns: [by('at', 'Час'), by('action', 'Дія'), by('target', 'Запис'), by('shop_id', 'Магазин')],
+    title: 'Журнал дій', sub: 'Хто й що змінив в адмінці та застосунку', placeholder: 'Код дії, напр. approve', table: 'admin_log', search: 'action', order: 'id', descending: true,
+    columns: [by('at', 'Час'), extra('who', 'Хто', row => row.who ?? row.by_uid), by('action', 'Дія', row => auditTitle(row.action)),
+      extra('whom', 'Кого', row => row.whom ?? row.target), by('details', 'Подробиці', row => detailsText(row.details)),
+      by('shop_id', 'Магазин', row => row.shop ?? row.shop_id)],
+    fields: ['by_uid', 'target'],
+    shopField: 'shop_id',
   },
 };
 
@@ -123,10 +139,107 @@ function staffRole(row) {
   return 'Консультант';
 }
 
+/** Посада (users.job_title, міграції staff_position і staff_permissions). */
+export const JOB_TITLES = { manager: 'Керуючий', senior: 'Старший продавець', cashier: 'Касир', seller: 'Продавець-консультант' };
+
+/** Права за функціями (staff_permissions.perm) — у порядку, як у картці співробітника. */
+export const PERMISSIONS = [
+  ['scan', 'Сканування й пошук товару'],
+  ['stock_own', 'Залишки свого магазину'],
+  ['stock_network', 'Залишки всієї мережі'],
+  ['cart', 'Кошик покупця'],
+  ['cashier', 'Каса: «Показати касиру»'],
+  ['orders_pick', 'Збирати замовлення'],
+  ['orders_issue', 'Видавати замовлення'],
+  ['print_single', 'Друк цінника'],
+  ['print_batch', 'Пакетний друк цінників'],
+  ['offline', 'Робота без інтернету'],
+  ['printers', 'Принтери магазину'],
+  ['shop_team', 'Колектив магазину'],
+  ['block_staff', 'Блокувати співробітників'],
+];
+
+/** Типові права посади — як app.default_perms у базі (погоджена таблиця 29.11). */
+export function defaultPerms(job) {
+  const seller = ['scan', 'stock_own', 'cart', 'orders_pick', 'print_single', 'offline'];
+  const cashier = [...seller, 'cashier', 'orders_issue'];
+  const senior = [...cashier, 'stock_network', 'print_batch', 'printers'];
+  return new Set({ manager: [...senior, 'shop_team', 'block_staff'], senior, cashier }[job] ?? seller);
+}
+
+/**
+ * Рядки «Права» картки: що діє зараз і чи це окрема позначка, а не типове для посади.
+ * overrides — рядки staff_permissions {perm, allowed}.
+ */
+export function permissionRows(job, overrides = []) {
+  const base = defaultPerms(job);
+  const own = new Map(overrides.map(row => [row.perm, row.allowed]));
+  return PERMISSIONS.map(([perm, label]) => {
+    const fallback = base.has(perm);
+    const allowed = own.has(perm) ? own.get(perm) : fallback;
+    return { perm, label, allowed, custom: own.has(perm) && own.get(perm) !== fallback, fallback };
+  });
+}
+
+/** Що передати в set_staff_permission, щоб право стало [allowed]: збіг із посадою — null (прибрати позначку). */
+export function permissionValue(job, perm, allowed) {
+  return defaultPerms(job).has(perm) === allowed ? null : allowed;
+}
+
+/** Назви дій журналу — як у застосунку (ShopAdminRules.LOG_TITLES) плюс дії вебадмінки й бази. */
+export const AUDIT_TITLES = {
+  approve: 'Підтверджено анкету', reject: 'Відхилено анкету', makeAdmin: 'Призначено адміном', removeAdmin: 'Знято адміна',
+  transfer: 'Переведено в інший магазин', disable: 'Вимкнено доступ', block: 'Заблоковано', unblock: 'Розблоковано',
+  passwordReset: 'Скинуто пароль', passwordReject: 'Відхилено запит пароля',
+  pairPc: 'Підключено комп’ютер', devicePair: 'Підключено комп’ютер', unpairPc: 'Відключено комп’ютер',
+  linkStore: 'Прив’язано склад 1С', actAs: 'Адмін мережі працював у магазині', jobTitle: 'Змінено посаду',
+  stockImport: 'Завантажено залишки', 'staff.permission': 'Змінено право', 'staff.access': 'Змінено доступ',
+};
+
+export const auditTitle = action => AUDIT_TITLES[action] ?? action ?? '';
+
+const PERMISSION_LABELS = Object.fromEntries(PERMISSIONS);
+
+/** details журналу: {"text": …}, право, доступ або будь-що інше як текст. */
+export function detailsText(details) {
+  if (details == null) return '';
+  if (typeof details !== 'object') return String(details);
+  if (typeof details.text === 'string') return details.text;
+  if ('perm' in details) {
+    const state = details.allowed == null ? 'як у посади' : details.allowed ? 'дозволено' : 'заборонено';
+    return `${PERMISSION_LABELS[details.perm] ?? details.perm}: ${state}`;
+  }
+  if ('leadership' in details || 'audit_access' in details) {
+    const yes = value => (value ? 'так' : 'ні');
+    return [details.leadership != null && `Керівництво: ${yes(details.leadership)}`,
+      details.audit_access != null && `журнал магазину: ${yes(details.audit_access)}`].filter(Boolean).join(', ');
+  }
+  return JSON.stringify(details);
+}
+
+/** Дія з меню «⋯» → код у журналі (як в Android). */
+export const STAFF_LOG = { approve: 'approve', unblock: 'unblock', block: 'block', makeAdmin: 'makeAdmin', dropAdmin: 'removeAdmin' };
+
+/** Помилка функції reset-password → зрозумілий текст (як ShopAdminRules.resetError). */
+export function resetErrorText(status, error) {
+  if (error === 'no_employee' || error === 'no such employee in this shop') return 'Співробітника з цим номером у цьому магазині немає. Відхиліть запит.';
+  if (error === 'closed' || error === 'request is closed') return 'Запит уже закрито.';
+  if (status === 401 || status === 403 || error === 'forbidden') return 'Немає прав скинути цей пароль.';
+  return `Не вдалося скинути пароль (${status || 'немає зв’язку'}). Спробуйте ще раз.`;
+}
+
+/** Скільки днів залишкам: попередження на «Огляді», якщо звіт 1С не завантажували довше за [days]. */
+export function stockStale(updatedAt, now = Date.now(), days = 2) {
+  const at = Date.parse(updatedAt ?? '');
+  if (!Number.isFinite(at)) return null;
+  const age = Math.floor((now - at) / 86400000);
+  return age >= days ? age : null;
+}
+
 export function canViewSection(key, account) {
   if (['audit', 'security', 'deviceAccess'].includes(key)) return account.superAdmin;
   if (key === 'history' || ['stock', 'new', 'promo'].includes(key)) return account.canImport;
-  if (['staff', 'printers', 'devices'].includes(key)) return account.superAdmin || account.shopAdmin;
+  if (['staff', 'printers', 'devices', 'passwords', 'overview'].includes(key)) return account.superAdmin || account.shopAdmin;
   return account.canImport || account.shopAdmin;
 }
 
@@ -143,7 +256,7 @@ export function periodText(row) {
   return [from && `від ${from}`, to && `до ${to}`].filter(Boolean).join(' ') || 'Без строку';
 }
 
-export function adminQuery(client, key, search, offset, status = '') {
+export function adminQuery(client, key, search, offset, status = '', shop = '') {
   const section = adminSections[sectionKey(key, status)];
   const keys = [...section.columns.filter(column => !column.virtual).map(column => column.key), ...(section.fields ?? [])];
   let query = client.from(section.table).select([...new Set(keys)].join(','));
@@ -158,6 +271,8 @@ export function adminQuery(client, key, search, offset, status = '') {
   if (key === 'staff' && status === 'pending') query = query.eq('approved', false).eq('blocked', false);
   if (key === 'staff' && status === 'blocked') query = query.eq('blocked', true);
   if (key === 'deviceAccess' && ['pending', 'approved', 'blocked'].includes(status)) query = query.eq('status', status);
+  if (key === 'passwords') query = query.eq('status', ['done', 'rejected'].includes(status) ? status : 'new');
+  if (shop && section.shopField) query = query.eq(section.shopField, shop);
   if (sectionKey(key, status) === 'highlights') query = query.eq('kind', status);
   query = query.order(section.order, { ascending: !section.descending });
   if (section.tie) query = query.order(section.tie);
@@ -166,9 +281,9 @@ export function adminQuery(client, key, search, offset, status = '') {
 
 /** Лічильник у бічному меню: товари й магазини — сірим, анкети на підтвердження — акцентом. */
 export function navCount(key, counts) {
-  const value = { products: counts.products, shops: counts.shops, printers: counts.printers, staff: counts.pending }[key];
+  const value = { products: counts.products, shops: counts.shops, printers: counts.printers, staff: counts.pending, passwords: counts.passwords }[key];
   if (!value) return null;
-  return { text: new Intl.NumberFormat('uk-UA').format(value).replace(/\s/g, ' '), attention: key === 'staff' };
+  return { text: new Intl.NumberFormat('uk-UA').format(value).replace(/\s/g, ' '), attention: key === 'staff' || key === 'passwords' };
 }
 
 /** «ЧО 22 Одеса · ТРЦ Gagarin Plaza» → два рядки, як у таблиці дизайну. */
@@ -254,6 +369,31 @@ export async function enrichRows(client, key, rows, now = Date.now()) {
     if (!Array.isArray(seen)) return rows;
     const byUid = new Map(seen.map(item => [item.uid, item.seen_at]));
     return rows.map(row => ({ ...row, seen: byUid.get(row.uid) ?? null }));
+  }
+  if (key === 'audit' && rows.length) {
+    // Імена й магазини — додаткове: не вдалося, то коди (uid, id магазину), як раніше.
+    const uids = [...new Set(rows.flatMap(row => [row.by_uid, row.target]).filter(Boolean))];
+    const shopIds = [...new Set(rows.map(row => row.shop_id).filter(Boolean))];
+    const [users, shops] = await Promise.all([
+      client.from('users').select('uid,name').in('uid', uids).then(data, () => []).catch(() => []),
+      shopIds.length ? client.from('shops').select('id,address').in('id', shopIds).then(data, () => []).catch(() => []) : [],
+    ]);
+    const name = new Map(users.filter(user => user.name).map(user => [user.uid, user.name]));
+    const shop = new Map(shops.map(item => [item.id, shopLines(item.address)[0]]));
+    return rows.map(row => ({ ...row, who: name.get(row.by_uid), whom: name.get(row.target), shop: shop.get(row.shop_id) }));
+  }
+  if (key === 'passwords' && rows.length) {
+    const phones = [...new Set(rows.map(row => row.phone))];
+    const shopIds = [...new Set(rows.map(row => row.shop_id))];
+    const [users, shops] = await Promise.all([
+      client.from('users').select('uid,name,phone,shop_id').in('phone', phones).then(data, () => []).catch(() => []),
+      client.from('shops').select('id,address').in('id', shopIds).then(data, () => []).catch(() => []),
+    ]);
+    const shop = new Map(shops.map(item => [item.id, shopLines(item.address)[0]]));
+    return rows.map(row => {
+      const user = users.find(item => item.phone === row.phone && item.shop_id === row.shop_id);
+      return { ...row, who: user?.name || (user ? 'Без імені' : 'Немає в цьому магазині'), uid: user?.uid ?? null, shop: shop.get(row.shop_id) };
+    });
   }
   if (key === 'highlights' && rows.length) {
     const barcodes = [...new Set(rows.map(row => row.barcode).filter(Boolean))];
