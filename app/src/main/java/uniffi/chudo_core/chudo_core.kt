@@ -1693,6 +1693,21 @@ data class ProductDetails (
     var `description`: kotlin.String
     , 
     var `categories`: List<kotlin.String>
+    , 
+    /**
+     * Мітки як на сайті: «Новинка», «Хіт», «Акція».
+     */
+    var `labels`: List<kotlin.String> = listOf() 
+    , 
+    /**
+     * Характеристики з сайту в його порядку.
+     */
+    var `specs`: List<Spec> = listOf() 
+    , 
+    /**
+     * Категорія для «Схожі товари» (`uid` Magento) — найглибша змістовна категорія товару.
+     */
+    var `similarUid`: kotlin.String? = null 
     
 ){
     
@@ -1720,6 +1735,9 @@ public object FfiConverterTypeProductDetails: FfiConverterRustBuffer<ProductDeta
             FfiConverterSequenceString.read(buf),
             FfiConverterString.read(buf),
             FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceTypeSpec.read(buf),
+            FfiConverterOptionalString.read(buf),
         )
     }
 
@@ -1734,7 +1752,10 @@ public object FfiConverterTypeProductDetails: FfiConverterRustBuffer<ProductDeta
             FfiConverterOptionalTypePrice.allocationSize(value.`price`) +
             FfiConverterSequenceString.allocationSize(value.`images`) +
             FfiConverterString.allocationSize(value.`description`) +
-            FfiConverterSequenceString.allocationSize(value.`categories`)
+            FfiConverterSequenceString.allocationSize(value.`categories`) +
+            FfiConverterSequenceString.allocationSize(value.`labels`) +
+            FfiConverterSequenceTypeSpec.allocationSize(value.`specs`) +
+            FfiConverterOptionalString.allocationSize(value.`similarUid`)
     )
 
     override fun write(value: ProductDetails, buf: ByteBuffer) {
@@ -1749,6 +1770,9 @@ public object FfiConverterTypeProductDetails: FfiConverterRustBuffer<ProductDeta
             FfiConverterSequenceString.write(value.`images`, buf)
             FfiConverterString.write(value.`description`, buf)
             FfiConverterSequenceString.write(value.`categories`, buf)
+            FfiConverterSequenceString.write(value.`labels`, buf)
+            FfiConverterSequenceTypeSpec.write(value.`specs`, buf)
+            FfiConverterOptionalString.write(value.`similarUid`, buf)
     }
 }
 
@@ -1781,6 +1805,11 @@ data class ProductSummary (
      * Артикул совпал с запросом один в один.
      */
     var `exactMatch`: kotlin.Boolean
+    , 
+    /**
+     * Мітки як на сайті: «Новинка», «Хіт», «Акція» (за категоріями сайту й знижкою).
+     */
+    var `labels`: List<kotlin.String> = listOf() 
     
 ){
     
@@ -1806,6 +1835,7 @@ public object FfiConverterTypeProductSummary: FfiConverterRustBuffer<ProductSumm
             FfiConverterOptionalTypePrice.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterSequenceString.read(buf),
         )
     }
 
@@ -1818,7 +1848,8 @@ public object FfiConverterTypeProductSummary: FfiConverterRustBuffer<ProductSumm
             FfiConverterTypeStockStatus.allocationSize(value.`stock`) +
             FfiConverterOptionalTypePrice.allocationSize(value.`price`) +
             FfiConverterOptionalString.allocationSize(value.`image`) +
-            FfiConverterBoolean.allocationSize(value.`exactMatch`)
+            FfiConverterBoolean.allocationSize(value.`exactMatch`) +
+            FfiConverterSequenceString.allocationSize(value.`labels`)
     )
 
     override fun write(value: ProductSummary, buf: ByteBuffer) {
@@ -1831,6 +1862,7 @@ public object FfiConverterTypeProductSummary: FfiConverterRustBuffer<ProductSumm
             FfiConverterOptionalTypePrice.write(value.`price`, buf)
             FfiConverterOptionalString.write(value.`image`, buf)
             FfiConverterBoolean.write(value.`exactMatch`, buf)
+            FfiConverterSequenceString.write(value.`labels`, buf)
     }
 }
 
@@ -1986,6 +2018,47 @@ public object FfiConverterTypeShopAvailability: FfiConverterRustBuffer<ShopAvail
     override fun write(value: ShopAvailability, buf: ByteBuffer) {
             FfiConverterString.write(value.`address`, buf)
             FfiConverterBoolean.write(value.`available`, buf)
+    }
+}
+
+
+
+/**
+ * Характеристика товару: «Виробник» — «Kon-Tiki».
+ */
+data class Spec (
+    var `label`: kotlin.String
+    , 
+    var `value`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSpec: FfiConverterRustBuffer<Spec> {
+    override fun read(buf: ByteBuffer): Spec {
+        return Spec(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: Spec) = (
+            FfiConverterString.allocationSize(value.`label`) +
+            FfiConverterString.allocationSize(value.`value`)
+    )
+
+    override fun write(value: Spec, buf: ByteBuffer) {
+            FfiConverterString.write(value.`label`, buf)
+            FfiConverterString.write(value.`value`, buf)
     }
 }
 
@@ -2904,6 +2977,34 @@ public object FfiConverterSequenceTypeShopAvailability: FfiConverterRustBuffer<L
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeShopAvailability.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeSpec: FfiConverterRustBuffer<List<Spec>> {
+    override fun read(buf: ByteBuffer): List<Spec> {
+        val len = buf.getInt()
+        return List<Spec>(len) {
+            FfiConverterTypeSpec.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<Spec>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeSpec.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<Spec>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeSpec.write(it, buf)
         }
     }
 }

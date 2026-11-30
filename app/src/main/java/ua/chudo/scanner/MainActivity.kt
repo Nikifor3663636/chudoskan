@@ -534,6 +534,7 @@ private fun AppNavHost(
                 onNextProduct = adjacent(1),
                 employee = employee, onBack = { nav.popBackStack() }, onScan = { nav.navigate(Routes.scan()) },
                 openPrint = entry.arguments?.getBoolean("print") == true,
+                onOpenProduct = { nav.navigate(Routes.product(it, null)) },
             )
         }
     }

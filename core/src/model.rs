@@ -46,6 +46,10 @@ pub struct ProductSummary {
     pub image: Option<String>,
     /// Артикул совпал с запросом один в один.
     pub exact_match: bool,
+    /// Мітки як на сайті: «Новинка», «Хіт», «Акція» (за категоріями сайту й знижкою).
+    #[uniffi(default)]
+    #[serde(default)]
+    pub labels: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record, serde::Serialize)]
@@ -62,6 +66,26 @@ pub struct ProductDetails {
     pub images: Vec<String>,
     pub description: String,
     pub categories: Vec<String>,
+    /// Мітки як на сайті: «Новинка», «Хіт», «Акція».
+    #[uniffi(default)]
+    #[serde(default)]
+    pub labels: Vec<String>,
+    /// Характеристики з сайту в його порядку.
+    #[uniffi(default)]
+    #[serde(default)]
+    pub specs: Vec<Spec>,
+    /// Категорія для «Схожі товари» (`uid` Magento) — найглибша змістовна категорія товару.
+    #[uniffi(default)]
+    #[serde(default)]
+    pub similar_uid: Option<String>,
+}
+
+/// Характеристика товару: «Виробник» — «Kon-Tiki».
+#[derive(Debug, Clone, PartialEq, uniffi::Record, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Spec {
+    pub label: String,
+    pub value: String,
 }
 
 /// Категорія каталогу сайту (верхній рівень меню) з підкатегоріями.

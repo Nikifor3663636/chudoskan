@@ -41,6 +41,8 @@ import kotlinx.serialization.json.put
     val price: Price? = null,
     val image: String? = null,
     val exactMatch: Boolean,
+    /** Мітки як на сайті: «Новинка», «Хіт», «Акція». */
+    val labels: List<String> = emptyList(),
 )
 
 @Serializable data class ProductDetails(
@@ -55,7 +57,16 @@ import kotlinx.serialization.json.put
     val images: List<String> = emptyList(),
     val description: String = "",
     val categories: List<String> = emptyList(),
+    /** Мітки як на сайті: «Новинка», «Хіт», «Акція». */
+    val labels: List<String> = emptyList(),
+    /** Характеристики з сайту. */
+    val specs: List<Spec> = emptyList(),
+    /** Категорія сайту для «Схожі товари». */
+    val similarUid: String? = null,
 )
+
+/** Характеристика товару: «Виробник» — «Kon-Tiki». */
+@Serializable data class Spec(val label: String, val value: String)
 
 @Serializable data class ShopAvailability(val address: String, val available: Boolean)
 @Serializable data class Region(val code: String, val name: String)

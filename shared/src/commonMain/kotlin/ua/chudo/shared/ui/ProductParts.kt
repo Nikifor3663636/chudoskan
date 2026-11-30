@@ -102,9 +102,9 @@ fun shopsOrdered(shops: List<ShopAvailability>, myShop: String): Pair<List<ShopA
     return (mine + shops.filterNot { it in mine }.sortedByDescending { it.available }) to mine.toSet()
 }
 
-/** Галерея на всю ширину 250 dp, гортання, крапки, бейджі «−N%» і «Новинка»; тап — фото на весь екран. */
+/** Галерея на всю ширину 250 dp, гортання, крапки, мітки сайту й «−N%»; тап — фото на весь екран. */
 @Composable
-internal fun ProductGallery(images: List<String>, discount: Double, new: Boolean) {
+internal fun ProductGallery(images: List<String>, discount: Double, labels: List<ua.chudo.shared.data.CardLabel>) {
     val m = Mine.colors
     Box(Modifier.fillMaxWidth().height(250.dp).background(m.card)) {
         if (images.isEmpty()) {
@@ -122,9 +122,10 @@ internal fun ProductGallery(images: List<String>, discount: Double, new: Boolean
                 repeat(images.size) { i -> Box(Modifier.size(6.dp).background(if (i == pager.currentPage) m.text else m.outline, CircleShape)) }
             }
         }
-        Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        // Мітки як на сайті («Новинка», «Хіт», «Акція») і відсоток знижки.
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            CardLabels(labels)
             if (discount >= 1) ProductBadge("−${discount.toInt()}%", m.danger, m.onDanger)
-            if (new) ProductBadge("Новинка", m.infoTint, m.info)
         }
     }
     HorizontalDivider(color = m.line)
