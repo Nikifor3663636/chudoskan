@@ -99,7 +99,7 @@ fun orderDetail(count: Int, demo: Boolean): String {
 /** Що шукати з поля на головній: без пробілів по краях; порожнє — нічого. */
 fun homeQuery(raw: String): String? = raw.trim().takeIf { it.isNotEmpty() }
 
-/** Плитка «Кошик»: «Порожній» або «3 шт · 1 299 ₴». */
+/** Плитка «Кошик»: «Порожній» або «3 шт · 1 299 грн». */
 fun cartDetail(units: Int, total: Long?): String =
     if (units == 0) "Порожній" else "$units шт" + (total?.let { " · ${Cart.money(it)}" } ?: "")
 

@@ -15,7 +15,7 @@ class PrintSheetLayoutTest {
     }
 
     @Test fun promoSubtitle() {
-        assertEquals("Стара ціна 3 499 ₴ закреслена · жовтий папір", promoNote("3 499"))
+        assertEquals("Стара ціна 3 499 грн закреслена · жовтий папір", promoNote("3 499"))
         assertEquals("Стара ціна буде закреслена · жовтий папір", promoNote(""))
     }
 

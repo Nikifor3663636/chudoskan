@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -39,6 +40,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import org.jetbrains.compose.resources.painterResource
+import ua.chudo.shared.res.Res
+import ua.chudo.shared.res.ic_redesign_image
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -259,7 +263,9 @@ internal suspend fun loadScanSummary(graph: AppGraph, employee: Employee, code: 
         urlKey = lookup?.urlKey,
         price = product?.price,
         article = product?.article ?: net?.item?.article?.ifBlank { null },
-        image = product?.images?.firstOrNull(),
+        // Товар лише з 1С (на сайті не знайшли за кодом) — фото шукаємо на сайті за артикулом і назвою, як у «Залишках».
+        image = product?.images?.firstOrNull()
+            ?: net?.let { optional { graph.images.image(it.barcode, it.item.article, it.item.name) } },
         net = net,
         stamp = net?.let { graph.stock.stamp(it.updatedAt) },
     )
@@ -281,11 +287,16 @@ private fun ScanResultContent(code: String, summary: ScanSummary?, employee: Emp
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    AsyncImage(
+                    if (s.image != null) AsyncImage(
                         s.image, s.title,
                         Modifier.size(104.dp).aspectRatio(1f).clip(RoundedCornerShape(14.dp)).background(Color.White),
                         contentScale = ContentScale.Fit,
-                    )
+                    ) else Box(
+                        Modifier.size(104.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(painterResource(Res.drawable.ic_redesign_image), null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(s.title, style = MaterialTheme.typography.titleLarge, maxLines = 4, overflow = TextOverflow.Ellipsis)
                         s.article?.let { Text("Артикул: $it", color = MaterialTheme.colorScheme.onSurfaceVariant) }

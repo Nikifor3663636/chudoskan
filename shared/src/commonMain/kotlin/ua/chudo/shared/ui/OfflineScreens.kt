@@ -201,7 +201,7 @@ internal fun StockItemScreen(barcode: String, nav: Navigator) {
                         style = MaterialTheme.typography.titleMedium,
                     )
                     Text(p.name, style = MaterialTheme.typography.bodyMedium)
-                    p.price?.let { Text("Ціна на сайті тоді: ${qtyText(it.finalPrice)} ₴", color = MaterialTheme.colorScheme.primary) }
+                    p.price?.let { Text("Ціна на сайті тоді: ${qtyText(it.finalPrice)} грн", color = MaterialTheme.colorScheme.primary) }
                 }
                 item { TextButton(onClick = { nav.go(Screen.Product(p.urlKey, null)) }) { Text("Відкрити картку з сайту") } }
             }
