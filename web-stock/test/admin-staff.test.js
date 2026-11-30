@@ -99,7 +99,7 @@ test('фільтр магазину лише там, де є shopField; поса
   const select = staff.calls.find(([method]) => method === 'select')[1];
   assert.match(select, /job_title/);
   assert.match(select, /shop_id/);
-  assert.deepEqual(staff.calls.filter(([method]) => method === 'eq'), [['eq', 'shop_id', 'kyiv_2']]);
+  assert.deepEqual(staff.calls.filter(([method]) => method === 'eq'), [['eq', 'super_admin', false], ['eq', 'shop_id', 'kyiv_2']]);
   const products = recorder();
   adminQuery(products.client, 'products', '', 0, '', 'kyiv_2');
   assert.equal(products.calls.some(([method]) => method === 'eq'), false);

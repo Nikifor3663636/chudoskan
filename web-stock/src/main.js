@@ -13,7 +13,7 @@ import {
 } from './admin.js';
 import { dayText, highlightReport, highlightSummary } from './highlights.js';
 import { readXlsx } from './xlsx.js';
-import { bindingState, browserLabel, liveCounts, liveFilter, onlineState } from './security.js';
+import { bindingState, browserLabel, liveCounts, liveFilter, onlineState, outcomeText, securityTitle } from './security.js';
 import {
   filterPromos, kyivToday, normalizeStoreCode, parsePromoRows, parsePromoSheet, promoCounts, PROMO_SHEET_CSV, PROMO_SHEET_TAB, PROMO_SHEET_URL,
 } from './promos.js';
@@ -90,6 +90,9 @@ function errorText(e) {
   if (e instanceof RangeError) return 'Забракло памʼяті для розбору файлу.';
   if (String(e?.message ?? '').includes('would lock yourself out')) return 'Так ви втратите доступ з браузера. Спершу додайте собі «Виняток для браузера» або зайдіть з прив’язаного телефону.';
   if (String(e?.message ?? '').includes('network admin only')) return 'Це може лише адмін мережі.';
+  if (String(e?.message ?? '').includes('only the network owner')) return 'Адміна мережі призначає лише власник мережі.';
+  if (String(e?.message ?? '').includes('network owner')) return 'Власника мережі з адмінки не змінити й не заблокувати.';
+  if (String(e?.message ?? '').includes('only approved, not blocked')) return 'Роль можна дати лише підтвердженому, не заблокованому співробітнику.';
   if (String(e?.message ?? '').includes('device belongs to another account')) return `Цей телефон уже прив’язаний до іншого співробітника${e?.details ? ` (${e.details})` : ''}. Скористайтеся «Перенести сюди».`;
   return e?.message || String(e);
 }
@@ -196,6 +199,8 @@ onAuthStateChanged(auth, async (user) => {
     // Вхід у вебадмінку — у «Події безпеки» (раз на 10 хв; помилка не заважає працювати).
     if (sb) sb.rpc('note_web_login', { p_agent: browserLabel() }).then(() => {}, () => {});
     me = { uid: user.uid, name: (u.name || 'Адмін').slice(0, 100), canImport, shopAdmin, superAdmin: u.superAdmin === true };
+    // Власник мережі призначає адмінів мережі (міграція network_roles); немає функції — просто ні.
+    if (sb && me.superAdmin) me.owner = await timed(sb.rpc('am_network_owner'), READ_TIMEOUT, 'права').then(r => r.data === true, () => false);
     await loadCounts();
     if (sb && canViewSection('overview', me)) await overviewView();
     else await homeView();
@@ -257,10 +262,10 @@ async function loadCounts() {
   const [shops, printers, pending, staffAll, approved, blocked, passwords] = await Promise.all([
     canViewSection('shops', me) ? count('shops') : null,
     canViewSection('printers', me) ? count('printers') : null,
-    staffVisible ? count('users', q => q.eq('approved', false).eq('blocked', false).neq('shop', '')) : null,
-    staffVisible ? count('users') : null,
-    staffVisible ? count('users', q => q.eq('approved', true)) : null,
-    staffVisible ? count('users', q => q.eq('blocked', true)) : null,
+    staffVisible ? count('users', q => q.eq('super_admin', false).eq('approved', false).eq('blocked', false).neq('shop', '')) : null,
+    staffVisible ? count('users', q => q.eq('super_admin', false)) : null,
+    staffVisible ? count('users', q => q.eq('super_admin', false).eq('approved', true)) : null,
+    staffVisible ? count('users', q => q.eq('super_admin', false).eq('blocked', true)) : null,
     canViewSection('passwords', me) ? count('password_requests', q => q.eq('status', 'new')) : null,
   ]);
   counts = { products: meta?.items ?? null, stores: meta?.stores ?? null, shops, printers, pending, staffAll, approved, blocked, passwords };
@@ -853,11 +858,15 @@ async function openStaffCard(row, onChange, changedBefore = false) {
   wrap.onkeydown = event => { if (event.key === 'Escape') close(); };
 
   const optional = promise => timed(promise, READ_TIMEOUT, 'картка').then(r => (r.error ? null : r.data)).catch(() => null);
-  const [fresh, access, overrides, history] = await Promise.all([
+  const [fresh, access, overrides, history, live, sessions, owners] = await Promise.all([
     optional(sb.from('users').select('uid,name,phone,shop,shop_id,approved,admin,blocked,super_admin,stock_admin,job_title').eq('uid', row.uid).maybeSingle()),
     me.superAdmin ? optional(sb.from('users').select('leadership,audit_access').eq('uid', row.uid).maybeSingle()) : null,
     optional(sb.from('staff_permissions').select('perm,allowed').eq('uid', row.uid)),
     optional(sb.from('admin_log').select('at,action,by_uid,target,shop_id,details').eq('target', row.uid).order('id', { ascending: false }).limit(8)),
+    me.superAdmin ? optional(sb.rpc('security_live')).then(rows => (rows ?? []).find(item => item.uid === row.uid) ?? null) : null,
+    me.superAdmin ? optional(sb.from('security_events').select('at,action,ip,device,outcome').eq('by_uid', row.uid)
+      .in('action', ['session.allowed', 'session.denied', 'session.revoked', 'session.web']).order('id', { ascending: false }).limit(10)) : null,
+    me.superAdmin ? optional(sb.rpc('network_owner_uids')) : null,
   ]);
   if (!wrap.isConnected) return;
   const person = { ...row, ...(fresh ?? {}) };
@@ -889,6 +898,30 @@ async function openStaffCard(row, onChange, changedBefore = false) {
       </dl>
       ${actions.length ? `<div class="row card-actions">${actions.map(action => `<button type="button" data-act="${action}" class="${action === 'approve' || action === 'unblock' ? 'primary' : action === 'block' ? 'danger-outline' : ''}">${action === 'approve' ? 'Підтвердити' : STAFF_ACTION_LABELS[action]}</button>`).join('')}</div>` : ''}
       <p class="error" role="alert" id="card-error" hidden></p>
+
+      ${me.superAdmin ? `<section class="card-section">
+        <h3>Входи й пристрій</h3>
+        ${live ? `<dl class="facts">
+          <dt>Зараз</dt><dd><span class="seen ${onlineState(live.last_seen_at).online ? 'on' : ''}"><span class="dot ${onlineState(live.last_seen_at).online ? 'ok pulse' : 'off'}"></span>${esc(onlineState(live.last_seen_at).text)}</span></dd>
+          <dt>Телефон</dt><dd>${esc(live.device || 'Не прив’язано')}${live.shared_with ? `<small class="shared">Також на цьому телефоні: ${esc(live.shared_with)}</small>` : ''}</dd>
+          <dt>IP телефону</dt><dd class="mono">${esc(live.last_ip || '—')}</dd>
+          <dt>Вебадмінка</dt><dd>${live.web_seen_at ? esc(when(live.web_seen_at)) : 'Не входив'}</dd>
+          <dt>Прив’язка</dt><dd><span class="status-pill ${bindingState(live)[0]}">${esc(bindingState(live)[1])}</span></dd>
+        </dl>` : '<p class="muted">Дані про входи з’являться після оновлення бази (міграція security_control).</p>'}
+        ${sessions?.length ? `<ol class="timeline">${sessions.map(item => `<li><b>${esc(securityTitle(item.action))}</b>
+          <small>${esc(when(item.at))}${item.ip ? ` · IP ${esc(item.ip)}` : ''}${item.device ? ` · ${esc(item.device)}` : ''}${outcomeText(item.outcome) ? ` · ${esc(outcomeText(item.outcome))}` : ''}</small></li>`).join('')}</ol>`
+          : sessions ? '<p class="muted">Входів ще не записано.</p>' : ''}
+        <small>Телефон підтверджує себе кожні 30 с; у журнал вхід пишеться за новим IP або раз на годину.</small>
+      </section>
+      ${owners?.includes(person.uid) ? '<section class="card-section"><h3>Ролі в мережі</h3><p class="muted">Власник мережі: ролі й доступ з адмінки не змінюються.</p></section>'
+        : person.approved && !person.blocked && person.uid !== me.uid ? `<section class="card-section">
+        <h3>Ролі в мережі</h3>
+        ${me.owner ? `<label class="switch-row"><input type="checkbox" role="switch" data-role="super" ${person.super_admin ? 'checked' : ''}>
+          <span>Адмін мережі<small>Усі магазини, співробітники, безпека, журнали — як у вас</small></span></label>` : ''}
+        <label class="switch-row"><input type="checkbox" role="switch" data-role="stock" ${person.stock_admin ? 'checked' : ''}>
+          <span>Адмін залишків<small>Завантаження залишків, новинок і акцій</small></span></label>
+        ${me.owner ? '' : '<small>Адміна мережі призначає лише власник мережі.</small>'}
+      </section>` : ''}` : ''}
 
       ${me.superAdmin && editable && !person.super_admin ? `<section class="card-section">
         <h3>Перевести в інший магазин</h3>
@@ -989,6 +1022,21 @@ async function openStaffCard(row, onChange, changedBefore = false) {
     };
   });
 
+  drawer.querySelectorAll('[data-role]').forEach(box => {
+    box.onchange = async () => {
+      const role = box.dataset.role;
+      const title = role === 'super' ? 'адміна мережі' : 'адміна залишків';
+      if (!window.confirm(box.checked ? `Дати ${name} права ${title}?${role === 'super' ? ' Людина бачитиме й змінюватиме все в мережі, крім власника.' : ''}` : `Зняти з ${name} права ${title}?`)) {
+        box.checked = !box.checked;
+        return;
+      }
+      box.disabled = true;
+      try {
+        must(await timed(sb.rpc('set_network_role', { p_uid: person.uid, p_role: role, p_on: box.checked }), WRITE_TIMEOUT, 'ролі'));
+        await refresh(box.checked ? `Призначено ${title}` : `Права ${title} знято`);
+      } catch (error) { box.disabled = false; box.checked = !box.checked; fail(error); }
+    };
+  });
   const leadership = drawer.querySelector('#card-leadership');
   const audit = drawer.querySelector('#card-audit');
   [leadership, audit].filter(Boolean).forEach(box => {
@@ -1134,7 +1182,7 @@ async function openShopCard(row, onChange, changedBefore = false) {
   ]);
   const printerRows = printers?.length ? await enrichRows(sb, 'printers', printers).catch(() => printers) : [];
   if (!wrap.isConnected) return;
-  const people = (staff ?? []).sort((a, b) => Number(a.approved) - Number(b.approved) || String(a.name).localeCompare(String(b.name), 'uk'));
+  const people = (staff ?? []).filter(person => !person.super_admin).sort((a, b) => Number(a.approved) - Number(b.approved) || String(a.name).localeCompare(String(b.name), 'uk'));
   const store = (stores ?? []).find(item => item.code === row.code1c);
   const pill = person => (person.blocked ? ['blocked', 'Заблоковано'] : person.approved ? ['approved', 'Активний'] : ['pending', 'Очікує']);
   body.innerHTML = `

@@ -940,16 +940,16 @@ delete from app.device_exempt;
 reset role;
 select set_config('request.headers', '{}', true);
 select set_config('tests.phone', repeat('ab', 32), true);
-select is(app.request_device_enrollment('emp62', 1, decode('04' || repeat('03', 64), 'hex'), '192.0.2.10'),
+select is(app.request_device_enrollment('emp62', 1, decode('04' || repeat('0a', 64), 'hex'), '192.0.2.10'),
   'pending', 'перший обліковий запис подає телефон');
-select app.label_enrollment_device_id('emp62', 1, decode('04' || repeat('03', 64), 'hex'), current_setting('tests.phone'));
+select app.label_enrollment_device_id('emp62', 1, decode('04' || repeat('0a', 64), 'hex'), current_setting('tests.phone'));
 select tests.login('sup');
 select ok(decide_device_access((select id from device_access where uid = 'emp62' and status = 'pending'), 'approve'),
   'телефон підтверджено першому');
 reset role;
-select is(app.request_device_enrollment('emp22', 1, decode('04' || repeat('04', 64), 'hex'), '192.0.2.11'),
+select is(app.request_device_enrollment('emp22', 1, decode('04' || repeat('0b', 64), 'hex'), '192.0.2.11'),
   'pending', 'другий обліковий запис з того самого телефону подає заявку');
-select app.label_enrollment_device_id('emp22', 1, decode('04' || repeat('04', 64), 'hex'), current_setting('tests.phone'));
+select app.label_enrollment_device_id('emp22', 1, decode('04' || repeat('0b', 64), 'hex'), current_setting('tests.phone'));
 select tests.login('sup');
 select ok((select device_owner from device_access where uid = 'emp22' and status = 'pending') is not null,
   'у «Доступ пристроїв» видно, що телефон уже чийсь');
@@ -985,6 +985,40 @@ select ok(not has_function_privilege('authenticated', 'app.android_device_gate(t
   'клієнт не викликає функції шлюзу');
 select ok(has_function_privilege('chudoscan_device_gateway', 'app.android_device_gate(text, text)', 'execute'),
   'шлюз — викликає');
+
+-- ===================== Ролі мережі з вебадмінки (20261130120000_network_roles) =====================
+reset role;
+select set_config('request.headers', '{}', true);
+insert into app.network_owners (uid) values ('sup') on conflict do nothing;
+insert into users (uid, name, approved, admin, super_admin, stock_admin, shop_id)
+  values ('sup2', 'Другий адмін мережі', true, false, true, false, '1') on conflict (uid) do update set super_admin = true, approved = true;
+
+select tests.login('adm22');
+select ok(tests.no($$select set_network_role('emp22', 'stock', true)$$), 'адмін магазину не призначає адміна залишків');
+select is(am_network_owner(), false, 'адмін магазину — не власник');
+
+select tests.login('sup2');
+select is(am_network_owner(), false, 'адмін мережі, призначений не власником, — не власник');
+select set_network_role('emp22', 'stock', true);
+select is((select stock_admin from users where uid = 'emp22'), true, 'адмін мережі призначає адміна залишків');
+select set_network_role('emp22', 'stock', false);
+select ok(tests.no($$select set_network_role('emp62', 'super', true)$$), 'адміна мережі призначає лише власник');
+select ok(tests.no($$select set_network_role('sup', 'super', false)$$), 'власника не зняти');
+select ok(tests.no($$update users set blocked = true, approved = false, admin = false where uid = 'sup'$$), 'власника не заблокувати');
+
+select tests.login('sup');
+select is(am_network_owner(), true, 'власник бачить себе власником');
+select set_network_role('emp62', 'super', true);
+select is((select super_admin from users where uid = 'emp62'), true, 'власник призначає адміна мережі');
+select set_network_role('emp62', 'super', false);
+select is((select super_admin from users where uid = 'emp62'), false, 'і знімає');
+select ok(tests.no($$select set_network_role('new22', 'stock', true)$$), 'непідтвердженому ролі не даються');
+select ok(tests.no($$select set_network_role('emp22', 'boss', true)$$), 'невідома роль — ні');
+select is((select count(*)::int from admin_log where action = 'networkRole'), 4, 'усе — у журналі дій');
+
+select tests.anon();
+select ok(not has_function_privilege('anon', 'public.set_network_role(text, text, boolean)', 'execute'), 'анонім — ні');
+reset role;
 
 select * from finish();
 rollback;

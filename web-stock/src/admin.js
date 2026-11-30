@@ -279,6 +279,8 @@ export function adminQuery(client, key, search, offset, status = '', shop = '', 
       query = query.or(['name', 'phone', 'shop'].map(field => field + '.ilike.' + operand).join(','));
     } else query = query.ilike(section.search, pattern);
   }
+  // Адмінів мережі в «Співробітники» не показуємо (власник просив) — їх видно в «Онлайн і прив’язка».
+  if (key === 'staff') query = query.eq('super_admin', false);
   if (key === 'staff' && status === 'approved') query = query.eq('approved', true);
   if (key === 'staff' && status === 'pending') query = query.eq('approved', false).eq('blocked', false);
   if (key === 'staff' && status === 'blocked') query = query.eq('blocked', true);

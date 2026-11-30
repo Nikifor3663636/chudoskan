@@ -86,7 +86,12 @@ internal object DeviceGateway {
 
     @Volatile private var deviceId: String? = null
 
-    /** Викликає AuthRepository при старті: Android ID читаємо один раз. */
+    /**
+     * Викликає AuthRepository при старті: Android ID читаємо один раз.
+     * HardwareIds — свідомо: потрібен саме стабільний ідентифікатор телефону для правила
+     * «один телефон — один обліковий запис»; на сервер іде лише його SHA-256 з власною сіллю.
+     */
+    @android.annotation.SuppressLint("HardwareIds")
     fun init(context: Context) {
         if (deviceId == null) {
             deviceId = runCatching { deviceIdOf(Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID)) }.getOrNull()

@@ -51,7 +51,8 @@ test('staff search covers name, phone and shop while device filters match a spec
   adminQuery(client, 'staff', 'Одеса, ЧО 22', 0, 'pending');
   assert.deepEqual(calls[2], ['or',
     'name.ilike."%Одеса, ЧО 22%",phone.ilike."%Одеса, ЧО 22%",shop.ilike."%Одеса, ЧО 22%"']);
-  assert.deepEqual(calls[3], ['eq', 'approved', false]);
+  assert.deepEqual(calls[3], ['eq', 'super_admin', false], 'адмінів мережі в «Співробітники» немає');
+  assert.deepEqual(calls[4], ['eq', 'approved', false]);
   calls.length = 0;
   adminQuery(client, 'deviceAccess', '', 0, 'blocked');
   assert.deepEqual(calls[2], ['eq', 'status', 'blocked']);
@@ -214,11 +215,11 @@ test('staff filters: pending excludes blocked, blocked has its own chip', () => 
     client[method] = (...args) => { calls.push([method, ...args]); return client; };
   }
   adminQuery(client, 'staff', '', 0, 'pending');
-  assert.deepEqual(calls.filter(call => call[0] === 'eq'), [['eq', 'approved', false], ['eq', 'blocked', false]]);
+  assert.deepEqual(calls.filter(call => call[0] === 'eq'), [['eq', 'super_admin', false], ['eq', 'approved', false], ['eq', 'blocked', false]]);
   assert.ok(!calls[1][1].includes('seen'), 'virtual «Останній вхід» is not selected');
   calls.length = 0;
   adminQuery(client, 'staff', '', 0, 'blocked');
-  assert.deepEqual(calls.filter(call => call[0] === 'eq'), [['eq', 'blocked', true]]);
+  assert.deepEqual(calls.filter(call => call[0] === 'eq'), [['eq', 'super_admin', false], ['eq', 'blocked', true]]);
 });
 
 test('last seen text in Kyiv time', () => {
