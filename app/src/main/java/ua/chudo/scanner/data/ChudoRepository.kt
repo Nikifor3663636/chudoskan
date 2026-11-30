@@ -89,6 +89,10 @@ class ChudoRepository(
     suspend fun categoryProducts(uid: String, pageSize: Int = 60): List<ProductSummary> =
         parseSearch(client.graphql(buildCategoryProductsBody(uid, pageSize.toUInt()), lang), "")
 
+    /** «Схожі товари»: та сама категорія сайту ([ProductDetails.similarUid]), без самого товару. */
+    suspend fun similar(p: ProductDetails): List<ProductSummary> =
+        p.similarUid?.let { similarOf(categoryProducts(it, SIMILAR_LIMIT + 1), p.id) }.orEmpty()
+
     @Volatile private var menuCache: List<MenuSection>? = null
 
     /** Меню каталогу з головної сторінки сайту (розділ → група → пункт); тримаємо до кінця сесії. */

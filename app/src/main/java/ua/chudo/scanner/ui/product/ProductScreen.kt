@@ -122,6 +122,8 @@ fun ProductScreen(
     onPreviousProduct: (() -> Unit)? = null,
     onNextProduct: (() -> Unit)? = null,
     tabletModel: ProductViewModel? = null,
+    /** Відкрити інший товар (із «Схожі товари»); `null` — блок не показуємо. */
+    onOpenProduct: ((String) -> Unit)? = null,
 ) {
     val ctx = LocalContext.current
     val app = ctx.chudoApp
@@ -153,6 +155,11 @@ fun ProductScreen(
         }
     }
     var net by remember { mutableStateOf<NetAvailability?>(null) }
+    // «Схожі товари» — з тієї ж категорії сайту; не вдалось — блоку просто немає.
+    var similar by remember(p?.id) { mutableStateOf<List<uniffi.chudo_core.ProductSummary>>(emptyList()) }
+    LaunchedEffect(p?.id, onOpenProduct != null) {
+        if (p != null && onOpenProduct != null) similar = runCatching { app.repository.similar(p) }.getOrDefault(emptyList())
+    }
     /** Штрихкод, код 1С і артикул для цінника ще шукаємо — друк чекає, щоб цінник був повний. */
     var tagLoading by remember(p?.id) { mutableStateOf(true) }
     // Залишки мережі: ОДНЕ читання stock/{штрихкод}; без інтернету — збережені на телефоні; без скану — за артикулом.
@@ -193,6 +200,7 @@ fun ProductScreen(
                         onRemember = vm::rememberBarcode, onForget = vm::dismissRemember, net = net, highlights = highlights,
                         onPreviousProduct = onPreviousProduct, onNextProduct = onNextProduct, tablet = tabletModel != null,
                         showNetwork = employee.seesNetworkStock,
+                        similar = similar, onOpenProduct = onOpenProduct,
                         printBusy = inlinePrinting,
                         printPanel = if (tabletModel != null) ({
                             PrintSheet(
@@ -278,6 +286,8 @@ fun ProductPage(
     printBusy: Boolean = false,
     /** Залишки інших магазинів — лише адміну мережі / залишків ([seesNetworkStock]). */
     showNetwork: Boolean = true,
+    similar: List<uniffi.chudo_core.ProductSummary> = emptyList(),
+    onOpenProduct: ((String) -> Unit)? = null,
 ) {
     val swipe = if (onPreviousProduct != null || onNextProduct != null) {
         Modifier.pointerInput(onPreviousProduct, onNextProduct) {
@@ -293,6 +303,7 @@ fun ProductPage(
     } else Modifier
     val m = Mine.colors
     val new = highlights.any { it.kind == HighlightKind.NEW.key }
+    val labels = ua.chudo.scanner.data.cardLabels(p.labels, new)
     val details: @Composable (Modifier) -> Unit = { modifier ->
         Column(modifier.background(m.card).padding(start = H, top = 14.dp, end = H, bottom = 16.dp)) {
             p.categories.lastOrNull()?.let {
@@ -323,19 +334,19 @@ fun ProductPage(
                 if (maxWidth >= 490.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.width(150.dp).background(m.surface)) {
-                            Gallery(p.images, p.price?.discountPercent ?: 0.0, new, compact = true)
+                            Gallery(p.images, p.price?.discountPercent ?: 0.0, labels, compact = true)
                         }
                         details(Modifier.weight(1f))
                     }
                 } else {
                     Column {
-                        Gallery(p.images, p.price?.discountPercent ?: 0.0, new, compact = true)
+                        Gallery(p.images, p.price?.discountPercent ?: 0.0, labels, compact = true)
                         details(Modifier.fillMaxWidth())
                     }
                 }
             }
         } else {
-            item { Gallery(p.images, p.price?.discountPercent ?: 0.0, new) }
+            item { Gallery(p.images, p.price?.discountPercent ?: 0.0, labels) }
             item {
                 details(Modifier.fillMaxWidth().then(swipe))
                 HorizontalDivider(color = m.line)
@@ -370,8 +381,8 @@ fun ProductPage(
             if (showNetwork) net?.let { av -> item { NetworkStores(av, myShop) } }
         }
         toRemember?.let { bc -> item { RememberCard(bc, onRemember, onForget) } }
-        // Наявність в інших магазинах міста (заголовок і список) — лише тим, хто бачить залишки мережі.
-        if (showNetwork) item {
+        // Наявність у магазинах міста за даними сайту (✓/✗) — усім, як на сайті; кількості з 1С — окремо, лише свій магазин.
+        item {
             Row(
                 Modifier.fillMaxWidth().padding(start = H, end = H, top = 20.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -380,8 +391,10 @@ fun ProductPage(
                 CityField(city, onCity)
             }
         }
-        if (showNetwork) shopsSection(shops, myShop, own.takeUnless { net?.own != null }, onRetry = onRetryShops, onMap = onMap)
+        shopsSection(shops, myShop, own.takeUnless { net?.own != null }, onRetry = onRetryShops, onMap = onMap)
         if (p.description.isNotBlank()) item { Description(p.description) }
+        if (p.specs.isNotEmpty()) item { SpecsSection(p.specs, H) }
+        if (onOpenProduct != null && similar.isNotEmpty()) item { SimilarSection(similar, H, onOpenProduct) }
         item {
             val update = updatedText(net?.updatedAt)
             Text(
@@ -417,7 +430,7 @@ private fun ProductIconButton(@DrawableRes icon: Int, label: String, onClick: ()
 }
 
 @Composable
-private fun Gallery(images: List<String>, discount: Double, new: Boolean, compact: Boolean = false) {
+private fun Gallery(images: List<String>, discount: Double, labels: List<ua.chudo.scanner.data.CardLabel>, compact: Boolean = false) {
     val m = Mine.colors
     Box(Modifier.fillMaxWidth().height(if (compact) 150.dp else 250.dp).background(if (compact) m.surface else m.card)) {
         if (images.isEmpty()) {
@@ -444,9 +457,10 @@ private fun Gallery(images: List<String>, discount: Double, new: Boolean, compac
                 }
             }
         }
-        Row(Modifier.padding(horizontal = 12.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        // Мітки як на сайті («Новинка», «Хіт», «Акція») і відсоток знижки.
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            CardLabels(labels, small = compact)
             if (discount >= 1) ProductBadge("−${discount.toInt()}%", m.danger, m.onDanger)
-            if (new) ProductBadge("Новинка", m.infoTint, m.info)
         }
     }
     if (!compact) HorizontalDivider(color = m.line)

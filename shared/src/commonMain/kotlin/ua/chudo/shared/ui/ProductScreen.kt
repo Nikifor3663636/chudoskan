@@ -76,6 +76,7 @@ fun ProductScreen(urlKey: String, barcode: String?, nav: Navigator, scanned: Str
     var shopsAttempt by remember { mutableStateOf(0) }
     var remembered by remember { mutableStateOf(barcode != null && graph.prefs.rememberedProduct(barcode) == urlKey) }
     var pickRegion by remember { mutableStateOf(false) }
+    var similar by remember(urlKey) { mutableStateOf(emptyList<ua.chudo.shared.core.ProductSummary>()) }
     var printing by remember { mutableStateOf(false) }
 
     LaunchedEffect(urlKey, attempt) {
@@ -104,6 +105,11 @@ fun ProductScreen(urlKey: String, barcode: String?, nav: Navigator, scanned: Str
         val bc = scanned ?: barcode
         net = optional { bc?.let { graph.stock.byBarcode(employee.shopId, it) } }
             ?: p.article?.let { a -> optional { graph.stock.byArticle(employee.shopId, a) } }
+    }
+    // «Схожі товари» — з тієї ж категорії сайту; не вдалось — блоку просто немає.
+    LaunchedEffect(product?.id) {
+        val p = product ?: return@LaunchedEffect
+        if (!embedded) similar = optional { graph.repo.similar(p) }.orEmpty()
     }
     LaunchedEffect(product?.id, region.code, shopsAttempt) {
         val p = product ?: return@LaunchedEffect
@@ -141,7 +147,7 @@ fun ProductScreen(urlKey: String, barcode: String?, nav: Navigator, scanned: Str
                         savedAt?.let { at ->
                             item { Text("Збережена картка від ${formatDateTime(at)} — ціна й наявність на сайті могли змінитися.", Modifier.padding(16.dp), fontSize = 13.sp, color = m.textSecondary) }
                         }
-                        item { ProductGallery(p.images, p.price?.discountPercent ?: 0.0, highlights.any { it.kind == "new" }) }
+                        item { ProductGallery(p.images, p.price?.discountPercent ?: 0.0, ua.chudo.shared.data.cardLabels(p.labels, highlights.any { it.kind == "new" })) }
                         item {
                             Column(Modifier.fillMaxWidth().background(m.card).padding(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 16.dp)) {
                                 p.categories.lastOrNull()?.let { Text(it, Modifier.padding(bottom = 6.dp), fontSize = 12.sp, color = m.textTertiary) }
@@ -161,17 +167,19 @@ fun ProductScreen(urlKey: String, barcode: String?, nav: Navigator, scanned: Str
                         if (barcode != null && !remembered) item {
                             RememberCard(barcode, onYes = { graph.prefs.rememberBarcode(barcode, p.urlKey); remembered = true }, onNo = { remembered = true })
                         }
-                        // Наявність в інших магазинах міста — лише тим, хто бачить залишки мережі.
-                        if (seesNetwork) {
+                        // Наявність у магазинах міста за даними сайту (✓/✗) — усім, як на сайті; кількості з 1С — лише свій магазин.
+                        run {
                             item {
                                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Text("Наявність за даними сайту", Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = m.textSecondary)
                                     CityField(region.name) { pickRegion = true }
                                 }
                             }
-                            shopsSection(shops, shopsError, employee!!.shop) { shopsAttempt++ }
+                            shopsSection(shops, shopsError, employee?.shop.orEmpty()) { shopsAttempt++ }
                         }
                         if (p.description.isNotBlank()) item { ProductDescription(p.description) }
+                        if (p.specs.isNotEmpty()) item { SpecsSection(p.specs) }
+                        if (similar.isNotEmpty()) item { SimilarSection(similar) { nav.go(Screen.Product(it, null)) } }
                         item {
                             Text(
                                 listOfNotNull("Ціна й опис — із сайту мережі.", net?.let { graph.stock.stamp(it.updatedAt) }?.let { "$it." }).joinToString(" "),

@@ -7,11 +7,18 @@ use serde::Deserialize;
 use serde_json::json;
 
 use crate::error::CoreError;
-use crate::model::{Category, Price, ProductDetails, ProductSummary, StockStatus, Subcategory};
+use crate::model::{Category, Price, ProductDetails, ProductSummary, Spec, StockStatus, Subcategory};
+
+/// Категорії сайту, якими сайт позначає товари мітками.
+const NEW_CATEGORY: i64 = 551;
+const HIT_CATEGORY: i64 = 550;
+const PROMO_CATEGORY: i64 = 549;
+/// Не годяться для «Схожі товари»: увесь каталог і категорії-мітки.
+const NOT_SIMILAR: [i64; 4] = [30, PROMO_CATEGORY, HIT_CATEGORY, NEW_CATEGORY];
 
 pub(crate) const SUMMARY_FIELDS: &str = "id external_id name url_key url_suffix stock_status \
     price_range{minimum_price{regular_price{value currency} final_price{value currency} discount{percent_off}}} \
-    small_image{url}";
+    small_image{url} categories{id}";
 
 const SEARCH_QUERY: &str =
     "query($q:String!,$n:Int!){products(search:$q,pageSize:$n){total_count items{__FIELDS__}}}";
@@ -19,7 +26,7 @@ const SEARCH_QUERY: &str =
 const DETAILS_QUERY: &str = "query($k:String!){products(filter:{url_key:{eq:$k}}){items{\
     id external_id name url_key url_suffix stock_status only_x_left_in_stock \
     price_range{minimum_price{regular_price{value currency} final_price{value currency} discount{percent_off}}} \
-    media_gallery{url position disabled} description{html} categories{name}}}}";
+    media_gallery{url position disabled} description{html}     categories{id uid name level product_count} specifications{code label value}}}}";
 
 /// Тело POST-запроса поиска (переменные — без ручного экранирования).
 #[uniffi::export]
@@ -101,6 +108,15 @@ struct RawProduct {
     description: Option<RawHtml>,
     #[serde(default)]
     categories: Vec<RawCategory>,
+    #[serde(default)]
+    specifications: Vec<RawSpec>,
+}
+
+#[derive(Deserialize)]
+struct RawSpec {
+    code: Option<String>,
+    label: Option<String>,
+    value: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -145,7 +161,11 @@ struct RawHtml {
 
 #[derive(Deserialize)]
 struct RawCategory {
+    id: Option<i64>,
+    uid: Option<String>,
     name: Option<String>,
+    level: Option<i64>,
+    product_count: Option<u32>,
 }
 
 #[derive(Deserialize)]
@@ -223,6 +243,8 @@ pub fn parse_search(json: &str, query: &str) -> Result<Vec<ProductSummary>, Core
         .map(|p| {
             let exact_match =
                 !q.is_empty() && p.external_id.as_deref().map(norm).as_deref() == Some(q.as_str());
+            let price = p.price_range.and_then(RawPriceRange::into_price);
+            let labels = labels(&p.categories, price.as_ref());
             ProductSummary {
                 id: p.id,
                 article: p.external_id,
@@ -230,9 +252,10 @@ pub fn parse_search(json: &str, query: &str) -> Result<Vec<ProductSummary>, Core
                 url_key: p.url_key,
                 url_suffix: p.url_suffix.unwrap_or_else(|| ".html".into()),
                 stock: stock(p.stock_status.as_deref()),
-                price: p.price_range.and_then(RawPriceRange::into_price),
+                price,
                 image: real_image(p.small_image.and_then(|i| i.url)),
                 exact_match,
+                labels,
             }
         })
         .collect();
@@ -249,6 +272,10 @@ pub fn parse_details(json: &str) -> Result<ProductDetails, CoreError> {
         p.media_gallery.into_iter().filter(|m| m.disabled != Some(true) && m.url.is_some()).collect();
     media.sort_by_key(|m| m.position.unwrap_or(i64::MAX));
     let images = media.into_iter().filter_map(|m| real_image(m.url)).collect();
+    let price = p.price_range.and_then(RawPriceRange::into_price);
+    let labels = labels(&p.categories, price.as_ref());
+    let similar_uid = similar_uid(&p.categories);
+    let specs = specs(p.specifications);
 
     Ok(ProductDetails {
         id: p.id,
@@ -258,11 +285,54 @@ pub fn parse_details(json: &str) -> Result<ProductDetails, CoreError> {
         url_suffix: p.url_suffix.unwrap_or_else(|| ".html".into()),
         stock: stock(p.stock_status.as_deref()),
         only_x_left: p.only_x_left_in_stock,
-        price: p.price_range.and_then(RawPriceRange::into_price),
+        price,
         images,
         description: p.description.and_then(|d| d.html).map(|h| html_to_text(&h)).unwrap_or_default(),
         categories: p.categories.into_iter().filter_map(|c| c.name).collect(),
+        labels,
+        specs,
+        similar_uid,
     })
+}
+
+/// Мітки як на сайті, у його порядку: «Новинка», «Хіт», «Акція».
+/// «Акція» — категорія «Акційний» або знижка в ціні.
+fn labels(categories: &[RawCategory], price: Option<&Price>) -> Vec<String> {
+    let has = |id: i64| categories.iter().any(|c| c.id == Some(id));
+    let discount = price.is_some_and(|p| p.discount_percent > 0.0 || p.final_price < p.regular_price);
+    [(has(NEW_CATEGORY), "Новинка"), (has(HIT_CATEGORY), "Хіт"), (has(PROMO_CATEGORY) || discount, "Акція")]
+        .into_iter()
+        .filter(|(on, _)| *on)
+        .map(|(_, title)| title.to_string())
+        .collect()
+}
+
+/// Категорія для «Схожі товари»: найглибша змістовна; з однаково глибоких — з найменшою кількістю
+/// товарів (але не менше двох), щоб схожі були справді схожими.
+fn similar_uid(categories: &[RawCategory]) -> Option<String> {
+    categories
+        .iter()
+        .filter(|c| c.uid.as_deref().is_some_and(|u| !u.is_empty()))
+        .filter(|c| c.id.is_none_or(|id| !NOT_SIMILAR.contains(&id)))
+        .filter(|c| c.product_count.unwrap_or(0) >= 2)
+        .max_by(|a, b| {
+            a.level.unwrap_or(0).cmp(&b.level.unwrap_or(0)).then(b.product_count.cmp(&a.product_count))
+        })
+        .and_then(|c| c.uid.clone())
+}
+
+/// Характеристики без порожніх; «Product Name» сайт підписує англійською — як на сторінці товару.
+fn specs(raw: Vec<RawSpec>) -> Vec<Spec> {
+    raw.into_iter()
+        .filter_map(|s| {
+            let value = s.value?.trim().to_string();
+            let label = match s.code.as_deref() {
+                Some("name") => "Найменування товару".to_string(),
+                _ => s.label?.trim().to_string(),
+            };
+            (!label.is_empty() && !value.is_empty()).then_some(Spec { label, value })
+        })
+        .collect()
 }
 
 impl RawCategoryNode {
@@ -438,5 +508,96 @@ mod category_tests {
             Err(CoreError::GraphQl { .. })
         ));
         assert!(matches!(parse_categories("<html>"), Err(CoreError::BadJson { .. })));
+    }
+}
+
+#[cfg(test)]
+mod card_tests {
+    use super::*;
+    use serde_json::json;
+
+    fn product(categories: serde_json::Value, regular: f64, final_price: f64) -> String {
+        json!({"data": {"products": {"items": [{
+            "id": 30278, "external_id": "NV0038", "name": "Прилад нічного бачення Kon-Tiki (NV0038)",
+            "url_key": "nv", "stock_status": "IN_STOCK",
+            "price_range": {"minimum_price": {"regular_price": {"value": regular}, "final_price": {"value": final_price}}},
+            "categories": categories,
+            "specifications": [
+                {"code": "name", "label": "Product Name", "value": "Прилад нічного бачення Kon-Tiki (NV0038)"},
+                {"code": "brend", "label": "Виробник", "value": "Kon-Tiki"},
+                {"code": "pustoe", "label": "Порожнє", "value": " "},
+                {"code": "vozrastnaya_gruppa", "label": "Вікова група", "value": "5-7 років"}
+            ]
+        }]}}})
+        .to_string()
+    }
+
+    // Справжні категорії NV0038 з сайту (30.11.2026).
+    fn nv_categories() -> serde_json::Value {
+        json!([
+            {"id": 30, "uid": "MzA=", "name": "Іграшки", "level": 2, "product_count": 25675},
+            {"id": 90, "uid": "OTA=", "name": "Шпигунські набори", "level": 4, "product_count": 24},
+            {"id": 331, "uid": "MzMx", "name": "Набори професій", "level": 3, "product_count": 1},
+            {"id": 549, "uid": "NTQ5", "name": "Акційний", "level": 2, "product_count": 12242},
+            {"id": 710, "uid": "NzEw", "name": "Розпродаж", "level": 2, "product_count": 4993}
+        ])
+    }
+
+    #[test]
+    fn labels_like_on_site() {
+        let d = parse_details(&product(nv_categories(), 879.0, 539.0)).unwrap();
+        assert_eq!(d.labels, vec!["Акція"]);
+        let all = json!([{"id": 551}, {"id": 550}, {"id": 549}]);
+        assert_eq!(
+            parse_details(&product(all, 100.0, 100.0)).unwrap().labels,
+            vec!["Новинка", "Хіт", "Акція"]
+        );
+        // Знижка без категорії «Акційний» — теж акція; без знижки й категорій — без міток.
+        assert_eq!(parse_details(&product(json!([]), 100.0, 90.0)).unwrap().labels, vec!["Акція"]);
+        assert!(parse_details(&product(json!([]), 100.0, 100.0)).unwrap().labels.is_empty());
+    }
+
+    #[test]
+    fn labels_in_search_results() {
+        let list = parse_search(&product(json!([{"id": 551}, {"id": 550}]), 100.0, 100.0), "").unwrap();
+        assert_eq!(list[0].labels, vec!["Новинка", "Хіт"]);
+    }
+
+    #[test]
+    fn specs_without_empty_and_with_ukrainian_name() {
+        let d = parse_details(&product(nv_categories(), 879.0, 539.0)).unwrap();
+        assert_eq!(
+            d.specs.iter().map(|s| (s.label.as_str(), s.value.as_str())).collect::<Vec<_>>(),
+            vec![
+                ("Найменування товару", "Прилад нічного бачення Kon-Tiki (NV0038)"),
+                ("Виробник", "Kon-Tiki"),
+                ("Вікова група", "5-7 років"),
+            ]
+        );
+    }
+
+    #[test]
+    fn similar_is_deepest_meaningful_category() {
+        assert_eq!(
+            parse_details(&product(nv_categories(), 879.0, 539.0)).unwrap().similar_uid.as_deref(),
+            Some("OTA=")
+        );
+        // З однаково глибоких — найменша (від двох товарів): «Адвент-календарі», а не «Конструктори класичні».
+        let lego = json!([
+            {"id": 234, "uid": "MjM0", "level": 3, "product_count": 1982},
+            {"id": 564, "uid": "NTY0", "level": 3, "product_count": 24},
+            {"id": 550, "uid": "NTUw", "level": 2, "product_count": 287}
+        ]);
+        assert_eq!(parse_details(&product(lego, 1.0, 1.0)).unwrap().similar_uid.as_deref(), Some("NTY0"));
+        // Лише мітки й увесь каталог — схожих немає.
+        let only = json!([{"id": 30, "uid": "MzA=", "level": 2, "product_count": 25675}, {"id": 549, "uid": "NTQ5", "level": 2, "product_count": 9}]);
+        assert_eq!(parse_details(&product(only, 1.0, 1.0)).unwrap().similar_uid, None);
+    }
+
+    #[test]
+    fn old_answer_without_new_fields_still_parses() {
+        let d = parse_details(&product(json!([{"name": "Ляльки"}]), 1.0, 1.0)).unwrap();
+        assert_eq!(d.categories, vec!["Ляльки"]);
+        assert_eq!(d.similar_uid, None);
     }
 }

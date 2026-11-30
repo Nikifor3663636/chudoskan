@@ -201,6 +201,11 @@ class ChudoRepository(private val client: SiteClient, private val prefs: Prefs, 
 
     suspend fun details(urlKey: String): ProductDetails = detailsLoaded(urlKey).value
 
+    /** «Схожі товари»: та сама категорія сайту ([ProductDetails.similarUid]), без самого товару. */
+    suspend fun similar(p: ProductDetails): List<ProductSummary> = p.similarUid?.let { uid ->
+        similarOf(Core.parseSearch(client.graphql(Core.buildCategoryProductsBody(uid, SIMILAR_LIMIT + 1)), ""), p.id)
+    }.orEmpty()
+
     /** Картка товару; немає мережі — збережена картка, якщо товар уже відкривали. */
     suspend fun detailsLoaded(urlKey: String): Loaded<ProductDetails> = try {
         val body = client.graphql(Core.buildDetailsBody(urlKey))
