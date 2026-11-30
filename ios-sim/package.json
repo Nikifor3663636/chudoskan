@@ -1,0 +1,15 @@
+{
+  "name": "chudoskan-ios-sim",
+  "private": true,
+  "type": "module",
+  "description": "Веб-версія в WebKit (рушій Safari) з профілем iPhone через Playwright.",
+  "scripts": {
+    "setup": "playwright install webkit",
+    "open": "node open.js",
+    "shot": "node open.js --shot"
+  },
+  "engines": { "node": ">=22" },
+  "dependencies": {
+    "playwright": "1.65.1"
+  }
+}

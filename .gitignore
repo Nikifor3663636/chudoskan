@@ -41,3 +41,7 @@ supabase/.temp/
 supabase/.branches/
 
 scripts/node_modules/
+
+# Playwright WebKit з профілем iPhone.
+ios-sim/node_modules/
+ios-sim/shots/
