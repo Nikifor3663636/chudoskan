@@ -33,3 +33,10 @@ test('текст не дрібніший за 13 px у шарі M3 (власни
   assert.ok(sizes.length > 10);
   assert.ok(Math.min(...sizes) >= 13, `найменший розмір ${Math.min(...sizes)} px`);
 });
+
+test('компоненти M3: перемикач 52×32, діалог з кутом 28 px, налаштування 72 px', () => {
+  assert.match(m3, /input\[type="checkbox"\]\[role="switch"\] \{ appearance: none;[^}]*width: 52px; height: 32px;/);
+  assert.match(m3, /\[role="switch"\]:checked \{ background: var\(--accent\);/);
+  assert.match(m3, /\.m3-dialog \{[^}]*border-radius: 28px;/);
+  assert.match(m3, /\.m3-setting \{[^}]*min-height: 72px;/);
+});
