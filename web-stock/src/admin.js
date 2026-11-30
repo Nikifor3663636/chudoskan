@@ -1,3 +1,5 @@
+import { outcomeText, securityTitle } from './security.js';
+
 const by = (key, label, get = row => row[key]) => ({ key, label, get });
 /** Колонка, якої немає в таблиці бази: значення додає enrichRows. */
 const extra = (key, label, get) => ({ ...by(key, label, get), virtual: true });
@@ -62,9 +64,13 @@ export const adminSections = {
       by('requested_at', 'Подано'), by('request_ip', 'IP запиту'), by('last_ip', 'IP останнього входу'), by('seen_at', 'Останній вхід')],
   },
   security: {
-    title: 'Події безпеки', table: 'security_events', search: 'action', order: 'id', descending: true,
-    columns: [by('at', 'Час'), by('by_uid', 'Обліковий запис'), by('action', 'Подія'), by('target', 'Запис'),
-      by('shop_id', 'Магазин'), by('ip', 'IP'), by('outcome', 'Результат')],
+    title: 'Події безпеки', sub: 'Входи, реєстрації, зміни доступу — записує сама база', placeholder: 'Код події, напр. session',
+    table: 'security_events', search: 'action', order: 'id', descending: true,
+    columns: [by('at', 'Час'), extra('who', 'Хто', row => row.who ?? row.by_uid), by('action', 'Подія', row => securityTitle(row.action)),
+      extra('whom', 'Кого / що', row => row.whom ?? row.target), by('shop_id', 'Магазин', row => row.shop ?? row.shop_id),
+      by('ip', 'IP'), by('outcome', 'Результат', row => outcomeText(row.outcome))],
+    fields: ['by_uid', 'target'],
+    shopField: 'shop_id',
   },
   audit: {
     title: 'Журнал дій', sub: 'Хто й що змінив в адмінці та застосунку', placeholder: 'Код дії, напр. approve', table: 'admin_log', search: 'action', order: 'id', descending: true,
@@ -196,6 +202,7 @@ export const AUDIT_TITLES = {
   pairPc: 'Підключено комп’ютер', devicePair: 'Підключено комп’ютер', unpairPc: 'Відключено комп’ютер',
   linkStore: 'Прив’язано склад 1С', printerRename: 'Перейменовано принтер', printerDelete: 'Видалено принтер', actAs: 'Адмін мережі працював у магазині', jobTitle: 'Змінено посаду',
   stockImport: 'Завантажено залишки', 'staff.permission': 'Змінено право', 'staff.access': 'Змінено доступ',
+  'device.required': 'Лише з прив’язаного телефону', 'device.policy': 'Прив’язка телефонів для мережі', 'device.exempt': 'Виняток для браузера',
 };
 
 export const auditTitle = action => AUDIT_TITLES[action] ?? action ?? '';
@@ -206,7 +213,9 @@ const PERMISSION_LABELS = Object.fromEntries(PERMISSIONS);
 export function detailsText(details) {
   if (details == null) return '';
   if (typeof details !== 'object') return String(details);
-  if (typeof details.text === 'string') return details.text;
+  if (typeof details.text === 'string' && !('on' in details)) return details.text;
+  if ('enforce_all' in details) return details.enforce_all ? 'увімкнено для всієї мережі' : 'вимкнено для мережі';
+  if ('on' in details && !('perm' in details)) return (details.on ? 'увімкнено' : 'вимкнено') + (details.text ? ` · ${details.text}` : '');
   if ('perm' in details) {
     const state = details.allowed == null ? 'як у посади' : details.allowed ? 'дозволено' : 'заборонено';
     return `${PERMISSION_LABELS[details.perm] ?? details.perm}: ${state}`;
@@ -239,7 +248,7 @@ export function stockStale(updatedAt, now = Date.now(), days = 2) {
 }
 
 export function canViewSection(key, account) {
-  if (['audit', 'security', 'deviceAccess'].includes(key)) return account.superAdmin;
+  if (['audit', 'security', 'deviceAccess', 'online'].includes(key)) return account.superAdmin;
   if (key === 'history' || ['stock', 'new', 'promo'].includes(key)) return account.canImport;
   if (['staff', 'printers', 'devices', 'passwords', 'overview'].includes(key)) return account.superAdmin || account.shopAdmin;
   return account.canImport || account.shopAdmin;
@@ -373,7 +382,7 @@ export async function enrichRows(client, key, rows, now = Date.now()) {
     const byUid = new Map(seen.map(item => [item.uid, item.seen_at]));
     return rows.map(row => ({ ...row, seen: byUid.get(row.uid) ?? null }));
   }
-  if (key === 'audit' && rows.length) {
+  if ((key === 'audit' || key === 'security') && rows.length) {
     // Імена й магазини — додаткове: не вдалося, то коди (uid, id магазину), як раніше.
     const uids = [...new Set(rows.flatMap(row => [row.by_uid, row.target]).filter(Boolean))];
     const shopIds = [...new Set(rows.map(row => row.shop_id).filter(Boolean))];

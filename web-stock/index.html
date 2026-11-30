@@ -500,6 +500,25 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     .toast { position: fixed; left: 50%; bottom: 24px; z-index: 50; transform: translateX(-50%); max-width: min(560px, calc(100% - 32px)); padding: 14px 20px; border-radius: var(--radius-field); background: #2B2E33; color: #F2F3F5; font-size: 15px; box-shadow: var(--elev-3); }
     .toast.error { background: #5C1714; }
 
+    /* «Онлайн і прив’язка»: стан прив’язки, живий список. */
+    .policy-card.on { box-shadow: inset 4px 0 0 var(--ok), var(--elev-1); }
+    .policy-state { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 6px; color: var(--muted); font-size: 15px; }
+    .stats .warn-stat { background: var(--warn-bg); }
+    .stats .warn-stat b { color: var(--warn); }
+    .stats .stat-link { display: grid; justify-items: start; gap: 0; min-height: 0; padding: 16px; border: 0; border-radius: var(--radius-control); background: var(--surface); text-align: left; font-weight: 400; color: inherit; }
+    .stats .stat-link b { font-size: 28px; font-weight: 400; }
+    .stats .stat-link span { color: var(--muted); font-size: 14px; }
+    .stats .stat-link:hover { box-shadow: var(--elev-1); }
+    .live-tick { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--subtle); }
+    .dot.err { background: var(--err); }
+    .dot.off { background: var(--strong); }
+    .dot.pulse { animation: live-pulse 2s ease-in-out infinite; }
+    @keyframes live-pulse { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--ok) 25%, transparent); } }
+    .seen { display: inline-flex; align-items: center; white-space: nowrap; color: var(--muted); }
+    .seen.on { color: var(--ok); font-weight: 500; }
+    tr.muted-row td { opacity: .6; }
+    @media (prefers-reduced-motion: reduce) { .dot.pulse { animation: none; } }
+
     /* Вхід: бренд-панель + форма; помилки біля поля. */
     main:has(.login-shell) { max-width: 980px; display: block; }
     .login-shell { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 440px); width: 100%; min-width: 0; margin-block-start: clamp(8px, 6vh, 64px); border-radius: var(--radius-card); overflow: hidden; box-shadow: var(--elev-2); background: var(--card); }

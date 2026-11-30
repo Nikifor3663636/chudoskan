@@ -872,5 +872,69 @@ select ok((select count(*) from admin_log where shop_id = '22') > 0, 'з доз�
 select is((select count(*)::int from admin_log where shop_id = '62'), 0, 'чужого магазину — ні');
 select ok(not has_function_privilege('anon', 'public.my_permissions()', 'execute'), 'анонім — без прав');
 
+-- ===================== Контроль безпеки з вебадмінки (20261130100000_security_control) =====================
+reset role;
+select set_config('request.headers', '{}', true);
+delete from app.device_required;
+delete from app.device_exempt;
+update app.device_policy set enforce_all = false;
+
+select tests.login('emp22');
+select is((select count(*)::int from security_live()), 0, 'співробітник не бачить «Онлайн»');
+select is((select count(*)::int from security_policy()), 0, 'співробітник не бачить стан прив''язки');
+select ok(tests.no($$select set_device_required('emp62', true)$$), 'співробітник не вмикає прив''язку');
+select tests.login('adm22');
+select is((select count(*)::int from security_live()), 0, 'адмін магазину не бачить «Онлайн»');
+select ok(tests.no($$select set_device_policy(true)$$), 'адмін магазину не вмикає прив''язку для мережі');
+select ok(tests.no($$select set_device_exempt('adm22', true, 'сам собі')$$), 'адмін магазину не дає собі виняток');
+
+select tests.login('sup');
+select ok((select count(*) from security_live()) >= 5, 'адмін мережі бачить усіх співробітників');
+select is((select count(*)::int from security_live() where uid = 'emp22' and bound is not null), 1, 'по кожному — чи є прив''язаний телефон');
+select is((select required from security_live() where uid = 'emp62'), false, 'прив''язка ще не обов''язкова');
+select set_device_required('emp62', true);
+select is((select required from security_live() where uid = 'emp62'), true, 'обов''язкова для однієї людини');
+select is((select count(*)::int from admin_log where action = 'device.required' and target = 'emp62'), 1, 'зміна — у журналі');
+select ok(tests.no($$select set_device_required('sup', true)$$), 'собі з браузера — не можна (самоблокування)');
+
+select set_device_policy(true);
+select is((select enforce_all from security_policy()), true, 'прив''язка для всієї мережі ввімкнена');
+select is((select me_exempt from security_policy()), true, 'хто вмикав з браузера — у винятках автоматично');
+select is(app.firebase_ok(), true, 'адмін мережі з браузера не втратив доступ');
+select ok(tests.no($$select set_device_exempt('sup', false)$$), 'зняти виняток із себе з браузера — не можна');
+select set_device_exempt('adm22', true, 'Працює з ПК');
+select is((select exempt from security_live() where uid = 'adm22'), true, 'виняток для адміна магазину');
+
+select tests.login('emp62');
+select is(app.firebase_ok(), false, 'без телефону — без доступу, коли прив''язка обов''язкова');
+select tests.login('adm22');
+select is(app.firebase_ok(), true, 'виняток пускає з браузера');
+select tests.login('adm62');
+select is(app.firebase_ok(), false, 'адмін магазину без винятку з браузера — ні');
+
+select tests.login('sup');
+select set_device_policy(false);
+select is((select enforce_all from security_policy()), false, 'прив''язку для мережі вимкнено');
+select is((select count(*)::int from admin_log where action = 'device.policy'), 2, 'обидва перемикання — у журналі');
+select tests.login('adm62');
+select is(app.firebase_ok(), true, 'після вимкнення — знову можна з браузера');
+
+-- Вхід у вебадмінку.
+select tests.login('sup');
+select is(note_web_login('Chrome 131, Windows'), true, 'вхід у вебадмінку записано');
+select is(note_web_login('Chrome 131, Windows'), false, 'повторний за 10 хв не засмічує журнал');
+select is((select device from security_events where action = 'session.web' and by_uid = 'sup' order by id desc limit 1),
+  'Браузер: Chrome 131, Windows', 'назва браузера позначена як слова клієнта');
+select ok((select web_seen_at from security_live() where uid = 'sup') is not null, '«Онлайн» показує вхід з браузера');
+select tests.login('new22');
+select is(note_web_login('x'), false, 'непідтверджений не пише входи');
+
+select tests.anon();
+select ok(not has_function_privilege('anon', 'public.security_live()', 'execute'), 'анонім — без «Онлайн»');
+select ok(not has_function_privilege('anon', 'public.set_device_policy(boolean)', 'execute'), 'анонім — без перемикача');
+reset role;
+delete from app.device_required;
+delete from app.device_exempt;
+
 select * from finish();
 rollback;
