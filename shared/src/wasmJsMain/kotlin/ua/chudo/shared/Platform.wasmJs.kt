@@ -2,6 +2,10 @@ package ua.chudo.shared
 
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.onFocusChanged
+import kotlinx.coroutines.launch
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -215,10 +219,21 @@ private external fun jsOnPopState(onPop: () -> Unit)
 @JsFun("() => history.pushState({ chudo: 1 }, '')")
 private external fun jsPushGuard()
 
+@JsFun("() => history.back()")
+private external fun jsHistoryBack()
+
+@JsFun("() => Date.now()")
+private external fun jsNow(): Double
+
+@JsFun("(ms, fn) => setTimeout(() => fn(), ms)")
+private external fun jsLater(ms: Int, fn: () -> Unit)
+
 /** Запис в історії браузера, який «з'їдає» «Назад», поки в застосунку є куди повертатися. */
 private var guardArmed = false
 private var popHandler: (() -> Unit)? = null
 private var popInstalled = false
+/** Коли браузер востаннє повертав назад (кнопкою чи своїм жестом) — щоб наш жест не повернув удруге. */
+private var lastPopAt = 0.0
 
 @Composable
 actual fun SystemBack(depth: Int, canGoBack: () -> Boolean, onBack: () -> Unit) {
@@ -227,16 +242,18 @@ actual fun SystemBack(depth: Int, canGoBack: () -> Boolean, onBack: () -> Unit) 
     androidx.compose.runtime.DisposableEffect(Unit) {
         if (!popInstalled) {
             popInstalled = true
-            jsOnPopState { popHandler?.invoke() }
+            jsOnPopState { lastPopAt = jsNow(); popHandler?.invoke() }
         }
-        popHandler = {
+        val mine: () -> Unit = {
             guardArmed = false
             if (can()) {
                 back()
                 if (can()) { jsPushGuard(); guardArmed = true }
             }
         }
-        onDispose { popHandler = null }
+        popHandler = mine
+        // Новий екран міг уже поставити свій обробник — не стираємо його.
+        onDispose { if (popHandler === mine) popHandler = null }
     }
     androidx.compose.runtime.LaunchedEffect(depth) {
         if (depth > 1 && !guardArmed) { jsPushGuard(); guardArmed = true }
@@ -246,7 +263,23 @@ actual fun SystemBack(depth: Int, canGoBack: () -> Boolean, onBack: () -> Unit) 
 @JsFun("() => navigator.standalone === true || (!!window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)")
 private external fun jsStandalone(): Boolean
 
-actual val edgeSwipeBack: Boolean = runCatching { jsStandalone() }.getOrDefault(false)
+@JsFun("() => !!(globalThis.chudoKeyboard && globalThis.chudoKeyboard.ios)")
+private external fun jsIos(): Boolean
+
+private val standalone: Boolean = runCatching { jsStandalone() }.getOrDefault(false)
+private val ios: Boolean = runCatching { jsIos() }.getOrDefault(false)
+
+/** iPhone: на екрані «Додому» й у браузерах Telegram / Viber свого жесту немає; Android має системний. */
+actual val edgeSwipeBack: Boolean = standalone || ios
+
+actual fun gestureBack(onBack: () -> Unit) {
+    val go = { if (guardArmed) jsHistoryBack() else onBack() }
+    if (standalone) return go()
+    // Safari й Chrome мають свій жест від краю: якщо він уже повернув назад — удруге не повертаємо.
+    // Його «Назад» приходить, коли закінчується анімація (до ~0,5 с після того, як палець відпустили).
+    val since = jsNow() - 1000.0
+    jsLater(600) { if (lastPopAt < since) go() }
+}
 
 @JsFun("(id, x, y, w, h) => { const k = globalThis.chudoKeyboard; if (k) k.targets.set(id, [x, y, w, h]); }")
 private external fun jsKeyboardTargetSet(id: Int, x: Float, y: Float, w: Float, h: Float)
@@ -266,4 +299,80 @@ actual fun Modifier.keyboardTarget(): Modifier = composed {
         if (r.width > 0f && r.height > 0f) jsKeyboardTargetSet(id, r.left / density, r.top / density, r.width / density, r.height / density)
         else jsKeyboardTargetRemove(id)
     }
+}
+
+// ---------- Справжні HTML-поля на iPhone (keyboard.js → chudoKeyboard.native*) ----------
+
+@JsFun("(id, onValue, onFocus, onEnter) => globalThis.chudoKeyboard.nativeCreate(id, onValue, onFocus, onEnter)")
+private external fun jsNativeCreate(id: Int, onValue: (String) -> Unit, onFocus: (Boolean) -> Unit, onEnter: () -> Unit)
+
+@JsFun("(id, value, kind, enabled, hint, color, caret) => globalThis.chudoKeyboard.nativeSet(id, value, kind, enabled, hint, color, caret)")
+private external fun jsNativeSet(id: Int, value: String, kind: Int, enabled: Boolean, hint: String, color: String, caret: String)
+
+@JsFun("(id, x, y, w, h) => globalThis.chudoKeyboard.nativePlace(id, x, y, w, h)")
+private external fun jsNativePlace(id: Int, x: Float, y: Float, w: Float, h: Float)
+
+@JsFun("(id) => globalThis.chudoKeyboard.nativeFocus(id)")
+private external fun jsNativeFocus(id: Int)
+
+@JsFun("(id) => globalThis.chudoKeyboard.nativeRemove(id)")
+private external fun jsNativeRemove(id: Int)
+
+@JsFun("() => !!(globalThis.chudoKeyboard && globalThis.chudoKeyboard.nativeCreate)")
+private external fun jsNativeReady(): Boolean
+
+actual val nativeTextInputs: Boolean = ios && runCatching { jsNativeReady() }.getOrDefault(false)
+
+private var nextNativeInput = 0
+
+private fun androidx.compose.ui.graphics.Color.css(): String =
+    "rgba(${(red * 255).toInt()},${(green * 255).toInt()},${(blue * 255).toInt()},$alpha)"
+
+actual fun Modifier.nativeTextInput(
+    value: String,
+    kind: NativeInputKind,
+    enabled: Boolean,
+    imeAction: androidx.compose.ui.text.input.ImeAction,
+    textColor: Color,
+    caretColor: Color,
+    onValue: (String) -> Unit,
+    onFocus: (Boolean) -> Unit,
+    onIme: () -> Unit,
+): Modifier = if (!nativeTextInputs) this else composed {
+    val id = remember { nextNativeInput++ }
+    val density = androidx.compose.ui.platform.LocalDensity.current.density
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val valueCb by androidx.compose.runtime.rememberUpdatedState(onValue)
+    val focusCb by androidx.compose.runtime.rememberUpdatedState(onFocus)
+    val imeCb by androidx.compose.runtime.rememberUpdatedState(onIme)
+    androidx.compose.runtime.DisposableEffect(id) {
+        jsNativeCreate(id, { valueCb(it) }, { focusCb(it) }, { imeCb() })
+        onDispose { jsNativeRemove(id) }
+    }
+    val hint = when (imeAction) {
+        androidx.compose.ui.text.input.ImeAction.Next -> "next"
+        androidx.compose.ui.text.input.ImeAction.Done -> "done"
+        androidx.compose.ui.text.input.ImeAction.Go -> "go"
+        androidx.compose.ui.text.input.ImeAction.Search -> "search"
+        androidx.compose.ui.text.input.ImeAction.Send -> "send"
+        else -> ""
+    }
+    androidx.compose.runtime.SideEffect { jsNativeSet(id, value, kind.ordinal, enabled, hint, textColor.css(), caretColor.css()) }
+    this
+        .onGloballyPositioned { c ->
+            val r = c.boundsInWindow()
+            jsNativePlace(id, r.left / density, r.top / density, r.width / density, r.height / density)
+        }
+        // FocusRequester.requestFocus() («Далі» з поля телефону) — у справжнє поле; фокус Compose одразу відпускаємо,
+        // щоб наступний запит знову спрацював.
+        .onFocusChanged { s ->
+            if (s.isFocused) {
+                jsNativeFocus(id)
+                scope.launch { focusManager.clearFocus() }
+            }
+        }
+        .focusable()
+        // Саме поле Compose фокуса не бере: інакше воно відкриє свій прихований textarea.
+        .focusProperties { canFocus = false }
 }

@@ -4,6 +4,8 @@
 // Тож у мить дотику до поля (місця полів повідомляє застосунок — Modifier.keyboardTarget) фокус іде
 // в невидиме поле-«запал»: клавіатура відкривається, а за кадр Compose забирає фокус собі — клавіатура
 // лишається. Дотик повз поля нічого не робить. Лише iPhone / iPad.
+// Поля входу й анкети надійніше: це справжні <input> поверх Compose (nativeCreate… нижче) —
+// клавіатура відкривається в будь-якому браузері iPhone, бо дотик іде просто в поле.
 (function () {
   const k = (globalThis.chudoKeyboard = globalThis.chudoKeyboard || { targets: new Map() });
   const ua = navigator.userAgent || "";
@@ -45,9 +47,82 @@
 
   k.hit = hit;
 
+  // ---- Справжні HTML-поля поверх полів Compose (вхід, анкета) — Modifier.nativeTextInput. ----
+  // Дотик потрапляє в справжній <input>, і будь-який браузер iPhone відкриває клавіатуру сам.
+  // Текст показує це поле (шрифт той самий), поле Compose під ним малює рамку й підказку.
+  const natives = new Map();
+  const KINDS = [
+    { type: "text", mode: "text", auto: "on", cap: "sentences" },               // TEXT
+    { type: "tel", mode: "tel", auto: "username", cap: "off" },                 // PHONE (логін — номер телефону)
+    { type: "password", mode: "text", auto: "current-password", cap: "off" },   // PASSWORD
+    { type: "text", mode: "text", auto: "current-password", cap: "off" },       // PASSWORD_VISIBLE
+  ];
+
+  k.nativeCreate = (id, onValue, onFocus, onEnter) => {
+    const el = document.createElement("input");
+    el.className = "chudo-input";
+    el.setAttribute("autocorrect", "off");
+    el.spellcheck = false;
+    el.style.display = "none";
+    el.addEventListener("input", () => onValue(el.value));
+    el.addEventListener("focus", () => onFocus(true));
+    el.addEventListener("blur", () => onFocus(false));
+    el.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); onEnter(); }
+    });
+    document.body.appendChild(el);
+    natives.set(id, el);
+  };
+
+  k.nativeSet = (id, value, kind, enabled, hint, color, caret) => {
+    const el = natives.get(id);
+    if (!el) return;
+    const kd = KINDS[kind] || KINDS[0];
+    if (el.type !== kd.type) el.type = kd.type;
+    el.inputMode = kd.mode;
+    el.autocomplete = kd.auto;
+    el.setAttribute("autocapitalize", kd.cap);
+    if (hint) el.setAttribute("enterkeyhint", hint); else el.removeAttribute("enterkeyhint");
+    el.disabled = !enabled;
+    el.style.color = color;
+    el.style.webkitTextFillColor = color;
+    el.style.caretColor = caret;
+    // Не чіпаємо значення, якщо воно те саме: інакше курсор стрибає в кінець посеред введення.
+    if (el.value !== value) el.value = value;
+  };
+
+  k.nativePlace = (id, x, y, w, h) => {
+    const el = natives.get(id);
+    if (!el) return;
+    if (!(w > 0 && h > 0)) { el.style.display = "none"; return; }
+    const app = document.getElementById("app");
+    const box = app ? app.getBoundingClientRect() : { left: 0, top: 0 };
+    // Рамка поля — 56 dp, а рядок тексту ~24: розтягуємо справжнє поле на всю рамку, щоб дотик
+    // біля краю рамки теж влучав у нього (текст у <input> і так по центру).
+    const extra = Math.max(0, (52 - h) / 2);
+    el.style.display = "block";
+    el.style.left = (box.left + x) + "px";
+    el.style.top = (box.top + y - extra) + "px";
+    el.style.width = w + "px";
+    el.style.height = (h + 2 * extra) + "px";
+  };
+
+  k.nativeFocus = (id) => {
+    const el = natives.get(id);
+    if (!el || document.activeElement === el) return;
+    try { el.focus({ preventScroll: true }); } catch (_) { el.focus(); }
+  };
+
+  k.nativeRemove = (id) => {
+    const el = natives.get(id);
+    natives.delete(id);
+    if (el) el.remove();
+  };
+
   document.addEventListener("touchend", (e) => {
     const t = e.changedTouches && e.changedTouches[0];
     if (!t || editing()) return; // клавіатура вже відкрита — Compose сам переведе фокус
+    if (e.target && e.target.classList && e.target.classList.contains("chudo-input")) return; // справжнє поле — iOS сам
     const app = document.getElementById("app");
     const box = app ? app.getBoundingClientRect() : { left: 0, top: 0 };
     if (!hit(t.clientX - box.left, t.clientY - box.top)) return;

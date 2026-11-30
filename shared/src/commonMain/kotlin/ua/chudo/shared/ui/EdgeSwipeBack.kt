@@ -13,7 +13,7 @@ import kotlin.math.abs
 
 /**
  * Жест «Назад», як в iPhone: провести пальцем від лівого краю екрана вправо.
- * Лише там, де в застосунку немає свого жесту (веб на екрані «Додому» — [ua.chudo.shared.edgeSwipeBack]).
+ * Лише веб на iPhone ([ua.chudo.shared.edgeSwipeBack]): «Назад» іде через історію браузера ([ua.chudo.shared.gestureBack]).
  * Дотики не перехоплює: кнопки й списки біля краю працюють як раніше.
  */
 fun Modifier.edgeSwipeBack(onBack: () -> Unit): Modifier =
@@ -34,7 +34,7 @@ fun Modifier.edgeSwipeBack(onBack: () -> Unit): Modifier =
                     dy = change.position.y - down.position.y
                     if (!change.pressed) break
                 }
-                if (dx > trigger && abs(dy) < dx / 2) back()
+                if (dx > trigger && abs(dy) < dx / 2) ua.chudo.shared.gestureBack(back)
             }
         }
     }

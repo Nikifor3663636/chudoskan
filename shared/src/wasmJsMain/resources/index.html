@@ -27,6 +27,14 @@
     /* Застосунок — лише в безпечній зоні: нижня панель не ховається під полоску «Додому», шапка — під виріз. */
     #app { position: fixed; top: env(safe-area-inset-top); right: env(safe-area-inset-right);
       bottom: env(safe-area-inset-bottom); left: env(safe-area-inset-left); }
+    /* Справжні поля вводу на iPhone (keyboard.js, Modifier.nativeTextInput): прозорі, поверх поля Compose,
+       шрифт той самий, що в застосунку; 16px — інакше Safari наближає сторінку при фокусі. */
+    @font-face { font-family: "IBM Plex Sans"; font-weight: 400;
+      src: url("composeResources/ua.chudo.shared.res/font/ibm_plex_sans_400.ttf") format("truetype"); }
+    .chudo-input { position: fixed; z-index: 10; box-sizing: border-box; margin: 0; padding: 0; border: 0; border-radius: 0;
+      outline: none; background: transparent; -webkit-appearance: none; appearance: none;
+      font: 16px/normal "IBM Plex Sans", -apple-system, system-ui, sans-serif; }
+    .chudo-input:-webkit-autofill { -webkit-box-shadow: 0 0 0 1000px transparent inset; transition: background-color 99999s; }
     #loading { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center;
       font: 16px/1.5 -apple-system, system-ui, sans-serif; gap: 16px; padding: 24px; text-align: center; background: inherit; }
     #loading img { width: 96px; height: 96px; border-radius: 22px; }

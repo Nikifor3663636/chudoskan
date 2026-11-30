@@ -56,8 +56,17 @@ expect fun setMaxBrightness(on: Boolean)
 @Composable
 expect fun SystemBack(depth: Int, canGoBack: () -> Boolean, onBack: () -> Unit)
 
-/** Жест «Назад» від лівого краю екрана — для застосунку на екрані «Додому» iPhone, де свого жесту немає. */
+/**
+ * Жест «Назад» від лівого краю екрана — веб на iPhone: застосунок на екрані «Додому» й браузери
+ * всередині Telegram / Viber, де свого жесту немає (у Safari й Chrome теж, без подвійного «Назад»).
+ */
 expect val edgeSwipeBack: Boolean
+
+/**
+ * Жест «Назад» спрацював: у браузері — через історію (як кнопка «Назад»), щоб кроки не збилися,
+ * і лише якщо браузер щойно сам не повернув назад своїм жестом; деінде — одразу [onBack].
+ */
+expect fun gestureBack(onBack: () -> Unit)
 
 /**
  * Поле вводу, для якого на iPhone у браузері клавіатура має відкриватися з першого дотику.
@@ -66,3 +75,29 @@ expect val edgeSwipeBack: Boolean
  * На Android і в iOS-застосунку нічого не змінює.
  */
 expect fun Modifier.keyboardTarget(): Modifier
+
+/** Яке справжнє HTML-поле ставити поверх поля Compose ([nativeTextInput]). */
+enum class NativeInputKind { TEXT, PHONE, PASSWORD, PASSWORD_VISIBLE }
+
+/**
+ * iPhone / iPad у будь-якому браузері: поля входу й анкети — справжні HTML-поля поверх полів Compose.
+ * Дотик потрапляє в справжнє поле, і iOS відкриває клавіатуру сама, без обхідних шляхів.
+ */
+expect val nativeTextInputs: Boolean
+
+/**
+ * Справжнє HTML-поле на місці цього елемента (лише коли [nativeTextInputs]; інакше нічого не змінює).
+ * [value] — що показати в полі; [onValue] — що ввели; [onFocus] — поле у фокусі чи ні;
+ * [onIme] — Enter («Далі» / «Готово»). Запит фокуса Compose (FocusRequester) переходить у справжнє поле.
+ */
+expect fun Modifier.nativeTextInput(
+    value: String,
+    kind: NativeInputKind,
+    enabled: Boolean,
+    imeAction: androidx.compose.ui.text.input.ImeAction,
+    textColor: androidx.compose.ui.graphics.Color,
+    caretColor: androidx.compose.ui.graphics.Color,
+    onValue: (String) -> Unit,
+    onFocus: (Boolean) -> Unit,
+    onIme: () -> Unit,
+): Modifier

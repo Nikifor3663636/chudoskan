@@ -1,6 +1,10 @@
 package ua.chudo.shared.ui
 
 import ua.chudo.shared.keyboardTarget
+import ua.chudo.shared.NativeInputKind
+import ua.chudo.shared.nativeTextInput
+import ua.chudo.shared.nativeTextInputs
+import ua.chudo.shared.SystemBack
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -109,7 +113,10 @@ fun AuthNavPage(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val m = Mine.colors
-    Column(Modifier.fillMaxSize().background(m.card).safeDrawingPadding().imePadding()) {
+    // «Назад» браузера й жест від лівого краю — як стрілка в шапці (а не геть із сайту).
+    var left by remember { mutableStateOf(false) }
+    SystemBack(depth = 2, canGoBack = { !left }, onBack = { left = true; onBack() })
+    Column(Modifier.fillMaxSize().background(m.card).safeDrawingPadding().imePadding().edgeSwipeBack(onBack)) {
         Row(
             Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically,
@@ -195,10 +202,12 @@ fun AuthTextInput(
         leading?.let { Icon(painterResource(it), null, Modifier.size(18.dp), tint = m.textTertiary) }
         BasicTextField(
             value = value, onValueChange = onChange, enabled = enabled, singleLine = true,
-            textStyle = TextStyle(fontSize = 16.sp, color = m.text),
+            textStyle = TextStyle(fontSize = 16.sp, color = fieldText(m.text)),
             cursorBrush = SolidColor(m.info),
             keyboardOptions = KeyboardOptions(keyboardType = keyboard),
-            modifier = Modifier.weight(1f).keyboardTarget().onFocusChanged { focused = it.isFocused },
+            modifier = Modifier.weight(1f)
+                .authInput(value, NativeInputKind.TEXT, enabled, ImeAction.Default, onChange, { focused = it })
+                .onFocusChanged { if (!nativeTextInputs) focused = it.isFocused },
             decorationBox = { inner ->
                 if (value.isEmpty() && placeholder.isNotEmpty()) Text(placeholder, fontSize = 16.sp, color = m.textTertiary)
                 inner()
@@ -225,18 +234,46 @@ fun MinePhoneField(
             value = digits,
             onValueChange = { onChange(phoneDigits(it)) },
             enabled = enabled, singleLine = true,
-            textStyle = TextStyle(fontSize = 16.sp, color = m.text),
+            textStyle = TextStyle(fontSize = 16.sp, color = fieldText(m.text)),
             cursorBrush = SolidColor(m.info),
             visualTransformation = PhoneMask,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = imeAction),
             keyboardActions = KeyboardActions(onAny = { onIme() }),
-            modifier = Modifier.weight(1f).keyboardTarget().onFocusChanged { focused = it.isFocused },
+            modifier = Modifier.weight(1f)
+                .authInput(spacedPhone(digits), NativeInputKind.PHONE, enabled, imeAction, { onChange(phoneDigits(it)) }, { focused = it }, onIme)
+                .onFocusChanged { if (!nativeTextInputs) focused = it.isFocused },
             decorationBox = { inner ->
                 if (digits.isEmpty()) Text("XX XXX XX XX", fontSize = 16.sp, color = m.textTertiary)
                 inner()
             },
         )
     }
+}
+
+/** 9 цифр після +380 з пробілами, як [PhoneMask]: «671234567» → «67 123 45 67». */
+internal fun spacedPhone(digits: String): String =
+    buildString { digits.forEachIndexed { i, c -> if (i == 2 || i == 5 || i == 7) append(' '); append(c) } }
+
+/** iPhone у браузері: текст показує справжнє HTML-поле зверху, поле Compose малює лише рамку й підказку. */
+private fun fieldText(color: Color): Color = if (nativeTextInputs) Color.Transparent else color
+
+/**
+ * Поле входу: на iPhone у браузері — справжнє HTML-поле поверх (клавіатура з першого дотику в будь-якому
+ * браузері), деінде — звичайне поле Compose ([keyboardTarget] нічого не змінює поза вебом).
+ */
+@Composable
+private fun Modifier.authInput(
+    shown: String,
+    kind: NativeInputKind,
+    enabled: Boolean,
+    imeAction: ImeAction,
+    onValue: (String) -> Unit,
+    onFocus: (Boolean) -> Unit,
+    onIme: () -> Unit = {},
+): Modifier {
+    if (!nativeTextInputs) return keyboardTarget()
+    val m = Mine.colors
+    return nativeTextInput(shown, kind, enabled, imeAction, m.text, m.info, onValue, onFocus, onIme)
 }
 
 /** Введене в поле телефону → 9 цифр після +380 («0671234567», «+380 67…» → «671234567»). */
@@ -262,12 +299,17 @@ fun MinePasswordField(
     AuthInputBox(focused, isError = isError) {
         BasicTextField(
             value = value, onValueChange = onChange, enabled = enabled, singleLine = true,
-            textStyle = TextStyle(fontSize = 16.sp, color = m.text),
+            textStyle = TextStyle(fontSize = 16.sp, color = fieldText(m.text)),
             cursorBrush = SolidColor(m.info),
             visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = imeAction),
             keyboardActions = KeyboardActions(onAny = { onIme() }),
-            modifier = modifier.weight(1f).keyboardTarget().onFocusChanged { focused = it.isFocused },
+            modifier = modifier.weight(1f)
+                .authInput(
+                    value, if (visible) NativeInputKind.PASSWORD_VISIBLE else NativeInputKind.PASSWORD,
+                    enabled, imeAction, onChange, { focused = it }, onIme,
+                )
+                .onFocusChanged { if (!nativeTextInputs) focused = it.isFocused },
         )
         IconButton(onClick = { visible = !visible }, modifier = Modifier.size(48.dp)) {
             Icon(

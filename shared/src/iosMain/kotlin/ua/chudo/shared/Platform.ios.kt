@@ -194,3 +194,19 @@ actual fun SystemBack(depth: Int, canGoBack: () -> Boolean, onBack: () -> Unit) 
 actual val edgeSwipeBack: Boolean = false
 
 actual fun androidx.compose.ui.Modifier.keyboardTarget(): androidx.compose.ui.Modifier = this
+
+actual fun gestureBack(onBack: () -> Unit) = onBack()
+
+actual val nativeTextInputs: Boolean = false
+
+actual fun androidx.compose.ui.Modifier.nativeTextInput(
+    value: String,
+    kind: NativeInputKind,
+    enabled: Boolean,
+    imeAction: androidx.compose.ui.text.input.ImeAction,
+    textColor: androidx.compose.ui.graphics.Color,
+    caretColor: androidx.compose.ui.graphics.Color,
+    onValue: (String) -> Unit,
+    onFocus: (Boolean) -> Unit,
+    onIme: () -> Unit,
+): androidx.compose.ui.Modifier = this
