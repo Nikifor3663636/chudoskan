@@ -22,7 +22,10 @@
   </style>
   <script>
     // Посредник для сайта сети (proxy/): браузер не ходит туда напрямую из-за CORS.
-    globalThis.CHUDO_PROXY = "https://chudoskan-proxy.chudoskan.workers.dev";
+    // На Cloudflare Pages посередник — на тому ж сайті (web-host/functions/proxy), інакше — окремий воркер.
+    globalThis.CHUDO_PROXY = location.hostname.endsWith(".pages.dev")
+      ? location.origin + "/proxy"
+      : "https://chudoskan-proxy.chudoskan.workers.dev";
   </script>
   <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"
           integrity="sha384-BzBxP10ZE72aitqj5UMmUsbKFliP/DZqA8Wq+BNNhlIJDGoEd1tpkMYXOg9+n6sB"
