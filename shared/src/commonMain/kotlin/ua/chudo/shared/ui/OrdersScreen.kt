@@ -151,7 +151,7 @@ fun OrdersScreen(employee: Employee, nav: Navigator) {
                 }
             },
             onIssue = { issue = opened },
-        ) else OrdersList(employee.shop, orders, tab, repo.demo, onTab = { tab = it }, onOrder = { openNumber = it.number })
+        ) else OrdersList(employee.shop, orders, tab, repo.demo, onBack = { nav.back() }, onTab = { tab = it }, onOrder = { openNumber = it.number })
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 80.dp, start = 16.dp, end = 16.dp))
     }
     if (manual) ManualCode(onDismiss = { manual = false }) { code ->
@@ -175,14 +175,20 @@ fun OrdersScreen(employee: Employee, nav: Navigator) {
 
 @Composable
 private fun OrdersList(
-    shop: String, orders: List<PickupOrder>, tab: OrderStage, demo: Boolean,
+    shop: String, orders: List<PickupOrder>, tab: OrderStage, demo: Boolean, onBack: () -> Unit,
     onTab: (OrderStage) -> Unit, onOrder: (PickupOrder) -> Unit,
 ) {
     val c = MaterialTheme.colorScheme
     val list = orders.filter { it.stage == tab }
     LazyColumn(Modifier.fillMaxSize().background(c.background).safeDrawingPadding()) {
         item {
-            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp)) {
+            // Стрілка «Назад» на головну — як у відкритого замовлення (панелі вкладок тут немає).
+            Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+                    Icon(painterResource(Res.drawable.ic_redesign_chevron_left), "Назад", Modifier.size(24.dp), tint = c.onSurfaceVariant)
+                }
+            }
+            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 12.dp)) {
                 Text("Замовлення", fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.39).sp)
                 Text("Самовивіз · ${shop.substringBefore(" · ").ifBlank { "Мій магазин" }}, сьогодні", Modifier.padding(top = 2.dp), fontSize = 14.sp, color = c.onSurfaceVariant)
             }
