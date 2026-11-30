@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/logo.png" alt="Чудо Острів" width="340">
+  <img src="docs/logo.png" alt="Чудо Острів" width="300">
 </p>
 
 <h1 align="center">ЧудоСкан</h1>
@@ -12,54 +12,64 @@
 
 <p align="center">
   <a href="https://github.com/Nikifor3663636/chudoskan/actions/workflows/android.yml"><img src="https://github.com/Nikifor3663636/chudoskan/actions/workflows/android.yml/badge.svg" alt="Android"></a>
+  <a href="https://github.com/Nikifor3663636/chudoskan/actions/workflows/supabase.yml"><img src="https://github.com/Nikifor3663636/chudoskan/actions/workflows/supabase.yml/badge.svg" alt="Supabase"></a>
   <a href="https://github.com/Nikifor3663636/chudoskan/actions/workflows/printer.yml"><img src="https://github.com/Nikifor3663636/chudoskan/actions/workflows/printer.yml/badge.svg" alt="ЧудоСкан Друк"></a>
   <a href="https://github.com/Nikifor3663636/chudoskan/actions/workflows/rules.yml"><img src="https://github.com/Nikifor3663636/chudoskan/actions/workflows/rules.yml/badge.svg" alt="Правила Firestore"></a>
+  <br>
   <a href="https://github.com/Nikifor3663636/chudoskan/releases/latest"><img src="https://img.shields.io/github/v/release/Nikifor3663636/chudoskan?label=%D0%B2%D0%B5%D1%80%D1%81%D1%96%D1%8F&color=FF7500" alt="Версія"></a>
   <img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white" alt="Android 8.0+">
+  <img src="https://img.shields.io/badge/iPhone-Safari-000000?logo=apple&logoColor=white" alt="iPhone">
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?logo=windows&logoColor=white" alt="Windows 10, 11">
+  <img src="https://img.shields.io/badge/Kotlin-Compose-7F52FF?logo=kotlin&logoColor=white" alt="Kotlin">
+  <img src="https://img.shields.io/badge/Rust-core-000000?logo=rust&logoColor=white" alt="Rust">
 </p>
 
 <p align="center">
   <a href="https://nikifor3663636.github.io/chudoskan/"><img src="https://img.shields.io/badge/%E2%AC%87%20%D0%92%D1%81%D1%82%D0%B0%D0%BD%D0%BE%D0%B2%D0%B8%D1%82%D0%B8-FF7500?style=for-the-badge" alt="Встановити"></a>
   &nbsp;
-  <a href="ARCHITECTURE.md"><img src="https://img.shields.io/badge/%D0%90%D1%80%D1%85%D1%96%D1%82%D0%B5%D0%BA%D1%82%D1%83%D1%80%D0%B0-2B2B2B?style=for-the-badge" alt="Архітектура"></a>
-  &nbsp;
   <a href="https://nikifor3663636.github.io/chudoskan/prezentaciya/"><img src="https://img.shields.io/badge/%D0%9F%D1%80%D0%B5%D0%B7%D0%B5%D0%BD%D1%82%D0%B0%D1%86%D1%96%D1%8F-FF7500?style=for-the-badge" alt="Презентація"></a>
+  &nbsp;
+  <a href="ARCHITECTURE.md"><img src="https://img.shields.io/badge/%D0%90%D1%80%D1%85%D1%96%D1%82%D0%B5%D0%BA%D1%82%D1%83%D1%80%D0%B0-2B2B2B?style=for-the-badge" alt="Архітектура"></a>
 </p>
 
 <p align="center">
-  <a href="docs/media/chudoskan-promo.mp4">
-    <img src="docs/media/chudoskan-promo.gif" alt="ЧудоСкан за 30 секунд" width="780">
-  </a>
+  <img src="docs/media/hero.png" alt="ЧудоСкан: головний екран, картка товару й наявність у мережі" width="900">
+</p>
+
+<p align="center">
+  <sub>🎬 <a href="docs/media/chudoskan-promo.mp4">Відео «ЧудоСкан за 30 секунд»</a> · 📑 <a href="https://nikifor3663636.github.io/chudoskan/prezentaciya/">Презентація для керівництва</a> (13 слайдів, <a href="docs/prezentaciya/ChudoSkan-prezentaciya.pdf">PDF</a>)</sub>
 </p>
 
 <table>
 <tr>
-<td width="33%" valign="top">
+<td width="25%" valign="top" align="center">
 
 ### 📷 Скан
-Камера читає штрихкод — відкривається картка, як на сайті: фото, ціна, акція, опис.
+Камера читає штрихкод — картка, як на сайті: фото, ціна, акція.
 
 </td>
-<td width="33%" valign="top">
+<td width="25%" valign="top" align="center">
 
 ### 📦 Залишки
-«У вашому магазині: 3 шт» і скільки в інших магазинах міста — точні числа з 1С.
+«У вашому магазині: 3 шт» і магазини міста — точні числа з 1С.
 
 </td>
-<td width="33%" valign="top">
+<td width="25%" valign="top" align="center">
 
 ### 🏷 Цінники
-Одна кнопка — цінник, як у 1С: на Brother по Wi-Fi або на Godex через ПК.
+Одна кнопка — цінник, як у 1С: Brother по Wi-Fi або Godex через ПК.
+
+</td>
+<td width="25%" valign="top" align="center">
+
+### 🛒 Кошик
+Скан підряд → сума з акціями → «Показати касиру».
 
 </td>
 </tr>
 </table>
 
-> **Презентація для керівництва й магазинів:** [nikifor3663636.github.io/chudoskan/prezentaciya](https://nikifor3663636.github.io/chudoskan/prezentaciya/)
-> (13 слайдів: що вміє, скріни, чому вигідно й скільки коштує) · [PDF](docs/prezentaciya/ChudoSkan-prezentaciya.pdf)
-
-**Зміст** · [Як це працює](#-як-це-працює) · [Встановлення](#-встановлення) · [Можливості](#-можливості) ·
+**Зміст** · [Як це працює](#-як-це-працює) · [Встановлення](#-встановлення) · [Екрани](#-екрани) ·
 [Друк](#-друк) · [Залишки мережі](#-залишки-мережі) · [Ролі](#-ролі) · [Для розробника](#-для-розробника) ·
 [Безпека](#-безпека) · [Дорожня карта](#-дорожня-карта)
 
@@ -90,7 +100,8 @@ flowchart LR
 | Частина | Хто користується | Що робить |
 |---|---|---|
 | **📱 Застосунок** | Продавці й адміни | Скан, пошук, залишки, цінники, замовлення, адміністрування |
-| **🔥 Firebase** | — (хмара) | Вхід за телефоном, ролі, залишки мережі, реєстр принтерів, черга друку |
+| **🔥 Firebase Auth** | — (хмара) | Вхід за телефоном і паролем, без SMS |
+| **🐘 Supabase · 🔥 Firestore** | — (хмара) | Ролі, залишки мережі, реєстр принтерів, черга друку (перехід на Supabase — перемикач `BACKEND`) |
 | **💻 ЧудоСкан Друк** | Комп'ютер з Godex | Працює у фоні, бере етикетки з черги й друкує на Godex |
 
 ## 📲 Встановлення
@@ -113,11 +124,32 @@ flowchart LR
     class a,b,c step;
 ```
 
-## ✨ Можливості
+## ✨ Екрани
 
-| Головний екран | Картка товару | Наявність у магазинах | Залишки |
-|:-:|:-:|:-:|:-:|
-| <img src="docs/screenshots/01-home.png" width="185" alt="Головний екран"> | <img src="docs/screenshots/02-product.png" width="185" alt="Картка товару"> | <img src="docs/screenshots/03-shops.png" width="185" alt="Наявність у магазинах"> | <img src="docs/screenshots/04-stock.png" width="185" alt="Залишки"> |
+<table>
+<tr>
+<td align="center" width="25%"><img src="docs/screenshots/01-home.png" width="190" alt="Головний екран"><br><b>Головна</b><br><sub>нещодавні, замовлення, кошик, пошук</sub></td>
+<td align="center" width="25%"><img src="docs/screenshots/02-product.png" width="190" alt="Картка товару"><br><b>Картка товару</b><br><sub>ціна з сайту, акція, залишок</sub></td>
+<td align="center" width="25%"><img src="docs/screenshots/03-shops.png" width="190" alt="Наявність у мережі"><br><b>Наявність у мережі</b><br><sub>магазини по містах, дані 1С</sub></td>
+<td align="center" width="25%"><img src="docs/screenshots/04-stock.png" width="190" alt="Залишки"><br><b>Залишки</b><br><sub>свій магазин і будь-який інший</sub></td>
+</tr>
+<tr>
+<td align="center"><img src="docs/screenshots/05-scanner.png" width="190" alt="Сканер"><br><b>Сканер</b><br><sub>товар · у кошик · цінник</sub></td>
+<td align="center"><img src="docs/screenshots/06-cart.png" width="190" alt="Кошик покупця"><br><b>Кошик покупця</b><br><sub>сума зі знижками, «Показати касиру»</sub></td>
+<td align="center"><img src="docs/screenshots/07-orders.png" width="190" alt="Замовлення"><br><b>Замовлення</b><br><sub>Нові → Збираю → Готові</sub></td>
+<td align="center"><img src="docs/screenshots/08-print.png" width="190" alt="Друк цінника"><br><b>Друк цінника</b><br><sub>шаблон, аркуш, акційний, принтер</sub></td>
+</tr>
+</table>
+
+<details>
+<summary><b>🌙 Темна тема й профіль</b></summary>
+<br>
+<p align="center">
+  <img src="docs/screenshots/09-home-dark.png" width="230" alt="Головна в темній темі">
+  &nbsp;&nbsp;
+  <img src="docs/screenshots/10-profile.png" width="230" alt="Профіль">
+</p>
+</details>
 
 - **Пошук** — за штрихкодом, артикулом, кодом 1С (`BOC022446`) або назвою.
 - **Картка товару** — як на сайті: фото, ціна, стара ціна, опис; кнопка **«Цінник»**.
@@ -141,6 +173,8 @@ flowchart LR
     class render brand;
     class wifi,queue,pc soft;
 ```
+
+<img src="docs/screenshots/tag-promo.png" width="300" align="right" alt="Акційний цінник 68×38">
 
 | Шаблон | Принтер | На аркуш |
 |---|---|---|
@@ -267,7 +301,8 @@ cargo install cargo-ndk
 ./gradlew :app:lintDebug :app:testDebugUnitTest :app:assembleRelease
 ```
 
-Ядро не мінялося — `-PskipRust=true`. Знімки дизайну — `./gradlew :app:recordPaparazziDebug`.
+Ядро не мінялося — `-PskipRust=true`. Знімки дизайну — `./gradlew :app:recordPaparazziDebug`,
+після них картинки для README — `powershell -ExecutionPolicy Bypass -File scripts/readme-screens.ps1`.
 Тег `vX.Y` — CI збирає APK і публікує реліз.
 
 </details>
