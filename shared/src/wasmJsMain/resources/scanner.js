@@ -38,7 +38,9 @@ globalThis.chudoScan.live = {
     v.setAttribute("muted", "");
     v.muted = true;
     v.style.cssText = "position:fixed;left:0;top:0;width:0;height:0;object-fit:cover;z-index:10;border-radius:16px;background:#000;display:none";
-    document.body.appendChild(v);
+    // Застосунок малюється в тіньовому DOM усередині <body> (ComposeViewport), звичайні діти body не видно —
+    // відео кладемо поруч із body, у <html>.
+    document.documentElement.appendChild(v);
     this.video = v;
     const F = ZXing.BarcodeFormat;
     const hints = new Map([[ZXing.DecodeHintType.POSSIBLE_FORMATS, [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.CODE_128]]]);
