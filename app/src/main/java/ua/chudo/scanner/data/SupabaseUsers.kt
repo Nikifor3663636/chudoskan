@@ -85,6 +85,10 @@ object SupabaseUsers {
     suspend fun deviceLoginProfile(): UserRow? =
         db.postgrest.rpc("device_login_profile").decodeList<UserRow>().firstOrNull()
 
+    /** Чи показувати мені кількість у залишках (галочка мережі + роль; вирішує сервер). */
+    suspend fun myStockCounts(): Boolean =
+        db.postgrest.rpc("my_stock_counts").decodeAs<Boolean>()
+
     /** Анкета під час реєстрації — завжди непідтверджена (ролі ставить RLS / Dashboard). Уже є — переписати (до підтвердження). */
     suspend fun saveProfile(uid: String, name: String, phone: String, region: String, shop: String, shopId: String) {
         val fields = buildJsonObject {

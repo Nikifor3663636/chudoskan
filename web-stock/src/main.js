@@ -18,6 +18,7 @@ import {
   filterPromos, kyivToday, normalizeStoreCode, parsePromoRows, parsePromoSheet, promoCounts, PROMO_SHEET_CSV, PROMO_SHEET_TAB, PROMO_SHEET_URL,
 } from './promos.js';
 import { loadSiteShops } from './siteShops.js';
+import { stockCountsQuestion, stockCountsState } from './stockCounts.js';
 import { loadSnapshot, saveSnapshot, useSnapshot } from './snapshot.js';
 import { asError, backend, commitStock, ensureRole, supabaseFor, uploadStock } from './supabase.js';
 
@@ -414,9 +415,19 @@ async function homeView(note = '') {
       .order('at', { ascending: false }).order('id', { ascending: false }).limit(2), READ_TIMEOUT, 'історія залишків').catch(() => null))?.data ?? []
     : [];
   const shrink = importDrop(uploads);
+  // Галочка «Показувати кількість співробітникам» — лише адміну мережі.
+  const counts = sb && account?.superAdmin
+    ? stockCountsState(await timed(sb.rpc('stock_counts_setting'), READ_TIMEOUT, 'кількість').then(must).catch(() => null))
+    : null;
   if (!account || me !== account) return;
   importWorkspace('stock', 'Залишки мережі', `
     ${note ? `<div class="card" role="status">${note}</div>` : ''}
+    ${counts ? `<div class="card">
+      <label class="row between" for="stock-counts">
+        <span><b>Показувати кількість співробітникам</b><br><small class="muted">${esc(counts.text)}</small></span>
+        <input type="checkbox" id="stock-counts" ${counts.visible ? 'checked' : ''}>
+      </label>
+    </div>` : ''}
     <div class="card">
       <h2>Останній імпорт</h2>
       ${meta
@@ -434,6 +445,21 @@ async function homeView(note = '') {
         <small>«Ведомость по партиям товаров на складах», склади в колонках, період «по» — сьогодні.</small>
       </div>
     </div>`);
+  const countsBox = $('#stock-counts');
+  if (countsBox) countsBox.onchange = async () => {
+    const on = countsBox.checked;
+    if (!window.confirm(stockCountsQuestion(on))) { countsBox.checked = !on; return; }
+    countsBox.disabled = true;
+    try {
+      must(await timed(sb.rpc('set_stock_counts_visible', { p_on: on }), WRITE_TIMEOUT, 'кількість'));
+      toast(on ? 'Кількість показується співробітникам' : 'Кількість приховано: лише «є» / «немає»');
+      await homeView();
+    } catch (error) {
+      countsBox.checked = !on;
+      countsBox.disabled = false;
+      toast(errorText(error), 'error');
+    }
+  };
   $('#choose-file').onclick = () => $('#file').click();
   const input = $('#file');
   const drop = $('#drop');

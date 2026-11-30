@@ -247,18 +247,32 @@ class AuthRepository(private val http: HttpClient, private val kv: KeyValueStore
             val cached = if (e.isNetworkFailure()) cachedEmployee(kv.get(K_PROFILE), kv.get(K_UID)) else null
             if (cached != null) {
                 _offline.value = true
+                ua.chudo.shared.data.StockCounts.visible = ua.chudo.shared.data.stockCountsFallback(cached)
                 _state.value = AuthState.Ready(cached)
                 return
             }
             AuthState.Failed(e.authMessage())
         }
         _offline.value = false
+        (_state.value as? AuthState.Ready)?.let { refreshStockCounts(it.employee) }
         (_state.value as? AuthState.Ready)?.let { kv.put(K_PROFILE, json.encodeToString(Employee.serializer(), it.employee)) }
         if (_state.value !is AuthState.Ready) kv.put(K_PROFILE, null)
         if (_state.value is AuthState.Pending && pollJob?.isActive != true) {
             pollJob = scope.launch {
                 while (isActive && _state.value is AuthState.Pending) { delay(15_000); loadProfile() }
             }
+        }
+    }
+
+    /** Галочка «Показувати кількість» (сервер вирішує з урахуванням ролі); не відповів — лише адмінам. */
+    private suspend fun refreshStockCounts(e: Employee) {
+        ua.chudo.shared.data.StockCounts.visible = if (!supabase) true else try {
+            ua.chudo.shared.data.parseStockCounts(supabaseRpc("my_stock_counts", JsonObject(emptyMap())))
+                ?: ua.chudo.shared.data.stockCountsFallback(e)
+        } catch (c: kotlinx.coroutines.CancellationException) {
+            throw c
+        } catch (_: Exception) {
+            ua.chudo.shared.data.stockCountsFallback(e)
         }
     }
 

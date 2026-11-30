@@ -35,10 +35,10 @@ fun NetworkStockCard(av: NetAvailability, modifier: Modifier = Modifier, showNet
             if (own != null) {
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(
-                        qtyText(own), fontFamily = PriceFont, fontWeight = FontWeight.ExtraBold, fontSize = 48.sp, lineHeight = 52.sp,
+                        ua.chudo.scanner.data.stockBig(own, ua.chudo.scanner.data.StockCounts.visible, ::qtyText), fontFamily = PriceFont, fontWeight = FontWeight.ExtraBold, fontSize = 48.sp, lineHeight = 52.sp,
                         color = if (own > 0) m.success else m.logout,
                     )
-                    Text(" шт", Modifier.padding(bottom = 8.dp), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    if (ua.chudo.scanner.data.StockCounts.visible) Text(" шт", Modifier.padding(bottom = 8.dp), fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 }
             } else {
                 Text(

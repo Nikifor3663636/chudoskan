@@ -1050,5 +1050,37 @@ select tests.anon();
 select ok(not has_function_privilege('anon', 'public.set_network_role(text, text, boolean)', 'execute'), 'анонім — ні');
 reset role;
 
+-- ---------- Кількість у залишках: галочка мережі ----------
+select tests.login('emp22');
+select is(my_stock_counts(), false, 'типово співробітник не бачить кількість');
+select ok(tests.no($$select set_stock_counts_visible(true)$$), 'співробітник не вмикає кількість');
+select is((select count(*)::int from stock_counts_setting()), 0, 'співробітник не бачить налаштування');
+select tests.login('adm22');
+select is(my_stock_counts(), false, 'адмін магазину типово теж без кількості');
+select ok(tests.no($$select set_stock_counts_visible(true)$$), 'адмін магазину не вмикає кількість');
+select tests.login('stocker');
+select is(my_stock_counts(), true, 'адмін залишків бачить кількість завжди');
+select tests.login('sup');
+select is(my_stock_counts(), true, 'адмін мережі бачить кількість завжди');
+select is((select visible from stock_counts_setting()), false, 'галочка типово знята');
+select ok(tests.no($$select set_stock_counts_visible(null)$$), 'порожнє значення — ні');
+select set_stock_counts_visible(true);
+select is((select visible from stock_counts_setting()), true, 'адмін мережі ставить галочку');
+select is((select count(*)::int from admin_log where action = 'stock.counts'), 1, 'зміна — у журналі дій');
+select tests.login('emp22');
+select is(my_stock_counts(), true, 'з галочкою співробітник бачить кількість');
+select tests.login('new22');
+select is(my_stock_counts(), false, 'непідтверджений — ні');
+select tests.login('emp22', 'other-project');
+select is(my_stock_counts(), false, 'чужий токен — ні');
+select tests.login('sup');
+select set_stock_counts_visible(false);
+select tests.login('emp22');
+select is(my_stock_counts(), false, 'галочку знято — знову без кількості');
+select tests.anon();
+select ok(not has_function_privilege('anon', 'public.my_stock_counts()', 'execute'), 'анонім — ні');
+select ok(not has_function_privilege('anon', 'public.set_stock_counts_visible(boolean)', 'execute'), 'анонім не перемикає');
+reset role;
+
 select * from finish();
 rollback;

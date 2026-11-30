@@ -259,12 +259,14 @@ internal fun SiteAvailability(stock: StockStatus) {
 @Composable
 internal fun ProductOwnStock(quantity: Double) {
     val m = Mine.colors
-    val level = stockLevel(quantity)
+    val counts = ua.chudo.shared.data.StockCounts.visible
+    // Без кількості «мало» не показуємо — воно видає, скільки лишилося.
+    val level = stockLevel(quantity).let { if (!counts && it == StockLevel.LOW) StockLevel.OK else it }
     val (tone, ink) = stockTone(level)
     StockCard {
         Column(Modifier.size(72.dp).background(tone, RoundedCornerShape(16.dp)), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Text(qtyText(quantity), style = PriceStyle.copy(fontSize = 28.sp, lineHeight = 30.sp), color = ink, maxLines = 1)
-            Text("шт", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = ink)
+            Text(ua.chudo.shared.data.stockBig(quantity, counts, ::qtyText), style = PriceStyle.copy(fontSize = 28.sp, lineHeight = 30.sp), color = ink, maxLines = 1)
+            if (counts) Text("шт", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = ink)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("У вашому магазині", fontSize = 13.sp, color = m.textTertiary)

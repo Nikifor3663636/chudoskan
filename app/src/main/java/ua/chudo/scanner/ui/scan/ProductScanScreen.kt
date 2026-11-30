@@ -153,7 +153,7 @@ fun ProductScanScreen(
                 article = product?.article ?: net?.item?.article?.let { ua.chudo.scanner.data.cleanArticle(it) },
                 // Фото: з картки сайту, а для товару лише з 1С — пошуком на сайті (як у «Залишках»).
                 image = product?.images?.firstOrNull()
-                    ?: net?.let { optional { app.siteImages.image(it.barcode, it.item.article) } },
+                    ?: net?.let { optional { app.siteImages.image(it.barcode, it.item.article, it.item.name) } },
                 own = net?.own,
                 otherStore = net?.city?.firstOrNull()?.takeIf { employee.seesNetworkStock }?.let { store -> "${store.name} · ${formatQuantity(store.qty)} шт" },
                 stockTime = updatedText(net?.updatedAt)?.let { if (offline) "Офлайн · $it" else it },
@@ -295,8 +295,9 @@ private fun ScanStock(found: ScanSummary?, modifier: Modifier = Modifier) {
             if (own == null) Text("Залишок невідомий", fontSize = 15.sp, color = m.textTertiary)
         }
         if (own != null) Row(verticalAlignment = Alignment.Bottom) {
-            Text(formatQuantity(own), fontSize = 40.sp, lineHeight = 42.sp, fontWeight = FontWeight.Bold, color = fg)
-            Text(" шт", Modifier.padding(bottom = 5.dp), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = fg)
+            val counts = ua.chudo.scanner.data.StockCounts.visible
+            Text(ua.chudo.scanner.data.stockBig(own, counts, ::formatQuantity), fontSize = 40.sp, lineHeight = 42.sp, fontWeight = FontWeight.Bold, color = fg)
+            if (counts) Text(" шт", Modifier.padding(bottom = 5.dp), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = fg)
         }
     }
 }
