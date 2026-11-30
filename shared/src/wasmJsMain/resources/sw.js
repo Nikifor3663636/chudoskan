@@ -1,13 +1,15 @@
-// ЧудоСкан у браузері без мережі: файли застосунку й фото товарів зберігаються в кеші браузера.
-// Файли застосунку — спершу мережа (завжди свіжа версія), без мережі — з кешу.
+// ЧудоСкан у браузері без мережі й без очікування: файли застосунку й фото товарів — у кеші браузера.
+// Сторінка (index.html) — спершу мережа, але не довше 3 с: так помічаємо нову версію.
+// Файли з хешем у назві (8f3a….wasm) — не змінюються: лише з кешу, мережа — один раз.
+// Решта файлів застосунку — одразу з кешу, а свіжа копія тихо завантажується для наступного запуску.
 // Фото товарів — спершу кеш (не змінюються), щоб товар було видно без інтернету.
 // Запити до сайту (POST GraphQL), Supabase і входу не кешуємо — їх зберігає сам застосунок.
 
-const SHELL = "chudoskan-shell-v1";
+const SHELL = "chudoskan-shell-v2";
 const IMAGES = "chudoskan-images-v1";
 const IMAGE_LIMIT = 400;
-const NETWORK_TIMEOUT_MS = 6000;
-const SHELL_FILES = ["./", "index.html", "chudoscan.js", "manifest.webmanifest", "apple-touch-icon.png", "scanner.js", "core-loader.js"];
+const PAGE_TIMEOUT_MS = 3000;
+const SHELL_FILES = ["./", "index.html", "chudoscan.js", "manifest.webmanifest", "apple-touch-icon.png", "scanner.js", "core-loader.js", "chudo_core.wasm"];
 const LIBRARY_HOSTS = ["cdn.jsdelivr.net"];
 
 /** Як обробляти запит: "shell" — файли застосунку, "image" — фото товару, "pass" — не чіпати. */
@@ -22,21 +24,52 @@ function route(url, method, origin) {
   return "pass";
 }
 
-async function networkFirst(request) {
+/** Як брати файл застосунку: "page" — мережа з обмеженням часу, "immutable" — лише кеш, "swr" — кеш і оновлення у фоні. */
+function strategy(url, mode) {
+  let u;
+  try { u = new URL(url); } catch { return "swr"; }
+  if (mode === "navigate" || /\/$|\/index\.html$/.test(u.pathname)) return "page";
+  // Webpack Kotlin/Wasm дає wasm-файлам назву з хешу вмісту; бібліотека з CDN — з версією в адресі.
+  if (/\/[0-9a-f]{16,}\.wasm$/i.test(u.pathname) || /@\d+\.\d+\.\d+\//.test(u.pathname)) return "immutable";
+  return "swr";
+}
+
+function withTimeout(promise, ms) {
+  return Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), ms))]);
+}
+
+async function page(request) {
   const cache = await caches.open(SHELL);
+  const fresh = fetch(request).then((r) => { if (r.ok) cache.put(request, r.clone()); return r; });
   try {
-    const response = await Promise.race([
-      fetch(request),
-      new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), NETWORK_TIMEOUT_MS)),
-    ]);
-    if (response.ok) cache.put(request, response.clone());
-    return response;
+    return await withTimeout(fresh, PAGE_TIMEOUT_MS);
   } catch (e) {
-    const cached = await cache.match(request, { ignoreSearch: request.mode === "navigate" })
-      || (request.mode === "navigate" ? await cache.match("index.html") : undefined);
+    fresh.catch(() => {});
+    const cached = await cache.match(request, { ignoreSearch: true }) || await cache.match("index.html") || await cache.match("./");
     if (cached) return cached;
-    throw e;
+    return fresh;
   }
+}
+
+async function immutable(request) {
+  const cache = await caches.open(SHELL);
+  const cached = await cache.match(request);
+  if (cached) return cached;
+  const response = await fetch(request);
+  if (response.ok) cache.put(request, response.clone());
+  return response;
+}
+
+async function staleWhileRevalidate(event) {
+  const request = event.request;
+  const cache = await caches.open(SHELL);
+  const cached = await cache.match(request);
+  const fresh = fetch(request).then((r) => { if (r.ok) return cache.put(request, r.clone()).then(() => r); return r; });
+  if (cached) {
+    event.waitUntil(fresh.catch(() => {}));
+    return cached;
+  }
+  return fresh;
 }
 
 async function cacheFirst(request) {
@@ -65,20 +98,26 @@ if (typeof self !== "undefined" && typeof self.addEventListener === "function" &
     );
   });
 
-  // Сторінка надсилає файли, завантажені ще до появи service worker (wasm, шрифти), — кладемо їх у кеш.
   self.addEventListener("message", (event) => {
-    const urls = event.data && event.data.type === "cache" ? event.data.urls : null;
-    if (!Array.isArray(urls)) return;
-    event.waitUntil(caches.open(SHELL).then((c) => Promise.allSettled(
-      urls.filter((u) => route(u, "GET", self.location.origin) === "shell").map((u) => c.match(u).then((hit) => hit || c.add(u))),
-    )));
+    const data = event.data || {};
+    // Сторінка надсилає файли, завантажені ще до появи service worker (wasm, шрифти), — кладемо їх у кеш.
+    if (data.type === "cache" && Array.isArray(data.urls)) {
+      event.waitUntil(caches.open(SHELL).then((c) => Promise.allSettled(
+        data.urls.filter((u) => route(u, "GET", self.location.origin) === "shell").map((u) => c.match(u).then((hit) => hit || c.add(u))),
+      )));
+    }
   });
 
   self.addEventListener("fetch", (event) => {
-    const kind = route(event.request.url, event.request.method, self.location.origin);
-    if (kind === "shell") event.respondWith(networkFirst(event.request));
-    else if (kind === "image") event.respondWith(cacheFirst(event.request));
+    const request = event.request;
+    const kind = route(request.url, request.method, self.location.origin);
+    if (kind === "image") return event.respondWith(cacheFirst(request));
+    if (kind !== "shell") return;
+    const how = strategy(request.url, request.mode);
+    if (how === "page") event.respondWith(page(request));
+    else if (how === "immutable") event.respondWith(immutable(request));
+    else event.respondWith(staleWhileRevalidate(event));
   });
 }
 
-if (typeof module !== "undefined") module.exports = { route, SHELL_FILES };
+if (typeof module !== "undefined") module.exports = { route, strategy, SHELL_FILES, SHELL };

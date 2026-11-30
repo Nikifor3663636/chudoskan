@@ -72,6 +72,10 @@ jobs:
           cp -r docs/. site/
           cp -r shared/build/dist/wasmJs/productionExecutable site/app
           rm -f site/app/*.map
+          # Великі wasm застосунку (назви з хешем) — завантажувати одразу, паралельно з chudoscan.js.
+          links=$(cd site/app && for f in *.wasm; do [ "$f" = chudo_core.wasm ] && continue; printf '<link rel="preload" href="%s" as="fetch" type="application/wasm" crossorigin>' "$f"; done)
+          sed -i "s|<!--PRELOAD-->|$links|" site/app/index.html
+          grep -q 'rel="preload" href="[0-9a-f]*\.wasm"' site/app/index.html || { echo "Немає preload для wasm"; exit 1; }
           mkdir -p site/stock
           cp web-stock/index.html web-stock/dist/app.js site/stock/
           # Version the admin scripts so browsers pick up new releases immediately.

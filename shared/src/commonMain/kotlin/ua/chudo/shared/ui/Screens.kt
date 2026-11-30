@@ -454,7 +454,7 @@ private fun ActionRow(icon: androidx.compose.ui.graphics.vector.ImageVector, lab
 }
 
 @Composable
-private fun ProfileSection(label: String) {
+internal fun ProfileSection(label: String) {
     Text(label, Modifier.padding(start = 4.dp, top = 8.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Mine.colors.textSecondary)
 }
 

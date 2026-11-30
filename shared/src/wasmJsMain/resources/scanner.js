@@ -53,6 +53,11 @@ globalThis.chudoScan.live = {
     const v = this.video;
     if (!v) return;
     const show = w > 0 && h > 0;
+    // Координати застосунку — відносно #app (він зсунутий на виріз екрана iPhone).
+    const app = document.getElementById("app");
+    const r = app ? app.getBoundingClientRect() : { left: 0, top: 0 };
+    x += r.left;
+    y += r.top;
     Object.assign(v.style, { left: x + "px", top: y + "px", width: w + "px", height: h + "px", display: show ? "block" : "none" });
   },
   stop() {

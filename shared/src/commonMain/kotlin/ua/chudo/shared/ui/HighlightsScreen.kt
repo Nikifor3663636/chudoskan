@@ -1,21 +1,29 @@
 package ua.chudo.shared.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -26,17 +34,45 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.painterResource
 import ua.chudo.shared.auth.ProductHighlight
 import ua.chudo.shared.data.LookupResult
+import ua.chudo.shared.res.Res
+import ua.chudo.shared.res.ic_redesign_chevron_left
+import ua.chudo.shared.res.ic_redesign_package
+import ua.chudo.shared.res.ic_redesign_package_search
+
+/** Скільки записів у сторінці «Новинок» (як ProductHighlights.PAGE_SIZE на Android). */
+private const val PAGE_SIZE = 50
+
+/**
+ * «Новинки» або «Акції» — окремі екрани, як на Android 3.3.28: шапка з назвою, поле пошуку-пігулка,
+ * рядки товарів (новинки) або картки акцій із таблиці мережі.
+ */
+@Composable
+internal fun HighlightsScreen(nav: Navigator, kind: String = "new") {
+    val m = Mine.colors
+    val promo = kind == "promo"
+    Column(Modifier.fillMaxSize().background(m.bg).safeDrawingPadding()) {
+        HighlightsHeader(if (promo) "Акції" else "Новинки") { nav.back() }
+        if (promo) PromoList() else NewProductsList(nav)
+    }
+}
 
 @Composable
-internal fun HighlightsScreen(nav: Navigator, initial: String = "new") {
+private fun NewProductsList(nav: Navigator) {
     val graph = LocalGraph.current
-    var kind by rememberSaveable { mutableStateOf(initial) }
     var query by rememberSaveable { mutableStateOf("") }
     var rows by remember { mutableStateOf(emptyList<ProductHighlight>()) }
     var selected by remember { mutableStateOf<ProductHighlight?>(null) }
@@ -47,8 +83,7 @@ internal fun HighlightsScreen(nav: Navigator, initial: String = "new") {
     var offset by remember { mutableIntStateOf(0) }
     var attempt by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(kind, query, offset, attempt) {
-        if (kind == "promo") return@LaunchedEffect
+    LaunchedEffect(query, offset, attempt) {
         if (offset == 0) {
             rows = emptyList()
             more = false
@@ -57,9 +92,9 @@ internal fun HighlightsScreen(nav: Navigator, initial: String = "new") {
         failure = false
         try {
             if (offset == 0 && query.isNotBlank()) delay(250)
-            val page = graph.auth.highlightPage(kind, query.trim(), offset)
+            val page = graph.auth.highlightPage("new", query.trim(), offset)
             rows = (rows + page).distinct()
-            more = page.size == 50
+            more = page.size == PAGE_SIZE
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -85,42 +120,25 @@ internal fun HighlightsScreen(nav: Navigator, initial: String = "new") {
         else nav.go(Screen.Results(code))
     }
 
-    val tabs: @Composable () -> Unit = {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AppFilterChip(kind == "new", { kind = "new"; offset = 0 }, { Text("Новинки") })
-            AppFilterChip(kind == "promo", { kind = "promo"; offset = 0 }, { Text("Акції") })
+    LazyColumn(Modifier.fillMaxSize()) {
+        item {
+            Box(Modifier.padding(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 12.dp)) {
+                MineSearchField(query, { query = it; offset = 0 }, "Назва, штрихкод або артикул", onSubmit = {})
+            }
         }
-    }
-    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        TopBar("Новинки й акції", onBack = { nav.back() })
-        // Акції — текстові кампанії з таблиці мережі (як на Android), лише для свого магазину.
-        if (kind == "promo") {
-            PromoList(tabs)
-            return@Column
+        if (failure && rows.isEmpty()) item {
+            HighlightState("Не вдалося завантажити список.") { TextButton({ attempt++ }) { Text("Повторити") } }
+        } else if (!loading && rows.isEmpty()) item {
+            HighlightState(if (query.isNotBlank()) "За цим запитом товарів немає." else "Активних новинок поки немає.")
         }
-        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item { tabs() }
-            item {
-                OutlinedTextField(query, { query = it; offset = 0 }, Modifier.fillMaxWidth(), singleLine = true,
-                    label = { Text("Назва, штрихкод або артикул") })
-            }
-            items(rows) { row ->
-                Card(onClick = { selected = row }, modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(row.name, style = MaterialTheme.typography.titleMedium)
-                        Text(row.label)
-                    }
-                }
-            }
-            when {
-                loading -> item { CircularProgressIndicator() }
-                failure -> item {
-                    Text("Не вдалося завантажити список.")
-                    TextButton({ attempt++ }) { Text("Повторити") }
-                }
-                rows.isEmpty() -> item { Text(if (query.isBlank()) "Активних записів поки немає." else "Товарів не знайдено.") }
-                more -> item { TextButton({ offset += 50 }) { Text("Показати ще") } }
-            }
+        if (rows.isNotEmpty()) item { HorizontalDivider(color = Mine.colors.line) }
+        items(rows) { row -> HighlightProductRow(row) { selected = row } }
+        if (loading) item { HighlightLoading() }
+        if (failure && rows.isNotEmpty()) item {
+            Text("Не вдалося завантажити наступні товари.", Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        }
+        if (more && !loading) item {
+            TextButton({ offset = rows.size }, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Показати ще") }
         }
     }
 
@@ -128,13 +146,10 @@ internal fun HighlightsScreen(nav: Navigator, initial: String = "new") {
         AlertDialog(
             onDismissRequest = { if (openProduct == null) selected = null },
             title = { Text(row.name) },
-            text = { Text(listOfNotNull(
-                row.label,
-                row.article.takeIf { it.isNotBlank() }?.let { "Артикул $it" },
-                row.barcode.takeIf { it.isNotBlank() }?.let { "Штрихкод $it" },
-                row.startsOn?.let { "Початок $it" },
-                row.endsOn?.let { "До $it включно" },
-            ).joinToString("\n")) },
+            text = {
+                val dates = listOfNotNull(row.startsOn?.let { "Початок $it" }, row.endsOn?.let { "До $it включно" })
+                if (dates.isNotEmpty()) Text(dates.joinToString("\n"))
+            },
             confirmButton = {
                 TextButton({ openProduct = row }, enabled = openProduct == null) {
                     Text(if (openProduct == null) "Картка товару" else "Шукаю…")
@@ -142,5 +157,81 @@ internal fun HighlightsScreen(nav: Navigator, initial: String = "new") {
             },
             dismissButton = { TextButton({ selected = null }, enabled = openProduct == null) { Text("Закрити") } },
         )
+    }
+}
+
+/** Заголовок як M3 Top App Bar: «Назад» 48 dp і назва — «Новинки» або «Акції», без перемикача між ними. */
+@Composable
+internal fun HighlightsHeader(title: String, onBack: () -> Unit) {
+    val m = Mine.colors
+    Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+            Icon(painterResource(Res.drawable.ic_redesign_chevron_left), "Назад", Modifier.size(24.dp), tint = m.text)
+        }
+        Text(title, Modifier.padding(start = 4.dp), style = MaterialTheme.typography.titleLarge, color = m.text)
+    }
+}
+
+@Composable
+private fun HighlightProductRow(product: ProductHighlight, onClick: () -> Unit) {
+    val m = Mine.colors
+    val codes = listOfNotNull(
+        product.article.takeIf { it.isNotBlank() }?.let { "арт. $it" },
+        product.barcode.takeIf { it.isNotBlank() },
+    ).joinToString(" · ")
+    HighlightListRow(product.name, codes, Res.drawable.ic_redesign_package, onClick) {
+        HighlightBadge("Новинка", m.infoTint, m.info)
+    }
+}
+
+@Composable
+private fun HighlightListRow(title: String, detail: String, icon: DrawableResource, onClick: () -> Unit, trailing: @Composable () -> Unit) {
+    val m = Mine.colors
+    Row(
+        Modifier.fillMaxWidth().background(m.card).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val shape = RoundedCornerShape(12.dp)
+        Box(Modifier.size(48.dp).background(m.surface, shape).border(1.dp, m.line, shape), contentAlignment = Alignment.Center) {
+            Icon(painterResource(icon), null, Modifier.size(22.dp), tint = m.textTertiary)
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, fontSize = 15.sp, lineHeight = 19.5.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis, color = m.text)
+            if (detail.isNotBlank()) Text(detail, fontSize = 13.sp, color = m.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        trailing()
+    }
+    HorizontalDivider(color = m.line)
+}
+
+@Composable
+internal fun HighlightBadge(label: String, background: Color, color: Color) {
+    Box(Modifier.height(22.dp).background(background, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+        Text(label, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+internal fun HighlightLoading() {
+    Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+        CircularProgressIndicator(Modifier.size(24.dp), color = Mine.colors.accent, strokeWidth = 2.dp)
+    }
+}
+
+/** Порожній стан / помилка: по центру вільного місця під пошуком, крупний текст. */
+@Composable
+internal fun LazyItemScope.HighlightState(message: String, action: @Composable () -> Unit = {}) {
+    val m = Mine.colors
+    Column(
+        Modifier.fillMaxWidth().fillParentMaxHeight(0.7f).padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+    ) {
+        Box(Modifier.size(80.dp).background(m.surface, CircleShape).border(1.dp, m.line, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(painterResource(Res.drawable.ic_redesign_package_search), null, Modifier.size(36.dp), tint = m.textSecondary)
+        }
+        Text(message, fontSize = 19.sp, lineHeight = 25.sp, fontWeight = FontWeight.Medium, color = m.textSecondary, textAlign = TextAlign.Center)
+        action()
     }
 }

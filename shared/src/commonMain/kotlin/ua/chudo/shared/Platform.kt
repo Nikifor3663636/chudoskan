@@ -48,3 +48,13 @@ expect fun scanSignal(sound: Boolean, vibrate: Boolean)
 
 /** «Показати касиру»: яскравість екрана на максимум, після — як було (як на Android). */
 expect fun setMaxBrightness(on: Boolean)
+
+/**
+ * Системне «Назад»: у браузері — кнопка/жест «Назад» Safari і Chrome повертає на попередній екран,
+ * а не закриває застосунок. [canGoBack] — чи є куди повертатися, [onBack] — повернутися.
+ */
+@Composable
+expect fun SystemBack(depth: Int, canGoBack: () -> Boolean, onBack: () -> Unit)
+
+/** Жест «Назад» від лівого краю екрана — для застосунку на екрані «Додому» iPhone, де свого жесту немає. */
+expect val edgeSwipeBack: Boolean
