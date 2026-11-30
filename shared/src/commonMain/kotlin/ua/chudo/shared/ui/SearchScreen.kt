@@ -1,5 +1,6 @@
 package ua.chudo.shared.ui
 
+import ua.chudo.shared.keyboardTarget
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -510,7 +511,7 @@ private fun ResultsHeader(
         ) {
             SearchIcon(Res.drawable.ic_redesign_search, 18)
             BasicTextField(
-                query, onQuery, modifier = Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = "Пошук" },
+                query, onQuery, modifier = Modifier.weight(1f).keyboardTarget().focusRequester(focus).semantics { contentDescription = "Пошук" },
                 singleLine = true, textStyle = MaterialTheme.typography.bodyLarge.copy(color = m.text),
                 cursorBrush = SolidColor(m.accent),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),

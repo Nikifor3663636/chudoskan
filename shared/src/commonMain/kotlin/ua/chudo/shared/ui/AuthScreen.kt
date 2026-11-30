@@ -1,5 +1,6 @@
 package ua.chudo.shared.ui
 
+import ua.chudo.shared.keyboardTarget
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -502,7 +503,7 @@ internal object PhoneMask : VisualTransformation {
 fun PasswordField(value: String, label: String, onChange: (String) -> Unit) {
     var visible by remember { mutableStateOf(false) }
     OutlinedTextField(
-        value, onChange, Modifier.fillMaxWidth(), singleLine = true, label = { Text(label) }, shape = Mine.fieldShape,
+        value, onChange, Modifier.fillMaxWidth().keyboardTarget(), singleLine = true, label = { Text(label) }, shape = Mine.fieldShape,
         visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
         trailingIcon = { IconButton(onClick = { visible = !visible }) { Icon(if (visible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, null) } },

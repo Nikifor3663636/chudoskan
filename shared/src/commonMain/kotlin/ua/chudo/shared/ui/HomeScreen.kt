@@ -1,5 +1,6 @@
 package ua.chudo.shared.ui
 
+import ua.chudo.shared.keyboardTarget
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -215,7 +216,7 @@ fun HomeScreen(nav: Navigator) {
                     keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = {
                         homeQuery(query)?.let { q -> nav.go(Screen.Results(q)); query = "" }
                     }),
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).keyboardTarget(),
                     decorationBox = { inner ->
                         if (query.isEmpty()) Text("Штрихкод, артикул або назва", style = MaterialTheme.typography.bodyLarge, color = m.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         inner()
