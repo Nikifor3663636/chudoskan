@@ -9,7 +9,7 @@ import ua.chudo.shared.ui.shopsOrdered
 
 class ProductCardTest {
     @Test fun promoEndAndDifferentPrice() {
-        assertEquals(listOf("Акція діє до 30.11 включно", "Акція · 499 ₴"), promoLines("30.11", 499.0, 649.0))
+        assertEquals(listOf("Акція діє до 30.11 включно", "Акція · 499 грн"), promoLines("30.11", 499.0, 649.0))
         // Ціна акції вже на сайті — другий рядок не дублюємо.
         assertEquals(listOf("Акція діє до 30.11 включно"), promoLines("30.11", 499.0, 499.0))
         assertEquals(emptyList<String>(), promoLines(null, null, 499.0))

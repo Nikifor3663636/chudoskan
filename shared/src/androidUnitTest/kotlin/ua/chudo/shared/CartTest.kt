@@ -37,9 +37,9 @@ class CartTest {
     }
 
     @Test fun moneyFormat() {
-        assertEquals("649 ₴", Cart.money(64900))
-        assertEquals("1 234,50 ₴", Cart.money(123450))
-        assertEquals("0,05 ₴", Cart.money(5))
+        assertEquals("649 грн", Cart.money(64900))
+        assertEquals("1 234,50 грн", Cart.money(123450))
+        assertEquals("0,05 грн", Cart.money(5))
         assertEquals(64900L, Cart.kop(649.0))
         assertNull(Cart.kop(0.0))
     }

@@ -8,8 +8,8 @@ import ua.chudo.shared.ui.productPrice
 /** Картка товару на iPhone — ціна й коди як на Android. */
 class ProductPartsTest {
     @Test fun priceWithoutZeroKopecks() {
-        assertEquals("649 ₴", productPrice(649.0))
-        assertEquals("1 259,90 ₴", productPrice(1259.9))
+        assertEquals("649 грн", productPrice(649.0))
+        assertEquals("1 259,90 грн", productPrice(1259.9))
     }
 
     @Test fun codesOrder() = assertEquals(

@@ -146,7 +146,7 @@ fun sheetNote(capacity: Int, landscape: Boolean, pages: Int): String {
 
 /** Підпис перемикача «Акційний цінник». */
 fun promoNote(oldPrice: String): String =
-    if (oldPrice.isBlank()) "Стара ціна буде закреслена · жовтий папір" else "Стара ціна $oldPrice ₴ закреслена · жовтий папір"
+    if (oldPrice.isBlank()) "Стара ціна буде закреслена · жовтий папір" else "Стара ціна $oldPrice грн закреслена · жовтий папір"
 
 /** Рядок принтера: назва (`null` — «Автоматично») і стан. */
 private data class PrinterLine(val model: String?, val status: String, val online: Boolean?)
@@ -264,7 +264,7 @@ fun PrintSheet(tags: List<PriceTag>, onDismiss: () -> Unit, onDone: (String) -> 
             Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp)) {
                 Text("Друк цінника", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = m.text)
                 Text(
-                    if (single) listOfNotNull(tags[0].name.ifBlank { null }, first.price?.let { "${PriceFormat.tag(it).first} ₴" }).joinToString(", ")
+                    if (single) listOfNotNull(tags[0].name.ifBlank { null }, first.price?.let { "${PriceFormat.tag(it).first} грн" }).joinToString(", ")
                     else "Товарів: ${tags.size} · кількість — для кожного",
                     Modifier.padding(top = 2.dp), fontSize = 14.sp, lineHeight = 21.sp, color = m.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )

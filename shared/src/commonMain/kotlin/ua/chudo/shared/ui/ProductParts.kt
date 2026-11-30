@@ -77,8 +77,8 @@ import ua.chudo.shared.res.ic_redesign_zoom_in
 
 // Частини картки товару — 1:1 з Android 3.3.28 (ui/product/ProductScreen.kt).
 
-/** Ціна в картці, як на Android: «649 ₴», копійки лише якщо є. */
-fun productPrice(price: Double): String = PriceFormat.tag(price).let { (whole, kop) -> if (kop == "00") "$whole ₴" else "$whole,$kop ₴" }
+/** Ціна в картці, як на Android: «649 грн», копійки лише якщо є. */
+fun productPrice(price: Double): String = PriceFormat.tag(price).let { (whole, kop) -> if (kop == "00") "$whole грн" else "$whole,$kop грн" }
 
 /** Коди для звірки товару: «Арт. 10954 · Код 1С BOC022446 · штрихкод» — як на Android. */
 fun productCodes(article: String?, barcode: String?, code1C: String?): List<String> = listOfNotNull(
