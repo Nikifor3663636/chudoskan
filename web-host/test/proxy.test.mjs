@@ -23,3 +23,11 @@ test("чужий хост і чужий Origin — 403", async () => {
   assert.equal((await onRequest({ request: new Request(base + "/proxy/evil.com/x", { headers: { Origin: base } }) })).status, 403);
   assert.equal((await onRequest({ request: new Request(base + "/proxy/chudo-ostriv.com.ua/graphql", { method: "POST", headers: { Origin: "https://evil.com" }, body: "{}" }) })).status, 403);
 });
+
+test("головна сайту для меню каталогу — так, інші сторінки — 403", async () => {
+  const ok = await onRequest({ request: new Request(base + "/proxy/chudo-ostriv.com.ua/ua/", { headers: { Origin: base } }) });
+  assert.equal(ok.status, 200);
+  assert.deepEqual(calls.at(-1), ["https://chudo-ostriv.com.ua/ua/", "GET"]);
+  assert.equal((await onRequest({ request: new Request(base + "/proxy/chudo-ostriv.com.ua/ua/checkout/", { headers: { Origin: base } }) })).status, 403);
+  assert.equal((await onRequest({ request: new Request(base + "/proxy/chudo-ostriv.com.ua/ua/?x=1", { headers: { Origin: base } }) })).status, 403);
+});

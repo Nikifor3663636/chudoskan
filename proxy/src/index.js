@@ -3,6 +3,8 @@ const ROUTES = {
   "chudo-ostriv.com.ua": ["/graphql", "/ua/multiwarehouse/", "/ru/multiwarehouse/", "/ua/search_page/", "/ru/search_page/", "/media/"],
   "api.upcitemdb.com": ["/prod/trial/lookup"],
 };
+// Точні шляхи: головна сайту — з неї каталог бере меню. Кешуємо на годину.
+const EXACT = { "chudo-ostriv.com.ua": ["/ua/", "/ru/"] };
 const FORWARD_HEADERS = ["content-type", "store", "accept", "accept-language", "x-requested-with"];
 const MAX_BODY = 64 * 1024;
 
@@ -30,7 +32,8 @@ export default {
     const path = "/" + rest.join("/");
     const isMedia = path.startsWith("/media/");
     if (!isMedia && !allowed.includes(origin)) return new Response("origin", { status: 403, headers });
-    if (!ROUTES[host]?.some((p) => path.startsWith(p))) return new Response("path", { status: 403, headers });
+    const isHome = EXACT[host]?.includes(path) && !url.search;
+    if (!isHome && !ROUTES[host]?.some((p) => path.startsWith(p))) return new Response("path", { status: 403, headers });
 
     const out = new Headers({ "User-Agent": "ChudoScan-Web/1.0" });
     for (const k of FORWARD_HEADERS) {
@@ -46,7 +49,7 @@ export default {
       method: request.method,
       headers: out,
       body,
-      cf: isMedia ? { cacheTtl: 86400, cacheEverything: true } : undefined,
+      cf: isMedia ? { cacheTtl: 86400, cacheEverything: true } : isHome ? { cacheTtl: 3600, cacheEverything: true } : undefined,
     });
     const res = new Headers(upstream.headers);
     for (const [k, v] of headers) res.set(k, v);

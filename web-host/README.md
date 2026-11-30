@@ -12,3 +12,7 @@ cd web-host && npx wrangler pages deploy public --project-name chudoskan
 ```
 
 `functions/proxy/[[path]].js` бере білий список хостів і шляхів з `proxy/src/index.js`.
+
+Автоматично: кожен пуш у `main` збирає веб і викладає його на Cloudflare Pages (`.github/workflows/pages.yml`),
+якщо в репозиторії є секрети `CLOUDFLARE_API_TOKEN` (права «Cloudflare Pages: Edit») і `CLOUDFLARE_ACCOUNT_ID`.
+Адреса для iPhone: `https://chudoskan.pages.dev` → «Поділитися» → «На екран „Додому“».
