@@ -1313,6 +1313,7 @@ function renderPolicy() {
           ${policy.shared_devices ? ` Зараз таких телефонів: <b>${fmt(policy.shared_devices)}</b>.` : ' Спільних телефонів не знайдено.'}</small></div>
       <button type="button" class="${policy.one_account_per_device ? 'danger-outline' : 'tonal'}" id="one-account-toggle">${policy.one_account_per_device ? 'Вимкнути' : 'Увімкнути'}</button>
     </div>`}
+    ${me.owner ? '<p class="muted">Ви — власник мережі: призначаєте адмінів мережі, вас з адмінки не зняти й не заблокувати.</p>' : '<div class="banner warn" role="status"><span><b>Ви не власник мережі.</b> Адмінів мережі призначає лише власник. Якщо власника ще не призначено — його додають у Supabase Dashboard (app.network_owners).</span></div>'}
     ${!policy.me_device && !policy.me_exempt ? '<p class="muted">Ви працюєте з браузера. Якщо ввімкнути прив’язку, вас автоматично додасть у винятки — доступ до адмінки не зникне.</p>' : ''}
   </div>`;
   $('#policy-pending').onclick = () => adminView('deviceAccess', '', 0, 'pending');

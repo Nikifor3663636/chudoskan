@@ -1,7 +1,6 @@
 -- Ролі мережі з вебадмінки (раніше — лише Supabase Dashboard).
 --
--- Власник мережі (app.network_owners): ті, хто був адміном мережі на момент цієї міграції; далі — лише
--- з Dashboard. Власник призначає й знімає адмінів мережі; власника з адмінки не зняти й не заблокувати,
+-- Власник мережі (app.network_owners): єдиний адмін мережі на момент цієї міграції; далі — лише з Dashboard. Власник призначає й знімає адмінів мережі; власника з адмінки не зняти й не заблокувати,
 -- тож людина, якій дали права адміна мережі, не відбере їх у власника.
 -- Адмін мережі призначає й знімає адміна залишків. Кожна зміна — у журнал дій.
 
@@ -10,7 +9,11 @@ create table app.network_owners (
   added_at timestamptz not null default now()
 );
 revoke all on app.network_owners from public, anon, authenticated, service_role;
-insert into app.network_owners (uid) select uid from public.users where super_admin and approved;
+-- Власником стає єдиний адмін мережі. Якщо їх кілька — нікого автоматично (щоб чужий обліковий запис
+-- не став власником непомітно); тоді власника додають у Dashboard: insert into app.network_owners (uid) values ('…').
+insert into app.network_owners (uid)
+select uid from public.users where super_admin and approved
+  and (select count(*) from public.users where super_admin and approved) = 1;
 
 create function app.is_owner(p_uid text default null) returns boolean
 language sql stable security definer set search_path = '' as $$
