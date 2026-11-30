@@ -11,7 +11,7 @@ import {
   adminQuery, adminSections, auditTitle, canViewSection, detailsText, JOB_TITLES, lastSeenText, permissionRows, permissionValue, resetErrorText, sectionKey,
   STAFF_LOG, staffActions, staffPatch, stockStale, commandMatches, enrichRows, importDrop, navCount, PAGE_SIZE, shopLines, toCsv,
 } from './admin.js';
-import { highlightReport } from './highlights.js';
+import { dayText, highlightReport, highlightSummary } from './highlights.js';
 import { readXlsx } from './xlsx.js';
 import { loadSiteShops } from './siteShops.js';
 import { loadSnapshot, saveSnapshot, useSnapshot } from './snapshot.js';
@@ -951,47 +951,141 @@ async function historyView() {
   if (retry) retry.onclick = historyView;
 }
 
-function highlightsView(kind) {
+const HIGHLIGHT_COLUMNS = {
+  new: [
+    ['Назва', 'обов’язково', 'назва товару, як у 1С'],
+    ['Штрихкод або Артикул', 'обов’язково', 'хоча б одне; штрихкод — 8–14 цифр'],
+    ['Початок', 'можна не вказувати', 'ДД.ММ.РРРР — з якого дня показувати'],
+    ['Кінець', 'можна не вказувати', 'ДД.ММ.РРРР — до якого дня включно'],
+  ],
+};
+HIGHLIGHT_COLUMNS.promo = [...HIGHLIGHT_COLUMNS.new, ['Акційна ціна', 'бажано', 'число, напр. 149,90 — продавець бачить її в картці']];
+
+/**
+ * «Новинки» / «Акції»: що зараз у мережі → файл (перетягнути або вибрати) → перевірка → публікація.
+ * Усе всередині робочої області: бічне меню не зникає; помилка файлу — над полем, а не окремим екраном.
+ */
+async function highlightsView(kind, notice = '') {
   const title = kind === 'new' ? 'Новинки' : 'Акції';
-  importWorkspace(kind, title, `<form class="card" id="highlight-form">
-    <h2>Завантажити звіт</h2>
-    <p>Виберіть повний звіт .xlsx. Потрібні «Назва» та «Штрихкод» або «Артикул».</p>
-    <p class="muted">Додаткові колонки — «Початок», «Кінець»${kind === 'promo' ? ' та «Акційна ціна»' : ''}.</p>
-    <label>Файл XLSX <input id="highlight-file" type="file" accept=".xlsx" required></label>
-    <div class="row"><button class="primary" type="submit">Перевірити файл</button></div>
-  </form>`);
-  $('#highlight-form').onsubmit = async (event) => {
-    event.preventDefault();
-    const file = $('#highlight-file').files[0];
+  const what = kind === 'new' ? 'новинок' : 'акційних товарів';
+  const account = me;
+  importWorkspace(kind, title, '<div class="card" role="status">Завантаження…</div>', '', 'Список для всієї мережі з файлу 1С');
+  const shell = app.querySelector('.workspace');
+  const current = await timed(sb.from('product_highlights').select('*', { count: 'exact', head: true }).eq('kind', kind), READ_TIMEOUT, title)
+    .then(r => (r.error ? null : r.count ?? 0)).catch(() => null);
+  if (!account || me !== account || !shell.isConnected) return;
+
+  importWorkspace(kind, title, `
+    ${notice}
+    <div class="card">
+      <div class="row between"><h2>Зараз у мережі</h2>
+        ${current ? `<button type="button" class="link" id="show-current">Переглянути в «Товари»</button>` : ''}</div>
+      ${current == null ? '<p class="muted">Не вдалося дізнатися, скільки зараз опубліковано.</p>'
+        : current ? `<div class="stats"><div><b>${fmt(current)}</b><span>${kind === 'new' ? 'новинок' : 'акційних товарів'} діють сьогодні</span></div></div>`
+          : `<p class="muted">Чинних ${what} немає — продавці бачать порожній список.</p>`}
+    </div>
+    <div class="card">
+      <h2>Завантажити звіт</h2>
+      <p class="error banner-error" role="alert" id="hl-error" hidden></p>
+      <div class="drop" id="drop">
+        ${icon(importKinds.find(item => item.key === kind).path)}
+        <input type="file" id="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+        <b>Перетягніть файл .xlsx сюди</b>
+        <button type="button" class="primary" id="choose-file">Вибрати файл</button>
+        <small>Повний список ${what} — новий файл замінить поточний. До 10 000 товарів, до 10 МБ.</small>
+      </div>
+      <details class="columns-help" open>
+        <summary>Які колонки потрібні у файлі</summary>
+        <div class="table-wrap"><table><thead><tr><th scope="col">Колонка</th><th scope="col">Чи потрібна</th><th scope="col">Що вписати</th></tr></thead><tbody>
+          ${HIGHLIGHT_COLUMNS[kind].map(([name, need, hint]) => `<tr><td><b>${name}</b></td><td>${need}</td><td><span class="cell-wrap">${hint}</span></td></tr>`).join('')}
+        </tbody></table></div>
+        <small>Заголовки шукаються в перших 40 рядках, регістр не важливий. Решту колонок файлу пропускаємо.</small>
+      </details>
+    </div>`, '', 'Список для всієї мережі з файлу 1С');
+
+  const show = $('#show-current');
+  if (show) show.onclick = () => adminView('products', '', 0, kind);
+  const errorBox = $('#hl-error');
+  const input = $('#file');
+  const drop = $('#drop');
+  $('#choose-file').onclick = () => input.click();
+  input.onchange = () => input.files[0] && check(input.files[0]);
+  drop.ondragover = event => { event.preventDefault(); drop.classList.add('over'); };
+  drop.ondragleave = () => drop.classList.remove('over');
+  drop.ondrop = event => { event.preventDefault(); drop.classList.remove('over'); const file = event.dataTransfer.files[0]; if (file) check(file); };
+
+  async function check(file) {
+    errorBox.hidden = true;
+    if (!/\.xlsx$/i.test(file.name) || file.size > 10 * 1024 * 1024) {
+      errorBox.hidden = false;
+      errorBox.textContent = 'Потрібен файл Excel .xlsx до 10 МБ (у 1С: Файл → Сохранить как → .xlsx).';
+      input.value = '';
+      return;
+    }
+    drop.innerHTML = `<b>Перевіряю ${esc(file.name)}…</b><div class="bar" style="width:min(100%,360px)"><div id="hl-bar" style="width:0%"></div></div>`;
     try {
-      if (!/\.xlsx$/i.test(file.name) || file.size > 10 * 1024 * 1024) throw new Error('Потрібен файл .xlsx до 10 МБ.');
-      progressView('Перевіряю звіт…', 0, file.name);
       const report = highlightReport(kind);
-      await readXlsx(new Uint8Array(await file.arrayBuffer()), report.row, (p) => progressView('Перевіряю звіт…', p, file.name));
+      await readXlsx(new Uint8Array(await file.arrayBuffer()), report.row, p => { const bar = $('#hl-bar'); if (bar) bar.style.width = `${Math.round(p * 100)}%`; });
       const rows = report.finish();
-      const preview = rows.slice(0, 10);
-      importWorkspace(kind, title, `<div class="card">
-        <h2>Перевірка звіту</h2><p>${esc(file.name)} · ${fmt(rows.length)} товарів</p>
-        <div class="table-wrap" tabindex="0" role="region" aria-label="Попередній перегляд звіту">
-          <table><thead><tr><th scope="col">Товар</th><th scope="col">Штрихкод або артикул</th><th scope="col">Період</th>${kind === 'promo' ? '<th scope="col">Ціна</th>' : ''}</tr></thead><tbody>
-          ${preview.map(row => `<tr><td>${esc(row.name)}</td><td>${esc([row.barcode, row.article].filter(Boolean).join(' · '))}</td>
-            <td>${esc([row.starts_on && `від ${row.starts_on}`, row.ends_on && `до ${row.ends_on}`].filter(Boolean).join(' ') || '—')}</td>
-            ${kind === 'promo' ? `<td>${row.promo_price == null ? '—' : esc(new Intl.NumberFormat('uk-UA', { style: 'currency', currency: 'UAH' }).format(row.promo_price))}</td>` : ''}</tr>`).join('')}
-          </tbody></table>
-        </div>
-        ${rows.length > preview.length ? `<p class="muted">Показано ${preview.length} з ${fmt(rows.length)} товарів.</p>` : ''}
-        <p class="warn">Публікація замінить поточний список цієї категорії для всієї мережі.</p>
-        <div class="row"><button class="primary" id="publish">Опублікувати</button><button id="cancel">Скасувати</button></div>
-      </div>`);
-      $('#cancel').onclick = () => highlightsView(kind);
-      $('#publish').onclick = async () => {
-        progressView('Публікую…', null, file.name);
-        try {
-          const count = must(await timed(sb.rpc('publish_product_highlights', { p_kind: kind, p_rows: rows }), WRITE_TIMEOUT, 'публікація'));
-          await homeView(`<p>${title}: опубліковано ${fmt(count)} товарів.</p>`);
-        } catch (error) { failView(error); }
-      };
-    } catch (error) { failView(error); }
+      if (me === account && shell.isConnected) previewHighlights(kind, title, file, rows, current);
+    } catch (error) {
+      if (!shell.isConnected) return;
+      highlightsView(kind, `<div class="banner error" role="alert">${navIcon('close')}<span><b>Файл не прийнято.</b> ${esc(errorText(error))}</span></div>`);
+    }
+  }
+}
+
+function previewHighlights(kind, title, file, rows, current) {
+  const sum = highlightSummary(rows);
+  const preview = rows.slice(0, 20);
+  const price = value => esc(new Intl.NumberFormat('uk-UA', { style: 'currency', currency: 'UAH' }).format(value));
+  const warnings = [
+    sum.expired ? `${fmt(sum.expired)} товарів уже закінчились (дата «Кінець» минула) — продавці їх не побачать.` : '',
+    sum.upcoming ? `${fmt(sum.upcoming)} товарів почнуть показуватись пізніше — з дати «Початок».` : '',
+    kind === 'promo' && sum.withPrice < sum.total ? `${fmt(sum.total - sum.withPrice)} товарів без акційної ціни — у картці буде лише позначка «Акція».` : '',
+    current && rows.length < current / 2 ? `У файлі ${fmt(rows.length)} товарів — менше половини від чинних (${fmt(current)}). Перевірте, що це повний список.` : '',
+  ].filter(Boolean);
+  importWorkspace(kind, title, `<div class="card">
+    <h2>Перевірка звіту</h2>
+    <p class="muted">${esc(file.name)}</p>
+    <div class="stats">
+      <div><b>${fmt(sum.total)}</b><span>товарів у файлі</span></div>
+      <div><b>${fmt(sum.withPeriod)}</b><span>з датами</span></div>
+      ${kind === 'promo' ? `<div><b>${fmt(sum.withPrice)}</b><span>з акційною ціною</span></div>` : ''}
+      <div><b>${current == null ? '—' : fmt(current)}</b><span>чинних зараз — буде замінено</span></div>
+    </div>
+    ${warnings.map(text => `<div class="banner warn" role="status">${navIcon('clock')}<span>${esc(text)}</span></div>`).join('')}
+    <div class="table-wrap" tabindex="0" role="region" aria-label="Попередній перегляд звіту">
+      <table><thead><tr><th scope="col">Товар</th><th scope="col">Штрихкод</th><th scope="col">Артикул</th><th scope="col">Початок</th><th scope="col">Кінець</th>${kind === 'promo' ? '<th scope="col" class="num">Акційна ціна</th>' : ''}</tr></thead><tbody>
+      ${preview.map(row => `<tr><td><span class="cell-title">${esc(row.name)}</span></td><td class="mono">${esc(row.barcode || '—')}</td><td class="mono">${esc(row.article || '—')}</td>
+        <td>${dayText(row.starts_on) || '—'}</td><td>${dayText(row.ends_on) || '—'}</td>
+        ${kind === 'promo' ? `<td class="num">${row.promo_price == null ? '—' : price(row.promo_price)}</td>` : ''}</tr>`).join('')}
+      </tbody></table>
+    </div>
+    ${rows.length > preview.length ? `<p class="muted">Показано перші ${preview.length} з ${fmt(rows.length)} товарів.</p>` : ''}
+    <p class="muted">Після публікації продавці всієї мережі одразу бачать новий список «${title}»; попередній зникає.</p>
+    <div class="row"><button class="primary" id="publish">Опублікувати ${fmt(rows.length)} товарів</button><button type="button" id="cancel">Вибрати інший файл</button></div>
+    <p class="error" role="alert" id="publish-error" hidden></p>
+  </div>`, '', 'Перевірка перед публікацією');
+  $('#cancel').onclick = () => highlightsView(kind);
+  const button = $('#publish');
+  button.onclick = async () => {
+    button.disabled = true;
+    button.textContent = 'Публікую…';
+    $('#cancel').disabled = true;
+    try {
+      const count = must(await timed(sb.rpc('publish_product_highlights', { p_kind: kind, p_rows: rows }), WRITE_TIMEOUT, 'публікація'));
+      toast(`${title}: опубліковано ${fmt(count)} товарів`);
+      await highlightsView(kind, `<div class="banner ok-banner" role="status"><span class="dot ok"></span><span><b>Опубліковано ${fmt(count)} товарів.</b> Продавці вже бачать новий список «${title}».</span></div>`);
+    } catch (error) {
+      if (!button.isConnected) return;
+      button.disabled = false;
+      button.textContent = `Опублікувати ${fmt(rows.length)} товарів`;
+      $('#cancel').disabled = false;
+      const box = $('#publish-error');
+      box.hidden = false;
+      box.textContent = errorText(error);
+    }
   };
 }
 

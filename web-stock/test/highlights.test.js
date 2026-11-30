@@ -32,3 +32,16 @@ test('порожній звіт не можна опублікувати', () =>
   report.row(1, ['Назва', 'Артикул']);
   assert.throws(() => report.finish(), /немає товарів/);
 });
+
+test('підсумок звіту: період, ціна, закінчені й майбутні', async () => {
+  const { highlightSummary, dayText } = await import('../src/highlights.js');
+  const rows = [
+    { starts_on: null, ends_on: null, promo_price: null },
+    { starts_on: '2026-11-01', ends_on: '2026-11-20', promo_price: 99 },
+    { starts_on: '2026-12-05', ends_on: null, promo_price: 10.5 },
+    { starts_on: '2026-11-25', ends_on: '2026-12-31', promo_price: null },
+  ];
+  assert.deepEqual(highlightSummary(rows, '2026-11-30'), { total: 4, withPeriod: 3, withPrice: 2, expired: 1, upcoming: 1 });
+  assert.equal(dayText('2026-12-05'), '05.12.2026');
+  assert.equal(dayText(null), '');
+});
