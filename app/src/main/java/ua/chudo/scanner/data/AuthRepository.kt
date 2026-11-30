@@ -154,6 +154,15 @@ class AuthRepository(context: Context) {
         }
     }
 
+    /** Доступ телефону; шлюз не відповів — у м'якому режимі пускаємо (див. [accessWhenGatewayDown]). */
+    private suspend fun deviceAccess(user: FirebaseUser): DeviceAccess = try {
+        DeviceGateway.check(user)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        accessWhenGatewayDown(DeviceGateway.lastRequired(user.uid)) ?: throw e
+    }
+
     private suspend fun watchDeviceAccess(user: FirebaseUser) {
         while (auth.currentUser?.uid == user.uid) {
             val next = try {
@@ -161,7 +170,7 @@ class AuthRepository(context: Context) {
                 when {
                     employee == null -> AuthState.NoProfile(phoneOf(user))
                     !employee.approved -> AuthState.Pending(employee)
-                    else -> when (DeviceGateway.check(user)) {
+                    else -> when (deviceAccess(user)) {
                         DeviceAccess.Pending -> AuthState.DevicePending
                         DeviceAccess.Blocked -> AuthState.DeviceBlocked
                         DeviceAccess.Approved, DeviceAccess.Unconfirmed -> AuthState.Ready(employee)
