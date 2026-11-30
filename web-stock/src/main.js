@@ -9,7 +9,7 @@ import {
 import { match, parseReport, plan, storesToWrite, StockFileError } from './report.js';
 import {
   adminQuery, adminSections, auditTitle, canViewSection, detailsText, JOB_TITLES, lastSeenText, permissionRows, permissionValue, resetErrorText, sectionKey,
-  proxyBase, siteProduct, siteSearchBody, stockByShop, STAFF_LOG, staffActions, staffPatch, stockStale, commandMatches, enrichRows, importDrop, navCount, PAGE_SIZE, shopLines, toCsv,
+  formatPhone, phoneDigits, nextSort, sortable, transferPatch, proxyBase, siteProduct, siteSearchBody, stockByShop, STAFF_LOG, staffActions, staffPatch, stockStale, commandMatches, enrichRows, importDrop, navCount, PAGE_SIZE, shopLines, toCsv,
 } from './admin.js';
 import { dayText, highlightReport, highlightSummary } from './highlights.js';
 import { readXlsx } from './xlsx.js';
@@ -92,27 +92,80 @@ function errorText(e) {
 
 // ---------- Вхід ----------
 
-function loginView(message = '', phone = '') {
+/**
+ * Вхід: бренд-панель зліва, форма справа. Номер форматується під час введення («96 123 45 67»),
+ * пароль можна показати, Caps Lock підказує, помилки — біля поля, якого вони стосуються.
+ */
+function loginView(message = '', phone = '', field = '') {
   render(`
-    <form class="card" id="login">
-      <div class="login-heading">
-        <h1>Вхід до адмінки</h1>
-        <p class="muted">Використайте номер і пароль від застосунку ЧудоСкан.</p>
-      </div>
-      <label>Телефон<div class="phone"><span aria-hidden="true">+380</span><input id="phone" type="tel" aria-label="Телефон після +380" inputmode="numeric" autocomplete="username" placeholder="96 123 45 67" value="${esc(phone)}" required></div></label>
-      <label>Пароль<input id="password" type="password" autocomplete="current-password" required></label>
-      ${message ? `<p class="error" role="alert">${esc(message)}</p>` : ''}
-      <button class="primary" type="submit">Увійти</button>
-    </form>`);
+    <div class="login-shell">
+      <aside class="login-brand" aria-hidden="true">
+        <img src="../logo.svg" alt="">
+        <h2>Адмінка ЧудоСкан</h2>
+        <ul>
+          <li>Співробітники, посади й права</li>
+          <li>Залишки, новинки й акції мережі</li>
+          <li>Магазини, принтери й журнал дій</li>
+        </ul>
+      </aside>
+      <form class="card" id="login" novalidate>
+        <div class="login-heading">
+          <h1>Вхід</h1>
+          <p class="muted">Номер і пароль — ті самі, що в застосунку ЧудоСкан.</p>
+        </div>
+        <label for="phone">Телефон</label>
+        <div class="phone${field === 'phone' ? ' invalid' : ''}"><span aria-hidden="true">+380</span>
+          <input id="phone" type="tel" inputmode="numeric" autocomplete="username" placeholder="96 123 45 67" value="${esc(formatPhone(phone))}"
+            aria-describedby="phone-hint" aria-invalid="${field === 'phone'}" required></div>
+        <small id="phone-hint" class="${field === 'phone' ? 'error' : 'muted'}">${field === 'phone' ? esc(message) : '9 цифр після +380'}</small>
+        <label for="password">Пароль</label>
+        <div class="password${field === 'password' ? ' invalid' : ''}">
+          <input id="password" type="password" autocomplete="current-password" aria-describedby="password-hint" aria-invalid="${field === 'password'}" required>
+          <button type="button" class="link" id="toggle-password" aria-pressed="false" aria-controls="password">Показати</button>
+        </div>
+        <small id="password-hint" class="${field === 'password' ? 'error' : 'muted'}">${field === 'password' ? esc(message) : ''}</small>
+        ${message && !field ? `<div class="banner error" role="alert"><span>${esc(message)}</span></div>` : ''}
+        <button class="primary" type="submit">Увійти</button>
+        <details class="forgot"><summary>Забули пароль?</summary>
+          <p>У застосунку ЧудоСкан на екрані входу натисніть «Забули пароль?» — адмін вашого магазину задасть тимчасовий пароль.
+          Адміна мережі відновлює власник проєкту.</p></details>
+      </form>
+    </div>`);
+  const phoneInput = $('#phone');
+  const password = $('#password');
+  const hint = $('#password-hint');
+  phoneInput.oninput = () => {
+    const at = phoneInput.selectionStart === phoneInput.value.length;
+    phoneInput.value = formatPhone(phoneInput.value);
+    if (at) phoneInput.setSelectionRange(phoneInput.value.length, phoneInput.value.length);
+  };
+  $('#toggle-password').onclick = event => {
+    const show = password.type === 'password';
+    password.type = show ? 'text' : 'password';
+    event.currentTarget.textContent = show ? 'Сховати' : 'Показати';
+    event.currentTarget.setAttribute('aria-pressed', String(show));
+    password.focus();
+  };
+  const caps = event => {
+    if (field === 'password' || typeof event.getModifierState !== 'function') return;
+    hint.textContent = event.getModifierState('CapsLock') ? 'Увімкнено Caps Lock' : '';
+  };
+  password.onkeydown = caps;
+  password.onkeyup = caps;
+  (field === 'password' ? password : field === 'phone' || !phone ? phoneInput : password).focus();
   $('#login').addEventListener('submit', async (ev) => {
     ev.preventDefault();
-    const digits = $('#phone').value.replace(/\D/g, '').slice(-9);
-    if (digits.length !== 9) { loginView('Введіть 9 цифр після +380.', digits); $('#phone').focus(); return; }
+    const digits = phoneDigits(phoneInput.value);
+    if (digits.length !== 9) { loginView('Введіть 9 цифр після +380.', digits, 'phone'); return; }
+    if (!password.value) { loginView('Введіть пароль.', digits, 'password'); return; }
     const btn = ev.submitter; btn.disabled = true; btn.textContent = 'Входжу…';
     try {
       // +380961234567 → 380961234567@tel.chudoostriv.app (як AuthRepository.loginFor)
-      await signInWithEmailAndPassword(auth, `380${digits}@tel.chudoostriv.app`, $('#password').value);
-    } catch (e) { loginView(errorText(e), digits); $('#password').focus(); }
+      await signInWithEmailAndPassword(auth, `380${digits}@tel.chudoostriv.app`, password.value);
+    } catch (e) {
+      const wrong = /invalid-credential|wrong-password|user-not-found/.test(e?.code ?? '');
+      loginView(wrong ? 'Невірний номер або пароль. Перевірте розкладку й Caps Lock.' : errorText(e), digits, wrong ? 'password' : '');
+    }
   });
 }
 
@@ -385,12 +438,14 @@ const STAFF_ACTION_LABELS = { unblock: 'Розблокувати', block: 'За�
 // Фільтр «Магазин» адміна мережі: один на всі розділи (співробітники, принтери, журнал, запити пароля).
 let shopFilter = '';
 let shopOptions = null;
+// Сортування за заголовком колонки — своє для кожного розділу, поки сторінка відкрита.
+const sortBy = {};
 
 async function loadShopOptions() {
   if (shopOptions || !sb || !me?.superAdmin) return shopOptions ?? [];
   const rows = await timed(sb.from('shops').select('id,address,region').order('region').order('address'), READ_TIMEOUT, 'магазини')
     .then(must).catch(() => null);
-  if (rows) shopOptions = rows.map(row => ({ id: row.id, label: shopLines(row.address)[0] || row.id, region: row.region ?? '' }));
+  if (rows) shopOptions = rows.map(row => ({ id: row.id, label: shopLines(row.address)[0] || row.id, region: row.region ?? '', address: row.address ?? '' }));
   return shopOptions ?? [];
 }
 
@@ -459,7 +514,7 @@ async function adminView(key, search = '', offset = 0, status = '') {
   const picker = $('#shop-filter');
   if (picker) picker.onchange = () => { shopFilter = picker.value; adminView(key, search, 0, status); };
   try {
-    const rows = await timed(adminQuery(sb, key, search, offset, status, shop).then(must).then(found => enrichRows(sb, sectionKey(key, status), found)),
+    const rows = await timed(adminQuery(sb, key, search, offset, status, shop, sortBy[sectionKey(key, status)]).then(must).then(found => enrichRows(sb, sectionKey(key, status), found)),
       READ_TIMEOUT, section.title);
     if (!result.isConnected) return;
     const cell = (column, row) => {
@@ -538,13 +593,20 @@ async function adminView(key, search = '', offset = 0, status = '') {
       if (row.status === 'approved') return '<button type="button" data-decision="block">Заблокувати</button>';
       return '';
     };
+    const sortKey = sectionKey(key, status);
+    const headCell = column => {
+      if (!sortable(section, column.key)) return `<th scope="col" class="${columnClass(column)}">${column.label}</th>`;
+      const current = sortBy[sortKey]?.key === column.key ? sortBy[sortKey] : null;
+      return `<th scope="col" class="${columnClass(column)}" aria-sort="${current ? (current.desc ? 'descending' : 'ascending') : 'none'}">
+        <button type="button" class="th-sort" data-sort="${column.key}" title="Сортувати">${column.label}<span aria-hidden="true">${current ? (current.desc ? '↓' : '↑') : '↕'}</span></button></th>`;
+    };
     const hasActions = manageDevices || canApproveStaff || passwords || ((key === 'printers' || key === 'devices') && (me.superAdmin || me.shopAdmin));
     const selectable = row => canApproveStaff && staffActions(row, me).includes('approve');
     const bulk = canApproveStaff && page.some(selectable);
     result.innerHTML = `${bulk ? `<div class="bulkbar" hidden><b>Вибрано: <span id="bulk-count">0</span></b>
       <button type="button" id="bulk-approve">Підтвердити</button><button type="button" id="bulk-clear">Скасувати вибір</button></div>` : ''}
     ${page.length ? `<div class="table-wrap" tabindex="0" role="region" aria-label="${section.title}">
-      <table><thead><tr>${bulk ? '<th scope="col" class="sel-col"><input type="checkbox" id="select-all" aria-label="Вибрати всі анкети"></th>' : ''}${columns.map(column => `<th scope="col" class="${columnClass(column)}">${column.label}</th>`).join('')}${hasActions ? '<th scope="col">Дії</th>' : ''}</tr></thead>
+      <table><thead><tr>${bulk ? '<th scope="col" class="sel-col"><input type="checkbox" id="select-all" aria-label="Вибрати всі анкети"></th>' : ''}${columns.map(column => headCell(column)).join('')}${hasActions ? '<th scope="col">Дії</th>' : ''}</tr></thead>
       <tbody>${page.map((row, index) => `<tr>${bulk ? `<td class="sel-col">${selectable(row) ? `<input type="checkbox" data-select="${index}" aria-label="Вибрати ${esc(row.name || 'анкету')}">` : ''}</td>` : ''}${columns.map(column => `<td class="${columnClass(column)}">${cell(column, row)}</td>`).join('')}${hasActions ? `<td data-action-row="${index}">${rowButtons(row)}</td>` : ''}</tr>`).join('')}</tbody></table>
     </div>` : `<p class="admin-message muted">${search || status ? 'За цим фільтром нічого не знайдено.' : 'Записів немає.'}</p>`}
     ${offset || rows.length > PAGE_SIZE ? `<div class="row pagination">
@@ -672,6 +734,9 @@ async function adminView(key, search = '', offset = 0, status = '') {
       };
     }
     const reload = () => (result.isConnected ? adminView(key, search, offset, status) : null);
+    result.querySelectorAll('[data-sort]').forEach(button => {
+      button.onclick = () => { sortBy[sortKey] = nextSort(sortBy[sortKey], button.dataset.sort); adminView(key, search, 0, status); };
+    });
     result.querySelectorAll('[data-open]').forEach(button => {
       const row = page.find(item => (key === 'shops' ? item.id : item.barcode) === button.dataset.open);
       button.onclick = () => (key === 'shops' ? openShopCard(row, reload) : openProductCard(row));
@@ -815,6 +880,14 @@ async function openStaffCard(row, onChange, changedBefore = false) {
       ${actions.length ? `<div class="row card-actions">${actions.map(action => `<button type="button" data-act="${action}" class="${action === 'approve' || action === 'unblock' ? 'primary' : action === 'block' ? 'danger-outline' : ''}">${action === 'approve' ? 'Підтвердити' : STAFF_ACTION_LABELS[action]}</button>`).join('')}</div>` : ''}
       <p class="error" role="alert" id="card-error" hidden></p>
 
+      ${me.superAdmin && editable && !person.super_admin ? `<section class="card-section">
+        <h3>Перевести в інший магазин</h3>
+        <div class="row link-store"><select id="card-shop" aria-label="Новий магазин"><option value="">Виберіть магазин…</option>
+          ${(await loadShopOptions()).filter(shop => shop.id !== person.shop_id).map(shop => `<option value="${esc(shop.id)}">${esc(shop.label)}${shop.region ? ` · ${esc(shop.region)}` : ''}</option>`).join('')}
+        </select><button type="button" class="tonal" id="card-transfer" disabled>Перевести</button></div>
+        <small>Права адміна старого магазину знімаються; посада й особисті права лишаються.</small>
+      </section>` : ''}
+
       <section class="card-section">
         <h3>Посада</h3>
         <select id="card-job" aria-label="Посада" ${editable && !person.super_admin ? '' : 'disabled'}>
@@ -867,6 +940,22 @@ async function openStaffCard(row, onChange, changedBefore = false) {
     };
   });
 
+  const target = drawer.querySelector('#card-shop');
+  const transfer = drawer.querySelector('#card-transfer');
+  if (target) {
+    target.onchange = () => { transfer.disabled = !target.value; };
+    transfer.onclick = async () => {
+      const shop = shopOptions.find(item => item.id === target.value);
+      if (!shop || !window.confirm(`Перевести ${name} у «${shop.label}»? Права адміна буде знято, співробітник побачить дані нового магазину.`)) return;
+      transfer.disabled = true;
+      try {
+        const changed = must(await timed(sb.from('users').update(transferPatch(shop, me.uid)).eq('uid', person.uid).select('uid').maybeSingle(), WRITE_TIMEOUT, 'перевід'));
+        if (!changed) throw new Error('Немає прав перевести цього співробітника.');
+        await logAction('transfer', person.uid, shop.id, `з «${shopLines(person.shop)[0] || person.shop_id}» у «${shop.label}»`);
+        await refresh(`Переведено в «${shop.label}»`);
+      } catch (error) { transfer.disabled = false; fail(error); }
+    };
+  }
   const job = drawer.querySelector('#card-job');
   job.onchange = async () => {
     job.disabled = true;
@@ -1107,11 +1196,15 @@ async function overviewView() {
   const shell = app.querySelector('.workspace');
   const optional = promise => timed(promise, READ_TIMEOUT, 'огляд').then(r => (r.error ? null : r.data)).catch(() => null);
   await loadCounts();
-  const [meta, printers, log] = await Promise.all([
+  const promoList = me.canImport ? timed(fetch(PROMO_SHEET_CSV, { cache: 'no-store' }).then(r => (r.ok ? r.text() : Promise.reject(new Error(String(r.status))))), READ_TIMEOUT, 'акції')
+    .then(parsePromoSheet).catch(() => null) : Promise.resolve(null);
+  const [meta, printers, log, promos] = await Promise.all([
     optional(sb.from('meta_stock').select('updated_at, updated_by, items, stores').maybeSingle()),
     optional(sb.from('printers').select('id,name,model,shop_id,transport,agent_id,last_seen').limit(500)),
     optional(sb.from('admin_log').select('at,action,by_uid,target,shop_id,details').order('id', { ascending: false }).limit(8)),
+    promoList,
   ]);
+  const promoNow = promos ? promoCounts(promos) : null;
   const [printerRows, lines] = await Promise.all([
     printers?.length ? enrichRows(sb, 'printers', printers).catch(() => []) : [],
     log?.length ? enrichRows(sb, 'audit', log).catch(() => log) : [],
@@ -1132,6 +1225,7 @@ async function overviewView() {
       ${tile('staff:pending', counts.pending ?? 0, 'Анкети чекають', 'Підтвердити або заблокувати', counts.pending > 0)}
       ${tile('passwords', counts.passwords ?? 0, 'Запити пароля', 'Скинути тимчасовим паролем', counts.passwords > 0)}
       ${tile('staff', counts.approved, 'Активні співробітники', counts.blocked ? `${fmt(counts.blocked)} заблоковано` : '')}
+      ${promoNow ? tile('promo', promoNow.active, 'Акції сьогодні', `${fmt(promoNow.network)} для всієї мережі · ${fmt(promoNow.stores)} для окремих ЧО`) : ''}
       ${tile('printers', counts.printers, 'Принтери', broken.length ? `${fmt(broken.length)} без зв’язку` : 'Усі на зв’язку', broken.length > 0)}
       ${!me.canImport ? '' : tile('stock', meta?.items, 'Товари в залишках', meta ? `Оновлено ${esc(when(meta.updated_at))}` : 'Ще не завантажувались', Boolean(stale))}
     </div>
