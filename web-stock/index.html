@@ -500,6 +500,38 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     .toast { position: fixed; left: 50%; bottom: 24px; z-index: 50; transform: translateX(-50%); max-width: min(560px, calc(100% - 32px)); padding: 14px 20px; border-radius: var(--radius-field); background: #2B2E33; color: #F2F3F5; font-size: 15px; box-shadow: var(--elev-3); }
     .toast.error { background: #5C1714; }
 
+    /* Вхід: бренд-панель + форма; помилки біля поля. */
+    main:has(.login-shell) { max-width: 980px; display: block; }
+    .login-shell { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 440px); width: 100%; min-width: 0; margin-block-start: clamp(8px, 6vh, 64px); border-radius: var(--radius-card); overflow: hidden; box-shadow: var(--elev-2); background: var(--card); }
+    .login-brand { display: grid; align-content: center; gap: 18px; padding: 48px 40px; background: var(--tone); color: var(--accent-ink); }
+    .login-brand img { width: 150px; height: auto; }
+    .login-brand h2 { font-size: 28px; font-weight: 400; color: var(--text); }
+    .login-brand ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 12px; font-size: 15px; color: var(--muted); }
+    .login-brand li::before { content: '✓'; color: var(--link); font-weight: 700; margin-inline-end: 10px; }
+    .login-shell #login { border-radius: 0; box-shadow: none; padding: 40px 36px; gap: 8px; }
+    .login-shell .login-heading { margin-bottom: 16px; }
+    .login-shell #login > label { margin-top: 10px; }
+    .login-shell #login > small { min-height: 20px; font-size: 13px; }
+    .login-shell #login .primary { margin-top: 12px; width: 100%; }
+    .password { display: flex; align-items: center; border: 1px solid var(--strong); border-radius: var(--radius-field); background: var(--card); }
+    .password:hover { border-color: var(--text); }
+    .password:focus-within { border-color: var(--focus); box-shadow: inset 0 0 0 1px var(--focus); }
+    .password input, .password input:focus { border: 0; box-shadow: none; min-width: 0; flex: 1; }
+    .password .link { flex: none; margin-inline-end: 6px; }
+    .login-shell .phone input, .login-shell .password input { background: transparent; }
+    .phone.invalid, .password.invalid { border-color: var(--err); box-shadow: inset 0 0 0 1px var(--err); }
+    .forgot { margin-top: 12px; font-size: 14px; color: var(--muted); }
+    .forgot summary { cursor: pointer; color: var(--link); font-weight: 500; }
+    .forgot p { margin-top: 8px; line-height: 1.5; }
+    @media (max-width: 740px) { .login-shell { grid-template-columns: minmax(0, 1fr); margin: 0; } .login-brand { padding: 24px; gap: 10px; } .login-brand ul { display: none; } .login-shell #login { padding: 24px 20px; } }
+
+    /* Сортування за заголовком. */
+    .th-sort { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0; border: 0; border-radius: 0; background: transparent; color: inherit; font: inherit; font-weight: 500; font-size: 14px; }
+    .th-sort:hover { background: transparent; color: var(--text); }
+    .th-sort span { font-size: 13px; opacity: .55; }
+    th[aria-sort=ascending] .th-sort, th[aria-sort=descending] .th-sort { color: var(--text); }
+    th[aria-sort=ascending] .th-sort span, th[aria-sort=descending] .th-sort span { opacity: 1; color: var(--link); }
+
     /* Картки товару й магазину: рядок-кнопка в таблиці, фото й ціна з сайту, залишки, люди. */
     button.row-link { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 4px 0; border: 0; border-radius: 0; background: transparent; text-align: left; color: inherit; font-weight: 400; }
     button.row-link:hover { background: transparent; }

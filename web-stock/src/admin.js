@@ -258,7 +258,7 @@ export function periodText(row) {
   return [from && `від ${from}`, to && `до ${to}`].filter(Boolean).join(' ') || 'Без строку';
 }
 
-export function adminQuery(client, key, search, offset, status = '', shop = '') {
+export function adminQuery(client, key, search, offset, status = '', shop = '', sort = null) {
   const section = adminSections[sectionKey(key, status)];
   const keys = [...section.columns.filter(column => !column.virtual).map(column => column.key), ...(section.fields ?? [])];
   let query = client.from(section.table).select([...new Set(keys)].join(','));
@@ -276,6 +276,7 @@ export function adminQuery(client, key, search, offset, status = '', shop = '') 
   if (key === 'passwords') query = query.eq('status', ['done', 'rejected'].includes(status) ? status : 'new');
   if (shop && section.shopField) query = query.eq(section.shopField, shop);
   if (sectionKey(key, status) === 'highlights') query = query.eq('kind', status);
+  if (sort && sortable(section, sort.key)) query = query.order(sort.key, { ascending: !sort.desc, nullsFirst: false });
   query = query.order(section.order, { ascending: !section.descending });
   if (section.tie) query = query.order(section.tie);
   return query.range(offset, offset + PAGE_SIZE);
@@ -490,4 +491,35 @@ export function stockByShop(q, stores = [], shops = []) {
   });
   const present = rows.filter(row => row.qty > 0).sort((a, b) => b.qty - a.qty || a.name.localeCompare(b.name, 'uk'));
   return { rows: present, total: present.reduce((sum, row) => sum + row.qty, 0), empty: rows.length - present.length };
+}
+
+/** Чи можна сортувати базою за колонкою: справжня колонка таблиці, не обчислена й не jsonb (залишки q, details). */
+export function sortable(section, key) {
+  const column = section?.columns.find(item => item.key === key);
+  return Boolean(column && !column.virtual && !['q', 'details'].includes(key));
+}
+
+/** Клік по заголовку: нова колонка — за зростанням, та сама — навпаки, третій клік — як було. */
+export function nextSort(current, key) {
+  if (!current || current.key !== key) return { key, desc: false };
+  return current.desc ? null : { key, desc: true };
+}
+
+/** Перевід співробітника в інший магазин (як TRANSFER в Android): права адміна старого магазину знімаються. */
+export function transferPatch(shop, meUid) {
+  return { shop_id: shop.id, shop: shop.address ?? '', region: shop.region ?? '', admin: false, approved_by: meUid, changed_at: new Date().toISOString() };
+}
+
+/** Цифри номера після +380: вставлене «+380 96 123-45-67» чи «0961234567» → «961234567». */
+export function phoneDigits(value) {
+  let digits = String(value ?? '').replace(/\D/g, '');
+  if (digits.startsWith('380')) digits = digits.slice(3);
+  else if (digits.startsWith('0') && digits.length === 10) digits = digits.slice(1);
+  return digits.slice(0, 9);
+}
+
+/** «961234567» → «96 123 45 67» (як підказка в полі). */
+export function formatPhone(value) {
+  const d = phoneDigits(value);
+  return [d.slice(0, 2), d.slice(2, 5), d.slice(5, 7), d.slice(7, 9)].filter(Boolean).join(' ');
 }
