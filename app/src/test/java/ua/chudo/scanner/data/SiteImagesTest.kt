@@ -8,6 +8,8 @@ import uniffi.chudo_core.ProductSummary
 import uniffi.chudo_core.StockStatus
 
 class SiteImagesTest {
+    private fun exactP(article: String, image: String) = ProductSummary(1, article, "Товар", "p", ".html", StockStatus.IN_STOCK, null, image, true)
+
     private fun p(article: String, image: String?, exact: Boolean) =
         ProductSummary(1, article, "Товар", "p", ".html", StockStatus.IN_STOCK, null, image, exact)
 
@@ -108,5 +110,19 @@ class SiteImagesTest {
         }
         assertEquals("truck.png", images.image("4820000000002", "", "\"Multi truck\"вантажівка"))
         assertEquals(listOf("4820000000002", "Multi truck вантажівка", "Multi truck"), asked)
+    }
+
+    // Новинки з сайту без штрихкоду: у кожної — своє фото, а не одне на всіх.
+    @Test fun productsWithoutBarcodeDoNotShareOnePhoto() = runBlocking {
+        val images = SiteImages { q ->
+            when (q) {
+                "5320284" -> listOf(exactP("5320284", "crane.jpg"))
+                "5320285" -> listOf(exactP("5320285", "loader.jpg"))
+                else -> emptyList()
+            }
+        }
+        assertEquals("crane.jpg", images.image("", "5320284", "Автоконструктор 3в1 Otamanko Кран"))
+        assertEquals("loader.jpg", images.image("", "5320285", "Автоконструктор 3в1 Otamanko Навантажувач"))
+        assertEquals("crane.jpg", images.cached("", "5320284", "Автоконструктор 3в1 Otamanko Кран"))
     }
 }

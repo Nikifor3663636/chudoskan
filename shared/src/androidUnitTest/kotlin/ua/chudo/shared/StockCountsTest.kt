@@ -20,6 +20,8 @@ import ua.chudo.shared.data.stockLabel
 
 /** Галочка «Показувати кількість» і фото до залишків за назвою — як в Android. */
 class StockCountsTest {
+    private fun exactP(article: String, image: String) = ProductSummary(1, article, "Товар", "p", ".html", StockStatus.IN_STOCK, null, image, true)
+
     private val fmt: (Double) -> String = { it.toLong().toString() }
 
     @Test fun labelsWithAndWithoutCounts() {
@@ -57,5 +59,19 @@ class StockCountsTest {
         assertNull(nameImage(listOf(named("Набір канцелярський Kangaru (8785)", "k.jpg")), "11396 PERFETTI драже жув. Mentos Веселка 37 г"))
         val images = SiteImages { q -> if (q == "Multi truck") site else emptyList() }
         assertEquals("truck.png", images.image("4820000000002", "", "\"Multi truck\" вантажівка"))
+    }
+
+    // Новинки з сайту без штрихкоду: у кожної — своє фото, а не одне на всіх.
+    @Test fun productsWithoutBarcodeDoNotShareOnePhoto() = runBlocking {
+        val images = SiteImages { q ->
+            when (q) {
+                "5320284" -> listOf(exactP("5320284", "crane.jpg"))
+                "5320285" -> listOf(exactP("5320285", "loader.jpg"))
+                else -> emptyList()
+            }
+        }
+        assertEquals("crane.jpg", images.image("", "5320284", "Автоконструктор 3в1 Otamanko Кран"))
+        assertEquals("loader.jpg", images.image("", "5320285", "Автоконструктор 3в1 Otamanko Навантажувач"))
+        assertEquals("crane.jpg", images.cached("", "5320284", "Автоконструктор 3в1 Otamanko Кран"))
     }
 }
