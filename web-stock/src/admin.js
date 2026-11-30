@@ -49,8 +49,10 @@ export const adminSections = {
     shopField: 'shop_id',
   },
   devices: {
-    title: "Комп'ютери", table: 'devices', search: 'name', order: 'uid',
-    columns: [by('name', 'Назва'), by('shop_id', 'Магазин'), by('paired_at', 'Підключено')],
+    title: "Комп'ютери", sub: 'Комп’ютери з програмою «ЧудоСкан Друк» для Godex', placeholder: 'Назва комп’ютера', table: 'devices', search: 'name', order: 'uid',
+    columns: [by('name', 'Назва'), by('shop_id', 'Магазин', row => row.shop ?? row.shop_id), by('paired_at', 'Підключено')],
+    fields: ['uid'],
+    shopField: 'shop_id',
   },
   deviceAccess: {
     title: 'Доступ пристроїв', table: 'device_access', search: 'name', order: 'requested_at', tie: 'id', descending: true,
@@ -192,7 +194,7 @@ export const AUDIT_TITLES = {
   transfer: 'Переведено в інший магазин', disable: 'Вимкнено доступ', block: 'Заблоковано', unblock: 'Розблоковано',
   passwordReset: 'Скинуто пароль', passwordReject: 'Відхилено запит пароля',
   pairPc: 'Підключено комп’ютер', devicePair: 'Підключено комп’ютер', unpairPc: 'Відключено комп’ютер',
-  linkStore: 'Прив’язано склад 1С', actAs: 'Адмін мережі працював у магазині', jobTitle: 'Змінено посаду',
+  linkStore: 'Прив’язано склад 1С', printerRename: 'Перейменовано принтер', printerDelete: 'Видалено принтер', actAs: 'Адмін мережі працював у магазині', jobTitle: 'Змінено посаду',
   stockImport: 'Завантажено залишки', 'staff.permission': 'Змінено право', 'staff.access': 'Змінено доступ',
 };
 
@@ -395,6 +397,12 @@ export async function enrichRows(client, key, rows, now = Date.now()) {
       return { ...row, who: user?.name || (user ? 'Без імені' : 'Немає в цьому магазині'), uid: user?.uid ?? null, shop: shop.get(row.shop_id) };
     });
   }
+  if (key === 'devices' && rows.length) {
+    const shopIds = [...new Set(rows.map(row => row.shop_id))];
+    const shops = await client.from('shops').select('id,address').in('id', shopIds).then(data, () => []).catch(() => []);
+    const name = new Map(shops.map(shop => [shop.id, shopLines(shop.address)[0]]));
+    return rows.map(row => ({ ...row, shop: name.get(row.shop_id) }));
+  }
   if (key === 'highlights' && rows.length) {
     const barcodes = [...new Set(rows.map(row => row.barcode).filter(Boolean))];
     const stock = barcodes.length ? data(await client.from('stock').select('barcode,q').in('barcode', barcodes)) : [];
@@ -424,4 +432,62 @@ export function importDrop(uploads, threshold = 0.3) {
   if (!last || !previous || !(previous.rows_total > 0)) return null;
   const drop = (previous.rows_total - last.rows_total) / previous.rows_total;
   return drop >= threshold ? Math.round(drop * 100) : null;
+}
+
+// ---------- Картка товару: фото й ціна з сайту, залишки по магазинах ----------
+
+/** Посередник сайту (proxy/): на Cloudflare Pages — той самий домен, інакше — окремий воркер. */
+export function proxyBase(hostname = globalThis.location?.hostname ?? '', origin = globalThis.location?.origin ?? '') {
+  return hostname.endsWith('.pages.dev') ? `${origin}/proxy` : 'https://chudoskan-proxy.chudoskan.workers.dev';
+}
+
+const SITE_FIELDS = 'id external_id name url_key url_suffix stock_status '
+  + 'price_range{minimum_price{regular_price{value} final_price{value} discount{percent_off}}} small_image{url}';
+
+/** Тіло пошуку Magento GraphQL (як core/src/graphql.rs build_search_body). */
+export function siteSearchBody(query, pageSize = 5) {
+  return JSON.stringify({
+    query: `query($q:String!,$n:Int!){products(search:$q,pageSize:$n){items{${SITE_FIELDS}}}}`,
+    variables: { q: String(query), n: pageSize },
+  });
+}
+
+/**
+ * Товар сайту для рядка 1С: точний збіг «Артикул» = external_id; інакше, якщо шукали за штрихкодом
+ * і сайт знайшов рівно один товар, — він. Повертає {name, url, image, price, oldPrice, discount, inStock} або null.
+ */
+export function siteProduct(json, { article = '', byBarcode = false } = {}) {
+  const items = json?.data?.products?.items ?? [];
+  const exact = article && items.find(item => String(item.external_id ?? '').trim() === String(article).trim());
+  const item = exact || (byBarcode && items.length === 1 ? items[0] : null);
+  if (!item) return null;
+  const money = item.price_range?.minimum_price ?? {};
+  const price = money.final_price?.value ?? null;
+  const regular = money.regular_price?.value ?? null;
+  const image = item.small_image?.url;
+  return {
+    name: item.name ?? '',
+    url: item.url_key ? `https://chudo-ostriv.com.ua/ua/${item.url_key}${item.url_suffix ?? '.html'}` : null,
+    image: image && !image.includes('/placeholder/') ? image : null,
+    price,
+    oldPrice: regular != null && price != null && regular > price ? regular : null,
+    discount: Math.round(money.discount?.percent_off ?? 0) || null,
+    inStock: item.stock_status === 'IN_STOCK',
+  };
+}
+
+/**
+ * Залишки товару по магазинах: q — {"<код складу 1С>": кількість}; stores — {code, name, city, shop_id};
+ * shops — {id, address}. Від більшого до меншого, нулі — окремим лічильником.
+ */
+export function stockByShop(q, stores = [], shops = []) {
+  const store = new Map(stores.map(item => [item.code, item]));
+  const address = new Map(shops.map(item => [item.id, item.address]));
+  const rows = Object.entries(q ?? {}).map(([code, qty]) => {
+    const info = store.get(code) ?? {};
+    const [name, mall] = shopLines(address.get(info.shop_id) || info.name || `Склад ${code}`);
+    return { code, name, mall, city: info.city ?? '', qty: Number(qty) || 0 };
+  });
+  const present = rows.filter(row => row.qty > 0).sort((a, b) => b.qty - a.qty || a.name.localeCompare(b.name, 'uk'));
+  return { rows: present, total: present.reduce((sum, row) => sum + row.qty, 0), empty: rows.length - present.length };
 }

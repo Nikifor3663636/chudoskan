@@ -500,6 +500,37 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     .toast { position: fixed; left: 50%; bottom: 24px; z-index: 50; transform: translateX(-50%); max-width: min(560px, calc(100% - 32px)); padding: 14px 20px; border-radius: var(--radius-field); background: #2B2E33; color: #F2F3F5; font-size: 15px; box-shadow: var(--elev-3); }
     .toast.error { background: #5C1714; }
 
+    /* Картки товару й магазину: рядок-кнопка в таблиці, фото й ціна з сайту, залишки, люди. */
+    button.row-link { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 4px 0; border: 0; border-radius: 0; background: transparent; text-align: left; color: inherit; font-weight: 400; }
+    button.row-link:hover { background: transparent; }
+    button.row-link:hover .cell-title, button.row-link:hover .cell-2 > span, button.row-link:hover b { color: var(--link); text-decoration: underline; }
+    .card-section.first { border-top: 0; padding-top: 0; }
+    .site-product { display: grid; grid-template-columns: 160px 1fr; gap: 20px; align-items: start; }
+    .site-product img, .site-product .no-photo { width: 160px; height: 160px; object-fit: contain; border-radius: var(--radius-control); background: #fff; box-shadow: inset 0 0 0 1px var(--line); }
+    .site-product .no-photo { display: grid; place-items: center; align-content: center; gap: 4px; background: var(--surface); color: var(--subtle); }
+    .site-product .no-photo .icon { width: 36px; height: 36px; }
+    .site-product > div { display: grid; gap: 10px; justify-items: start; }
+    .site-product .price { font-size: 28px; font-weight: 400; line-height: 1.2; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .site-product .price s { font-size: 16px; color: var(--subtle); }
+    .site-product small { font-size: 13px; color: var(--subtle); }
+    .total { font-size: 18px; font-weight: 500; }
+    .stock-list, .people { margin: 0; padding: 0; list-style: none; display: grid; max-height: 420px; overflow-y: auto; }
+    .stock-list li, .people li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+    .stock-list li[hidden] { display: none; }
+    .stock-list li:last-child, .people li:last-child { border-bottom: 0; }
+    .stock-list b, .people b { font-weight: 500; }
+    .stock-list small, .people small { display: block; font-size: 13px; color: var(--subtle); }
+    .stock-list .qty { font-size: 16px; font-weight: 500; font-variant-numeric: tabular-nums; }
+    .people button.row-link { justify-content: space-between; min-height: 48px; }
+    .search-field.mini { width: 100%; min-height: 44px; box-shadow: none; }
+    .search-field.mini input { border: 0; min-height: 42px; padding: 0; background: transparent; box-shadow: none; font-size: 15px; }
+    .search-field.mini input:focus-visible { outline: none; }
+    .link-store { flex-wrap: nowrap; }
+    .link-store select { flex: 1; min-width: 0; min-height: 48px; font-size: 15px; }
+    .ask-box { gap: 16px; }
+    .ask-box label { gap: 10px; }
+    @media (max-width: 740px) { .site-product { grid-template-columns: 1fr; } .link-store { flex-wrap: wrap; } }
+
     /* «Акції мережі»: охоплення, назва-кнопка, список магазинів. */
     .scope-chip { display: inline-flex; align-items: center; height: 28px; padding: 0 10px; border-radius: var(--radius-chip); font-size: 13px; font-weight: 500; white-space: nowrap; }
     .scope-chip.network { background: var(--surface); color: var(--muted); }
