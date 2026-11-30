@@ -176,8 +176,9 @@ private fun PickRow(line: OrderLine, enabled: Boolean, onToggle: () -> Unit) {
                     append(line.barcode)
                     line.inStock?.let { stock ->
                         append(" · у магазині ")
-                        if (stock < line.qty) withStyle(SpanStyle(color = m.warningText, fontWeight = FontWeight.SemiBold)) { append("$stock шт") }
-                        else append("$stock шт")
+                        val text = if (ua.chudo.scanner.data.StockCounts.visible) "$stock шт" else if (stock < line.qty) "менше, ніж треба" else "є"
+                        if (stock < line.qty) withStyle(SpanStyle(color = m.warningText, fontWeight = FontWeight.SemiBold)) { append(text) }
+                        else append(text)
                     }
                 },
                 fontSize = 13.sp, color = m.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis,

@@ -444,7 +444,7 @@ private fun OfflineResults(result: ResultsState.Offline, shopOnly: Boolean, onRe
                     )
                 }
                 Text(
-                    if (item.quantity > 0) "${java.text.NumberFormat.getInstance().format(item.quantity)} шт" else "немає",
+                    ua.chudo.scanner.data.stockLabel(item.quantity, ua.chudo.scanner.data.StockCounts.visible) { java.text.NumberFormat.getInstance().format(it) },
                     fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                     color = when {
                         item.quantity <= 0 -> m.textTertiary
@@ -766,7 +766,7 @@ private fun ShopQtyPill(qty: Double) {
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            if (qty > 0) "${java.text.NumberFormat.getInstance().format(qty)} шт" else "немає",
+            ua.chudo.scanner.data.stockLabel(qty, ua.chudo.scanner.data.StockCounts.visible) { java.text.NumberFormat.getInstance().format(it) },
             fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = ink, maxLines = 1,
         )
     }

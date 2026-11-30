@@ -31,7 +31,7 @@ class ChudoApp : Application() {
     }
 
     /** Фото товарів зі звіту 1С — з сайту, кеш на сесію. */
-    val siteImages by lazy { ua.chudo.scanner.data.SiteImages { q -> repository.search(q, 5) } }
+    val siteImages by lazy { ua.chudo.scanner.data.SiteImages { q -> repository.search(q, 10) } }
 
     val auth by lazy { AuthRepository(this) }
 

@@ -180,7 +180,7 @@ fun StoreItemRow(item: StoreItem, image: String? = null, onClick: () -> Unit) {
                 fontSize = 13.sp, color = m.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
-        Text("${qtyText(item.qty)} шт", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = m.text)
+        Text(ua.chudo.scanner.data.stockLabel(item.qty, ua.chudo.scanner.data.StockCounts.visible, ::qtyText), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = m.text)
     }
     HorizontalDivider(color = m.line)
 }

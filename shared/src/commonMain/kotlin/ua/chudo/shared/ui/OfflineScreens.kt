@@ -110,7 +110,7 @@ internal fun OfflineItemRow(item: OfflineItem, onClick: () -> Unit) {
                 Text(ids(item), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.width(8.dp))
-            Text("${qtyText(item.qty)} шт", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(ua.chudo.shared.data.stockLabel(item.qty, ua.chudo.shared.data.StockCounts.visible, ::qtyText), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -221,7 +221,7 @@ private fun OwnShopCard(item: OfflineItem, snapshot: OfflineSnapshot?) {
     Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.primaryContainer) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("У вашому магазині", style = MaterialTheme.typography.titleMedium)
-            Text("${qtyText(item.qty)} шт", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            Text(if (ua.chudo.shared.data.StockCounts.visible) "${qtyText(item.qty)} шт" else ua.chudo.shared.data.stockBig(item.qty, false, ::qtyText), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
             snapshot?.let { Text("Залишки 1С на ${formatDateTime(it.updatedAt)}", style = MaterialTheme.typography.bodySmall) }
         }
     }
@@ -234,7 +234,7 @@ internal fun OwnShopLine(article: String?) {
     val snapshot by graph.offlineStock.snapshot.collectAsStateWithLifecycle()
     val row = snapshot?.byArticle(article) ?: return
     Text(
-        "У вашому магазині: ${qtyText(row.qty)} шт · залишки на ${formatDateTime(snapshot!!.updatedAt)}",
+        "У вашому магазині: ${ua.chudo.shared.data.stockLabel(row.qty, ua.chudo.shared.data.StockCounts.visible, ::qtyText)} · залишки на ${formatDateTime(snapshot!!.updatedAt)}",
         style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium,
     )
 }
