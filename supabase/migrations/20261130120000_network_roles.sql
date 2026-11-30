@@ -17,7 +17,9 @@ language sql stable security definer set search_path = '' as $$
   select exists (select 1 from app.network_owners o join public.users u using (uid)
                  where o.uid = coalesce(p_uid, app.uid()) and u.approved)
 $$;
-revoke execute on function app.is_owner(text) from public, anon, authenticated;
+revoke execute on function app.is_owner(text) from public, anon;
+-- Тригер users_owner_guard виконується з правами клієнта (так він бачить, хто змінює): лише «так/ні» про власника.
+grant execute on function app.is_owner(text) to authenticated;
 
 -- Вебадмінка: чи я власник (показати перемикач «Адмін мережі»).
 create function public.am_network_owner() returns boolean
