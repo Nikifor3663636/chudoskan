@@ -1550,6 +1550,7 @@ HIGHLIGHT_COLUMNS.promo = [...HIGHLIGHT_COLUMNS.new, ['Акційна ціна',
  * Усе всередині робочої області: бічне меню не зникає; помилка файлу — над полем, а не окремим екраном.
  */
 async function highlightsView(kind, notice = '') {
+  if (kind === 'new') return noveltiesView(notice);
   const title = kind === 'new' ? 'Новинки' : 'Акції';
   const what = kind === 'new' ? 'новинок' : 'акційних товарів';
   const account = me;
@@ -1634,6 +1635,81 @@ async function highlightsView(kind, notice = '') {
       highlightsView(kind, `<div class="banner error" role="alert">${navIcon('close')}<span><b>Файл не прийнято.</b> ${esc(errorText(error))}</span></div>`);
     }
   }
+}
+
+// ---------- «Новинки»: список береться з сайту мережі сам (база, двічі на день) ----------
+
+const NOVELTIES_URL = 'https://chudo-ostriv.com.ua/novinki.html';
+
+/** Новинки з сайту: коли востаннє оновились, кнопка «Оновити з сайту» й сам список, як його бачать продавці. */
+async function noveltiesView(notice = '') {
+  const account = me;
+  const sub = 'Список із сайту мережі — оновлюється сам';
+  importWorkspace('new', 'Новинки', '<div class="card" role="status">Завантаження…</div>', '', sub);
+  const shell = app.querySelector('.workspace');
+  const optional = (promise, what) => timed(promise, READ_TIMEOUT, what).then(r => (r.error ? null : r)).catch(() => null);
+  const [status, list] = await Promise.all([
+    optional(sb.rpc('site_novelties_status'), 'стан новинок'),
+    optional(sb.from('product_highlights').select('article,name', { count: 'exact' }).eq('kind', 'new').order('name').limit(1000), 'новинки'),
+  ]);
+  if (!account || me !== account || !shell.isConnected) return;
+  const last = status?.data?.[0] ?? null;
+  const rows = list?.data ?? null;
+  const pending = last && !last.finished_at;
+
+  const state = !status ? '<p class="muted">Не вдалося дізнатися стан оновлення.</p>'
+    : !last ? '<p class="muted">Ще не оновлювалось з сайту — натисніть «Оновити з сайту».</p>'
+      : pending ? '<p class="muted" role="status">Оновлюю з сайту… це займає кілька секунд.</p>'
+        : last.error ? `<p class="error" role="alert"><b>Останнє оновлення (${esc(when(last.finished_at))}) не вдалося:</b> ${esc(last.error)}. Продавці бачать попередній список.</p>`
+          : `<p class="muted">Оновлено ${esc(when(last.finished_at))} (${esc(last.requested_by)}) — ${fmt(last.published ?? 0)} товарів.</p>`;
+
+  importWorkspace('new', 'Новинки', `
+    ${notice}
+    <div class="card">
+      <div class="row between"><h2>Зараз у мережі</h2>
+        <a class="link" href="${NOVELTIES_URL}" target="_blank" rel="noopener">Відкрити на сайті</a></div>
+      ${rows ? `<div class="stats"><div><b>${fmt(list.count ?? rows.length)}</b><span>новинок бачать продавці</span></div></div>`
+        : '<p class="muted">Не вдалося завантажити список.</p>'}
+      ${state}
+      <p class="muted">Список береться з розділу «Новинки» на сайті автоматично о 05:00 і 13:00. Кнопка — щоб оновити зараз.</p>
+      <div class="row"><button type="button" class="primary" id="refresh-novelties" ${pending ? 'disabled' : ''}>${pending ? 'Оновлюю…' : 'Оновити з сайту'}</button></div>
+    </div>
+    ${rows && rows.length ? `<div class="card">
+      <h2>Перегляд</h2>
+      <div class="table-wrap"><table><thead><tr><th scope="col">Товар</th><th scope="col">Артикул</th></tr></thead><tbody>
+        ${rows.map(row => `<tr><td><span class="cell-wrap">${esc(row.name)}</span></td><td>${esc(row.article)}</td></tr>`).join('')}
+      </tbody></table></div>
+    </div>` : ''}`, '', sub);
+
+  const button = $('#refresh-novelties');
+  if (button) button.onclick = async () => {
+    button.disabled = true;
+    button.textContent = 'Оновлюю…';
+    try {
+      must(await timed(sb.rpc('refresh_site_novelties'), WRITE_TIMEOUT, 'оновлення новинок'));
+      await waitNovelties(account, shell);
+    } catch (error) {
+      if (me === account && shell.isConnected) noveltiesView(`<div class="banner error" role="alert">${navIcon('close')}<span><b>Не вдалося оновити.</b> ${esc(errorText(error))}</span></div>`);
+    }
+  };
+  if (pending) waitNovelties(account, shell);
+}
+
+/** Відповідь сайту приходить за кілька секунд: питаємо стан кожні 2 с (до 2 хв), потім перемальовуємо. */
+async function waitNovelties(account, shell) {
+  for (let i = 0; i < 60; i++) {
+    await new Promise(resolve => setTimeout(resolve, 2000));
+    if (me !== account || !shell.isConnected) return;
+    const r = await timed(sb.rpc('site_novelties_status'), READ_TIMEOUT, 'стан новинок').catch(() => null);
+    const last = r?.data?.[0];
+    if (last?.finished_at) {
+      const notice = last.error
+        ? `<div class="banner error" role="alert">${navIcon('close')}<span><b>Не вдалося оновити.</b> ${esc(last.error)}</span></div>`
+        : `<div class="banner ok-banner" role="status"><span class="dot ok"></span><span><b>Оновлено: ${fmt(last.published ?? 0)} новинок.</b> Продавці вже бачать новий список.</span></div>`;
+      return noveltiesView(notice);
+    }
+  }
+  if (me === account && shell.isConnected) noveltiesView();
 }
 
 // ---------- «Акції мережі»: таблиця «Акції ЧО», як у застосунку ----------

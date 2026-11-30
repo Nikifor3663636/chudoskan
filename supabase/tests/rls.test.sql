@@ -517,6 +517,36 @@ select tests.login('emp22', 'foreign');
 select is((select count(*)::int from list_product_highlights('new')), 0, 'чужий Firebase проєкт не бачить список');
 reset role;
 
+-- ===================== Новинки з сайту (pg_net + pg_cron) =====================
+select is(app.site_novelties_publish('{"data":{"products":{"items":[
+  {"external_id":"ME 1","name":"Велосипед"},{"external_id":"me 1","name":"Дубль"},
+  {"external_id":"","name":"Без артикула"},{"external_id":"ME 2","name":"Самокат"}]}}}'),
+  2, 'новинки з сайту: повтор артикула й порожній артикул пропущено');
+select is((select count(*)::int from product_highlights where kind = 'new' and barcode = ''), 2, 'новинки з сайту — за артикулом, без штрихкоду');
+select is((select count(*)::int from product_highlights where kind = 'promo'), 3, 'акції новинки з сайту не чіпають');
+select is(tests.rows($q$select app.site_novelties_publish('{"data":{"products":{"items":[]}}}')$q$),
+  -1, 'порожній список на сайті не стирає новинки');
+select is(tests.rows($q$select app.site_novelties_publish('<html>')$q$), -1, 'сайт відповів не JSON — помилка');
+insert into app.site_novelties_sync (requested_by, request_id) values ('cron', -42);
+insert into net._http_response (id, status_code, content, timed_out, created)
+values (-42, 200, '{"data":{"products":{"items":[{"external_id":"ME 3","name":"Гойдалка"}]}}}', false, now());
+select app.site_novelties_apply();
+select is((select published from app.site_novelties_sync where request_id = -42), 1, 'pg_cron розбирає відповідь сайту');
+select is((select count(*)::int from product_highlights where kind = 'new'), 1, 'список новинок замінено свіжим');
+insert into app.site_novelties_sync (requested_by, request_id, requested_at) values ('cron', -43, now() - interval '5 minutes');
+select app.site_novelties_apply();
+select is((select error from app.site_novelties_sync where request_id = -43), 'Сайт не відповів', 'без відповіді 2 хв — помилка');
+select is((select count(*)::int from product_highlights where kind = 'new'), 1, 'помилка сайту не стирає новинки');
+select tests.login('stocker');
+select is((select error from site_novelties_status()), 'Сайт не відповів', 'адмін бачить стан останньої синхронізації');
+select isnt((select last_ok_at from site_novelties_status()), null, 'і коли список востаннє оновився');
+select tests.login('emp22');
+select is(tests.rows($q$select refresh_site_novelties()$q$), -1, 'консультант не оновлює новинки');
+select is(tests.rows($q$select * from site_novelties_status()$q$), -1, 'консультант не бачить стан синхронізації');
+reset role;
+select isnt((select jobid from cron.job where jobname = 'site-novelties-request'), null, 'pg_cron: новинки з сайту двічі на день');
+select ok(not has_function_privilege('authenticated', 'app.site_novelties_publish(text)', 'execute'), 'напряму записати новинки з сайту — ні');
+
 -- Server-generated audit: only an approved network admin may read it, and no
 -- authenticated client can write or erase events.
 select tests.login('emp22');
