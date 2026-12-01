@@ -99,6 +99,8 @@ object Core {
     fun ean13Bars(code: String) = call("ean13_bars", args { put("code", code) }, ListSerializer(Boolean.serializer()))
     fun buildSearchBody(query: String, pageSize: Int) = call("build_search_body", args { put("query", query); put("pageSize", pageSize) }, String.serializer())
     fun buildDetailsBody(urlKey: String) = call("build_details_body", args { put("urlKey", urlKey) }, String.serializer())
+    /** Внутрішній EAN-13 (29…) для товару з сайту без штрихкоду в 1С: той самий, що на Android. */
+    fun internalEan13(article: String): String? = call("internal_ean13", args { put("code", article) }, String.serializer().nullable)
     fun parseSearch(body: String, query: String) = call("parse_search", args { put("json", body); put("query", query) }, ListSerializer(ProductSummary.serializer()))
     fun parseDetails(body: String) = call("parse_details", args { put("json", body) }, ProductDetails.serializer())
     fun parseShops(body: String) = call("parse_shops", args { put("json", body) }, ListSerializer(ShopAvailability.serializer()))

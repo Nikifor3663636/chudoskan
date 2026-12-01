@@ -74,8 +74,21 @@ object Cart {
 
     fun isSiteKey(key: String): Boolean = key.startsWith(SITE)
 
-    /** Код для каси: штрихкод, а для товару з сайту без штрихкоду — артикул або код 1С. */
-    fun cashierCode(l: CartLine): String = if (isSiteKey(l.barcode)) l.article.ifBlank { l.code1C } else l.barcode
+    /**
+     * Внутрішній EAN-13 (29…) з артикулу — ядро на Rust, однаковий на Android і в браузері.
+     * Ядро недоступне (JVM-тести) — null, і касир бачить артикул.
+     */
+    var internalCode: (String) -> String? = { article -> runCatching { uniffi.chudo_core.internalEan13(article) }.getOrNull() }
+
+    /**
+     * Код для каси: штрихкод; товар з сайту без штрихкоду — внутрішній EAN-13 з артикулу (каса його ще не знає:
+     * касир пробиває такий товар за артикулом), без артикулу — код 1С.
+     */
+    fun cashierCode(l: CartLine): String =
+        if (isSiteKey(l.barcode)) l.article.takeIf(String::isNotBlank)?.let(internalCode) ?: l.article.ifBlank { l.code1C } else l.barcode
+
+    /** Товар з сайту з внутрішнім кодом: касі показуємо ще й артикул. */
+    fun needsArticle(l: CartLine): Boolean = isSiteKey(l.barcode) && l.article.isNotBlank()
 
     /** Товар, про який уже все відомо (з картки): той самий ключ — +1, новий — нагору готовим рядком. */
     fun addKnown(lines: List<CartLine>, line: CartLine): List<CartLine> {

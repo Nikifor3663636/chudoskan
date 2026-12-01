@@ -680,6 +680,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_chudo_core_checksum_func_ean13_full(
     ): Int
+    external fun uniffi_chudo_core_checksum_func_internal_ean13(
+    ): Int
     external fun uniffi_chudo_core_checksum_func_is_barcode(
     ): Int
     external fun uniffi_chudo_core_checksum_func_build_categories_body(
@@ -760,6 +762,8 @@ internal object UniffiLib {
     external fun uniffi_chudo_core_fn_func_ean13_bars(`code`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_chudo_core_fn_func_ean13_full(`code`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_chudo_core_fn_func_internal_ean13(`article`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_chudo_core_fn_func_is_barcode(`kind`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
@@ -947,6 +951,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_chudo_core_checksum_func_ean13_full() and 0xFFFF) != 19673) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_chudo_core_checksum_func_internal_ean13() and 0xFFFF) != 44027) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_chudo_core_checksum_func_is_barcode() and 0xFFFF) != 10963) {
@@ -3345,6 +3352,22 @@ public object FfiConverterSequenceTypeSubcategory: FfiConverterRustBuffer<List<S
     
         
         FfiConverterString.lower(`code`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Внутрішній штрихкод для товару з сайту, якого ще немає в 1С: EAN-13 з префіксом «29»
+         * (діапазон для внутрішніх кодів магазину — не збігається із заводськими) і 10 цифрами з артикулу.
+         * Той самий артикул — завжди той самий код (на Android і в браузері). Порожній артикул — `None`.
+         */ fun `internalEan13`(`article`: kotlin.String): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_chudo_core_fn_func_internal_ean13(
+    
+        
+        FfiConverterString.lower(`article`),_status)
 }
     )
     }

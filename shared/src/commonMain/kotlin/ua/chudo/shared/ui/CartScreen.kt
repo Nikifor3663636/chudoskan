@@ -302,6 +302,8 @@ private fun CashierView(lines: List<CartLine>, onClose: () -> Unit) {
                 Column(Modifier.widthIn(max = 352.dp).fillMaxWidth().padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     BigBarcode(Cart.cashierCode(l), Modifier.fillMaxWidth().height(130.dp))
                     Text(Cart.cashierCode(l), Modifier.padding(top = 4.dp), fontSize = 30.sp, fontWeight = FontWeight.Medium, color = ink, textAlign = TextAlign.Center, letterSpacing = 3.sp, maxLines = 1)
+                // Внутрішній код товару з сайту: каса його ще не знає — пробивають за артикулом.
+                if (Cart.needsArticle(l)) Text("Арт. ${l.article} — каса ще не знає цього коду: пробийте за артикулом", Modifier.padding(top = 8.dp), fontSize = 15.sp, lineHeight = 20.sp, color = Color(0xFF8F5600), textAlign = TextAlign.Center)
                 }
                 Text("× ${l.qty} шт", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = ink)
                 Text("Яскравість екрана піднято до максимуму", fontSize = 13.sp, color = Color(0xFF555555), textAlign = TextAlign.Center)

@@ -56,6 +56,7 @@ pub fn dispatch(method: &str, args_json: &str) -> Value {
         },
         "ean13_full" => barcode::ean13_full(&a.code).map(ok).unwrap_or_else(err),
         "ean13_bars" => barcode::ean13_bars(&a.code).map(ok).unwrap_or_else(err),
+        "internal_ean13" => ok(barcode::internal_ean13(&a.code)),
         "build_search_body" => ok(graphql::build_search_body(&a.query, a.page_size)),
         "build_details_body" => ok(graphql::build_details_body(&a.url_key)),
         "parse_search" => graphql::parse_search(&a.json, &a.query).map(ok).unwrap_or_else(err),
