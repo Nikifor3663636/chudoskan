@@ -4,7 +4,6 @@ import android.content.Context
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -14,6 +13,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import java.security.MessageDigest
@@ -89,7 +89,8 @@ data class NewProfile(val name: String, val region: String, val shop: String)
  * Доступ к магазину — только у подтверждённых сотрудников этого магазина (firestore.rules).
  */
 class AuthRepository(context: Context) {
-    val configured: Boolean = FirebaseApp.getApps(context).isNotEmpty()
+    // Supabase Auth не потребує google-services.json; резерв Firestore — потребує.
+    val configured: Boolean = Backend.isSupabase || FirebaseApp.getApps(context).isNotEmpty()
 
     private val auth by lazy { FirebaseAuth.getInstance() }
     private val db by lazy { FirebaseFirestore.getInstance() }
@@ -105,10 +106,11 @@ class AuthRepository(context: Context) {
 
     init {
         DeviceGateway.init(context)
-        if (configured) auth.addAuthStateListener { onUser(it.currentUser) }
+        Account.init(context)
+        if (configured) scope.launch { Account.current.distinctUntilChangedBy { it?.uid }.collect { onUser(it) } }
     }
 
-    private fun onUser(user: FirebaseUser?) {
+    private fun onUser(user: SignedIn?) {
         profileListener?.remove()
         profileListener = null
         profileJob?.cancel()
@@ -122,7 +124,7 @@ class AuthRepository(context: Context) {
         if (Backend.isSupabase) { profileJob = scope.launch { watchSupabase(user) }; return }
         // Слушаем анкету: как только администратор поставит approved = true, вход откроется сам.
         profileListener = db.collection(USERS).document(user.uid).addSnapshotListener { snap, err ->
-            if (auth.currentUser?.uid != user.uid) return@addSnapshotListener
+            if (Account.uid != user.uid) return@addSnapshotListener
             _state.value = when {
                 err != null -> AuthState.Failed(err.message ?: err.javaClass.simpleName)
                 snap == null || !snap.exists() -> AuthState.NoProfile(phoneOf(user))
@@ -135,17 +137,18 @@ class AuthRepository(context: Context) {
      * Supabase: роль у токені (ensure-role) → анкета; далі — Realtime: як тільки адмін поставить
      * approved = true, вхід відкриється сам (як підписка Firestore).
      */
-    private suspend fun watchSupabase(user: FirebaseUser) {
+    private suspend fun watchSupabase(user: SignedIn) {
         suspend fun read() {
             val row = SupabaseUsers.profile(user.uid)
-            if (auth.currentUser?.uid != user.uid) return
+            if (Account.uid != user.uid) return
             _state.value = when {
                 row == null -> AuthState.NoProfile(phoneOf(user))
                 else -> row.employee(phoneOf(user)).let { if (it.approved) AuthState.Ready(it.also { e -> refreshStockCounts(e) }) else AuthState.Pending(it) }
             }
         }
         try {
-            Supabase.ensureRole(user)
+            // Стара сесія Firebase: токен має містити role (ensure-role). Supabase Auth — уже містить.
+            if (!user.supabase) auth.currentUser?.let { Supabase.ensureRole(it) }
             if (DeviceGateway.enabled) {
                 watchDeviceAccess(user)
             } else {
@@ -155,7 +158,7 @@ class AuthRepository(context: Context) {
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (auth.currentUser?.uid == user.uid) _state.value = AuthState.Failed(e.message ?: e.javaClass.simpleName)
+            if (Account.uid == user.uid) _state.value = AuthState.Failed(e.message ?: e.javaClass.simpleName)
         }
     }
 
@@ -171,16 +174,16 @@ class AuthRepository(context: Context) {
     }
 
     /** Доступ телефону; шлюз не відповів — у м'якому режимі пускаємо (див. [accessWhenGatewayDown]). */
-    private suspend fun deviceAccess(user: FirebaseUser): DeviceAccess = try {
-        DeviceGateway.check(user)
+    private suspend fun deviceAccess(user: SignedIn): DeviceAccess = try {
+        DeviceGateway.check(user.uid, Account.token() ?: error("Відсутній токен входу"))
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
         accessWhenGatewayDown(DeviceGateway.lastRequired(user.uid)) ?: throw e
     }
 
-    private suspend fun watchDeviceAccess(user: FirebaseUser) {
-        while (auth.currentUser?.uid == user.uid) {
+    private suspend fun watchDeviceAccess(user: SignedIn) {
+        while (Account.uid == user.uid) {
             val next = try {
                 val employee = SupabaseUsers.deviceLoginProfile()?.employee(phoneOf(user))
                 when {
@@ -199,7 +202,7 @@ class AuthRepository(context: Context) {
             } catch (_: Exception) {
                 AuthState.Failed("Не вдалося перевірити доступ. Повторюємо автоматично.")
             }
-            if (auth.currentUser?.uid != user.uid) return
+            if (Account.uid != user.uid) return
             if (next !is AuthState.Ready) DeviceGateway.clear()
             _state.value = next
             delay(30_000)
@@ -208,20 +211,22 @@ class AuthRepository(context: Context) {
 
     /** Вход по номеру и паролю. [digits] — 9 цифр после +380. */
     suspend fun signIn(digits: String, password: String) {
-        auth.signInWithEmailAndPassword(loginFor("+380$digits"), password).await()
+        if (Backend.isSupabase) Account.signIn(loginFor("+380$digits"), password)
+        else auth.signInWithEmailAndPassword(loginFor("+380$digits"), password).await()
     }
 
     /** Регистрация: аккаунт «номер + пароль» и анкета (неподтверждённая). */
     suspend fun register(digits: String, password: String, profile: NewProfile) {
-        val user = auth.createUserWithEmailAndPassword(loginFor("+380$digits"), password).await().user
-            ?: error("Firebase не повернув користувача")
-        saveProfile(user, profile.name, profile.region, profile.shop)
+        if (Backend.isSupabase) Account.register(loginFor("+380$digits"), password)
+        else auth.createUserWithEmailAndPassword(loginFor("+380$digits"), password).await()
+        saveProfile(Account.current.value ?: error("Не виконано вхід"), profile.name, profile.region, profile.shop)
     }
 
     /** Сменить пароль: Firebase требует подтвердить текущий. */
     suspend fun changePassword(current: String, new: String) {
+        if (Account.current.value?.supabase == true) return Account.changePassword(current, new)
         val user = auth.currentUser ?: error("Не виконано вхід")
-        val login = user.email ?: loginFor(phoneOf(user))
+        val login = user.email ?: loginFor(user.phoneNumber.orEmpty())
         user.reauthenticate(EmailAuthProvider.getCredential(login, current)).await()
         user.updatePassword(new).await()
     }
@@ -231,29 +236,29 @@ class AuthRepository(context: Context) {
      * Потім знімаємо позначку в базі й одразу пускаємо в застосунок.
      */
     suspend fun replaceTemporaryPassword(new: String) {
-        val user = auth.currentUser ?: error("Не виконано вхід")
-        user.updatePassword(new).await()
+        if (Account.current.value?.supabase == true) Account.updatePassword(new)
+        else (auth.currentUser ?: error("Не виконано вхід")).updatePassword(new).await()
         if (Backend.isSupabase) SupabaseUsers.passwordChanged()
         (_state.value as? AuthState.Ready)?.let { _state.value = AuthState.Ready(it.employee.copy(mustChangePassword = false)) }
     }
 
     /** Дописать анкету, если аккаунт уже создан. */
     suspend fun completeProfile(name: String, region: String, shop: String) {
-        saveProfile(auth.currentUser ?: error("Не виконано вхід"), name, region, shop)
+        saveProfile(Account.current.value ?: error("Не виконано вхід"), name, region, shop)
     }
 
-    fun signOut() = auth.signOut()
+    fun signOut() = Account.signOut()
 
     /** Имя сотрудник меняет сам; магазин и подтверждение — только администратор. */
     suspend fun updateName(name: String) {
-        val uid = auth.currentUser?.uid ?: error("Не виконано вхід")
+        val uid = Account.uid ?: error("Не виконано вхід")
         if (Backend.isSupabase) { SupabaseUsers.updateName(uid, name.trim()); return }
         db.collection(USERS).document(uid).update("name", name.trim()).await()
     }
 
-    private suspend fun saveProfile(user: FirebaseUser, name: String, region: String, shop: String) {
+    private suspend fun saveProfile(user: SignedIn, name: String, region: String, shop: String) {
         if (Backend.isSupabase) {
-            Supabase.ensureRole(user)
+            if (!user.supabase) auth.currentUser?.let { Supabase.ensureRole(it) }
             SupabaseUsers.saveProfile(user.uid, name.trim(), phoneOf(user), region, shop.trim(), shopId(region, shop))
             return
         }
@@ -270,7 +275,7 @@ class AuthRepository(context: Context) {
         ).await()
     }
 
-    private fun DocumentSnapshot.toEmployee(user: FirebaseUser) = Employee(
+    private fun DocumentSnapshot.toEmployee(user: SignedIn) = Employee(
         uid = user.uid,
         name = getString("name").orEmpty(),
         phone = getString("phone")?.takeIf { it.isNotEmpty() } ?: phoneOf(user),
@@ -294,9 +299,7 @@ class AuthRepository(context: Context) {
         fun loginFor(phone: String): String = phone.filter(Char::isDigit) + LOGIN_DOMAIN
 
         /** Номер из служебного логина (или привязанный телефон у старых аккаунтов). */
-        fun phoneOf(user: FirebaseUser): String =
-            user.email?.takeIf { it.endsWith(LOGIN_DOMAIN) }?.let { "+" + it.removeSuffix(LOGIN_DOMAIN) }
-                ?: user.phoneNumber.orEmpty()
+        fun phoneOf(user: SignedIn): String = user.phone
 
         /** Стабильный id магазина: город + хеш адреса (адрес бывает длинным и с «/»). */
         fun shopId(region: String, shop: String): String {

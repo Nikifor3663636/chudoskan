@@ -202,6 +202,16 @@ const val MIN_PASSWORD = 6
 
 fun Throwable.authMessage(): String = run {
     when (val e = this@authMessage) {
+        is ua.chudo.scanner.data.AccountException -> when {
+            e.code == "NETWORK" -> "Немає інтернету."
+            e.code.startsWith("INVALID_LOGIN_CREDENTIALS") -> "Невірний номер або пароль."
+            e.code.startsWith("EMAIL_EXISTS") -> "Цей номер уже зареєстровано. Увійди з паролем або попроси адміністратора скинути пароль."
+            e.code.startsWith("WEAK_PASSWORD") -> "Пароль закороткий — щонайменше 6 символів."
+            e.code.startsWith("TOO_MANY_ATTEMPTS") -> "Забагато спроб. Зачекай кілька хвилин."
+            e.code.startsWith("USER_DISABLED") -> "Акаунт вимкнено. Звернись до адміністратора."
+            e.code.startsWith("INVALID_REFRESH") || e.code == "NOT_SIGNED_IN" -> "Увійди знову."
+            else -> "Помилка входу: ${e.code}"
+        }
         is FirebaseNetworkException -> "Немає інтернету."
         is FirebaseTooManyRequestsException -> "Забагато спроб. Зачекай кілька хвилин."
         is FirebaseAuthRecentLoginRequiredException -> "Вийди й увійди знову, потім зміни пароль."
@@ -350,7 +360,10 @@ fun PasswordDialog(onDismiss: () -> Unit, onDone: () -> Unit) {
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        error = if (e is FirebaseAuthInvalidCredentialsException) "Поточний пароль невірний." else e.authMessage()
+                        error = if (e is FirebaseAuthInvalidCredentialsException ||
+                            (e is ua.chudo.scanner.data.AccountException && e.code.startsWith("INVALID_LOGIN_CREDENTIALS"))) {
+                            "Поточний пароль невірний."
+                        } else e.authMessage()
                     } finally {
                         busy = false
                     }

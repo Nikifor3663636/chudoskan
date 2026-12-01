@@ -1,4 +1,5 @@
-// Supabase для сторінки залишків: вхід — Firebase, дані — Postgres (Third-Party Auth: Firebase ID token).
+// Supabase для вебадмінки: вхід — Supabase Auth, дані — Postgres (RLS).
+// Акаунт, що ще живе лише у Firebase, переноситься непомітно (функція auth-migrate) — див. signIn.
 import { createClient } from '@supabase/supabase-js';
 
 // Публічні: URL проєкту й publishable key (доступ вирішують RLS-політики, supabase/migrations).
@@ -27,10 +28,44 @@ export async function ensureRole(user, url = SUPABASE_URL) {
   return true;
 }
 
-export function supabaseFor(auth, url = SUPABASE_URL, key = SUPABASE_KEY) {
-  return createClient(url, key, {
-    accessToken: async () => (await auth.currentUser?.getIdToken()) ?? null,
+/** Клієнт із власним входом Supabase Auth (сесія — у localStorage браузера). */
+export function supabaseClient(url = SUPABASE_URL, key = SUPABASE_KEY) {
+  return createClient(url, key);
+}
+
+/** uid співробітника в базі: перенесений із Firebase — його старий uid (app_metadata.fb_uid), новий — id Supabase. */
+export function staffUid(user) {
+  const fb = user?.app_metadata?.fb_uid;
+  return typeof fb === 'string' && fb !== '' ? fb : user?.id ?? null;
+}
+
+/** Відповідь auth-migrate: null — перенесено, повторюємо вхід; інакше — код помилки входу. */
+export function migrateFailure(status) {
+  if (status >= 200 && status < 300) return null;
+  if (status === 429) return 'too_many';
+  if (status === 403) return 'disabled';
+  return 'invalid_credentials';
+}
+
+/**
+ * Вхід паролем: спершу Supabase; не вийшло (невірні дані) — auth-migrate перевіряє пароль у Firebase
+ * і створює користувача Supabase з тим самим паролем, потім вхід повторюється.
+ * Помилка — Error з code: invalid_credentials | too_many | disabled | …
+ */
+export async function signIn(client, email, password, { url = SUPABASE_URL, key = SUPABASE_KEY, fetchImpl = fetch } = {}) {
+  const first = await client.auth.signInWithPassword({ email, password });
+  if (!first.error) return first.data;
+  if (first.error.code !== 'invalid_credentials') throw Object.assign(new Error(first.error.message), { code: first.error.code ?? 'auth' });
+  const r = await fetchImpl(`${url}/functions/v1/auth-migrate`, {
+    method: 'POST',
+    headers: { apikey: key, authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ email, password }),
   });
+  const failure = migrateFailure(r.status);
+  if (failure) throw Object.assign(new Error(failure), { code: failure });
+  const again = await client.auth.signInWithPassword({ email, password });
+  if (again.error) throw Object.assign(new Error(again.error.message), { code: again.error.code ?? 'auth' });
+  return again.data;
 }
 
 /** Помилка PostgREST ({message, code, details}) → Error з тими самими полями. */

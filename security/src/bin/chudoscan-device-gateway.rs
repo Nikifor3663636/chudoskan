@@ -26,6 +26,8 @@ const APP: &str = "com.chudoostriv.app";
 const PROJECT: &str = "chudoostriv";
 const FIREBASE_KEYS: &str =
     "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
+/// Supabase Auth of this project (public URL; override with SUPABASE_URL).
+const SUPABASE_URL: &str = "https://wbboztsxzuxfocdqjyzk.supabase.co";
 const ANDROID_REVOCATIONS: &str = "https://android.googleapis.com/attestation/status";
 const MAX_BODY: usize = 32 * 1024;
 
@@ -36,9 +38,38 @@ struct Gateway {
     tls: MakeTlsConnector,
     http: HttpClient,
     firebase_keys: Cached<JwkSet>,
+    supabase_keys: Cached<JwkSet>,
+    supabase_url: String,
     revocations: Cached<Vec<Vec<u8>>>,
     app: ExpectedAppIdentity,
     render: bool,
+}
+
+/// Supabase Auth access token: staff moved from Firebase keep their old uid in app_metadata.fb_uid.
+#[derive(Deserialize)]
+struct SupabaseClaims {
+    sub: String,
+    iat: u64,
+    #[serde(default)]
+    is_anonymous: bool,
+    #[serde(default)]
+    app_metadata: Option<SupabaseAppMetadata>,
+}
+
+#[derive(Deserialize)]
+struct SupabaseAppMetadata {
+    #[serde(default)]
+    fb_uid: Option<String>,
+}
+
+/// Staff uid in the database: migrated account — Firebase uid, new account — Supabase user id.
+fn supabase_staff_uid(claims: &SupabaseClaims) -> &str {
+    claims
+        .app_metadata
+        .as_ref()
+        .and_then(|m| m.fb_uid.as_deref())
+        .filter(|uid| !uid.is_empty())
+        .unwrap_or(&claims.sub)
 }
 
 #[derive(Deserialize)]
@@ -97,6 +128,8 @@ fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             .redirect(reqwest::redirect::Policy::none())
             .build()?,
         firebase_keys: Mutex::new(None),
+        supabase_keys: Mutex::new(None),
+        supabase_url: env::var("SUPABASE_URL").unwrap_or_else(|_| SUPABASE_URL.to_owned()),
         revocations: Mutex::new(None),
         app: ExpectedAppIdentity {
             package_name: APP.into(),
@@ -155,7 +188,7 @@ impl Gateway {
             .and_then(|value| value.strip_prefix("Bearer "))
             .filter(|token| token.len() <= 8192)
             .ok_or(Failure::Unauthorized)?;
-        let uid = self.firebase_uid(bearer)?;
+        let uid = self.staff_uid(bearer)?;
         let ip = self.observed_ip(request)?;
         let mut body = Vec::new();
         use std::io::Read;
@@ -170,6 +203,54 @@ impl Gateway {
         let data = serde_json::from_slice(&body).map_err(|_| Failure::BadRequest)?;
         let mut db = self.database.connect(self.tls.clone())?;
         route(self, &mut db, &uid, ip, data)
+    }
+
+    /// Supabase Auth token (ES256) or a legacy Firebase ID token (RS256) until Firebase is switched off.
+    fn staff_uid(&self, bearer: &str) -> Result<String, Failure> {
+        let header = decode_header(bearer).map_err(|_| Failure::Unauthorized)?;
+        if header.alg == Algorithm::ES256 {
+            self.supabase_uid(bearer, header.kid)
+        } else {
+            self.firebase_uid(bearer)
+        }
+    }
+
+    fn supabase_uid(&self, bearer: &str, kid: Option<String>) -> Result<String, Failure> {
+        let kid = kid
+            .filter(|key| key.len() <= 128)
+            .ok_or(Failure::Unauthorized)?;
+        let key = {
+            let mut cache = self.supabase_keys.lock().map_err(|_| Failure::Upstream)?;
+            if cache
+                .as_ref()
+                .is_none_or(|(expires, _)| *expires <= Instant::now())
+            {
+                let keys = self.fetch(&format!(
+                    "{}/auth/v1/.well-known/jwks.json",
+                    self.supabase_url
+                ))?;
+                *cache = Some((Instant::now() + Duration::from_secs(300), keys));
+            }
+            let jwk = cache
+                .as_ref()
+                .and_then(|(_, set)| set.find(&kid))
+                .ok_or(Failure::Unauthorized)?;
+            DecodingKey::from_jwk(jwk).map_err(|_| Failure::Unauthorized)?
+        };
+        let mut validation = Validation::new(Algorithm::ES256);
+        validation.leeway = 0;
+        validation.set_required_spec_claims(&["exp", "iss", "aud", "sub"]);
+        validation.set_issuer(&[format!("{}/auth/v1", self.supabase_url)]);
+        validation.set_audience(&["authenticated"]);
+        let claims = decode::<SupabaseClaims>(bearer, &key, &validation)
+            .map_err(|_| Failure::Unauthorized)?
+            .claims;
+        let now = unix_now()?;
+        let uid = supabase_staff_uid(&claims);
+        if claims.is_anonymous || uid.is_empty() || uid.len() > 128 || claims.iat > now {
+            return Err(Failure::Unauthorized);
+        }
+        Ok(uid.to_owned())
     }
 
     fn firebase_uid(&self, bearer: &str) -> Result<String, Failure> {
@@ -475,4 +556,24 @@ fn unix_now() -> Result<u64, Failure> {
         .duration_since(UNIX_EPOCH)
         .map(|value| value.as_secs())
         .map_err(|_| Failure::Upstream)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn claims(json: &str) -> SupabaseClaims {
+        serde_json::from_str(json).unwrap()
+    }
+
+    #[test]
+    fn migrated_staff_keep_firebase_uid() {
+        let c = claims(r#"{"sub":"6f1c","iat":1,"app_metadata":{"fb_uid":"fbUid123"}}"#);
+        assert_eq!(supabase_staff_uid(&c), "fbUid123");
+        let c = claims(r#"{"sub":"6f1c","iat":1,"app_metadata":{"fb_uid":""}}"#);
+        assert_eq!(supabase_staff_uid(&c), "6f1c");
+        let c = claims(r#"{"sub":"6f1c","iat":1}"#);
+        assert_eq!(supabase_staff_uid(&c), "6f1c");
+        assert!(!c.is_anonymous);
+    }
 }

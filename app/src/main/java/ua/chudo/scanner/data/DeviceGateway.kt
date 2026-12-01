@@ -5,9 +5,7 @@ import android.provider.Settings
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
-import com.google.firebase.auth.FirebaseUser
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
@@ -133,11 +131,11 @@ internal object DeviceGateway {
         .callTimeout(75, TimeUnit.SECONDS)
         .build()
 
-    suspend fun check(user: FirebaseUser): DeviceAccess {
-        val token = user.getIdToken(false).await().token ?: error("Відсутній токен входу")
-        checking = user.uid
+    /** [uid] — співробітник у базі, [token] — токен входу (Supabase Auth або старий Firebase). */
+    suspend fun check(uid: String, token: String): DeviceAccess {
+        checking = uid
         return withContext(Dispatchers.IO) {
-            val alias = "chudoscan.device.v1." + encode(MessageDigest.getInstance("SHA-256").digest(user.uid.encodeToByteArray()))
+            val alias = "chudoscan.device.v1." + encode(MessageDigest.getInstance("SHA-256").digest(uid.encodeToByteArray()))
             val store = KeyStore.getInstance(KEYSTORE).apply { load(null) }
             val key = store.getCertificate(alias)?.publicKey as? ECPublicKey
             val begin = post(token, "begin", JSONObject().apply {
@@ -145,10 +143,10 @@ internal object DeviceGateway {
             }.withDevice())
             val access = deviceAccessOf(begin) ?: when (begin.getString("status")) {
                 "enroll" -> enroll(token, store, alias, begin)
-                "prove" -> prove(token, user.uid, store, alias, begin)
+                "prove" -> prove(token, uid, store, alias, begin)
                 else -> error("Невідома відповідь сервера пристроїв")
             }
-            if (access != DeviceAccess.Approved && session?.uid == user.uid) clear()
+            if (access != DeviceAccess.Approved && session?.uid == uid) clear()
             access
         }
     }

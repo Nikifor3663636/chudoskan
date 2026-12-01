@@ -1,6 +1,5 @@
 package ua.chudo.scanner.data
 
-import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.createSupabaseClient
@@ -17,7 +16,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import ua.chudo.scanner.BuildConfig
 
 /**
- * Перемикач сховища даних: `firestore` (як було) або `supabase` (Postgres). Вхід — завжди Firebase Auth.
+ * Перемикач сховища даних: `firestore` (як було) або `supabase` (Postgres). Вхід — див. [Account].
  * Задається під час збірки: `-Pbackend=supabase` (див. app/build.gradle.kts).
  */
 object Backend {
@@ -25,15 +24,15 @@ object Backend {
 }
 
 /**
- * Supabase з Firebase ID token як accessToken (Third-Party Auth): плагіна Auth немає,
- * усі права — RLS-політики (supabase/migrations).
+ * Supabase з токеном входу [Account] (Supabase Auth; стара сесія — Firebase ID token, Third-Party Auth):
+ * плагіна Auth немає, усі права — RLS-політики (supabase/migrations).
  */
 object Supabase {
     val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
 
     val client: SupabaseClient by lazy {
         createSupabaseClient(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_KEY) {
-            accessToken = { FirebaseAuth.getInstance().currentUser?.getIdToken(false)?.await()?.token }
+            accessToken = { Account.token() }
             install(Postgrest) { serializer = io.github.jan.supabase.serializer.KotlinXSerializer(json) }
             install(Realtime)
             if (DeviceGateway.enabled) {
@@ -43,7 +42,7 @@ object Supabase {
                     addInterceptor { chain ->
                         val request = chain.request()
                         val session = if (request.url.isHttps && request.url.host == supabaseHost) {
-                            FirebaseAuth.getInstance().currentUser?.uid?.let(DeviceGateway::sessionFor)
+                            Account.uid?.let(DeviceGateway::sessionFor)
                         } else null
                         val authenticated = session?.let {
                             request.newBuilder().header("X-Device-Session", it).build()

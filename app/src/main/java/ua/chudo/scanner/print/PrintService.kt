@@ -9,7 +9,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import com.google.firebase.FirebaseApp
-import com.google.firebase.auth.FirebaseAuth
+import ua.chudo.scanner.data.Account
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
@@ -60,7 +60,7 @@ class PrintService(context: Context) {
     val renderer = LabelRenderer(app)
     private val firestore: FirebaseFirestore? get() = runCatching { if (FirebaseApp.getApps(app).isEmpty()) null else FirebaseFirestore.getInstance() }.getOrNull()
     private val agents = AgentDirectory { firestore }
-    private val uid: String get() = runCatching { FirebaseAuth.getInstance().currentUser?.uid }.getOrNull().orEmpty()
+    private val uid: String get() = Account.uid.orEmpty()
 
     private var registry: PrinterRegistry? = null
     private var listening: Job? = null

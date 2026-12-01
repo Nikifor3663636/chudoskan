@@ -47,7 +47,7 @@ public interface IAgentStore
 
 // ---------- Firestore (REST) ----------
 
-public sealed class FirestoreAgentStore(FirestoreGateway fs, FirebaseAuthClient auth) : IAgentStore
+public sealed class FirestoreAgentStore(FirestoreGateway fs, AgentAuthClient auth) : IAgentStore
 {
     public TimeSpan PollEvery => TimeSpan.FromSeconds(5);
     public bool SelfMaintain => true;
@@ -137,11 +137,11 @@ public sealed class FirestoreAgentStore(FirestoreGateway fs, FirebaseAuthClient 
 public sealed class SupabaseAgentStore : IAgentStore, IDisposable
 {
     private readonly HttpClient _http;
-    private readonly FirebaseAuthClient _auth;
+    private readonly AgentAuthClient _auth;
     private readonly AppSettings _settings;
     private RealtimeWatch? _realtime;
 
-    public SupabaseAgentStore(HttpClient http, FirebaseAuthClient auth, AppSettings settings)
+    public SupabaseAgentStore(HttpClient http, AgentAuthClient auth, AppSettings settings)
     {
         _http = http; _auth = auth; _settings = settings;
     }

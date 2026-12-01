@@ -24,7 +24,7 @@ public sealed record FsDoc(string Name, JsonObject Fields, string? UpdateTime)
 /// Firestore через REST з ID-токеном Firebase («Authorization: Bearer») — діють ті самі правила, що й для
 /// застосунку. Таймаут запиту — 20 с: довше — «Немає зв'язку».
 /// </summary>
-public sealed class FirestoreGateway(HttpClient http, FirebaseAuthClient auth, AppSettings settings)
+public sealed class FirestoreGateway(HttpClient http, AgentAuthClient auth, AppSettings settings)
 {
     private string Base => $"https://firestore.googleapis.com/v1/projects/{settings.ProjectId}/databases/(default)/documents";
 

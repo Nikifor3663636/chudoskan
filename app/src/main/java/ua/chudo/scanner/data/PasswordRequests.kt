@@ -1,10 +1,8 @@
 package ua.chudo.scanner.data
 
-import com.google.firebase.auth.FirebaseAuth
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.postgrest
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -101,9 +99,9 @@ object PasswordRequests {
 
     /** Тимчасовий пароль — повертається один раз, ніде не зберігається. */
     suspend fun reset(id: String, http: OkHttpClient = OkHttpClient()): String {
-        val user = FirebaseAuth.getInstance().currentUser ?: throw ResetFailed("Увійдіть знову.")
-        val token = user.getIdToken(false).await().token ?: throw ResetFailed("Увійдіть знову.")
-        val session = if (DeviceGateway.enabled) DeviceGateway.sessionFor(user.uid) else null
+        val uid = Account.uid ?: throw ResetFailed("Увійдіть знову.")
+        val token = Account.token() ?: throw ResetFailed("Увійдіть знову.")
+        val session = if (DeviceGateway.enabled) DeviceGateway.sessionFor(uid) else null
         return withContext(Dispatchers.IO) {
             val req = Request.Builder()
                 .url("${BuildConfig.SUPABASE_URL}/functions/v1/reset-password")

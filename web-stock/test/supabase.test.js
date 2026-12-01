@@ -69,3 +69,34 @@ describe('supabase', () => {
     assert.equal(sb.calls.at(-1)[0], 'stock_upload_abort');
   });
 });
+
+test('staffUid: перенесений — старий uid Firebase, новий — id Supabase', async () => {
+  const { staffUid } = await import('../src/supabase.js');
+  assert.equal(staffUid({ id: 'sb1', app_metadata: { fb_uid: 'fb1' } }), 'fb1');
+  assert.equal(staffUid({ id: 'sb1', app_metadata: {} }), 'sb1');
+  assert.equal(staffUid(null), null);
+});
+
+test('signIn: невірний пароль у Supabase → auth-migrate → повторний вхід', async () => {
+  const { signIn } = await import('../src/supabase.js');
+  let tries = 0;
+  const client = { auth: { signInWithPassword: async () => (++tries === 1
+    ? { error: { code: 'invalid_credentials', message: 'Invalid login credentials' } }
+    : { data: { user: { id: 'sb1' } }, error: null }) } };
+  const calls = [];
+  const data = await signIn(client, '380501234567@tel.chudoostriv.app', 'secret1', {
+    url: 'https://x', key: 'k', fetchImpl: async (u, o) => { calls.push([u, JSON.parse(o.body)]); return { status: 200 }; },
+  });
+  assert.equal(data.user.id, 'sb1');
+  assert.equal(tries, 2);
+  assert.deepEqual(calls, [['https://x/functions/v1/auth-migrate', { email: '380501234567@tel.chudoostriv.app', password: 'secret1' }]]);
+});
+
+test('signIn: Firebase теж не прийняв — невірні дані, без повтору', async () => {
+  const { signIn } = await import('../src/supabase.js');
+  let tries = 0;
+  const client = { auth: { signInWithPassword: async () => { tries++; return { error: { code: 'invalid_credentials', message: 'x' } }; } } };
+  await assert.rejects(signIn(client, 'e', 'p', { url: 'https://x', key: 'k', fetchImpl: async () => ({ status: 401 }) }),
+    (e) => e.code === 'invalid_credentials');
+  assert.equal(tries, 1);
+});

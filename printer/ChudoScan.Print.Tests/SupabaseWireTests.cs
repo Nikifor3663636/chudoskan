@@ -42,6 +42,15 @@ public class SupabaseWireTests
     }
 
     [Fact]
+    public void StaffUidKeepsFirebaseUidAfterMigration()
+    {
+        using var migrated = System.Text.Json.JsonDocument.Parse("{\"id\":\"sb1\",\"app_metadata\":{\"fb_uid\":\"fb1\"}}");
+        Assert.Equal("fb1", SupabaseWire.StaffUid(migrated.RootElement));
+        using var fresh = System.Text.Json.JsonDocument.Parse("{\"id\":\"sb1\",\"app_metadata\":{\"kind\":\"pc\"}}");
+        Assert.Equal("sb1", SupabaseWire.StaffUid(fresh.RootElement));
+    }
+
+    [Fact]
     public void ChangeMessages()
     {
         Assert.True(SupabaseWire.IsChange("{\"event\":\"postgres_changes\",\"payload\":{}}"));
