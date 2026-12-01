@@ -12,6 +12,8 @@
     <Product>ЧудоСкан Друк</Product>
     <Company>ЧудоСкан</Company>
     <Version>1.0.0</Version>
+    <ApplicationIcon>Assets/ChudoScanPrint.ico</ApplicationIcon>
+    <Description>Друк етикеток із телефонів ЧудоСкан на Godex магазину</Description>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <SatelliteResourceLanguages>uk</SatelliteResourceLanguages>
     <RuntimeIdentifiers>win-x64;win-x86</RuntimeIdentifiers>
