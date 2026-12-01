@@ -414,13 +414,25 @@ class AuthRepository(private val http: HttpClient, private val kv: KeyValueStore
         })
 
     /** Скільки товарів у «Новинках» / «Акціях» ([kind] — `new` або `promo`), для плиток головної. */
-    suspend fun highlightCount(kind: String): Int =
-        Json.parseToJsonElement(supabaseGet("product_highlights?select=kind&kind=eq.$kind")).jsonArray.size
+    suspend fun highlightCount(kind: String): Int {
+        val fetch: suspend () -> String = { supabaseGet("product_highlights?select=kind&kind=eq.$kind") }
+        val body = highlightCache?.remember("count:$kind", nowMs()) { fetch() }?.body ?: fetch()
+        return Json.parseToJsonElement(body).jsonArray.size
+    }
+
+    /** «Новинки»/«Акції» на пристрої: без інтернету — останні завантажені списки. Ставить AppGraph. */
+    var highlightCache: ua.chudo.shared.data.ResponseCache? = null
+
+    private fun nowMs() = kotlin.time.Clock.System.now().toEpochMilliseconds()
 
     private suspend fun readHighlights(function: String, params: JsonObject): List<ProductHighlight> {
-        val response = rest("POST", "rpc/$function", params)
-        if (response.status.value !in 200..299) throw AuthException("HIGHLIGHTS_${response.status.value}")
-        return json.decodeFromString(response.bodyAsText())
+        val fetch: suspend () -> String = {
+            val response = rest("POST", "rpc/$function", params)
+            if (response.status.value !in 200..299) throw AuthException("HIGHLIGHTS_${response.status.value}")
+            response.bodyAsText()
+        }
+        val body = highlightCache?.remember("$function:$params", nowMs()) { fetch() }?.body ?: fetch()
+        return json.decodeFromString(body)
     }
 
     /** Читання таблиці Supabase від імені співробітника (доступ вирішують RLS): `stock?select=…`. */

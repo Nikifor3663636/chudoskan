@@ -125,7 +125,8 @@ fun HomeScreen(nav: Navigator) {
         stockEpoch(at)?.let { graph.activity.add(employee?.uid ?: return@produceState, employee.shopId, ua.chudo.shared.data.ActivityKind.STOCK, "Залишки оновлено", employee.shop, it) }
     }
     val newCount by produceState<Int?>(null, online) {
-        if (online && graph.auth.hasHighlights) value = optional { graph.auth.highlightCount("new") }
+        // Без інтернету — кількість зі збереженого списку.
+        if (graph.auth.hasHighlights) value = optional { graph.auth.highlightCount("new") }
     }
     val promoCount by produceState<Int?>(null, online, employee?.shopId) {
         val code = employee?.let { e -> optional { graph.stock.storeCode(e.shopId) } }

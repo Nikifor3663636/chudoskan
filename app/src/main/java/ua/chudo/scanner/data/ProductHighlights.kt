@@ -33,27 +33,45 @@ data class ProductHighlight(
 object ProductHighlights {
     private val db get() = Supabase.client
 
-    suspend fun forProduct(barcode: String?, article: String?): List<ProductHighlight> =
+    /** Списки «Новинки»/«Акції» на пристрої: без інтернету — останні завантажені. Ставить ChudoApp. */
+    @Volatile var cache: ResponseCache? = null
+
+    private val listSerializer = kotlinx.serialization.builtins.ListSerializer(ProductHighlight.serializer())
+
+    private suspend fun cachedList(vararg key: String, fetch: suspend () -> List<ProductHighlight>): List<ProductHighlight> {
+        val c = cache ?: return fetch()
+        val text = c.remember(c.key("hl", *key)) { Supabase.json.encodeToString(listSerializer, fetch()) }
+        return Supabase.json.decodeFromString(listSerializer, text)
+    }
+
+    suspend fun forProduct(barcode: String?, article: String?): List<ProductHighlight> = cachedList("for", barcode.orEmpty(), article.orEmpty()) {
         db.postgrest.rpc("product_highlights_for", buildJsonObject {
             put("p_barcode", barcode.orEmpty())
             put("p_article", article.orEmpty())
         }).decodeList()
+    }
 
-    suspend fun count(kind: HighlightKind): Long? =
-        db.from("product_highlights").select(Columns.list("kind")) {
-            filter { eq("kind", kind.key) }
-            count(Count.EXACT)
-            limit(1)
-        }.countOrNull()
+    suspend fun count(kind: HighlightKind): Long? {
+        val c = cache
+        val fetch: suspend () -> String = {
+            db.from("product_highlights").select(Columns.list("kind")) {
+                filter { eq("kind", kind.key) }
+                count(Count.EXACT)
+                limit(1)
+            }.countOrNull()?.toString().orEmpty()
+        }
+        return (if (c == null) fetch() else c.remember(c.key("hl", "count", kind.key), fetch)).toLongOrNull()
+    }
 
     const val PAGE_SIZE = 50
 
-    suspend fun page(kind: HighlightKind, query: String, offset: Int): List<ProductHighlight> =
+    suspend fun page(kind: HighlightKind, query: String, offset: Int): List<ProductHighlight> = cachedList("page", kind.key, query, offset.toString()) {
         db.postgrest.rpc("list_product_highlights", buildJsonObject {
             put("p_kind", kind.key)
             put("p_query", query)
             put("p_offset", offset)
         }).decodeList()
+    }
 
     suspend fun publish(kind: HighlightKind, entries: List<ProductHighlight>): Int =
         db.postgrest.rpc("publish_product_highlights", buildJsonObject {

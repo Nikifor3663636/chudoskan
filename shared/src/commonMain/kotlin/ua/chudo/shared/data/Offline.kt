@@ -85,9 +85,49 @@ class ResponseCache(private val store: TextStore, private val prefix: String, pr
         store.put(indexKey, json.encodeToString(ListSerializer(String.serializer()), keys.take(limit)))
     }
 
+    /** Усі збережені відповіді, найновіші першими — для пошуку без інтернету. */
+    suspend fun all(): List<Saved> = index().mapNotNull { runCatching { get(it) }.getOrNull() }
+
+    /**
+     * Спершу мережа: вдалося — зберігаємо; немає мережі — остання збережена (з часом збереження).
+     * Інша помилка або нічого не збережено — та сама помилка.
+     */
+    suspend fun remember(key: String, now: Long, fetch: suspend () -> String): Saved = try {
+        val body = fetch()
+        runCatching { put(key, body, now) }
+        Saved(body, 0)
+    } catch (e: Exception) {
+        if (e is kotlinx.coroutines.CancellationException) throw e
+        (if (e.isNetworkFailure()) runCatching { get(key) }.getOrNull() else null) ?: throw e
+    }
+
     private suspend fun index(): List<String> =
         store.get(indexKey)?.let { runCatching { json.decodeFromString(ListSerializer(String.serializer()), it) }.getOrNull() }.orEmpty()
 
     @Serializable
     data class Saved(val body: String, val savedAt: Long)
+}
+
+/**
+ * Товари, що вже траплялися в збережених списках (пошук, каталог): усі слова запиту — в назві
+ * або артикулі, точний артикул — першим. Один товар — один раз.
+ */
+fun <T> savedMatches(lists: List<List<T>>, query: String, id: (T) -> String, name: (T) -> String, article: (T) -> String?): List<T> {
+    val q = query.trim().lowercase()
+    if (q.isEmpty()) return emptyList()
+    val words = q.split(Regex("\\s+"))
+    fun key(s: String) = s.filter(Char::isLetterOrDigit).lowercase()
+    val qKey = key(q)
+    val seen = HashSet<String>()
+    val exact = mutableListOf<T>()
+    val named = mutableListOf<T>()
+    for (list in lists) for (item in list) {
+        if (!seen.add(id(item))) continue
+        val art = article(item).orEmpty()
+        when {
+            qKey.isNotEmpty() && key(art) == qKey -> exact += item
+            words.all { w -> name(item).lowercase().contains(w) || art.lowercase().contains(w) } -> named += item
+        }
+    }
+    return exact + named
 }

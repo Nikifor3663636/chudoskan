@@ -31,4 +31,20 @@ class SearchWithOfflineTest {
         val notFound = ResultsState.Done(LookupResult.NotFound("xyz", null, emptyList()))
         assertEquals(notFound, searchWithOffline(notFound, emptyList(), 1L))
     }
+
+    private fun p(key: String) = uniffi.chudo_core.ProductSummary(1, "5785", "Автомобіль $key", key, ".html", uniffi.chudo_core.StockStatus.IN_STOCK, null, null, false)
+
+    @Test fun offlineSavedSiteProductsBeforeStockCopy() {
+        assertEquals(
+            ResultsState.Done(LookupResult.Many("авто", null, listOf(p("a"), p("b")), Via.Direct)),
+            searchWithOffline(null, listOf(car), 1L, "авто", listOf(p("a"), p("b"))),
+        )
+    }
+
+    @Test fun oneSavedProductOpensCard() = assertEquals(
+        ResultsState.Done(LookupResult.Single("авто", null, "a", Via.Direct)),
+        searchWithOffline(ResultsState.Failed(UiError("Немає зв'язку", "")), emptyList(), null, "авто", listOf(p("a"))),
+    )
+
+    @Test fun siteAnswerWinsOverSaved() = assertEquals(site, searchWithOffline(site, listOf(car), 1L, "5785", listOf(p("a"))))
 }
