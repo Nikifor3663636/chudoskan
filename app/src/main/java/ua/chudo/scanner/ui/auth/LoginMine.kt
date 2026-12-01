@@ -180,12 +180,12 @@ fun AuthInputBox(
 fun AuthTextInput(
     value: String,
     onChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
     enabled: Boolean = true,
     placeholder: String = "",
     keyboard: KeyboardType = KeyboardType.Text,
     isError: Boolean = false,
     @DrawableRes leading: Int? = null,
-    modifier: Modifier = Modifier,
     imeAction: ImeAction = ImeAction.Default,
     onIme: () -> Unit = {},
     capitalization: androidx.compose.ui.text.input.KeyboardCapitalization = androidx.compose.ui.text.input.KeyboardCapitalization.None,
@@ -214,10 +214,10 @@ fun AuthTextInput(
 fun MinePhoneField(
     digits: String,
     enabled: Boolean,
+    modifier: Modifier = Modifier,
     isError: Boolean = false,
     imeAction: ImeAction = ImeAction.Default,
     onIme: () -> Unit = {},
-    modifier: Modifier = Modifier,
     onChange: (String) -> Unit,
 ) {
     val m = Mine.colors
