@@ -22,7 +22,7 @@ import { stockCountsQuestion, stockCountsState } from './stockCounts.js';
 import { confirmDialog, settingHtml } from './ui.js';
 import { parseReportRust } from './rustReport.js';
 import { loadSnapshot, saveSnapshot, useSnapshot } from './snapshot.js';
-import { asError, backend, commitStock, ensureRole, supabaseFor, uploadStock } from './supabase.js';
+import { asError, backend, commitStock, ensureRole, signIn, staffUid, supabaseClient, uploadStock } from './supabase.js';
 
 const BATCH = 450; // Firestore — до 500 операцій у пачці
 const PAGE = 2000;
@@ -51,16 +51,19 @@ const when = (ts) => (ts ? (ts.toDate ? ts.toDate() : new Date(ts)).toLocaleStri
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const cfg = window.CHUDO_FIREBASE;
-if (!cfg?.apiKey || !cfg?.projectId) {
+// Дані в Supabase — вхід Supabase Auth, Firebase не потрібен. Резерв Firestore — потрібен config.js.
+const sbMode = backend() === 'supabase';
+if (!sbMode && (!cfg?.apiKey || !cfg?.projectId)) {
   render(`<div class="card"><h2>Firebase не налаштовано</h2><p class="muted">Немає config.js із ключем проєкту. Його створює збірка сайту (pages.yml) з секрету GOOGLE_SERVICES_JSON.</p></div>`);
   throw new Error('no firebase config');
 }
-const fb = initializeApp({ apiKey: cfg.apiKey, projectId: cfg.projectId, authDomain: `${cfg.projectId}.firebaseapp.com` });
-const auth = getAuth(fb);
-const db = getFirestore(fb);
-const SNAP_KEY = `stock:${cfg.projectId}`;
-// BACKEND = supabase: ті самі дані в Postgres; Firebase лишається лише для входу.
-const sb = backend() === 'supabase' ? supabaseFor(auth) : null;
+const fb = sbMode ? null : initializeApp({ apiKey: cfg.apiKey, projectId: cfg.projectId, authDomain: `${cfg.projectId}.firebaseapp.com` });
+const auth = fb ? getAuth(fb) : null;
+const db = fb ? getFirestore(fb) : null;
+const SNAP_KEY = `stock:${cfg?.projectId ?? 'chudoostriv'}`;
+// BACKEND = supabase: дані в Postgres, вхід — Supabase Auth.
+const sb = sbMode ? supabaseClient() : null;
+const logout = () => (sb ? sb.auth.signOut() : signOut(auth));
 
 /** {data, error} від supabase-js → data або виняток. */
 function must(r) { if (r.error) throw asError(r.error); return r.data; }
@@ -171,37 +174,40 @@ function loginView(message = '', phone = '', field = '') {
     const btn = ev.submitter; btn.disabled = true; btn.textContent = 'Входжу…';
     try {
       // +380961234567 → 380961234567@tel.chudoostriv.app (як AuthRepository.loginFor)
-      await signInWithEmailAndPassword(auth, `380${digits}@tel.chudoostriv.app`, password.value);
+      const email = `380${digits}@tel.chudoostriv.app`;
+      if (sb) await signIn(sb, email, password.value);
+      else await signInWithEmailAndPassword(auth, email, password.value);
     } catch (e) {
-      const wrong = /invalid-credential|wrong-password|user-not-found/.test(e?.code ?? '');
+      const wrong = /invalid-credential|invalid_credentials|wrong-password|user-not-found/.test(e?.code ?? '');
       loginView(wrong ? 'Невірний номер або пароль. Перевірте розкладку й Caps Lock.' : errorText(e), digits, wrong ? 'password' : '');
     }
   });
 }
 
-onAuthStateChanged(auth, async (user) => {
+async function onUser(user) {
   if (!user) { me = null; loginView(); return; }
+  const uid = sb ? staffUid(user) : user.uid;
   render('<div class="card"><p class="muted">Перевіряю права…</p></div>');
   try {
     let u;
     if (sb) {
-      await timed(ensureRole(user), READ_TIMEOUT, 'підготовка входу');
-      const r = must(await timed(sb.from('users').select('name, approved, admin, stock_admin, super_admin').eq('uid', user.uid).maybeSingle(), READ_TIMEOUT, 'перевірка прав')) ?? {};
+      const r = must(await timed(sb.from('users').select('name, approved, admin, stock_admin, super_admin').eq('uid', uid).maybeSingle(), READ_TIMEOUT, 'перевірка прав')) ?? {};
       u = { name: r.name, approved: r.approved, admin: r.admin, stockAdmin: r.stock_admin, superAdmin: r.super_admin };
     } else {
-      u = (await timed(getDoc(doc(db, 'users', user.uid)), READ_TIMEOUT, 'перевірка прав')).data() ?? {};
+      await timed(ensureRole(user), READ_TIMEOUT, 'підготовка входу').catch(() => {});
+      u = (await timed(getDoc(doc(db, 'users', uid)), READ_TIMEOUT, 'перевірка прав')).data() ?? {};
     }
     const canImport = u.stockAdmin === true || u.superAdmin === true;
     const shopAdmin = Boolean(sb) && u.admin === true;
     const allowed = u.approved === true && (canImport || shopAdmin);
     if (!allowed) {
       render(`<div class="card"><h2>Немає прав</h2><p>Цей розділ доступний адміністраторам магазину, залишків і мережі.</p><button id="out">Вийти</button></div>`);
-      $('#out').onclick = () => signOut(auth);
+      $('#out').onclick = logout;
       return;
     }
     // Вхід у вебадмінку — у «Події безпеки» (раз на 10 хв; помилка не заважає працювати).
     if (sb) sb.rpc('note_web_login', { p_agent: browserLabel() }).then(() => {}, () => {});
-    me = { uid: user.uid, name: (u.name || 'Адмін').slice(0, 100), canImport, shopAdmin, superAdmin: u.superAdmin === true };
+    me = { uid, name: (u.name || 'Адмін').slice(0, 100), canImport, shopAdmin, superAdmin: u.superAdmin === true };
     // Власник мережі призначає адмінів мережі (міграція network_roles); немає функції — просто ні.
     if (sb && me.superAdmin) me.owner = await timed(sb.rpc('am_network_owner'), READ_TIMEOUT, 'права').then(r => r.data === true, () => false);
     await loadCounts();
@@ -209,9 +215,21 @@ onAuthStateChanged(auth, async (user) => {
     else await homeView();
   } catch (e) {
     render(`<div class="card"><p class="error">${esc(errorText(e))}</p><button id="out">Вийти</button></div>`);
-    $('#out').onclick = () => signOut(auth);
+    $('#out').onclick = logout;
   }
-});
+}
+
+// Supabase: сесія з localStorage (INITIAL_SESSION), вхід, вихід; оновлення токена екран не перемальовує.
+// Виклики Supabase всередині обробника можуть зависнути — тому через setTimeout.
+if (sb) {
+  sb.auth.onAuthStateChange((event, session) => {
+    if (event === 'INITIAL_SESSION' || event === 'SIGNED_IN' || event === 'SIGNED_OUT') {
+      setTimeout(() => onUser(session?.user ?? null), 0);
+    }
+  });
+} else {
+  onAuthStateChanged(auth, onUser);
+}
 
 // ---------- Головна: стан і вибір файлу ----------
 
@@ -402,7 +420,7 @@ function importWorkspace(active, heading, content, actions = '', sub = '') {
       <div class="page-body">${content}</div>
     </section>
   </div>`);
-  $('#out').onclick = () => signOut(auth);
+  $('#out').onclick = logout;
   $('#keys').onclick = openShortcuts;
   $('#cmd').onclick = openCommands;
   const navigate = kind => { if (kind !== active) navigateTo(kind); };
