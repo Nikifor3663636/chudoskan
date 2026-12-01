@@ -76,6 +76,26 @@ fn ean_check(d: &[u8]) -> u8 {
     ((10 - sum % 10) % 10) as u8
 }
 
+/// Внутрішній штрихкод для товару з сайту, якого ще немає в 1С: EAN-13 з префіксом «29»
+/// (діапазон для внутрішніх кодів магазину — не збігається із заводськими) і 10 цифрами з артикулу.
+/// Той самий артикул — завжди той самий код (на Android і в браузері). Порожній артикул — `None`.
+#[uniffi::export]
+pub fn internal_ean13(article: &str) -> Option<String> {
+    let key: String = article.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_uppercase).collect();
+    if key.is_empty() {
+        return None;
+    }
+    // FNV-1a 64: стабільний і однаковий на всіх платформах.
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in key.bytes() {
+        h ^= u64::from(b);
+        h = h.wrapping_mul(0x0100_0000_01b3);
+    }
+    let body = format!("29{:010}", h % 10_000_000_000);
+    let d: Vec<u8> = body.bytes().map(|b| b - b'0').collect();
+    Some(format!("{body}{}", ean_check(&d)))
+}
+
 /// Полные 13 цифр: 13 — проверяем контрольную; 12 — UPC-A (добавляем 0) или EAN-13 без контрольной цифры.
 #[uniffi::export]
 pub fn ean13_full(code: &str) -> Result<String, BarcodeError> {
@@ -202,5 +222,17 @@ mod tests {
     fn text() {
         assert_eq!(classify_query("лего поезд").kind, QueryKind::Text);
         assert_eq!(classify_query("Barbie").kind, QueryKind::Text);
+    }
+
+    #[test]
+    fn internal_code_is_stable_valid_and_internal() {
+        let a = internal_ean13("NV0038").unwrap();
+        assert_eq!(a.len(), 13);
+        assert!(a.starts_with("29"), "{a}");
+        assert_eq!(ean13_full(&a).unwrap(), a, "правильна контрольна цифра");
+        assert_eq!(internal_ean13("nv-0038").unwrap(), a, "регістр і дефіси не важать");
+        assert_ne!(internal_ean13("NV0039").unwrap(), a);
+        assert_eq!(internal_ean13(" - "), None);
+        assert_eq!(a, "2981821629183", "код не змінюється між версіями: касир бачить той самий");
     }
 }

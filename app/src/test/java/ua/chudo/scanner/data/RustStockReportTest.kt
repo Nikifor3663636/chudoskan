@@ -24,7 +24,9 @@ class RustStockReportTest {
         }
     }
 
-    private fun coreBuilt() = lib.listFiles().orEmpty().any { it.name.startsWith("chudo_core.") || it.name.startsWith("libchudo_core.") }
+    /** Ядро для ПК зібране й завантажується (Windows із Smart App Control може заборонити щойно зібрану бібліотеку — тоді пропускаємо). */
+    private fun coreBuilt() = lib.listFiles().orEmpty().any { it.name.startsWith("chudo_core.") || it.name.startsWith("libchudo_core.") } &&
+        runCatching { uniffi.chudo_core.internalEan13("x") }.isSuccess
 
     private fun kotlin(file: File) = NetworkStockParser.parse({ file.inputStream() })
 

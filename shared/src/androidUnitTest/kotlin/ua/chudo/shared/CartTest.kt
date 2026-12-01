@@ -58,4 +58,25 @@ class CartTest {
         assertEquals("60337", Cart.cashierCode(CartLine(Cart.SITE + "lego", "Лего", article = "60337")))
         assertEquals("4820", Cart.cashierCode(line("4820", 1)))
     }
+
+    // Товар з сайту без штрихкоду: касі — внутрішній EAN-13 з артикулу (ядро на Rust) і підказка «пробийте за артикулом».
+    @Test fun siteProductGetsInternalBarcodeForCashier() {
+        val saved = Cart.internalCode
+        try {
+            Cart.internalCode = { article -> if (article == "NV0038") "2981821629183" else null }
+            val site = CartLine(Cart.SITE + "nv", "Прилад нічного бачення", article = "NV0038")
+            assertEquals("2981821629183", Cart.cashierCode(site))
+            assertTrue(Cart.needsArticle(site))
+            // Ядро не дало коду — як раніше: артикул, без артикулу — код 1С.
+            assertEquals("X-1", Cart.cashierCode(site.copy(article = "X-1")))
+            assertEquals("BOC000001", Cart.cashierCode(site.copy(article = "", code1C = "BOC000001")))
+            assertFalse(Cart.needsArticle(site.copy(article = "")))
+            // Справжній штрихкод не чіпаємо.
+            val real = CartLine("4820000000103", "М’яч", article = "NV0038")
+            assertEquals("4820000000103", Cart.cashierCode(real))
+            assertFalse(Cart.needsArticle(real))
+        } finally {
+            Cart.internalCode = saved
+        }
+    }
 }
