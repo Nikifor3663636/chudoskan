@@ -366,17 +366,18 @@ insert into cat_up select nomenclature_upload_begin('boc.xlsx');
 select is(nomenclature_upload_chunk((select id from cat_up), $$[
   {"code": "boc000001", "article": "42233", "name": "Лялька", "name_uk": "Лялька", "on_site": true, "barcodes": ["4820000000001", "x"]},
   {"code": "BOC000002", "article": " 4428-8 ", "name": "Парта"},
+  {"code": "BOC000003", "article": "SQ027", "name": "Сквіш"},
   {"code": "", "name": "Папка каталогу"}
-]$$::jsonb), 2, 'пачка: порожній код (папка) пропускається');
-select is(nomenclature_upload_commit((select id from cat_up)) ->> 'added', '2', 'довідник застосовано');
+]$$::jsonb), 3, 'пачка: порожній код (папка) пропускається');
+select is(nomenclature_upload_commit((select id from cat_up)) ->> 'added', '3', 'довідник застосовано');
 select is((select barcodes from nomenclature where code = 'BOC000001'), '{4820000000001}'::text[], 'код — великими, штрихкоди — лише цифри');
 select is((select article from nomenclature where code = 'BOC000002'), '4428-8', 'артикул без пробілів по краях');
--- Файл без штрихкодів: наявні штрихкоди лишаються; товару немає у файлі — прибирається (50% — з підтвердженням).
+-- Файл без штрихкодів: наявні штрихкоди лишаються; товарів немає у файлі — прибираються (1 з 3 — менше половини, з підтвердженням).
 delete from cat_up;
 insert into cat_up select nomenclature_upload_begin('boc2.xlsx');
 select is(nomenclature_upload_chunk((select id from cat_up), $$[{"code": "BOC000001", "article": "42233", "name": "Лялька нова"}]$$::jsonb), 1, 'друга пачка');
 select throws_ok($$select nomenclature_upload_commit((select id from cat_up))$$, 'P0001', 'confirm_required', 'менше половини — питаємо');
-select is(nomenclature_upload_commit((select id from cat_up), true) ->> 'removed', '1', 'з підтвердженням — застосовано');
+select is(nomenclature_upload_commit((select id from cat_up), true) ->> 'removed', '2', 'з підтвердженням — застосовано');
 select is((select barcodes from nomenclature where code = 'BOC000001'), '{4820000000001}'::text[], 'штрихкоди не стерлись');
 select is((select name from nomenclature where code = 'BOC000001'), 'Лялька нова', 'назва оновилась');
 select tests.login('emp62');
