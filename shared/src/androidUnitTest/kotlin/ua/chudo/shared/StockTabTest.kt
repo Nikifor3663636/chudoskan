@@ -90,3 +90,13 @@ class StoreAllPagesTest {
         assertEquals("Завантажуємо товари магазину… 3 000", ua.chudo.shared.ui.storeLoadingText(3000).replace(' ', ' '))
     }
 }
+
+class StoreFailedTextTest {
+    @Test fun showsReasonWhenKnown() {
+        assertEquals(
+            "Не вдалося завантажити товари магазину. Перевірте інтернет і відкрийте вкладку ще раз.\nПричина: canceling statement due to statement timeout",
+            ua.chudo.shared.ui.storeFailedText(" canceling statement due to statement timeout "),
+        )
+        assertEquals("Не вдалося завантажити товари магазину. Перевірте інтернет і відкрийте вкладку ще раз.", ua.chudo.shared.ui.storeFailedText(""))
+    }
+}
