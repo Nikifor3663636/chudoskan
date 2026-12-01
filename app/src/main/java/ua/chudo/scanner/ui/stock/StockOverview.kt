@@ -30,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -161,12 +162,12 @@ fun StoreChips(stores: List<Pair<String, StoreDoc>>, own: String?, selected: Str
 fun StoreItemRow(item: StoreItem, image: String? = null, onClick: () -> Unit) {
     val m = Mine.colors
     Row(
-        Modifier.fillMaxWidth().background(m.card).clickable(onClick = onClick).heightIn(min = 64.dp)
+        Modifier.fillMaxWidth().background(m.card).clickable(onClick = onClick).heightIn(min = 76.dp)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.size(48.dp).background(m.surface, RoundedCornerShape(12.dp)).border(1.dp, m.line, RoundedCornerShape(12.dp)),
+            Modifier.size(56.dp).clip(RoundedCornerShape(12.dp)).background(m.surface, RoundedCornerShape(12.dp)).border(1.dp, m.line, RoundedCornerShape(12.dp)),
             contentAlignment = Alignment.Center,
         ) {
             if (image != null) ua.chudo.scanner.ui.common.ProductImage(image, Modifier.fillMaxSize())
@@ -189,9 +190,12 @@ fun StoreItemRow(item: StoreItem, image: String? = null, onClick: () -> Unit) {
 fun StockListMessage(text: String, loading: Boolean = false) {
     val m = Mine.colors
     Column(Modifier.fillMaxWidth().background(m.card)) {
-        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp), contentAlignment = Alignment.CenterStart) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
             if (loading) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = m.accent)
-            else Text(text, fontSize = 14.sp, color = m.textSecondary)
+            if (text.isNotEmpty()) Text(text, fontSize = 14.sp, color = m.textSecondary)
         }
         HorizontalDivider(color = m.line)
     }
@@ -224,3 +228,7 @@ fun StockLinkRow(@DrawableRes icon: Int, title: String, sub: String, onClick: ()
     }
     HorizontalDivider(color = m.line)
 }
+
+/** «Завантажуємо товари магазину… 3 000». */
+internal fun storeLoadingText(loaded: Int): String =
+    "Завантажуємо товари магазину…" + if (loaded > 0) " ${groupThousands(loaded)}" else ""

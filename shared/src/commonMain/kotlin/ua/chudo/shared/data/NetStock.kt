@@ -259,8 +259,28 @@ object StockRows {
     const val PAGE = 300
 
     /** Свій магазин: лише товари з кількістю > 0, найбільші залишки першими, далі за назвою. */
-    fun own(rows: List<OfflineItem>): List<StoreLine> =
-        rows.filter { it.qty > 0 }.map(StoreLine::of).sortedWith(compareByDescending<StoreLine> { it.qty }.thenBy { it.name.lowercase() })
+    fun own(rows: List<OfflineItem>): List<StoreLine> = sorted(rows.map(StoreLine::of))
+
+    /** Лише товари з кількістю > 0, найбільші залишки першими, далі за назвою. */
+    fun sorted(lines: List<StoreLine>): List<StoreLine> =
+        lines.filter { it.qty > 0 }.sortedWith(compareByDescending<StoreLine> { it.qty }.thenBy { it.name.lowercase() })
+
+    /**
+     * Усі товари магазину сторінками за штрихкодом: [fetch] (після штрихкоду) повертає до [pageSize] рядків;
+     * коротша сторінка — кінець. [onProgress] — скільки вже завантажено.
+     */
+    suspend fun allPages(pageSize: Int, fetch: suspend (after: String) -> List<OfflineItem>, onProgress: (Int) -> Unit = {}): List<StoreLine> {
+        val rows = mutableListOf<OfflineItem>()
+        var after = ""
+        while (true) {
+            val page = fetch(after)
+            rows += page
+            onProgress(rows.size)
+            if (page.size < pageSize || page.last().barcode == after) break
+            after = page.last().barcode
+        }
+        return own(rows.distinctBy { it.barcode })
+    }
 
     /**
      * Пошук у списку: точний штрихкод, код 1С або артикул (без назви фото) — першими;

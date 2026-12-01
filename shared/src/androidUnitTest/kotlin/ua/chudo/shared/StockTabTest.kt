@@ -72,3 +72,21 @@ class StockTabTest {
         assertNull(photoImage(listOf(p("/x.jpg", false)), "boc354839"))
     }
 }
+
+class StoreAllPagesTest {
+    @Test fun loadsEveryPageAndSorts() = kotlinx.coroutines.runBlocking {
+        val all = (1..2345).map { OfflineItem(it.toString().padStart(6, '0'), "Товар $it", "", "", (it % 7).toDouble()) }
+        val asked = mutableListOf<String>()
+        var last = 0
+        val got = StockRows.allPages(1000, { after -> asked += after; all.filter { it.barcode > after }.take(1000) }) { last = it }
+        assertEquals(listOf("", "001000", "002000"), asked)
+        assertEquals(2345, last)
+        assertEquals(all.count { it.qty > 0 }, got.size)
+        assertEquals(6.0, got.first().qty, 0.0)
+    }
+
+    @Test fun loadingText() {
+        assertEquals("Завантажуємо товари магазину…", ua.chudo.shared.ui.storeLoadingText(0))
+        assertEquals("Завантажуємо товари магазину… 3 000", ua.chudo.shared.ui.storeLoadingText(3000).replace(' ', ' '))
+    }
+}
