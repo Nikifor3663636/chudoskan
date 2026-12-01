@@ -114,6 +114,15 @@ class NetworkStock(private val auth: AuthRepository) {
 
     private suspend fun rows(path: String): List<StockRow> = json.decodeFromString(auth.supabaseGet(path))
 
+    /**
+     * Довідник номенклатури 1С — коли в залишках мережі нічого не знайшли (товару зараз немає на жодному складі).
+     * Код 1С, штрихкод або артикул; довідник ще не завантажували — порожньо.
+     */
+    suspend fun nomenclature(query: String): List<NomenclatureRow> {
+        val path = NomenclatureSearch.path(query) { it.encodeURLParameter() } ?: return emptyList()
+        return json.decodeFromString(auth.supabaseGet(path))
+    }
+
     /** Коли, хто й скільки завантажив востаннє (meta_stock); `null` — ще не завантажували або немає доступу. */
     suspend fun info(): StockInfo? =
         json.decodeFromString<List<StockInfo>>(auth.supabaseGet("meta_stock?select=updated_at,updated_by,items,stores")).firstOrNull()

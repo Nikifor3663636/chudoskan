@@ -299,3 +299,43 @@ data class StockInfo(
 
 /** «21 944» — тисячі через нерозривний пробіл, як на Android. */
 fun groupThousands(n: Int): String = n.toString().reversed().chunked(3).joinToString(" ").reversed()
+
+// ---------- Довідник номенклатури 1С (усі товари, зокрема без залишку) ----------
+
+/** Рядок `public.nomenclature`: код 1С, артикул, назви, чи є на сайті й штрихкоди (поки 1С їх не віддає — порожньо). */
+@Serializable
+data class NomenclatureRow(
+    val code: String,
+    val article: String = "",
+    val name: String = "",
+    @SerialName("name_uk") val nameUk: String = "",
+    @SerialName("on_site") val onSite: Boolean = false,
+    val barcodes: List<String> = emptyList(),
+) {
+    val title: String get() = nameUk.ifBlank { name }.ifBlank { code }
+}
+
+object NomenclatureSearch {
+    private const val SELECT = "nomenclature?select=code,article,name,name_uk,on_site,barcodes"
+
+    /**
+     * Запит до довідника, коли в залишках мережі товару немає: код 1С — точно; цифри від 8 — серед штрихкодів;
+     * інше — точний артикул. Назву не шукаємо: її шукає сайт. `null` — запит порожній.
+     */
+    fun path(q: String, encode: (String) -> String): String? {
+        val t = q.trim()
+        return when {
+            t.isEmpty() -> null
+            StockSearch.isCode(t) -> "$SELECT&code=eq.${encode(t.uppercase())}&limit=5"
+            t.length >= 8 && t.all(Char::isDigit) -> "$SELECT&barcodes=cs.${encode("{$t}")}&limit=10"
+            else -> "$SELECT&article=eq.${encode(t)}&order=code&limit=10"
+        }
+    }
+
+    /** Що шукати на сайті для товару з довідника: артикул, інакше назва. */
+    fun siteQuery(r: NomenclatureRow): String = cleanArticle(r.article).ifBlank { r.title }
+
+    /** «Код BOC022446 · Арт. 39217». */
+    fun ids(r: NomenclatureRow): String =
+        listOfNotNull("Код ${r.code}", cleanArticle(r.article).ifBlank { null }?.let { "Арт. $it" }).joinToString(" · ")
+}

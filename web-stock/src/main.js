@@ -11,6 +11,7 @@ import {
   adminQuery, adminSections, auditTitle, canViewSection, detailsText, JOB_TITLES, lastSeenText, permissionRows, permissionValue, resetErrorText, sectionKey,
   formatPhone, phoneDigits, nextSort, sortable, transferPatch, proxyBase, siteProduct, siteSearchBody, stockByShop, STAFF_LOG, staffActions, staffPatch, stockStale, commandMatches, enrichRows, importDrop, navCount, PAGE_SIZE, shopLines, toCsv,
 } from './admin.js';
+import { nomenclatureReport } from './nomenclature.js';
 import { dayText, highlightReport, highlightSummary } from './highlights.js';
 import { readXlsx } from './xlsx.js';
 import { bindingState, browserLabel, liveCounts, liveFilter, onlineState, outcomeText, securityTitle } from './security.js';
@@ -237,6 +238,7 @@ const importKinds = [
   { key: 'stock', label: 'Залишки', path: 'M3 7h18v13H3z M3 7l3-4h12l3 4 M9 11h6' },
   { key: 'new', label: 'Новинки', path: 'M12 2l2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5z' },
   { key: 'promo', label: 'Акції', path: 'M7 17L17 7 M9 8a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0 M18 16a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0' },
+  { key: 'nomenclature', label: 'Номенклатура', path: 'M4 4h16v16H4z M8 8h8 M8 12h8 M8 16h5' },
   { key: 'history', label: 'Історія залишків', path: 'M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5m4 0v5l3 2' },
 ];
 
@@ -304,7 +306,7 @@ function navItems() {
     ['Робота', [{ key: 'overview', label: 'Огляд' }, sections.products, imports.stock, imports.new, imports.promo]],
     ['Мережа', [sections.shops, sections.staff, sections.passwords, sections.printers, sections.devices]],
     ['Безпека', [{ key: 'online', label: 'Онлайн і прив’язка' }, sections.deviceAccess, sections.security, sections.audit]],
-    ['Дані', [imports.history]],
+    ['Дані', [imports.nomenclature, imports.history]],
     ['Налаштування', [{ key: 'settings', label: 'Налаштування мережі' }]],
   ].map(([label, items]) => [label, items.filter(item =>
     (sb || item.key === 'stock') && canViewSection(item.key, me))]);
@@ -316,6 +318,7 @@ function navigateTo(kind) {
   else if (kind === 'settings') settingsView();
   else if (kind === 'stock') homeView();
   else if (kind === 'history') historyView();
+  else if (kind === 'nomenclature') nomenclatureView();
   else if (adminSections[kind]) adminView(kind);
   else highlightsView(kind);
 }
@@ -1769,6 +1772,153 @@ async function highlightsView(kind, notice = '') {
       highlightsView(kind, `<div class="banner error" role="alert">${navIcon('close')}<span><b>Файл не прийнято.</b> ${esc(errorText(error))}</span></div>`);
     }
   }
+}
+
+// ---------- «Номенклатура»: усі товари 1С (зокрема без залишку) — для пошуку за кодом і артикулом ----------
+
+const NOMENCLATURE_CHUNK = 2000;
+const NOMENCLATURE_SUB = 'Усі товари 1С, навіть без залишку: пошук за кодом BOC… і артикулом';
+
+async function nomenclatureView(notice = '') {
+  const account = me;
+  importWorkspace('nomenclature', 'Номенклатура', '<div class="card" role="status">Завантаження…</div>', '', NOMENCLATURE_SUB);
+  const shell = app.querySelector('.workspace');
+  const meta = await timed(sb.from('meta_nomenclature').select('*'), READ_TIMEOUT, 'номенклатура')
+    .then(r => (r.error ? undefined : r.data?.[0] ?? null)).catch(() => undefined);
+  if (!account || me !== account || !shell.isConnected) return;
+  const when = meta ? new Date(meta.updated_at).toLocaleString('uk-UA', { dateStyle: 'short', timeStyle: 'short' }) : '';
+  importWorkspace('nomenclature', 'Номенклатура', `
+    ${notice}
+    <div class="card">
+      <h2>Зараз у довіднику</h2>
+      ${meta === undefined ? '<p class="muted">Не вдалося прочитати довідник.</p>'
+        : meta ? `<div class="stats"><div><b>${fmt(meta.items)}</b><span>товарів</span></div>
+            <div><b>${esc(when)}</b><span>${esc(meta.updated_by || 'оновлено')}</span></div></div>`
+          : '<p class="muted">Ще не завантажували.</p>'}
+    </div>
+    <div class="card">
+      <h2>Завантажити файл з 1С</h2>
+      <p class="error banner-error" role="alert" id="cat-error" hidden></p>
+      <div class="drop" id="drop">
+        ${icon(importKinds.find(item => item.key === 'nomenclature').path)}
+        <input type="file" id="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+        <b>Перетягніть файл .xlsx сюди</b>
+        <button type="button" class="primary" id="choose-file">Вибрати файл</button>
+        <small>Повний список номенклатури — новий файл замінить поточний. До 30 МБ.</small>
+      </div>
+      <details class="columns-help" open>
+        <summary>Які колонки потрібні у файлі</summary>
+        <div class="table-wrap"><table><thead><tr><th scope="col">Колонка</th><th scope="col">Чи потрібна</th><th scope="col">Що це</th></tr></thead><tbody>
+          <tr><td><b>Код</b></td><td>так</td><td><span class="cell-wrap">код 1С: BOC…, BUK…, ODR…</span></td></tr>
+          <tr><td><b>Наименование</b></td><td>так</td><td><span class="cell-wrap">назва товару</span></td></tr>
+          <tr><td><b>Артикул</b></td><td>бажано</td><td><span class="cell-wrap">артикул</span></td></tr>
+          <tr><td><b>Наименование укр</b>, <b>Выгружать на сайт</b></td><td>ні</td><td><span class="cell-wrap">українська назва; «Да» — товар вивантажується на сайт</span></td></tr>
+          <tr><td><b>Штрихкод</b></td><td>ні</td><td><span class="cell-wrap">один або кілька через кому, або рядок на кожен штрихкод. Без цієї колонки завантажені раніше штрихкоди лишаються</span></td></tr>
+        </tbody></table></div>
+        <small>Рядки без коду (папки каталогу) пропускаємо. Заголовки шукаються в перших 40 рядках.</small>
+      </details>
+    </div>`, '', NOMENCLATURE_SUB);
+  const errorBox = $('#cat-error');
+  const input = $('#file');
+  const drop = $('#drop');
+  $('#choose-file').onclick = () => input.click();
+  input.onchange = () => input.files[0] && check(input.files[0]);
+  drop.ondragover = event => { event.preventDefault(); drop.classList.add('over'); };
+  drop.ondragleave = () => drop.classList.remove('over');
+  drop.ondrop = event => { event.preventDefault(); drop.classList.remove('over'); const file = event.dataTransfer.files[0]; if (file) check(file); };
+
+  async function check(file) {
+    errorBox.hidden = true;
+    if (!/\.xlsx$/i.test(file.name) || file.size > 30 * 1024 * 1024) {
+      errorBox.hidden = false;
+      errorBox.textContent = 'Потрібен файл Excel .xlsx до 30 МБ (у 1С: Файл → Сохранить как → .xlsx).';
+      input.value = '';
+      return;
+    }
+    drop.innerHTML = `<b>Перевіряю ${esc(file.name)}…</b><div class="bar" style="width:min(100%,360px)"><div id="cat-bar" style="width:0%"></div></div>`;
+    try {
+      const report = nomenclatureReport();
+      await readXlsx(new Uint8Array(await file.arrayBuffer()), report.row,
+        p => { const bar = $('#cat-bar'); if (bar) bar.style.width = `${Math.round(p * 100)}%`; });
+      const result = report.finish();
+      if (me === account && shell.isConnected) previewNomenclature(file, result, meta?.items ?? 0);
+    } catch (error) {
+      if (!shell.isConnected) return;
+      nomenclatureView(`<div class="banner error" role="alert">${navIcon('close')}<span><b>Файл не прийнято.</b> ${esc(errorText(error))}</span></div>`);
+    }
+  }
+}
+
+function previewNomenclature(file, result, current) {
+  const { rows } = result;
+  const preview = rows.slice(0, 20);
+  const warnings = [
+    result.skipped ? `${fmt(result.skipped)} рядків з незвичним кодом пропущено (код має бути як BOC123456).` : '',
+    result.withBarcodes ? '' : 'У файлі немає колонки «Штрихкод»: пошук за кодом і артикулом запрацює, а штрихкоди, завантажені раніше, лишаться як були.',
+    current && rows.length < current / 2 ? `У файлі ${fmt(rows.length)} товарів — менше половини від чинних (${fmt(current)}). Перевірте, що це повний список.` : '',
+  ].filter(Boolean);
+  importWorkspace('nomenclature', 'Номенклатура', `<div class="card">
+    <h2>Перевірка файлу</h2>
+    <p class="muted">${esc(file.name)}</p>
+    <div class="stats">
+      <div><b>${fmt(rows.length)}</b><span>товарів у файлі</span></div>
+      <div><b>${fmt(result.onSite)}</b><span>вивантажуються на сайт</span></div>
+      ${result.withBarcodes ? `<div><b>${fmt(result.barcodes)}</b><span>штрихкодів</span></div>` : ''}
+      <div><b>${fmt(current)}</b><span>зараз у довіднику — буде замінено</span></div>
+    </div>
+    ${warnings.map(text => `<div class="banner warn" role="status">${navIcon('clock')}<span>${esc(text)}</span></div>`).join('')}
+    <div class="table-wrap" tabindex="0" role="region" aria-label="Попередній перегляд">
+      <table><thead><tr><th scope="col">Код</th><th scope="col">Артикул</th><th scope="col">Товар</th>${result.withBarcodes ? '<th scope="col">Штрихкоди</th>' : ''}</tr></thead><tbody>
+      ${preview.map(row => `<tr><td class="mono">${esc(row.code)}</td><td class="mono">${esc(row.article || '—')}</td><td><span class="cell-title">${esc(row.name_uk || row.name)}</span></td>
+        ${result.withBarcodes ? `<td class="mono">${esc(row.barcodes.join(', ') || '—')}</td>` : ''}</tr>`).join('')}
+      </tbody></table>
+    </div>
+    <p class="muted">Показано перші ${preview.length} з ${fmt(rows.length)} товарів.</p>
+    <div class="row"><button class="primary" id="publish">Завантажити ${fmt(rows.length)} товарів</button><button type="button" id="cancel">Вибрати інший файл</button></div>
+    <p class="muted" id="publish-progress" role="status" hidden></p>
+    <p class="error" role="alert" id="publish-error" hidden></p>
+  </div>`, '', 'Перевірка перед завантаженням');
+  $('#cancel').onclick = () => nomenclatureView();
+  const button = $('#publish');
+  const progress = text => { const p = $('#publish-progress'); if (p) { p.hidden = false; p.textContent = text; } };
+  button.onclick = async () => {
+    button.disabled = true;
+    $('#cancel').disabled = true;
+    let uploadId = null;
+    try {
+      uploadId = must(await timed(sb.rpc('nomenclature_upload_begin', { p_file_name: file.name.slice(0, 300) }), WRITE_TIMEOUT, 'початок'));
+      for (let i = 0; i < rows.length; i += NOMENCLATURE_CHUNK) {
+        progress(`Надсилаю ${fmt(Math.min(i + NOMENCLATURE_CHUNK, rows.length))} з ${fmt(rows.length)}…`);
+        must(await timed(sb.rpc('nomenclature_upload_chunk', { p_id: uploadId, p_rows: rows.slice(i, i + NOMENCLATURE_CHUNK) }), WRITE_TIMEOUT, 'пачка'));
+      }
+      progress('Застосовую…');
+      const commit = confirm => timed(sb.rpc('nomenclature_upload_commit', { p_id: uploadId, p_confirm: confirm }), WRITE_TIMEOUT, 'застосування');
+      let r = await commit(false);
+      if (r.error && String(r.error.message ?? '').includes('confirm_required')) {
+        const [inFile, before] = String(r.error.details ?? '').split(',').map(Number);
+        const yes = await confirmDialog({
+          title: 'Файл менший за довідник',
+          text: `У файлі ${fmt(inFile || rows.length)} товарів, а в довіднику ${fmt(before || current)}. Товари, яких немає у файлі, буде прибрано з довідника.`,
+          ok: 'Замінити',
+        });
+        if (!yes) throw new Error('Скасовано — довідник не змінено.');
+        r = await commit(true);
+      }
+      const report = must(r);
+      uploadId = null;
+      toast(`Номенклатура: ${fmt(report.items)} товарів`);
+      await nomenclatureView(`<div class="banner ok-banner" role="status"><span class="dot ok"></span><span><b>Завантажено ${fmt(report.items)} товарів.</b> Нових ${fmt(report.added)}, прибрано ${fmt(report.removed)}. Пошук за кодом і артикулом у застосунку вже бачить їх.</span></div>`);
+    } catch (error) {
+      if (uploadId) sb.rpc('nomenclature_upload_abort', { p_id: uploadId }).then(() => {}, () => {});
+      if (!button.isConnected) return;
+      button.disabled = false;
+      $('#cancel').disabled = false;
+      $('#publish-progress').hidden = true;
+      const box = $('#publish-error');
+      box.hidden = false;
+      box.textContent = errorText(error);
+    }
+  };
 }
 
 // ---------- «Новинки»: список береться з сайту мережі сам (база, двічі на день) ----------

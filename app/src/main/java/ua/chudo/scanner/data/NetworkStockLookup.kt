@@ -198,6 +198,10 @@ class NetworkStockLookup(private val db: FirebaseFirestore) {
         return ownByArticle(items, code)
     }
 
+    /** Довідник номенклатури 1С — коли в залишках мережі товару немає. Лише Supabase; не завантажували — порожньо. */
+    suspend fun nomenclature(query: String): List<SbNomenclatureRow> =
+        if (Backend.isSupabase) SupabaseStock.nomenclature(query) else emptyList()
+
     suspend fun byArticle(shopId: String, article: String): List<NetAvailability> =
         query(shopId, "article", article.trim())
 
