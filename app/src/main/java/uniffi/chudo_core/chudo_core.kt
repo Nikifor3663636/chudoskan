@@ -720,6 +720,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_chudo_core_checksum_func_parse_shops(
     ): Int
+    external fun uniffi_chudo_core_checksum_func_parse_stock_report_file(
+    ): Int
     external fun uniffi_chudo_core_checksum_func_upc_candidates(
     ): Int
     external fun uniffi_chudo_core_checksum_func_upc_title(
@@ -798,6 +800,8 @@ internal object UniffiLib {
     external fun uniffi_chudo_core_fn_func_regions(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_chudo_core_fn_func_parse_shops(`json`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_chudo_core_fn_func_parse_stock_report_file(`path`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_chudo_core_fn_func_upc_candidates(`json`: RustBuffer.ByValue,`barcode`: RustBuffer.ByValue,`limit`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1003,6 +1007,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_chudo_core_checksum_func_parse_shops() and 0xFFFF) != 40904) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_chudo_core_checksum_func_parse_stock_report_file() and 0xFFFF) != 33840) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_chudo_core_checksum_func_upc_candidates() and 0xFFFF) != 43217) {
@@ -1907,6 +1914,112 @@ public object FfiConverterTypeRegion: FfiConverterRustBuffer<Region> {
 
 
 /**
+ * Товар мережі: кількість за кодом магазину (лише ненульові).
+ */
+data class ReportItem (
+    var `barcode`: kotlin.String
+    , 
+    var `name`: kotlin.String
+    , 
+    var `code`: kotlin.String
+    , 
+    var `article`: kotlin.String
+    , 
+    /**
+     * Кількість у кожному складі в порядку [StockReport::stores]; 0 — немає.
+     * Масив чисел, а не словник «код → кількість»: передати в Kotlin у рази дешевше.
+     */
+    var `qty`: List<kotlin.Double>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeReportItem: FfiConverterRustBuffer<ReportItem> {
+    override fun read(buf: ByteBuffer): ReportItem {
+        return ReportItem(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterSequenceDouble.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ReportItem) = (
+            FfiConverterString.allocationSize(value.`barcode`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterString.allocationSize(value.`code`) +
+            FfiConverterString.allocationSize(value.`article`) +
+            FfiConverterSequenceDouble.allocationSize(value.`qty`)
+    )
+
+    override fun write(value: ReportItem, buf: ByteBuffer) {
+            FfiConverterString.write(value.`barcode`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterString.write(value.`code`, buf)
+            FfiConverterString.write(value.`article`, buf)
+            FfiConverterSequenceDouble.write(value.`qty`, buf)
+    }
+}
+
+
+
+/**
+ * Склад зі звіту 1С: «ЧО 22 Київ (ТЦ …)» → code "22", city «Київ».
+ */
+data class ReportStore (
+    var `code`: kotlin.String
+    , 
+    var `name`: kotlin.String
+    , 
+    var `city`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeReportStore: FfiConverterRustBuffer<ReportStore> {
+    override fun read(buf: ByteBuffer): ReportStore {
+        return ReportStore(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ReportStore) = (
+            FfiConverterString.allocationSize(value.`code`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterString.allocationSize(value.`city`)
+    )
+
+    override fun write(value: ReportStore, buf: ByteBuffer) {
+            FfiConverterString.write(value.`code`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterString.write(value.`city`, buf)
+    }
+}
+
+
+
+/**
  * Фільтр, готовий для запиту товарів: код атрибута й id значень.
  */
 data class ResolvedFilter (
@@ -2059,6 +2172,55 @@ public object FfiConverterTypeSpec: FfiConverterRustBuffer<Spec> {
     override fun write(value: Spec, buf: ByteBuffer) {
             FfiConverterString.write(value.`label`, buf)
             FfiConverterString.write(value.`value`, buf)
+    }
+}
+
+
+
+data class StockReport (
+    var `stores`: List<ReportStore>
+    , 
+    /**
+     * У порядку першої появи штрихкоду у звіті.
+     */
+    var `items`: List<ReportItem>
+    , 
+    /**
+     * Рядки товарів без штрихкоду (пропущені).
+     */
+    var `noBarcode`: kotlin.UInt
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeStockReport: FfiConverterRustBuffer<StockReport> {
+    override fun read(buf: ByteBuffer): StockReport {
+        return StockReport(
+            FfiConverterSequenceTypeReportStore.read(buf),
+            FfiConverterSequenceTypeReportItem.read(buf),
+            FfiConverterUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: StockReport) = (
+            FfiConverterSequenceTypeReportStore.allocationSize(value.`stores`) +
+            FfiConverterSequenceTypeReportItem.allocationSize(value.`items`) +
+            FfiConverterUInt.allocationSize(value.`noBarcode`)
+    )
+
+    override fun write(value: StockReport, buf: ByteBuffer) {
+            FfiConverterSequenceTypeReportStore.write(value.`stores`, buf)
+            FfiConverterSequenceTypeReportItem.write(value.`items`, buf)
+            FfiConverterUInt.write(value.`noBarcode`, buf)
     }
 }
 
@@ -2265,6 +2427,17 @@ sealed class CoreException: kotlin.Exception() {
             get() = ""
     }
     
+    /**
+     * Звіт 1С: повідомлення українською — показуємо як є.
+     */
+    class Stock(
+        
+        val `msg`: kotlin.String
+        ) : CoreException() {
+        override val message
+            get() = "msg=${ `msg` }"
+    }
+    
 
     
 
@@ -2291,6 +2464,9 @@ public object FfiConverterTypeCoreError : FfiConverterRustBuffer<CoreException> 
                 FfiConverterString.read(buf),
                 )
             3 -> CoreException.NotFound()
+            4 -> CoreException.Stock(
+                FfiConverterString.read(buf),
+                )
             else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
         }
     }
@@ -2311,6 +2487,11 @@ public object FfiConverterTypeCoreError : FfiConverterRustBuffer<CoreException> 
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
             )
+            is CoreException.Stock -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`msg`)
+            )
         }
     }
 
@@ -2328,6 +2509,11 @@ public object FfiConverterTypeCoreError : FfiConverterRustBuffer<CoreException> 
             }
             is CoreException.NotFound -> {
                 buf.putInt(3)
+                Unit
+            }
+            is CoreException.Stock -> {
+                buf.putInt(4)
+                FfiConverterString.write(value.`msg`, buf)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
@@ -2679,6 +2865,34 @@ public object FfiConverterOptionalSequenceTypeResolvedFilter: FfiConverterRustBu
 /**
  * @suppress
  */
+public object FfiConverterSequenceDouble: FfiConverterRustBuffer<List<kotlin.Double>> {
+    override fun read(buf: ByteBuffer): List<kotlin.Double> {
+        val len = buf.getInt()
+        return List<kotlin.Double>(len) {
+            FfiConverterDouble.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<kotlin.Double>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterDouble.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<kotlin.Double>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterDouble.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceBoolean: FfiConverterRustBuffer<List<kotlin.Boolean>> {
     override fun read(buf: ByteBuffer): List<kotlin.Boolean> {
         val len = buf.getInt()
@@ -2921,6 +3135,62 @@ public object FfiConverterSequenceTypeRegion: FfiConverterRustBuffer<List<Region
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeRegion.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeReportItem: FfiConverterRustBuffer<List<ReportItem>> {
+    override fun read(buf: ByteBuffer): List<ReportItem> {
+        val len = buf.getInt()
+        return List<ReportItem>(len) {
+            FfiConverterTypeReportItem.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ReportItem>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeReportItem.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ReportItem>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeReportItem.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeReportStore: FfiConverterRustBuffer<List<ReportStore>> {
+    override fun read(buf: ByteBuffer): List<ReportStore> {
+        val len = buf.getInt()
+        return List<ReportStore>(len) {
+            FfiConverterTypeReportStore.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ReportStore>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeReportStore.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ReportStore>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeReportStore.write(it, buf)
         }
     }
 }
@@ -3344,6 +3614,21 @@ public object FfiConverterSequenceTypeSubcategory: FfiConverterRustBuffer<List<S
     
         
         FfiConverterString.lower(`json`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Розбір звіту з файлу (Android: файл, скопійований у кеш застосунку).
+         */
+    @Throws(CoreException::class) fun `parseStockReportFile`(`path`: kotlin.String): StockReport {
+            return FfiConverterTypeStockReport.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_chudo_core_fn_func_parse_stock_report_file(
+    
+        
+        FfiConverterString.lower(`path`),_status)
 }
     )
     }

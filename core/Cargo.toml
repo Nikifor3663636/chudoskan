@@ -23,9 +23,12 @@ scraper = "0.29"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
+quick-xml = "0.42.0"
+flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
 
 [profile.release]
-opt-level = "z"
+# Швидкість, а не мінімальний розмір: розбір звіту 1С ~2× швидший, wasm ядра більший лише на ~10% (<1% вебверсії).
+opt-level = 3
 lto = true
 codegen-units = 1
 strip = true

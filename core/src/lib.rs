@@ -12,6 +12,7 @@ pub mod menu;
 pub mod model;
 pub mod regions;
 pub mod shops;
+pub mod stock_report;
 pub mod upc;
 pub mod urls;
 

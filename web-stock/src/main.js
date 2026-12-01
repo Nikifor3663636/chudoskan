@@ -20,6 +20,7 @@ import {
 import { loadSiteShops } from './siteShops.js';
 import { stockCountsQuestion, stockCountsState } from './stockCounts.js';
 import { confirmDialog, settingHtml } from './ui.js';
+import { parseReportRust } from './rustReport.js';
 import { loadSnapshot, saveSnapshot, useSnapshot } from './snapshot.js';
 import { asError, backend, commitStock, ensureRole, supabaseFor, uploadStock } from './supabase.js';
 
@@ -2098,7 +2099,9 @@ async function start(file) {
     if (!/\.xlsx$/i.test(file.name)) throw new StockFileError('Потрібен файл Excel .xlsx (у 1С: Файл → Сохранить как → .xlsx).');
     progressView('Читаю файл…', 0, file.name);
     const buf = new Uint8Array(await file.arrayBuffer());
-    const fresh = await parseReport(buf, (p) => progressView('Розбираю звіт 1С…', p, file.name));
+    // Спершу ядро на Rust (WebAssembly) — у рази швидше; не завантажилось — розбір на JavaScript.
+    progressView('Розбираю звіт 1С…', null, file.name);
+    const fresh = await parseReportRust(buf) ?? await parseReport(buf, (p) => progressView('Розбираю звіт 1С…', p, file.name));
     if (sb) { await startSupabase(file, fresh, startedAt); return; }
     progressView('Порівнюю з тим, що вже завантажено…', null);
     const [old, knownSnap] = await Promise.all([
