@@ -71,7 +71,7 @@ private data class ScanSummary(
 )
 
 /** Режими сканера — перемикаються на місці, камера не перезапускається. */
-enum class ScanTab(val title: String) { PRODUCT("Товар"), CART("Кошик"), PRICE("Цінник"), RECOUNT("Перерахунок") }
+enum class ScanTab(val title: String) { PRODUCT("Товар"), CART("Кошик"), PRICE("Цінник") }
 
 /** Що сказати після скану в режимі «Цінник». */
 internal fun tagScanStatus(name: String?, barcode: String, already: Boolean): String = when {
@@ -94,8 +94,6 @@ fun ProductScanScreen(
     tagCodes: Set<String> = emptySet(),
     onTagScanned: (ua.chudo.scanner.data.NetAvailability) -> Unit = {},
     onOpenTags: () -> Unit = {},
-    /** «Перерахунок»: список нарахованого й розбіжностей з 1С. */
-    onOpenRecount: () -> Unit = {},
 ) {
     val app = LocalContext.current.chudoApp
     val options by app.prefs.scanner.collectAsStateWithLifecycle()
@@ -109,7 +107,6 @@ fun ProductScanScreen(
     val cartLines by app.cart.lines.collectAsStateWithLifecycle()
     var tagStatus by remember { mutableStateOf<String?>(null) }
     var settings by rememberSaveable { mutableStateOf(false) }
-    val recountLines by app.recount.lines.collectAsStateWithLifecycle()
     val recent by app.recentScans.items.collectAsStateWithLifecycle()
     val lastCartBarcode by app.cart.lastBarcode.collectAsStateWithLifecycle()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -118,7 +115,6 @@ fun ProductScanScreen(
         when (tab) {
             ScanTab.PRODUCT -> { code = barcode; app.recentScans.push(barcode) }
             ScanTab.CART -> app.cart.add(barcode)
-            ScanTab.RECOUNT -> app.recount.add(barcode)
             ScanTab.PRICE -> {
                 if (barcode in currentTags) { tagStatus = tagScanStatus(barcode, barcode, already = true); return }
                 tagStatus = "Шукаю $barcode…"
@@ -248,12 +244,11 @@ fun ProductScanScreen(
         }
     }
     val cartLine = lastCartBarcode?.let { b -> cartLines.firstOrNull { it.barcode == b } }
-    val counts = ua.chudo.scanner.data.StockCounts.visible
     ScannerScreen(
         onBarcode = {
             if (!manual) {
                 if (tab == ScanTab.PRODUCT) app.prefs.addActivity(employee, ua.chudo.scanner.data.ActivityKind.SCAN, "Штрихкод відскановано", it)
-                // Товар — картка з залишком прямо на сканері; кошик, цінники й перерахунок — підряд, камера не закривається.
+                // Товар — картка з залишком прямо на сканері; кошик і цінники — підряд, камера не закривається.
                 accept(it)
             }
         },
@@ -262,7 +257,6 @@ fun ProductScanScreen(
         status = when (tab) {
             ScanTab.CART -> if (cartLine == null) cartLast?.let { "Додано: $it" } else null
             ScanTab.PRICE -> tagStatus ?: "Скануйте товари підряд — потім «Цінники»"
-            ScanTab.RECOUNT -> if (recountLines.isEmpty()) "Скануйте кожен товар — кількість рахується сама" else null
             ScanTab.PRODUCT -> null
         },
         result = if (tab == ScanTab.PRODUCT) result else null,
@@ -272,7 +266,6 @@ fun ProductScanScreen(
         onTab = ::switchTo,
         topPill = when (tab) {
             ScanTab.CART -> "У кошику ${ua.chudo.scanner.data.Cart.units(cartLines)} шт"
-            ScanTab.RECOUNT -> "Пораховано ${ua.chudo.scanner.data.Recount.units(recountLines)} шт · ${ua.chudo.scanner.data.Recount.goods(recountLines.size)}"
             else -> null
         },
         extra = when (tab) {
@@ -280,16 +273,12 @@ fun ProductScanScreen(
             ScanTab.CART -> cartLine?.let { l ->
                 { LastCartCard(l, onQty = { app.cart.setQty(l.barcode, it) }, onUndo = { app.cart.setQty(l.barcode, l.qty - 1) }) }
             }
-            ScanTab.RECOUNT -> recountLines.firstOrNull()?.let { l ->
-                { RecountCard(l, counts, onCount = { app.recount.setCount(l.barcode, it) }) }
-            }
             ScanTab.PRODUCT -> if (recent.isEmpty()) null else ({ RecentStrip(recent) { accept(it) } })
             ScanTab.PRICE -> null
         },
         action = when (tab) {
             ScanTab.CART -> ScanAction("Кошик · ${ua.chudo.scanner.data.Cart.units(cartLines)}", null, light = true) { onCart(null) }
             ScanTab.PRICE -> ScanAction("Цінники · ${tagCodes.size}", R.drawable.ic_redesign_printer, light = true, onClick = onOpenTags)
-            ScanTab.RECOUNT -> ScanAction("Список · ${recountLines.size}", R.drawable.ic_redesign_clipboard_list, light = true, onClick = onOpenRecount)
             ScanTab.PRODUCT -> ScanAction("Пошук", R.drawable.ic_redesign_search, onClick = onOpenSearch)
         },
         onSettings = { settings = true },

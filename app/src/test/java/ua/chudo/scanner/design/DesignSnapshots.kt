@@ -448,26 +448,6 @@ class DesignSnapshots {
         }
     }
 
-    /** «Перерахунок»: зум 2×, щойно порахований товар із розбіжністю з 1С. */
-    @Test fun scannerRecount() = paparazzi.snapshot {
-        ChudoTheme(dark = true) {
-            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF49453D))) {
-                ua.chudo.scanner.ui.scan.ScannerChrome(
-                    hit = false, onClose = {}, onTorch = {}, zoom = 2f, onZoom = {}, onManual = {}, onSettings = {},
-                    tab = ua.chudo.scanner.ui.scan.ScanTab.RECOUNT, onTab = {},
-                    topPill = "Пораховано 7 шт · 3 товари",
-                    extra = {
-                        ua.chudo.scanner.ui.scan.RecountCard(
-                            ua.chudo.scanner.data.RecountLine("5702017417912", "LEGO Duplo Поїзд", counted = 2, inShop = 3.0),
-                            counts = true, onCount = {},
-                        )
-                    },
-                    action = ua.chudo.scanner.ui.scan.ScanAction("Список · 3", ua.chudo.scanner.R.drawable.ic_redesign_clipboard_list, light = true) {},
-                )
-            }
-        }
-    }
-
     private fun scanChrome(hit: Boolean) = paparazzi.snapshot {
         ChudoTheme(dark = true) {
             Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF49453D))) {

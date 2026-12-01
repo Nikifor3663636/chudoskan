@@ -54,8 +54,6 @@ class AppGraph {
     val activity = ua.chudo.shared.data.ActivityLog(kv)
     /** Пакет «Друк цінників» (сканер «Цінник», залишки). */
     val tags = TagQueue()
-    /** Перерахунок товарів сканером (порівняння з 1С). */
-    val recount = ua.chudo.shared.data.RecountRepository(kv, offlineStock, stock)
     /** Смужка «Останні» на сканері. */
     val recentScans = ua.chudo.shared.data.RecentScansRepository(kv)
 }
@@ -94,9 +92,6 @@ sealed interface Screen {
     data object ScanStock : Screen
     /** Сканер одразу в режимі «Цінник». */
     data object ScanPrice : Screen
-    /** Сканер у режимі «Перерахунок» і список перерахунку. */
-    data object ScanRecount : Screen
-    data object Recount : Screen
     /** «Друк цінників» — пакет вибраних і відсканованих товарів. */
     data object Labels : Screen
 
@@ -182,7 +177,6 @@ private fun MainScreens(employee: Employee) {
     // Мережа повернулася після запуску без неї — перечитуємо анкету.
     LaunchedEffect(employee.uid, employee.shopId) {
         graph.cart.attach(employee.shopId)
-        graph.recount.attach(employee.shopId)
         graph.offlineStock.load(employee.shopId)
         var wasOnline = false
         while (true) {
@@ -226,8 +220,6 @@ private fun Screens(nav: Navigator, employee: Employee) {
             Screen.ScanOrder -> ScanScreen(nav) { code -> nav.orderCode = code; nav.back() }
             Screen.ScanStock -> ScanScreen(nav) { code -> nav.stockCode = code; nav.back() }
             Screen.ScanPrice -> ScanHubScreen(employee, nav, ScanTab.PRICE)
-            Screen.ScanRecount -> ScanHubScreen(employee, nav, ScanTab.RECOUNT)
-            Screen.Recount -> RecountScreen(nav)
             Screen.Labels -> LabelBatchScreen(nav)
             Screen.Catalog -> CatalogScreen(nav)
             is Screen.CatalogProducts -> CatalogProductsScreen(screen.title, screen.path, nav)

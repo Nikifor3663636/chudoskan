@@ -133,8 +133,6 @@ private object Routes {
     const val SCAN_STOCK = "scan?mode=$STOCK_MODE"
     const val SCAN_ORDERS = "scan?mode=$ORDERS_MODE"
     const val SCAN_CART = "scan?mode=$CART_MODE"
-    const val SCAN_RECOUNT = "scan?mode=recount"
-    const val RECOUNT = "recount"
     const val HISTORY = "history"
     const val CART = "cart"
     const val LABELS = "labels"
@@ -163,7 +161,7 @@ private object Routes {
 
 // Сканер, настройки принтеров, карточка товара (у неё своя панель «Друкувати цінник · Сканувати ще»)
 // и кошик (своя панель «Разом · Сканувати ще») — без нижней навигации. «Друк» (цінники пакетом) — вкладка панелі.
-private val FULLSCREEN = setOf(Routes.SCAN, Routes.PRINTERS, Routes.PRODUCT, Routes.CART, Routes.RECOUNT)
+private val FULLSCREEN = setOf(Routes.SCAN, Routes.PRINTERS, Routes.PRODUCT, Routes.CART)
 
 
 @Composable
@@ -187,8 +185,6 @@ private fun AppNav(home: Employee) {
     }
     val cart = LocalContext.current.chudoApp.cart
     LaunchedEffect(employee.shopId) { cart.attach(employee.shopId) }
-    val recountRepo = LocalContext.current.chudoApp.recount
-    LaunchedEffect(employee.uid, employee.shopId) { recountRepo.attach(employee) }
     // Офлайн увімкнено — копія залишків оновлюється сама (старша за 12 год), щоб не «зникала» через 3 дні.
     val chudo = LocalContext.current.chudoApp
     LaunchedEffect(employee.uid, employee.shopId) {
@@ -398,11 +394,6 @@ private fun AppNavHost(
                 },
             )
         }
-        composable(Routes.RECOUNT) {
-            ua.chudo.scanner.ui.scan.RecountScreen(employee, onBack = { nav.popBackStack() }, onScan = {
-                if (nav.previousBackStackEntry?.destination?.route == Routes.SCAN) nav.popBackStack() else nav.navigate(Routes.SCAN_RECOUNT)
-            })
-        }
         composable(Routes.CART) {
             ua.chudo.scanner.ui.cart.CartScreen(employee, onBack = { nav.popBackStack() }, onScan = { nav.navigate(Routes.SCAN_CART) })
         }
@@ -432,7 +423,6 @@ private fun AppNavHost(
                     initialTab = when (arg) {
                         CART_MODE -> ua.chudo.scanner.ui.scan.ScanTab.CART
                         "price" -> ua.chudo.scanner.ui.scan.ScanTab.PRICE
-                        "recount" -> ua.chudo.scanner.ui.scan.ScanTab.RECOUNT
                         else -> ua.chudo.scanner.ui.scan.ScanTab.PRODUCT
                     },
                     onOpenSearch = { nav.navigate(Routes.results("")) },
@@ -444,11 +434,6 @@ private fun AppNavHost(
                     },
                     tagCodes = tags.map { it.barcode }.toSet(),
                     onTagScanned = stockVm::addSelected,
-                    onOpenRecount = {
-                        // Зі списку перерахунку — назад у список, а не ще один список зверху.
-                        if (nav.previousBackStackEntry?.destination?.route == Routes.RECOUNT) nav.popBackStack()
-                        else nav.navigate(Routes.RECOUNT)
-                    },
                     onOpenTags = {
                         nav.navigate(Routes.LABELS) {
                             popUpTo(Routes.SCAN) { inclusive = true }

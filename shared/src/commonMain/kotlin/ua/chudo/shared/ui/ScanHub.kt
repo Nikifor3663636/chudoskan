@@ -120,7 +120,7 @@ class ScanGate(private val gapMs: Long = 800) {
 }
 
 /** Режими сканера — перемикаються на місці, без нового екрана (як на Android). */
-enum class ScanTab(val title: String) { PRODUCT("Товар"), CART("Кошик"), PRICE("Цінник"), RECOUNT("Перерахунок") }
+enum class ScanTab(val title: String) { PRODUCT("Товар"), CART("Кошик"), PRICE("Цінник") }
 
 /** Що сказати після скану в режимі «Цінник» — як на Android. */
 fun tagScanStatus(name: String?, barcode: String, already: Boolean): String = when {
@@ -133,8 +133,8 @@ private val CameraInk = Color(0xFF14161A)
 
 /**
  * Сканер як на Android: «Товар» — картка з залишком свого магазину прямо на сканері (і смужка «Останні»),
- * «У кошик» — скан підряд у кошик із −/+ і «Скасувати» над камерою, «Цінник» — пакет для друку,
- * «Перерахунок» — рахуємо товари сканом і порівнюємо з 1С. Зверху — зум, ліхтарик (де браузер дозволяє)
+ * «У кошик» — скан підряд у кошик із −/+ і «Скасувати» над камерою, «Цінник» — пакет для друку.
+ * Зверху — зум, ліхтарик (де браузер дозволяє)
  * і налаштування сканера.
  */
 @Composable
@@ -151,7 +151,6 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
     val lines by graph.cart.lines.collectAsState()
     val options by graph.prefs.scanner.collectAsState()
     val tags by graph.tags.items.collectAsState()
-    val recount by graph.recount.lines.collectAsState()
     val recent by graph.recentScans.items.collectAsState()
     val caps by ScannerCamera.caps.collectAsState()
     var zoom by remember { mutableStateOf(1f) }
@@ -192,10 +191,6 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
                     c?.let(graph.tags::add)
                     tagStatus = tagScanStatus(c?.name?.ifBlank { value }, value, already = false)
                 }
-            }
-            ScanTab.RECOUNT -> if (gate.accept(value, clock.elapsedNow().inWholeMilliseconds)) {
-                scanSignal(options.sound, options.vibrate)
-                graph.recount.add(value)
             }
         }
     }
@@ -242,10 +237,6 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
             }
             ScanModes(tab, ::switchTo, Modifier.padding(horizontal = 12.dp))
             if (tab == ScanTab.CART) CameraPill("У кошику ${Cart.units(lines)} шт", Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp))
-            if (tab == ScanTab.RECOUNT) CameraPill(
-                "Пораховано ${ua.chudo.shared.data.Recount.units(recount)} шт · ${ua.chudo.shared.data.Recount.goods(recount.size)}",
-                Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp),
-            )
             if (web) Box(Modifier.weight(1f).fillMaxWidth().padding(16.dp)) {
                 BarcodeScannerView(Modifier.fillMaxSize(), onCode = ::accept, onUnavailable = { error = it })
             } else Spacer(Modifier.weight(1f))
@@ -275,11 +266,6 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
                             modifier = Modifier.padding(bottom = 12.dp),
                         )
                     }
-                    // Перерахунок: щойно порахований товар із −/+.
-                    val counted = recount.firstOrNull()
-                    if (tab == ScanTab.RECOUNT && counted != null) {
-                        RecountCard(counted, onCount = { graph.recount.setCount(counted.barcode, it) }, modifier = Modifier.padding(bottom = 12.dp))
-                    }
                     if (tab == ScanTab.PRODUCT && recent.isNotEmpty() && error == null) {
                         RecentStrip(recent, onPick = { accept(it) }, modifier = Modifier.padding(bottom = 12.dp))
                     }
@@ -287,7 +273,6 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
                         ScanTab.CART -> if (cartLine == null) cartStatus ?: "Скануйте товари підряд" else null
                         ScanTab.PRICE -> tagStatus ?: "Скануйте товари підряд — потім «Цінники»"
                         ScanTab.PRODUCT -> "Наведіть на штрихкод — скан спрацює сам"
-                        ScanTab.RECOUNT -> if (counted == null) "Скануйте кожен товар — кількість рахується сама" else null
                     }
                     if (hint != null) Text(hint, Modifier.padding(bottom = 12.dp), color = Color.White, fontSize = 16.sp, textAlign = TextAlign.Center, maxLines = 2)
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -296,7 +281,6 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
                             ScanTab.CART -> CameraAction("Кошик · ${Cart.units(lines)}", Modifier.weight(1f), light = true) { nav.replace(Screen.Cart) }
                             ScanTab.PRICE -> CameraAction("Цінники · ${tags.size}", Modifier.weight(1f), light = true) { nav.replace(Screen.Labels) }
                             ScanTab.PRODUCT -> CameraAction("Пошук", Modifier.weight(1f)) { nav.replace(Screen.Results("")) }
-                            ScanTab.RECOUNT -> CameraAction("Список · ${recount.size}", Modifier.weight(1f), light = true) { nav.go(Screen.Recount) }
                         }
                     }
                 }
@@ -374,39 +358,6 @@ private fun LastCartCard(line: ua.chudo.shared.data.CartLine, onQty: (Int) -> Un
             Stepper(line.qty, onChange = onQty)
         }
     }
-}
-
-/** Щойно порахований товар: нараховано, 1С (якщо можна показувати кількість) і −/+. */
-@Composable
-private fun RecountCard(line: ua.chudo.shared.data.RecountLine, onCount: (Int) -> Unit, modifier: Modifier) {
-    Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = Color.White, contentColor = Color(0xFF111111)) {
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Column(Modifier.weight(1f)) {
-                Text(if (line.loading) "Шукаю товар…" else line.name.ifBlank { line.barcode }, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(recountNote(line), fontSize = 14.sp, color = recountTone(line), maxLines = 1)
-            }
-            Stepper(line.counted, onChange = onCount)
-        }
-    }
-}
-
-/** «1С: 5 · не вистачає 2» / «1С: 5 · збігається»; кількість 1С приховано — лише штрихкод. */
-internal fun recountNote(l: ua.chudo.shared.data.RecountLine): String {
-    val r = ua.chudo.shared.data.Recount
-    if (!ua.chudo.shared.data.StockCounts.visible || l.inShop == null) return l.barcode
-    val d = r.diff(l) ?: return l.barcode
-    val what = when {
-        !r.mismatch(l) -> "збігається"
-        d > 0 -> "зайве +${r.qty(d)}"
-        else -> "не вистачає ${r.qty(-d)}"
-    }
-    return "1С: ${r.qty(l.inShop)} · $what"
-}
-
-private fun recountTone(l: ua.chudo.shared.data.RecountLine): Color = when {
-    !ua.chudo.shared.data.StockCounts.visible || l.inShop == null -> Color(0xFF6B7280)
-    ua.chudo.shared.data.Recount.mismatch(l) -> Color(0xFFD93025)
-    else -> Color(0xFF1E8E3E)
 }
 
 /** −  N  + : великі кнопки під палець. */

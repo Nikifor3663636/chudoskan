@@ -39,14 +39,11 @@ import ua.chudo.scanner.R
 import ua.chudo.scanner.data.Cart
 import ua.chudo.scanner.data.CartLine
 import ua.chudo.scanner.data.RecentScan
-import ua.chudo.scanner.data.Recount
-import ua.chudo.scanner.data.RecountLine
 import ua.chudo.scanner.data.ScannerOptions
 
 private val Ink = Color(0xFF111111)
 private val Muted = Color(0xFF6B7280)
 private val Bad = Color(0xFFD93025)
-private val Good = Color(0xFF1E8E3E)
 
 /** «Кошик» на сканері: останній доданий — назва, ціна, −/+ і «Скасувати» (прибрати цей скан). */
 @Composable
@@ -69,29 +66,6 @@ internal fun LastCartCard(line: CartLine, onQty: (Int) -> Unit, onUndo: () -> Un
             Stepper(line.qty, onQty)
         }
     }
-}
-
-/** «Перерахунок» на сканері: щойно порахований товар, порівняння з 1С і −/+. */
-@Composable
-internal fun RecountCard(line: RecountLine, counts: Boolean, onCount: (Int) -> Unit) {
-    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = Color.White, contentColor = Ink) {
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    if (line.loading) "Шукаю товар…" else line.name.ifBlank { "Немає в 1С" },
-                    fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                )
-                Text(Recount.note(line, counts), fontSize = 14.sp, color = recountTone(line, counts), maxLines = 1)
-            }
-            Stepper(line.counted, onCount)
-        }
-    }
-}
-
-internal fun recountTone(l: RecountLine, counts: Boolean): Color = when {
-    !counts || l.inShop == null -> Muted
-    Recount.mismatch(l) -> Bad
-    else -> Good
 }
 
 /** −  N  + : великі кнопки під палець. */
