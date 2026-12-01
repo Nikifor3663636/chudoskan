@@ -27,7 +27,7 @@ public sealed class AgentService : IDisposable
     private static readonly TimeSpan HeartbeatEvery = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan MaintenanceEvery = TimeSpan.FromMinutes(5);
 
-    private readonly FirebaseAuthClient _auth;
+    private readonly AgentAuthClient _auth;
     private readonly IAgentStore _store;
     private readonly CancellationTokenSource _stop = new();
     private readonly SemaphoreSlim _printLock = new(1, 1);
@@ -53,7 +53,7 @@ public sealed class AgentService : IDisposable
     {
         var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
         http.DefaultRequestHeaders.UserAgent.ParseAdd($"ChudoScanPrint/{Version}");
-        _auth = new FirebaseAuthClient(http, settings);
+        _auth = new AgentAuthClient(http, settings);
         _store = settings.IsSupabase
             ? new SupabaseAgentStore(http, _auth, settings)
             : new FirestoreAgentStore(new FirestoreGateway(http, _auth, settings), _auth);

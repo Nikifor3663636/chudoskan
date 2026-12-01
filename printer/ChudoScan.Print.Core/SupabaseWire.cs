@@ -14,7 +14,19 @@ public static class SupabaseWire
         catch (FormatException) { return null; }
     }
 
-    /// <summary>Чи є в Firebase ID token claim role = "authenticated" (підпис не перевіряємо — це робить сервер).</summary>
+    /// <summary>
+    /// uid ПК у базі з користувача Supabase Auth: перенесений з Firebase — старий uid (app_metadata.fb_uid),
+    /// новий — id Supabase.
+    /// </summary>
+    public static string StaffUid(JsonElement user)
+    {
+        if (user.TryGetProperty("app_metadata", out var meta) && meta.ValueKind == JsonValueKind.Object
+            && meta.TryGetProperty("fb_uid", out var fb) && fb.ValueKind == JsonValueKind.String && !string.IsNullOrEmpty(fb.GetString()))
+            return fb.GetString()!;
+        return user.GetProperty("id").GetString()!;
+    }
+
+    /// <summary>Чи є в токені claim role = "authenticated" (у Supabase Auth — завжди; підпис перевіряє сервер).</summary>
     public static bool HasRole(string jwt)
     {
         try

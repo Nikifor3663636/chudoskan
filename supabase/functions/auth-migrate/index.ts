@@ -10,6 +10,7 @@
 //
 // Комп'ютер «ЧудоСкан Друк»: POST {} з Authorization: Bearer <Firebase ID token анонімного входу>.
 // Відповідь {email, password} — постійний логін ПК у Supabase (зберігається на ПК).
+// Новий ПК (без Firebase): POST {pc: "new"} → {email, password} — власний логін, прав немає до підключення кодом.
 //
 // Секрети: FIREBASE_WEB_API_KEY (публічний ключ Web API Firebase), SUPABASE_SERVICE_ROLE_KEY (є завжди).
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@6.2.17";
@@ -81,6 +82,8 @@ async function checkStaff(email: string): Promise<Response> {
 }
 
 async function migrateStaff(body: unknown): Promise<Response> {
+  // Новий ПК «ЧудоСкан Друк» без Firebase: власний логін; прав немає, доки адмін не підключить ПК кодом.
+  if ((body as Record<string, unknown> | null)?.pc === "new") return await newPc();
   const check = (body as Record<string, unknown> | null)?.check;
   if (typeof check === "string") return await checkStaff(check);
   const req = staffRequest(body);
@@ -109,6 +112,13 @@ async function migrateStaff(body: unknown): Promise<Response> {
     case "create": await upsertUser(fbUid, req.email, req.password, "staff", null); break;
   }
   return json({ ok: true });
+}
+
+async function newPc(): Promise<Response> {
+  const email = pcEmail(`new-${crypto.randomUUID()}`);
+  const password = pcPassword();
+  await authAdmin("POST", "", { email, password, email_confirm: true, app_metadata: { kind: "pc" } });
+  return json({ email, password });
 }
 
 async function migratePc(idToken: string): Promise<Response> {
