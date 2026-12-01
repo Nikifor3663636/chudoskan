@@ -1101,14 +1101,14 @@ end $$;
 
 select tests.login_sb('6f1c0d6e-0000-4000-8000-000000000001', 'emp22');
 select is(app.uid(), 'emp22', 'Supabase-токен перенесеного: uid = uid Firebase');
-select ok(app.firebase_identity_ok(), 'Supabase-токен приймається');
+select ok(app.firebase_ok(), 'Supabase-токен приймається');
 select ok((select count(*) from users where uid = 'emp22') = 1, 'перенесений бачить свою анкету');
 select tests.login_sb('6f1c0d6e-0000-4000-8000-000000000002');
 select is(app.uid(), '6f1c0d6e-0000-4000-8000-000000000002', 'новий користувач Supabase: uid = його id');
 select tests.login_sb('6f1c0d6e-0000-4000-8000-000000000001', 'emp22', '{"is_anonymous": true}');
-select ok(not app.firebase_identity_ok(), 'анонімний вхід Supabase — ні');
+select ok(not app.firebase_ok(), 'анонімний вхід Supabase — ні');
 select tests.login_sb('6f1c0d6e-0000-4000-8000-000000000001', 'emp22', '{"aud": "other"}');
-select ok(not app.firebase_identity_ok(), 'чужа аудиторія — ні');
+select ok(not app.firebase_ok(), 'чужа аудиторія — ні');
 select tests.login('emp22');
 select is(app.uid(), 'emp22', 'Firebase-токен — як раніше');
 select is((select count(*)::int from auth_migration_status()), 0, 'статус переходу — лише адміну мережі');
