@@ -141,7 +141,15 @@ fun StockScreen(employee: Employee, nav: Navigator) {
         value = StoreList.Loading
         loaded = 0
         if (code == null || !online || !graph.stock.available) return@produceState
-        value = optional { graph.stock.allStoreLines(code) { loaded = it } }?.let { StoreList.Ready(it) } ?: StoreList.Failed
+        value = try {
+            StoreList.Ready(graph.stock.allStoreLines(code) { loaded = it })
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            // Усі сторінки не вдалося — хоча б 1000 найбільших залишків іншою функцією; і це ні — показуємо причину.
+            optional { graph.stock.storeItems(code, 1000) }?.map { StoreLine.of(it) }?.let { StoreList.Ready(StockRows.sorted(it)) }
+                ?: StoreList.Failed(e.message?.take(160).orEmpty())
+        }
     }
     val ownSnapshot = if (own) snapshot?.let { s -> StockRows.own(s.rows) } else null
     val lines: List<StoreLine>? = (fresh as? StoreList.Ready)?.lines ?: ownSnapshot
@@ -215,7 +223,7 @@ fun StockScreen(employee: Employee, nav: Navigator) {
                             when {
                                 own && !online -> StockListMessage(offlineNote(null))
                                 !online -> StockListMessage("Без інтернету видно лише свій магазин.")
-                                fresh == StoreList.Failed -> StockListMessage("Не вдалося завантажити товари магазину. Перевірте інтернет і відкрийте вкладку ще раз.")
+                                fresh is StoreList.Failed -> StockListMessage(storeFailedText((fresh as StoreList.Failed).reason))
                                 else -> StockListMessage(storeLoadingText(loaded), loading = true)
                             }
                         }
@@ -282,9 +290,14 @@ fun StockScreen(employee: Employee, nav: Navigator) {
 /** Список товарів магазину з бази. */
 private sealed interface StoreList {
     data object Loading : StoreList
-    data object Failed : StoreList
+    data class Failed(val reason: String) : StoreList
     data class Ready(val lines: List<StoreLine>) : StoreList
 }
+
+/** Помилка списку магазину з причиною (код відповіді бази), щоб було видно, що саме не так. */
+fun storeFailedText(reason: String): String =
+    "Не вдалося завантажити товари магазину. Перевірте інтернет і відкрийте вкладку ще раз." +
+        reason.trim().ifEmpty { null }?.let { "\nПричина: $it" }.orEmpty()
 
 /** «Завантажуємо товари магазину… 3 000». */
 fun storeLoadingText(loaded: Int): String =
