@@ -12,12 +12,12 @@ class ProductPartsTest {
         assertEquals("1 259,90 грн", productPrice(1259.9))
     }
 
-    @Test fun codesOrder() = assertEquals(
-        listOf("Арт. 10954", "Код 1С BOC022446", "5702016911114"),
-        productCodes("10954", "5702016911114", "BOC022446"),
-    )
+    // Під назвою — лише артикул; код 1С і штрихкод — тільки на цінниках.
+    @Test fun onlyArticleUnderName() = assertEquals(listOf("Арт. 10954"), productCodes("10954", "5702016911114", "BOC022446"))
 
-    @Test fun emptyCodesSkipped() = assertEquals(listOf("5702016911114"), productCodes("", "5702016911114", null))
+    @Test fun noArticleNoCodes() = assertEquals(emptyList<String>(), productCodes("", "5702016911114", "BOC022446"))
+
+    @Test fun articleWithoutPhotoName() = assertEquals(listOf("Арт. 42233"), productCodes("42233, BOC354839.jpg", null, null))
 }
 
 class GoodsCountTest {

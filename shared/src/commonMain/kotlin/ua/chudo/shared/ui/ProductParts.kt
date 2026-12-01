@@ -80,11 +80,13 @@ import ua.chudo.shared.res.ic_redesign_zoom_in
 /** Ціна в картці, як на Android: «649 грн», копійки лише якщо є. */
 fun productPrice(price: Double): String = PriceFormat.tag(price).let { (whole, kop) -> if (kop == "00") "$whole грн" else "$whole,$kop грн" }
 
-/** Коди для звірки товару: «Арт. 10954 · Код 1С BOC022446 · штрихкод» — як на Android. */
+/**
+ * Що показуємо під назвою товару: лише «Арт. 10954». Код 1С (BOC…) і штрихкод — тільки на цінниках.
+ * [barcode] і [code1C] лишаються в підписі, щоб не міняти виклики.
+ */
+@Suppress("UNUSED_PARAMETER")
 fun productCodes(article: String?, barcode: String?, code1C: String?): List<String> = listOfNotNull(
-    article?.takeIf(String::isNotBlank)?.let { "Арт. $it" },
-    code1C?.takeIf(String::isNotBlank)?.let { "Код 1С $it" },
-    barcode?.takeIf(String::isNotBlank),
+    article?.let { ua.chudo.shared.data.cleanArticle(it) }?.takeIf(String::isNotBlank)?.let { "Арт. $it" },
 )
 
 /** «12 товарів» — заголовок списку результатів, як на Android. */
@@ -189,11 +191,8 @@ private fun GalleryButton(icon: DrawableResource, label: String, onClick: () -> 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ProductCodes(article: String?, barcode: String?, code1C: String?) {
-    val values = listOfNotNull(
-        article?.takeIf(String::isNotBlank)?.let { "Арт." to it },
-        code1C?.takeIf(String::isNotBlank)?.let { "Код 1С" to it },
-        barcode?.takeIf(String::isNotBlank)?.let { "Штрихкод" to it },
-    )
+    // Лише артикул: код 1С і штрихкод — тільки на цінниках.
+    val values = listOfNotNull(article?.let { ua.chudo.shared.data.cleanArticle(it) }?.takeIf(String::isNotBlank)?.let { "Арт." to it })
     if (values.isEmpty()) return
     @Suppress("DEPRECATION") val clipboard = LocalClipboardManager.current
     FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

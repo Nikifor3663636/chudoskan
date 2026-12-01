@@ -386,9 +386,7 @@ private fun StockResult(stock: NetAvailability, showNetwork: Boolean) {
             Text(stock.item.name.ifBlank { stock.barcode }, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, color = m.text)
             Text(
                 listOfNotNull(
-                    stock.item.article.takeIf(String::isNotBlank)?.let { "Арт. $it" },
-                    stock.item.code.takeIf(String::isNotBlank)?.let { "Код 1С $it" },
-                    stock.barcode,
+                    ua.chudo.shared.data.cleanArticle(stock.item.article).takeIf(String::isNotBlank)?.let { "Арт. $it" },
                 ).joinToString(" · "),
                 fontSize = 13.sp, color = m.textTertiary,
             )

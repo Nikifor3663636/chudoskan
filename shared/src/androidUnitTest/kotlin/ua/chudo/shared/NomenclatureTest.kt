@@ -22,9 +22,9 @@ class NomenclatureTest {
         val r = NomenclatureRow("BOC229105", "4428-8", "Парта", "Парта рожева")
         assertEquals("4428-8", NomenclatureSearch.siteQuery(r))
         assertEquals("Парта рожева", r.title)
-        assertEquals("Код BOC229105 · Арт. 4428-8", NomenclatureSearch.ids(r))
+        assertEquals("Арт. 4428-8", NomenclatureSearch.ids(r))
         val noArticle = NomenclatureRow("BOC329894", "", "Пазл")
         assertEquals("Пазл", NomenclatureSearch.siteQuery(noArticle))
-        assertEquals("Код BOC329894", NomenclatureSearch.ids(noArticle))
+        assertEquals("", NomenclatureSearch.ids(noArticle))
     }
 }
