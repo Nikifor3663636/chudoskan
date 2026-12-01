@@ -160,6 +160,50 @@ object NetworkStockParser {
     private val MALL = setOf("ТЦ", "ТРЦ", "ТД", "ТРК", "ТК", "ТРЦ.", "ТЦ.")
 }
 
+/**
+ * Розбір звіту ядром на Rust: потоком, у рази швидше й майже без пам'яті (аркуш 1С буває ~100 МБ XML).
+ * [file] — копія вибраного файлу в кеші застосунку. Помилки звіту — [StockFileException] з тим самим текстом.
+ */
+object RustStockReport {
+    fun parse(file: File): NetworkStock = try {
+        uniffi.chudo_core.parseStockReportFile(file.absolutePath).toNetworkStock()
+    } catch (e: uniffi.chudo_core.CoreException.Stock) {
+        throw StockFileException(e.msg)
+    }
+
+    /**
+     * Файл від системи (content://) → копія в [cacheDir] → розбір ядром. [onProgress] — копіювання (0..0,9), далі 1.
+     * Ядро не завантажилось (рідкісні збірки Android без бібліотеки) — запасний шлях: Kotlin-розбір потоком.
+     */
+    fun parse(open: () -> InputStream, totalBytes: Long, cacheDir: File, onProgress: (Float) -> Unit): NetworkStock {
+        val copy = File(cacheDir, "stock-report.xlsx")
+        try {
+            CountingInputStream(open()) { n -> if (totalBytes > 0) onProgress((n.toFloat() / totalBytes).coerceAtMost(1f) * 0.9f) }
+                .use { input -> copy.outputStream().use { input.copyTo(it, 1 shl 16) } }
+            return try {
+                parse(copy).also { onProgress(1f) }
+            } catch (e: StockFileException) {
+                throw e
+            } catch (_: Throwable) {
+                NetworkStockParser.parse({ copy.inputStream() }, copy.length(), onProgress)
+            }
+        } finally {
+            copy.delete()
+        }
+    }
+}
+
+internal fun uniffi.chudo_core.StockReport.toNetworkStock(): NetworkStock = NetworkStock(
+    stores = stores.map { NetStore(it.code, it.name, it.city) },
+    items = items.associateTo(LinkedHashMap(items.size * 2)) { item ->
+        // qty — кількість у кожному складі в порядку stores; у NetItem лишаємо лише ненульові, як і раніше.
+        val q = HashMap<String, Double>()
+        item.qty.forEachIndexed { i, v -> if (v > 0) q[stores[i].code] = v }
+        item.barcode to NetItem(item.name, item.code, item.article, q)
+    },
+    noBarcode = noBarcode.toInt(),
+)
+
 /** Що й навіщо писати у Firestore після порівняння з попереднім файлом. */
 data class StockPlan(
     /** Підсумкові залишки (з урахуванням захищених магазинів) — новий знімок. */

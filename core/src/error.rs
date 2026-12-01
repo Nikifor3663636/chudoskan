@@ -6,6 +6,9 @@ pub enum CoreError {
     GraphQl { msg: String },
     #[error("товар не найден")]
     NotFound,
+    /// Звіт 1С: повідомлення українською — показуємо як є.
+    #[error("{msg}")]
+    Stock { msg: String },
 }
 
 impl From<serde_json::Error> for CoreError {

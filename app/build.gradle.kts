@@ -119,6 +119,8 @@ dependencies {
     testImplementation(libs.zxing.core)
     // Тест імпорту xlsx: той самий XmlPullParser (kXML), що й android.util.Xml, але без Android.
     testImplementation(libs.kxml2)
+    // Rust-ядро у JVM-тестах (core/target/release): звірка розбору звіту 1С з Kotlin і замір швидкості.
+    testImplementation(libs.jna)
 
     implementation(libs.camerax.camera2)
     implementation(libs.camerax.lifecycle)

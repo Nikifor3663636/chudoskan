@@ -122,6 +122,29 @@ pub extern "C" fn chudo_alloc(len: usize) -> *mut c_char {
     CString::new(vec![b' '; len]).map(CString::into_raw).unwrap_or(std::ptr::null_mut())
 }
 
+/// Буфер під байти файлу (браузер копіює туди звіт 1С .xlsx). Звільняє [chudo_stock_report].
+#[no_mangle]
+pub extern "C" fn chudo_bytes(len: usize) -> *mut u8 {
+    let mut v = std::mem::ManuallyDrop::new(vec![0u8; len]);
+    v.as_mut_ptr()
+}
+
+/// Звіт 1С «Ведомость по партиям» з байтів (адмінка в браузері): `{"ok": StockReport}` / `{"err": "текст"}`.
+/// Той самий розбір, що на Android, — у рази швидший за JavaScript.
+///
+/// # Safety
+/// `ptr`/`len` — буфер з [chudo_bytes] того ж розміру; функція його звільняє. Результат — через [chudo_free].
+#[no_mangle]
+pub unsafe extern "C" fn chudo_stock_report(ptr: *mut u8, len: usize) -> *mut c_char {
+    let bytes = Vec::from_raw_parts(ptr, len, len);
+    let out = std::panic::catch_unwind(|| match crate::stock_report::parse_stock_report_bytes(&bytes) {
+        Ok(r) => ok(r).to_string(),
+        Err(e) => err(e).to_string(),
+    })
+    .unwrap_or_else(|_| err("panic in core").to_string());
+    CString::new(out).unwrap_or_default().into_raw()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

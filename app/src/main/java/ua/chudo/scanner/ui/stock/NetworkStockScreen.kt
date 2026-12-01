@@ -122,8 +122,9 @@ class NetworkStockViewModel(
         guard {
             val (fresh, plan) = withContext(Dispatchers.Default) {
                 val size = runCatching { resolver.openAssetFileDescriptor(uri, "r")?.use { it.length } }.getOrNull() ?: -1L
-                val fresh = NetworkStockParser.parse(
-                    { resolver.openInputStream(uri) ?: throw StockFileException("Не вдалося відкрити файл.") }, size,
+                // Розбір ядром на Rust: у рази швидше й без сотень МБ пам'яті на великому звіті.
+                val fresh = ua.chudo.scanner.data.RustStockReport.parse(
+                    { resolver.openInputStream(uri) ?: throw StockFileException("Не вдалося відкрити файл.") }, size, ctx.cacheDir,
                 ) { p -> _state.value = NetState.Parsing(p) }
                 // Supabase: різницю рахує сервер. Firestore: знімок на телефоні — або Firestore, якщо після знімка завантажували з ПК.
                 fresh to if (Backend.isSupabase) StockPlan(fresh.items, emptyList(), emptyList(), emptyList(), first = false, shrunk = false, previousItems = 0)
