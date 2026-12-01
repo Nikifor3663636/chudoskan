@@ -86,4 +86,25 @@ class OrdersTest {
         assertEquals("5 товарів", goods(5))
         assertEquals("11 товарів", goods(11))
     }
+
+    // Лічильник «− 1/3 +»: межі від 0 до потрібного, усе зібрано — «Готові».
+    @Test fun counterStepsWithinLimits() {
+        val repo = OrdersRepository(DemoOrders).apply { load("shop") }
+        val number = "100045790" // LEGO 2/2, Crackin Eggs 1/3
+        assertEquals(0, repo.adjust(number, 1, -1)!!.lines[1].picked)
+        assertEquals(0, repo.adjust(number, 1, -1)!!.lines[1].picked) // нижче нуля не йде
+        repo.adjust(number, 1, +1); repo.adjust(number, 1, +1)
+        val done = repo.adjust(number, 1, +1)!!
+        assertEquals(3, done.lines[1].picked)
+        assertEquals(OrderStage.READY, done.stage)
+        assertEquals(null, repo.adjust(number, 1, +1)) // зібране замовлення лічильник не змінює
+    }
+
+    // На екрані спершу те, що треба зібрати, зібране — нижче; індекси як у замовленні.
+    @Test fun pickOrderPutsDoneLast() {
+        val order = DemoOrders.load("").first { it.number == "100045790" }
+        val (todo, done) = ua.chudo.scanner.data.pickOrder(order.lines)
+        assertEquals(listOf(1), todo.map { it.index })
+        assertEquals(listOf(0), done.map { it.index })
+    }
 }

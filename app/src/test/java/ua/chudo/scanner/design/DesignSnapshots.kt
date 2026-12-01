@@ -292,7 +292,7 @@ class DesignSnapshots {
 
     @Test fun orderPickRedesign() = paparazzi.snapshot {
         val order = DemoOrders.load("").first { it.stage == OrderStage.PICKING }
-        ChudoTheme(dark = false) { ua.chudo.scanner.ui.orders.OrderPickContent(order, {}, {}, {}, {}, {}, {}) }
+        ChudoTheme(dark = false) { ua.chudo.scanner.ui.orders.OrderPickContent(order, {}, {}, {}, {}, { _, _ -> }, {}) }
     }
 
     @Test fun networkAvailabilityRedesign() = paparazzi.snapshot {

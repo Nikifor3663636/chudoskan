@@ -119,13 +119,20 @@ fun OrdersScreen(
                 onStart = { repo.start(opened.number); tab = OrderStage.PICKING },
                 onScan = { repo.start(opened.number); onScan() },
                 onManual = { repo.start(opened.number); manual = true },
-                onToggle = { index ->
-                    repo.togglePicked(opened.number, index)?.takeIf { it.stage == OrderStage.READY }?.let { done ->
+                onAdjust = { index, delta ->
+                    repo.adjust(opened.number, index, delta)?.takeIf { it.stage == OrderStage.READY }?.let { done ->
                         tab = OrderStage.READY
                         scope.launch { snackbar.showSnackbar("Замовлення № ${done.number} зібрано") }
                     }
                 },
                 onIssue = { issue = opened },
+                // Фото з сайту за штрихкодом / назвою (кеш спільний із «Залишками»).
+                imageOf = { line ->
+                    val image by androidx.compose.runtime.produceState(app.siteImages.cached(line.barcode, "", line.name), line.barcode) {
+                        value = app.siteImages.image(line.barcode, "", line.name)
+                    }
+                    image
+                },
             )
         } else OrdersContent(ui, onBack, { tab = it }, { openNumber = it.number }, onScan)
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 80.dp, start = 16.dp, end = 16.dp))
@@ -154,7 +161,7 @@ data class OrdersUi(
     val activeNumber: String? = orders.singleOrNull { it.stage == OrderStage.PICKING }?.number,
 )
 
-private fun money(v: Double) = "${PriceFormat.tag(v).first} ₴"
+private fun money(v: Double) = "${PriceFormat.tag(v).first} грн"
 
 /** «5 товарів», «1 товар», «2 товари». */
 fun goods(n: Int): String {
