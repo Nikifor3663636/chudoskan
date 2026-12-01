@@ -511,8 +511,8 @@ private fun ResultsHeader(
         ) {
             SearchIcon(Res.drawable.ic_redesign_search, 18)
             BasicTextField(
-                query, onQuery, modifier = Modifier.weight(1f).keyboardTarget().focusRequester(focus).semantics { contentDescription = "Пошук" },
-                singleLine = true, textStyle = MaterialTheme.typography.bodyLarge.copy(color = m.text),
+                query, onQuery, modifier = Modifier.weight(1f).typing(query, onQuery, ImeAction.Search, onSubmit, m.text, m.accent).focusRequester(focus).semantics { contentDescription = "Пошук" },
+                singleLine = true, textStyle = MaterialTheme.typography.bodyLarge.copy(color = typedColor(m.text)),
                 cursorBrush = SolidColor(m.accent),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { onSubmit() }),

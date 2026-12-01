@@ -336,6 +336,9 @@ private external fun jsNativeSet(id: Int, value: String, kind: Int, enabled: Boo
 @JsFun("(id, x, y, w, h) => globalThis.chudoKeyboard.nativePlace(id, x, y, w, h)")
 private external fun jsNativePlace(id: Int, x: Float, y: Float, w: Float, h: Float)
 
+@JsFun("(id, px, mono) => globalThis.chudoKeyboard.nativeFont(id, px, mono)")
+private external fun jsNativeFont(id: Int, px: Float, mono: Boolean)
+
 @JsFun("(id) => globalThis.chudoKeyboard.nativeFocus(id)")
 private external fun jsNativeFocus(id: Int)
 
@@ -362,6 +365,8 @@ actual fun Modifier.nativeTextInput(
     onValue: (String) -> Unit,
     onFocus: (Boolean) -> Unit,
     onIme: () -> Unit,
+    fontSize: Float,
+    monospace: Boolean,
 ): Modifier = if (!nativeTextInputs) this else composed {
     val id = remember { nextNativeInput++ }
     val density = androidx.compose.ui.platform.LocalDensity.current.density
@@ -382,7 +387,10 @@ actual fun Modifier.nativeTextInput(
         androidx.compose.ui.text.input.ImeAction.Send -> "send"
         else -> ""
     }
-    androidx.compose.runtime.SideEffect { jsNativeSet(id, value, kind.ordinal, enabled, hint, textColor.css(), caretColor.css()) }
+    androidx.compose.runtime.SideEffect {
+        jsNativeSet(id, value, kind.ordinal, enabled, hint, textColor.css(), caretColor.css())
+        jsNativeFont(id, fontSize, monospace)
+    }
     this
         .onGloballyPositioned { c ->
             val r = c.boundsInWindow()

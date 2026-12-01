@@ -81,4 +81,6 @@ actual fun Modifier.nativeTextInput(
     onValue: (String) -> Unit,
     onFocus: (Boolean) -> Unit,
     onIme: () -> Unit,
+    fontSize: Float,
+    monospace: Boolean,
 ): Modifier = this

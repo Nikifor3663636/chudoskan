@@ -91,6 +91,15 @@
     if (el.value !== value) el.value = value;
   };
 
+  // Розмір і шрифт тексту — як у поля Compose під ним (пошук 16–17, поле коду 26 моноширинним).
+  k.nativeFont = (id, px, mono) => {
+    const el = natives.get(id);
+    if (!el) return;
+    el.style.fontSize = px + "px";
+    el.style.fontFamily = mono ? ""IBM Plex Mono", ui-monospace, Menlo, monospace" : "";
+    el.style.letterSpacing = mono ? "0.06em" : "";
+  };
+
   k.nativePlace = (id, x, y, w, h) => {
     const el = natives.get(id);
     if (!el) return;

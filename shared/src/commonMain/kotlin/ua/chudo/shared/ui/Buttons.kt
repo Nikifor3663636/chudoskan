@@ -1,6 +1,8 @@
 package ua.chudo.shared.ui
 
 import androidx.compose.foundation.BorderStroke
+import ua.chudo.shared.keyboardTarget
+import ua.chudo.shared.nativeTextInput
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.heightIn
@@ -70,3 +72,25 @@ fun AppAssistChip(
     enabled: Boolean = true,
     leadingIcon: (@Composable () -> Unit)? = null,
 ) = AssistChip(onClick, label, modifier.heightIn(min = ChipHeight), enabled, leadingIcon = leadingIcon)
+
+/**
+ * Поле пошуку чи коду: на iPhone у браузері — справжнє HTML-поле поверх (клавіатура з першого дотику,
+ * як на екрані входу), деінде — звичайне поле Compose. Текст тоді малює справжнє поле, тож колір
+ * тексту Compose — [typedColor].
+ */
+fun androidx.compose.ui.Modifier.typing(
+    value: String,
+    onValue: (String) -> Unit,
+    imeAction: androidx.compose.ui.text.input.ImeAction,
+    onIme: () -> Unit,
+    textColor: androidx.compose.ui.graphics.Color,
+    caretColor: androidx.compose.ui.graphics.Color,
+    fontSize: Float = 16f,
+    monospace: Boolean = false,
+): androidx.compose.ui.Modifier =
+    if (!ua.chudo.shared.nativeTextInputs) keyboardTarget()
+    else nativeTextInput(value, ua.chudo.shared.NativeInputKind.TEXT, true, imeAction, textColor, caretColor, onValue, {}, onIme, fontSize, monospace)
+
+/** Колір тексту поля Compose під справжнім полем: на iPhone у браузері — прозорий (текст малює HTML-поле). */
+fun typedColor(c: androidx.compose.ui.graphics.Color): androidx.compose.ui.graphics.Color =
+    if (ua.chudo.shared.nativeTextInputs) androidx.compose.ui.graphics.Color.Transparent else c

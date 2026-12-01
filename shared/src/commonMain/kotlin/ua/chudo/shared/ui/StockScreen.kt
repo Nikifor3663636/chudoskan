@@ -297,11 +297,11 @@ internal fun MineSearchField(value: String, onChange: (String) -> Unit, placehol
         Spacer(Modifier.width(12.dp))
         BasicTextField(
             value = value, onValueChange = onChange, singleLine = true,
-            textStyle = TextStyle(fontSize = 17.sp, color = m.text),
+            textStyle = TextStyle(fontSize = 17.sp, color = typedColor(m.text)),
             cursorBrush = SolidColor(m.accent),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
-            modifier = Modifier.weight(1f).keyboardTarget(),
+            modifier = Modifier.weight(1f).typing(value, onChange, ImeAction.Search, onSubmit, m.text, m.accent, fontSize = 17f),
             decorationBox = { inner ->
                 if (value.isEmpty()) Text(placeholder, fontSize = 17.sp, color = m.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 inner()

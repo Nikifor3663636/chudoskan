@@ -123,4 +123,7 @@ expect fun Modifier.nativeTextInput(
     onValue: (String) -> Unit,
     onFocus: (Boolean) -> Unit,
     onIme: () -> Unit,
+    /** Розмір тексту в справжньому полі (sp ≈ px); [monospace] — поле коду. */
+    fontSize: Float = 16f,
+    monospace: Boolean = false,
 ): Modifier
