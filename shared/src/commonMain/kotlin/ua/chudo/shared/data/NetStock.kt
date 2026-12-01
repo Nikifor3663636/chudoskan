@@ -355,7 +355,6 @@ object NomenclatureSearch {
     /** Що шукати на сайті для товару з довідника: артикул, інакше назва. */
     fun siteQuery(r: NomenclatureRow): String = cleanArticle(r.article).ifBlank { r.title }
 
-    /** «Код BOC022446 · Арт. 39217». */
-    fun ids(r: NomenclatureRow): String =
-        listOfNotNull("Код ${r.code}", cleanArticle(r.article).ifBlank { null }?.let { "Арт. $it" }).joinToString(" · ")
+    /** «Арт. 39217» під назвою; код 1С — лише на цінниках. Без артикула — порожньо. */
+    fun ids(r: NomenclatureRow): String = cleanArticle(r.article).ifBlank { null }?.let { "Арт. $it" }.orEmpty()
 }

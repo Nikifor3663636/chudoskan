@@ -305,7 +305,7 @@ fun storeLoadingText(loaded: Int): String =
 
 /** «Код BOC022446 · Арт. 39217 · 4823077601234». */
 private fun netIds(code: String, article: String, barcode: String) =
-    listOfNotNull(code.ifBlank { null }?.let { "Код $it" }, article.ifBlank { null }?.let { "Арт. $it" }, barcode).joinToString(" · ")
+    article.ifBlank { null }?.let { "Арт. $it" } ?: ""
 
 /** `.banner.neutral`: коли оновлено, скільки товарів, хто завантажив. */
 @Composable
@@ -401,7 +401,7 @@ private fun StoreItemRow(line: StoreLine, online: Boolean, onClick: () -> Unit) 
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(line.name.ifBlank { line.barcode }, fontSize = 15.sp, lineHeight = 19.5.sp, fontWeight = FontWeight.Medium, color = m.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(
-                listOfNotNull(cleanArticle(line.article).ifBlank { null }?.let { "арт. $it" }, line.code.ifBlank { null }).joinToString(" · "),
+                cleanArticle(line.article).ifBlank { null }?.let { "арт. $it" }.orEmpty(),
                 fontSize = 13.sp, color = m.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
