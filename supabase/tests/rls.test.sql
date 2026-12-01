@@ -351,6 +351,42 @@ select throws_ok($$insert into stock (barcode, q) select '5', jsonb_object_agg(i
 select throws_ok($$insert into stores (code, name) values ('ЧО 22', 'ЧО 22')$$, '23514', null, 'код складу — лише цифри');
 delete from stock where barcode in ('7', '8', '4');
 
+-- ===================== Довідник номенклатури 1С =====================
+select tests.login('emp22');
+select ok(tests.no($$insert into nomenclature (code) values ('BOC000009')$$), 'співробітник не пише nomenclature');
+select ok(tests.no($$select nomenclature_upload_begin('boc.xlsx')$$), 'співробітник не завантажує довідник');
+select tests.login('adm22');
+select ok(tests.no($$select nomenclature_upload_begin('boc.xlsx')$$), 'адмін магазину не завантажує довідник');
+reset role;
+create temp table cat_up (id bigint) on commit drop;
+grant all on cat_up to authenticated;
+select tests.login('stocker');
+select ok(tests.no($$insert into nomenclature (code) values ('BOC000009')$$), 'stocker напряму catalog не пише');
+insert into cat_up select nomenclature_upload_begin('boc.xlsx');
+select is(nomenclature_upload_chunk((select id from cat_up), $$[
+  {"code": "boc000001", "article": "42233", "name": "Лялька", "name_uk": "Лялька", "on_site": true, "barcodes": ["4820000000001", "x"]},
+  {"code": "BOC000002", "article": " 4428-8 ", "name": "Парта"},
+  {"code": "BOC000003", "article": "SQ027", "name": "Сквіш"},
+  {"code": "", "name": "Папка каталогу"}
+]$$::jsonb), 3, 'пачка: порожній код (папка) пропускається');
+select is(nomenclature_upload_commit((select id from cat_up)) ->> 'added', '3', 'довідник застосовано');
+select is((select barcodes from nomenclature where code = 'BOC000001'), '{4820000000001}'::text[], 'код — великими, штрихкоди — лише цифри');
+select is((select article from nomenclature where code = 'BOC000002'), '4428-8', 'артикул без пробілів по краях');
+-- Файл без штрихкодів: наявні штрихкоди лишаються; товарів немає у файлі — прибираються (1 з 3 — менше половини, з підтвердженням).
+delete from cat_up;
+insert into cat_up select nomenclature_upload_begin('boc2.xlsx');
+select is(nomenclature_upload_chunk((select id from cat_up), $$[{"code": "BOC000001", "article": "42233", "name": "Лялька нова"}]$$::jsonb), 1, 'друга пачка');
+select throws_ok($$select nomenclature_upload_commit((select id from cat_up))$$, 'P0001', 'confirm_required', 'менше половини — питаємо');
+select is(nomenclature_upload_commit((select id from cat_up), true) ->> 'removed', '2', 'з підтвердженням — застосовано');
+select is((select barcodes from nomenclature where code = 'BOC000001'), '{4820000000001}'::text[], 'штрихкоди не стерлись');
+select is((select name from nomenclature where code = 'BOC000001'), 'Лялька нова', 'назва оновилась');
+select tests.login('emp62');
+select ok(tests.ok($$select * from nomenclature where code = 'BOC000001'$$), 'довідник читає підтверджений');
+select ok(tests.ok($$select * from meta_nomenclature$$), 'meta_nomenclature читає підтверджений');
+select tests.login('new22');
+select ok(tests.no($$select * from nomenclature$$), 'непідтверджений довідник не читає');
+reset role;
+
 -- ===================== shops =====================
 select tests.login('adm22');
 select ok(tests.ok($$update shops set code1c = '000000022' where id = '22'$$), 'code1c — адмін свого магазину');

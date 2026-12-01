@@ -105,6 +105,8 @@ fun ProductScreen(urlKey: String, barcode: String?, nav: Navigator, scanned: Str
         val bc = scanned ?: barcode
         net = optional { bc?.let { graph.stock.byBarcode(employee.shopId, it) } }
             ?: p.article?.let { a -> optional { graph.stock.byArticle(employee.shopId, a) } }
+            // На складах немає — довідник номенклатури: цінник і кошик усе одно отримають штрихкод і код BOC.
+            ?: p.article?.let { a -> optional { graph.stock.knownByArticle(employee.shopId, a) } }
     }
     // «Схожі товари» — з тієї ж категорії сайту; не вдалось — блоку просто немає.
     LaunchedEffect(product?.id) {

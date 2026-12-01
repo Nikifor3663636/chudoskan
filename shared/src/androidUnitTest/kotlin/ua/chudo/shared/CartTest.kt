@@ -79,4 +79,15 @@ class CartTest {
             Cart.internalCode = saved
         }
     }
+    // Товар з сайту без штрихкоду: справжній штрихкод з довідника номенклатури 1С — касі замість внутрішнього 29….
+    @Test fun nomenclatureEanForCashier() {
+        val rows = listOf("BOC347080" to listOf("x", "4820000000109"), "BOC347081" to listOf("4820000000116"))
+        assertEquals("4820000000109", Cart.eanFrom(rows, "boc347080"))
+        assertNull("кілька товарів з артикулом і без коду — не вгадуємо", Cart.eanFrom(rows, ""))
+        assertEquals("4820000000116", Cart.eanFrom(rows.drop(1), ""))
+        assertNull("лише неправильні штрихкоди", Cart.eanFrom(listOf("BOC1" to listOf("4820000000100")), ""))
+        val site = CartLine(Cart.SITE + "tiki", "Кальмаріні", article = "158-21-UA-R", ean = "4820000000109")
+        assertEquals("4820000000109", Cart.cashierCode(site))
+        assertFalse(Cart.needsArticle(site))
+    }
 }

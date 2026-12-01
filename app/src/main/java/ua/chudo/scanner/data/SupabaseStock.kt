@@ -24,6 +24,25 @@ data class SbStockRow(
     fun item() = NetItem(name, code, article, q)
 }
 
+/** Рядок public.nomenclature — довідник 1С: усі товари, зокрема без залишку. */
+@Serializable
+data class SbNomenclatureRow(
+    val code: String,
+    val article: String = "",
+    val name: String = "",
+    @SerialName("name_uk") val nameUk: String = "",
+    @SerialName("on_site") val onSite: Boolean = false,
+    val barcodes: List<String> = emptyList(),
+) {
+    val title: String get() = nameUk.ifBlank { name }.ifBlank { code }
+
+    /** Що шукати на сайті: артикул, інакше назва. */
+    val siteQuery: String get() = cleanArticle(article).ifBlank { title }
+
+    /** «Код BOC022446 · Арт. 39217». */
+    val ids: String get() = listOfNotNull("Код $code", cleanArticle(article).ifBlank { null }?.let { "Арт. $it" }).joinToString(" · ")
+}
+
 @Serializable
 data class StoreRow(
     val code: String,
@@ -65,6 +84,26 @@ object SupabaseStock {
 
     suspend fun byField(field: String, value: String, limit: Long = 10): List<Pair<String, NetItem>> =
         db.from("stock").select { filter { eq(field, value) }; limit(limit) }.decodeList<SbStockRow>().map { it.barcode to it.item() }
+
+    /**
+     * Довідник номенклатури 1С: код 1С — точно; цифри від 8 — серед штрихкодів; інше — точний артикул.
+     * Назву не шукаємо — її шукає сайт.
+     */
+    suspend fun nomenclature(query: String): List<SbNomenclatureRow> {
+        val t = query.trim()
+        if (t.isEmpty()) return emptyList()
+        return db.from("nomenclature").select(Columns.list("code", "article", "name", "name_uk", "on_site", "barcodes")) {
+            filter {
+                when {
+                    NetworkAvailability.isCode(t) -> eq("code", t.uppercase())
+                    t.length >= 8 && t.all(Char::isDigit) -> contains("barcodes", listOf(t))
+                    else -> eq("article", t)
+                }
+            }
+            order("code", Order.ASCENDING)
+            limit(10)
+        }.decodeList()
+    }
 
     suspend fun stores(): Map<String, StoreDoc> =
         db.from("stores").select(Columns.list("code", "name", "city", "shop_id")).decodeList<StoreRow>().associate { it.code to it.doc() }

@@ -108,6 +108,8 @@ private sealed interface StockFind {
     data class Pick(val items: List<NetAvailability>) : StockFind
     data class Offline(val lines: List<StoreLine>) : StockFind
     data class NotFound(val query: String) : StockFind
+    /** У залишках мережі немає, але товар є в довіднику 1С (на жодному складі зараз немає). */
+    data class InNomenclature(val query: String, val items: List<ua.chudo.shared.data.NomenclatureRow>) : StockFind
 }
 
 /**
@@ -160,8 +162,9 @@ fun StockScreen(employee: Employee, nav: Navigator) {
             find = when {
                 found.size == 1 -> { nav.go(Screen.ScanResult(found.first().barcode)); null }
                 found.isNotEmpty() -> StockFind.Pick(found)
-                // У 1С не знайшли — шукаємо на сайті.
-                else -> { nav.go(Screen.Results(q)); null }
+                // У залишках немає — довідник номенклатури 1С (код, штрихкод, артикул), далі сайт.
+                else -> optional { graph.stock.nomenclature(q) }.orEmpty().takeIf { it.isNotEmpty() }
+                    ?.let { StockFind.InNomenclature(q, it) } ?: run { nav.go(Screen.Results(q)); null }
             }
         }
     }
@@ -230,6 +233,18 @@ fun StockScreen(employee: Employee, nav: Navigator) {
                             Text("Перевіряємо залишки…", fontSize = 15.sp, color = m.textSecondary)
                         }
                         is StockFind.NotFound -> MessageState(Icons.Rounded.SearchOff, "Не знайшли «${f.query}»", "Ні на сайті, ні у вивантаженні твого магазину.")
+                        is StockFind.InNomenclature -> {
+                            Text("Є в 1С, але зараз немає на жодному складі мережі", Modifier.padding(horizontal = 4.dp), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = m.textSecondary)
+                            f.items.forEach { r ->
+                                Surface(Modifier.fillMaxWidth().clickable { nav.go(Screen.Results(ua.chudo.shared.data.NomenclatureSearch.siteQuery(r))) }, shape = Mine.cardShape, color = m.card, contentColor = m.text, border = BorderStroke(1.dp, m.line)) {
+                                    Column(Modifier.padding(16.dp)) {
+                                        Text(r.title, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
+                                        Text(ua.chudo.shared.data.NomenclatureSearch.ids(r), fontSize = 14.sp, color = m.textSecondary)
+                                        Text("Шукати на сайті", Modifier.padding(top = 6.dp), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = m.accent)
+                                    }
+                                }
+                            }
+                        }
                         is StockFind.Pick -> {
                             Text("Обери товар", Modifier.padding(horizontal = 4.dp), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = m.textSecondary)
                             f.items.forEach { av ->

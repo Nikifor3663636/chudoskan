@@ -114,6 +114,26 @@ class NetworkStock(private val auth: AuthRepository) {
 
     private suspend fun rows(path: String): List<StockRow> = json.decodeFromString(auth.supabaseGet(path))
 
+    /**
+     * Товару немає на жодному складі мережі: код 1С, артикул і штрихкод — з довідника номенклатури, кількість 0.
+     * Так цінник і кошик отримують справжній штрихкод і код BOC навіть для товару без залишку.
+     * Кілька товарів з тим самим артикулом — перший (як [byArticle]).
+     */
+    suspend fun knownByArticle(shopId: String, article: String): NetAvailability? {
+        val r = nomenclature(cleanArticle(article)).firstOrNull { it.article.isNotBlank() } ?: return null
+        val bc = r.barcodes.firstNotNullOfOrNull { ua.chudo.shared.print.Ean13.normalize(it) } ?: r.barcodes.firstOrNull().orEmpty()
+        return NetworkAvailability.of(bc, NetItem(r.title, r.code, r.article, emptyMap()), storeCode(shopId), stores(), updatedAt())
+    }
+
+    /**
+     * Довідник номенклатури 1С — коли в залишках мережі нічого не знайшли (товару зараз немає на жодному складі).
+     * Код 1С, штрихкод або артикул; довідник ще не завантажували — порожньо.
+     */
+    suspend fun nomenclature(query: String): List<NomenclatureRow> {
+        val path = NomenclatureSearch.path(query) { it.encodeURLParameter() } ?: return emptyList()
+        return json.decodeFromString(auth.supabaseGet(path))
+    }
+
     /** Коли, хто й скільки завантажив востаннє (meta_stock); `null` — ще не завантажували або немає доступу. */
     suspend fun info(): StockInfo? =
         json.decodeFromString<List<StockInfo>>(auth.supabaseGet("meta_stock?select=updated_at,updated_by,items,stores")).firstOrNull()

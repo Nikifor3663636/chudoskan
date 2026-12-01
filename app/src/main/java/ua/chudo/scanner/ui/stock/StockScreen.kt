@@ -150,6 +150,8 @@ sealed interface StockState {
 
     /** Кілька товарів мережі з тим самим кодом 1С або артикулом. */
     data class NetPick(val query: String, val items: List<NetAvailability>) : StockState
+    /** У залишках немає, але товар є в довіднику номенклатури 1С (зараз на жодному складі). */
+    data class InNomenclature(val query: String, val items: List<ua.chudo.scanner.data.SbNomenclatureRow>) : StockState
 }
 
 sealed interface ImportState {
@@ -388,7 +390,10 @@ class StockViewModel(
                     }.orEmpty()
                     netResult(q, found) ?: run {
                         val item = runCatching { stock.find(employee.shopId, q, listOfNotNull(r.barcode)) }.getOrNull()
-                        if (item != null) StockState.Ready(null, null, item, null) else StockState.NotFound(q)
+                        if (item != null) return@run StockState.Ready(null, null, item, null)
+                        // Ніде немає — довідник номенклатури 1С (товар без залишку на всіх складах).
+                        val known = netTry { it.nomenclature(r.barcode ?: q) }.orEmpty()
+                        if (known.isNotEmpty()) StockState.InNomenclature(q, known) else StockState.NotFound(q)
                     }
                 }
             }
@@ -729,6 +734,16 @@ private fun StockResult(
         is StockState.Pick -> {
             Text("Обери товар", Modifier.padding(horizontal = 4.dp), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Mine.colors.textSecondary)
             st.items.forEach { ProductCard(it, onClick = { vm.open(it.urlKey) }) }
+        }
+        is StockState.InNomenclature -> {
+            Text("Є в 1С, але зараз немає на жодному складі мережі", Modifier.padding(horizontal = 4.dp), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Mine.colors.textSecondary)
+            st.items.forEach { r ->
+                MineCard(Modifier.clickable { onQuery(r.siteQuery); vm.search(r.siteQuery) }, padding = 16.dp) {
+                    Text(r.title, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
+                    Text(r.ids, fontSize = 14.sp, color = Mine.colors.textSecondary)
+                    Text("Шукати на сайті", Modifier.padding(top = 6.dp), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Mine.colors.accent)
+                }
+            }
         }
         is StockState.NetPick -> {
             Text("Обери товар", Modifier.padding(horizontal = 4.dp), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Mine.colors.textSecondary)
