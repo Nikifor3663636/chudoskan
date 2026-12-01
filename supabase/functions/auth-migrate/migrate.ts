@@ -64,3 +64,10 @@ export function firebaseError(message: string | undefined): { status: number; er
       return { status: 502, error: "firebase" };
   }
 }
+
+/** Тіло `{check: email}` реєстрації: лише логін-номер. */
+export function checkRequest(email: unknown): string | null {
+  if (typeof email !== "string") return null;
+  const e = email.trim().toLowerCase();
+  return STAFF_EMAIL.test(e) ? e : null;
+}

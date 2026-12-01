@@ -32,3 +32,10 @@ test("firebaseError", () => {
   assert.deepEqual(firebaseError("TOO_MANY_ATTEMPTS_TRY_LATER : Access disabled"), { status: 429, error: "too_many" });
   assert.deepEqual(firebaseError(undefined), { status: 502, error: "firebase" });
 });
+
+test("checkRequest", async () => {
+  const { checkRequest } = await import("./migrate.ts");
+  assert.equal(checkRequest("380501234567@tel.chudoostriv.app"), "380501234567@tel.chudoostriv.app");
+  assert.equal(checkRequest("x@y.z"), null);
+  assert.equal(checkRequest(1), null);
+});

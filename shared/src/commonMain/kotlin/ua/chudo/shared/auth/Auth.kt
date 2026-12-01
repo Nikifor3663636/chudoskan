@@ -93,12 +93,16 @@ fun Throwable.authMessage(): String = when (this) {
 }
 
 /**
- * Вход по номеру и паролю через Firebase REST (Identity Toolkit + Firestore) — один код для Android и iOS,
- * без нативных SDK. Логин — служебный адрес из номера, как в Android-версии.
+ * Вход по номеру и паролю — один код для iPhone и веба, без нативных SDK. Логин — служебный адрес из номера.
+ *
+ * Дані в Supabase: вхід — Supabase Auth (REST /auth/v1). Акаунт, що ще живе лише у Firebase, переноситься
+ * непомітно: вхід у Supabase не вдався → функція auth-migrate перевіряє пароль у Firebase і створює
+ * користувача Supabase з тим самим паролем → вхід повторюється. Стара сесія Firebase (увійшли до переходу)
+ * працює далі, поки Firebase не вимкнемо. Резерв BACKEND=firestore — як було (Firebase REST).
  */
 @OptIn(ExperimentalTime::class)
 class AuthRepository(private val http: HttpClient, private val kv: KeyValueStore) {
-    val configured = FirebaseConfig.API_KEY.isNotEmpty()
+    val configured = if (FirebaseConfig.BACKEND == "supabase") FirebaseConfig.SUPABASE_URL.isNotEmpty() else FirebaseConfig.API_KEY.isNotEmpty()
 
     private val json = Json { ignoreUnknownKeys = true }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -124,6 +128,11 @@ class AuthRepository(private val http: HttpClient, private val kv: KeyValueStore
     }
 
     suspend fun signIn(digits: String, password: String) {
+        if (supabase) {
+            saveSbSession(sbPasswordLogin(login("+380$digits"), password))
+            loadProfile()
+            return
+        }
         val r = identityCall("signInWithPassword", login("+380$digits"), password)
         saveSession(r)
         ensureRole()
@@ -131,6 +140,16 @@ class AuthRepository(private val http: HttpClient, private val kv: KeyValueStore
     }
 
     suspend fun register(digits: String, password: String, profile: NewProfile) {
+        if (supabase) {
+            val email = login("+380$digits")
+            // Номер є у Firebase, але ще не перенесений — не створюємо двійника: хай увійде з паролем.
+            val (code, body) = sbFunction("auth-migrate", buildJsonObject { put("check", email) })
+            if (code == 200 && checkSaysExists(body)) throw AuthException("EMAIL_EXISTS")
+            saveSbSession(sbAuth("signup", buildJsonObject { put("email", email); put("password", password) }))
+            createProfile(profile)
+            loadProfile()
+            return
+        }
         val r = identityCall("signUp", login("+380$digits"), password)
         saveSession(r)
         ensureRole()
@@ -146,6 +165,11 @@ class AuthRepository(private val http: HttpClient, private val kv: KeyValueStore
     /** Сменить пароль: проверяем текущий новым входом, затем accounts:update. */
     suspend fun changePassword(current: String, new: String) {
         val email = kv.get(K_EMAIL) ?: throw AuthException("NOT_SIGNED_IN")
+        if (sbSession) {
+            saveSbSession(sbAuth("token?grant_type=password", buildJsonObject { put("email", email); put("password", current) }))
+            sbUpdatePassword(new)
+            return
+        }
         saveSession(identityCall("signInWithPassword", email, current))
         val r = post("$identity:update?key=${FirebaseConfig.API_KEY}", buildJsonObject {
             put("idToken", kv.get(K_ID)); put("password", new); put("returnSecureToken", true)
@@ -158,6 +182,12 @@ class AuthRepository(private val http: HttpClient, private val kv: KeyValueStore
      * Потім знімаємо позначку в базі (rpc password_changed) й одразу пускаємо в застосунок.
      */
     suspend fun replaceTemporaryPassword(new: String) {
+        if (sbSession) {
+            sbUpdatePassword(new)
+            check(rest("POST", "rpc/password_changed", JsonObject(emptyMap())))
+            (_state.value as? AuthState.Ready)?.let { _state.value = AuthState.Ready(it.employee.copy(mustChangePassword = false)) }
+            return
+        }
         val r = post("$identity:update?key=${FirebaseConfig.API_KEY}", buildJsonObject {
             put("idToken", token()); put("password", new); put("returnSecureToken", true)
         })
@@ -199,7 +229,7 @@ class AuthRepository(private val http: HttpClient, private val kv: KeyValueStore
 
     fun signOut() {
         pollJob?.cancel()
-        listOf(K_ID, K_REFRESH, K_UID, K_EMAIL, K_EXP, K_PROFILE).forEach { kv.put(it, null) }
+        listOf(K_ID, K_REFRESH, K_UID, K_EMAIL, K_EXP, K_PROFILE, K_PROVIDER).forEach { kv.put(it, null) }
         _offline.value = false
         _state.value = AuthState.SignedOut
     }
@@ -431,7 +461,7 @@ class AuthRepository(private val http: HttpClient, private val kv: KeyValueStore
 
     /** Supabase приймає токен лише з claim role = "authenticated"; немає — ensure-role і новий токен. */
     private suspend fun ensureRole() {
-        if (!supabase || hasRole(token())) return
+        if (!supabase || sbSession || hasRole(token())) return
         val r = http.post("${FirebaseConfig.SUPABASE_URL}/functions/v1/ensure-role") { header("Authorization", "Bearer ${token()}") }
         if (r.status.value >= 400) throw AuthException("ENSURE_ROLE_${r.status.value}")
         kv.put(K_EXP, "0") // наступний token() — оновлений, уже з role
@@ -467,6 +497,10 @@ class AuthRepository(private val http: HttpClient, private val kv: KeyValueStore
         val exp = kv.get(K_EXP)?.toLongOrNull() ?: 0
         if (Clock.System.now().toEpochMilliseconds() < exp - 60_000) kv.get(K_ID)?.let { return it }
         val refresh = kv.get(K_REFRESH) ?: throw AuthException("TOKEN_EXPIRED")
+        if (sbSession) {
+            saveSbSession(sbAuth("token?grant_type=refresh_token", buildJsonObject { put("refresh_token", refresh) }))
+            return kv.get(K_ID) ?: throw AuthException("TOKEN_EXPIRED")
+        }
         val r = http.submitForm(
             "https://securetoken.googleapis.com/v1/token?key=${FirebaseConfig.API_KEY}",
             parameters { append("grant_type", "refresh_token"); append("refresh_token", refresh) },
@@ -478,6 +512,69 @@ class AuthRepository(private val http: HttpClient, private val kv: KeyValueStore
         kv.put(K_ID, v("id_token")); kv.put(K_REFRESH, v("refresh_token"))
         kv.put(K_EXP, (Clock.System.now().toEpochMilliseconds() + (v("expires_in")?.toLongOrNull() ?: 3600) * 1000).toString())
         return v("id_token") ?: throw AuthException("TOKEN_EXPIRED")
+    }
+
+    // ---------- Supabase Auth (REST /auth/v1) ----------
+
+    /** Поточна сесія — Supabase Auth (інакше — стара Firebase). */
+    private val sbSession get() = kv.get(K_PROVIDER) == PROVIDER_SUPABASE
+
+    /** Вхід паролем; акаунт лише у Firebase — непомітне перенесення (auth-migrate) і повторний вхід. */
+    private suspend fun sbPasswordLogin(email: String, password: String): JsonObject {
+        val body = buildJsonObject { put("email", email); put("password", password) }
+        try {
+            return sbAuth("token?grant_type=password", body)
+        } catch (e: AuthException) {
+            if (!e.code.startsWith("INVALID_LOGIN_CREDENTIALS")) throw e
+        }
+        val (code, _) = sbFunction("auth-migrate", body)
+        migrateFailure(code)?.let { throw AuthException(it) }
+        return sbAuth("token?grant_type=password", body)
+    }
+
+    private suspend fun sbUpdatePassword(new: String) {
+        val r = http.request("${FirebaseConfig.SUPABASE_URL}/auth/v1/user") {
+            this.method = io.ktor.http.HttpMethod.Put
+            header("apikey", FirebaseConfig.SUPABASE_KEY)
+            header("Authorization", "Bearer ${token()}")
+            header("Content-Type", "application/json")
+            setBody(buildJsonObject { put("password", new) }.toString())
+        }
+        if (r.status.value >= 400) throw AuthException(supabaseErrorCode(r.bodyAsText()))
+    }
+
+    private suspend fun sbAuth(path: String, body: JsonObject): JsonObject {
+        val r = http.post("${FirebaseConfig.SUPABASE_URL}/auth/v1/$path") {
+            header("apikey", FirebaseConfig.SUPABASE_KEY)
+            header("Content-Type", "application/json")
+            setBody(body.toString())
+        }
+        val text = r.bodyAsText()
+        if (r.status.value >= 400) throw AuthException(supabaseErrorCode(text))
+        return json.parseToJsonElement(text).jsonObject
+    }
+
+    /** Функція без входу (лише publishable key): auth-migrate. */
+    private suspend fun sbFunction(name: String, body: JsonObject): Pair<Int, String> {
+        val r = http.post("${FirebaseConfig.SUPABASE_URL}/functions/v1/$name") {
+            header("apikey", FirebaseConfig.SUPABASE_KEY)
+            header("Authorization", "Bearer ${FirebaseConfig.SUPABASE_KEY}")
+            header("Content-Type", "application/json")
+            setBody(body.toString())
+        }
+        return r.status.value to r.bodyAsText()
+    }
+
+    private fun saveSbSession(o: JsonObject) {
+        fun v(k: String) = o[k]?.jsonPrimitive?.contentOrNull
+        val access = v("access_token") ?: throw AuthException("TOKEN_EXPIRED")
+        val user = o["user"]?.jsonObject
+        kv.put(K_PROVIDER, PROVIDER_SUPABASE)
+        kv.put(K_ID, access)
+        v("refresh_token")?.let { kv.put(K_REFRESH, it) }
+        user?.let { kv.put(K_UID, staffUid(it)) }
+        user?.get("email")?.jsonPrimitive?.contentOrNull?.let { kv.put(K_EMAIL, it) }
+        kv.put(K_EXP, (Clock.System.now().toEpochMilliseconds() + (v("expires_in")?.toLongOrNull() ?: 3600) * 1000).toString())
     }
 
     private suspend fun identityCall(method: String, email: String, password: String): JsonObject =
@@ -520,6 +617,42 @@ class AuthRepository(private val http: HttpClient, private val kv: KeyValueStore
         private const val K_EMAIL = "auth_email"
         private const val K_EXP = "auth_exp"
         private const val K_PROFILE = "auth_profile"
+        private const val K_PROVIDER = "auth_provider"
+        private const val PROVIDER_SUPABASE = "supabase"
+
+        /** uid співробітника в базі: перенесений з Firebase — його старий uid (app_metadata.fb_uid), новий — id Supabase. */
+        fun staffUid(user: JsonObject): String =
+            user["app_metadata"]?.jsonObject?.get("fb_uid")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotEmpty() }
+                ?: user["id"]?.jsonPrimitive?.contentOrNull.orEmpty()
+
+        /** Помилка Supabase Auth → код у стилі Firebase, який уже розуміє [authMessage]. */
+        fun supabaseErrorCode(text: String): String {
+            val o = runCatching { Json.parseToJsonElement(text).jsonObject }.getOrNull()
+            val code = o?.get("error_code")?.jsonPrimitive?.contentOrNull ?: o?.get("error")?.jsonPrimitive?.contentOrNull
+            return when (code) {
+                "invalid_credentials" -> "INVALID_LOGIN_CREDENTIALS"
+                "user_already_exists", "email_exists" -> "EMAIL_EXISTS"
+                "weak_password" -> "WEAK_PASSWORD"
+                "over_request_rate_limit", "over_email_send_rate_limit" -> "TOO_MANY_ATTEMPTS"
+                "user_banned" -> "USER_DISABLED"
+                "refresh_token_not_found", "refresh_token_already_used", "session_not_found", "session_expired", "invalid_grant" -> "INVALID_REFRESH_TOKEN"
+                null -> text.take(120)
+                else -> code
+            }
+        }
+
+        /** Відповідь auth-migrate: null — перенесено, повторюємо вхід; інакше — код помилки входу. */
+        fun migrateFailure(status: Int): String? = when (status) {
+            in 200..299 -> null
+            429 -> "TOO_MANY_ATTEMPTS"
+            403 -> "USER_DISABLED"
+            else -> "INVALID_LOGIN_CREDENTIALS"
+        }
+
+        /** Відповідь auth-migrate {check}: номер уже є у Firebase. */
+        fun checkSaysExists(body: String): Boolean = runCatching {
+            Json.parseToJsonElement(body).jsonObject["exists"]?.jsonPrimitive?.contentOrNull == "true"
+        }.getOrDefault(false)
 
         /** Збережена підтверджена анкета того самого входу; інша чи пошкоджена — `null`. */
         fun cachedEmployee(saved: String?, uid: String?): Employee? = runCatching {

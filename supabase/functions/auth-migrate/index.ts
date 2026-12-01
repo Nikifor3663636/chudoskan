@@ -6,13 +6,15 @@
 // (база бачить того самого співробітника, див. міграцію supabase_auth). Відповідь {ok: true} —
 // застосунок повторює вхід у Supabase. Уже перенесений акаунт повторно не переноситься.
 //
+// Реєстрація: POST {check: email} → {exists} — номер є у Firebase (сервісний акаунт, accounts:lookup).
+//
 // Комп'ютер «ЧудоСкан Друк»: POST {} з Authorization: Bearer <Firebase ID token анонімного входу>.
 // Відповідь {email, password} — постійний логін ПК у Supabase (зберігається на ПК).
 //
 // Секрети: FIREBASE_WEB_API_KEY (публічний ключ Web API Firebase), SUPABASE_SERVICE_ROLE_KEY (є завжди).
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@6.2.17";
-import { PROJECT } from "../_shared/google.ts";
-import { firebaseError, pcEmail, pcPassword, staffAction, staffRequest } from "./migrate.ts";
+import { identity, PROJECT } from "../_shared/google.ts";
+import { checkRequest, firebaseError, pcEmail, pcPassword, staffAction, staffRequest } from "./migrate.ts";
 
 const JWKS = createRemoteJWKSet(
   new URL("https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com"),
@@ -70,7 +72,17 @@ async function existingUser(email: string): Promise<{ id: string; fbUid: string 
   return { id, fbUid: typeof fb === "string" && fb !== "" ? fb : null };
 }
 
+/** Реєстрація: чи є такий номер у Firebase (ще не перенесений) — тоді не створюємо двійника. */
+async function checkStaff(email: string): Promise<Response> {
+  const e = checkRequest(email);
+  if (!e) return json({ error: "bad request" }, 400);
+  const found = await identity("accounts:lookup", { email: [e] });
+  return json({ exists: Array.isArray(found.users) && found.users.length > 0 });
+}
+
 async function migrateStaff(body: unknown): Promise<Response> {
+  const check = (body as Record<string, unknown> | null)?.check;
+  if (typeof check === "string") return await checkStaff(check);
   const req = staffRequest(body);
   if (!req) return json({ error: "bad request" }, 400);
   if (!FIREBASE_KEY) return json({ error: "not configured" }, 503);
