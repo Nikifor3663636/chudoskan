@@ -48,7 +48,7 @@ create unlogged table app.nomenclature_staging (
 );
 revoke all on app.nomenclature_staging from public, anon, authenticated;
 
-do $
+do $$
 declare t text;
 begin
   foreach t in array array['nomenclature', 'nomenclature_uploads'] loop
