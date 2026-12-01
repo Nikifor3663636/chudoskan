@@ -146,11 +146,18 @@ sealed interface LookupResult {
 /** Дані з мережі ([savedAt] = null) або збережені раніше, коли мережі немає ([savedAt] — коли збережено). */
 data class Loaded<T>(val value: T, val savedAt: Long? = null)
 
+/** Збережені товари пункту меню каталогу. */
+@Serializable data class MenuList(val items: List<ProductSummary>, val total: Int? = null)
+
 @OptIn(kotlin.time.ExperimentalTime::class)
 class ChudoRepository(private val client: SiteClient, private val prefs: Prefs, cache: TextStore? = null) {
     // Картки й пошук, які вже бачили, — щоб без мережі товар було видно.
     private val detailsCache = cache?.let { ResponseCache(it, "details", 300) }
     private val searchCache = cache?.let { ResponseCache(it, "search", 200) }
+    // Меню каталогу й товари пунктів меню, які відкривали, — каталог без мережі.
+    private val menuPageCache = cache?.let { ResponseCache(it, "menu-page", 2) }
+    private val menuListCache = cache?.let { ResponseCache(it, "menu-list", 300) }
+    private val listJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
     private fun now() = kotlin.time.Clock.System.now().toEpochMilliseconds()
 
     suspend fun search(query: String, pageSize: Int = 20): List<ProductSummary> = searchLoaded(query, pageSize).value
@@ -159,7 +166,9 @@ class ChudoRepository(private val client: SiteClient, private val prefs: Prefs, 
 
     /** Меню каталогу з головної сторінки сайту (розділ → група → пункт); тримаємо до кінця сесії. */
     suspend fun siteMenu(): List<ua.chudo.shared.core.MenuSection> = menuCache ?: run {
-        val menu = Core.parseSiteMenu(client.getHtml(Core.homeUrl()))
+        val url = Core.homeUrl()
+        val html = menuPageCache?.remember(url, now()) { client.getHtml(url) }?.body ?: client.getHtml(url)
+        val menu = Core.parseSiteMenu(html)
         if (menu.isEmpty()) throw IllegalStateException("Сайт не віддав меню каталогу")
         menu.also { menuCache = it }
     }
@@ -169,6 +178,14 @@ class ChudoRepository(private val client: SiteClient, private val prefs: Prefs, 
      * Що не вдалось зіставити — шукаємо за назвою пункту. Друге значення — скільки всього товарів.
      */
     suspend fun menuProducts(path: String, title: String, pageSize: Int = 60): Pair<List<ProductSummary>, Int?> {
+        val c = menuListCache ?: return menuProductsOnline(path, title, pageSize)
+        val saved = c.remember("$path#$pageSize", now()) {
+            menuProductsOnline(path, title, pageSize).let { (items, total) -> listJson.encodeToString(MenuList.serializer(), MenuList(items, total)) }
+        }
+        return listJson.decodeFromString(MenuList.serializer(), saved.body).let { it.items to it.total }
+    }
+
+    private suspend fun menuProductsOnline(path: String, title: String, pageSize: Int): Pair<List<ProductSummary>, Int?> {
         val target = Core.menuTarget(path)
         val category = target.category?.let { Core.parseRouteCategory(client.graphql(Core.buildRouteBody(it))) }
             ?: return search(title, pageSize) to null
@@ -183,6 +200,18 @@ class ChudoRepository(private val client: SiteClient, private val prefs: Prefs, 
             ?: return search(title, pageSize) to null
         val body = client.graphql(Core.buildFilteredProductsBody(category.uid, filters, pageSize))
         return Core.parseSearch(body, "") to Core.parseTotalCount(body)
+    }
+
+    /**
+     * Пошук без інтернету: серед товарів сайту, що вже траплялися в збережених списках
+     * (пошук, пункти каталогу). Нічого не збережено — порожньо.
+     */
+    suspend fun savedSearch(query: String): List<ProductSummary> {
+        val found = runCatching { searchCache?.all() }.getOrNull().orEmpty()
+            .mapNotNull { s -> runCatching { Core.parseSearch(s.body, "") }.getOrNull() }
+        val menus = runCatching { menuListCache?.all() }.getOrNull().orEmpty()
+            .mapNotNull { s -> runCatching { listJson.decodeFromString(MenuList.serializer(), s.body).items }.getOrNull() }
+        return savedMatches(found + menus, query, { it.urlKey }, { it.name }, { it.article })
     }
 
     /** Пошук на сайті; немає мережі — збережена відповідь на той самий запит, якщо є. */

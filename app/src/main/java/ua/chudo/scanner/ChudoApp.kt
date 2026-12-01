@@ -13,7 +13,19 @@ import ua.chudo.scanner.data.WebViewFetcher
 import java.util.concurrent.TimeUnit
 
 /** Ручной DI: всё приложение — один контейнер. */
-class ChudoApp : Application() {
+class ChudoApp : Application(), coil.ImageLoaderFactory {
+    /** Фото товарів: збережене на пристрої показуємо завжди, навіть без інтернету (заголовки кешу сайту не зважаємо). */
+    override fun newImageLoader(): coil.ImageLoader = coil.ImageLoader.Builder(this)
+        .respectCacheHeaders(false)
+        .diskCache { coil.disk.DiskCache.Builder().directory(cacheDir.resolve("image_cache")).maxSizeBytes(300L * 1024 * 1024).build() }
+        .build()
+
+    override fun onCreate() {
+        super.onCreate()
+        // «Новинки»/«Акції» без інтернету — зі збережених списків.
+        ua.chudo.scanner.data.ProductHighlights.cache = responseCache
+    }
+
     val prefs by lazy { AppPrefs(this) }
     val offlineStock by lazy { ua.chudo.scanner.data.OfflineStock(this) }
 
@@ -24,10 +36,20 @@ class ChudoApp : Application() {
             .build()
     }
 
+    /** Усе, що відкривали на сайті, і списки «Новинки»/«Акції» — на пристрої, для роботи без інтернету. */
+    val responseCache by lazy { ua.chudo.scanner.data.ResponseCache(java.io.File(filesDir, "site-cache"), online = ::hasInternet) }
+
+    /** Чи має телефон мережу з інтернетом (Wi-Fi чи мобільний). */
+    fun hasInternet(): Boolean {
+        val manager = getSystemService(android.net.ConnectivityManager::class.java) ?: return true
+        return manager.getNetworkCapabilities(manager.activeNetwork)
+            ?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) ?: false
+    }
+
     val promoSheet by lazy { ua.chudo.scanner.data.PromoSheet(okHttp) }
 
     val repository by lazy {
-        ChudoRepository(SiteClient(okHttp, WebViewFetcher(this)), prefs)
+        ChudoRepository(SiteClient(okHttp, WebViewFetcher(this), responseCache), prefs)
     }
 
     /** Фото товарів зі звіту 1С — з сайту, кеш на сесію. */

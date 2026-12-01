@@ -24,6 +24,8 @@ class BlockedException(val kind: BlockKind) : IOException("Сайт заблок
 class SiteClient(
     private val ok: OkHttpClient,
     private val web: WebViewFetcher,
+    /** Відповіді сайту на пристрої: без інтернету — остання збережена. `null` — без збереження. */
+    val cache: ResponseCache? = null,
 ) {
     @Volatile private var preferWebView = false
 
@@ -33,15 +35,18 @@ class SiteClient(
             "Accept" to "application/json",
             "Store" to storeHeader(lang),
         )
-        return site("POST", graphqlUrl(), headers, body)
+        return cached(cache?.key("g", lang.name, body)) { site("POST", graphqlUrl(), headers, body) }
     }
+
+    private suspend fun cached(key: String?, fetch: suspend () -> String): String =
+        if (cache == null || key == null) fetch() else cache.remember(key, fetch)
 
     /** HTML сторінки сайту (головна — заради меню каталогу). */
     suspend fun getHtml(url: String): String =
-        site("GET", url, mapOf("Accept" to "text/html"), null)
+        cached(cache?.key("h", url)) { site("GET", url, mapOf("Accept" to "text/html"), null) }
 
     suspend fun getJson(url: String): String =
-        site("GET", url, mapOf("Accept" to "application/json", "X-Requested-With" to "XMLHttpRequest"), null)
+        cached(cache?.key("j", url)) { site("GET", url, mapOf("Accept" to "application/json", "X-Requested-With" to "XMLHttpRequest"), null) }
 
     /** Сторонние API (UPCitemdb) — без WebView-обхода. */
     suspend fun getExternal(url: String): String = withContext(Dispatchers.IO) {

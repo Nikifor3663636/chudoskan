@@ -85,6 +85,18 @@ class ChudoRepository(
     suspend fun categories(): List<Category> =
         parseCategories(client.graphql(buildCategoriesBody(), lang))
 
+    /**
+     * Пошук без інтернету: серед товарів, що вже траплялися в збережених відповідях сайту
+     * (пошук, категорії, меню, новинки). Нічого не збережено — порожньо.
+     */
+    suspend fun savedSearch(query: String): List<ProductSummary> {
+        val cache = client.cache ?: return emptyList()
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val lists = cache.all("g").mapNotNull { json -> runCatching { parseSearch(json, "") }.getOrNull()?.takeIf { it.isNotEmpty() } }
+            savedMatches(lists, query, { it.urlKey }, { it.name }, { it.article })
+        }
+    }
+
     /** Товари категорії у порядку сайту. */
     suspend fun categoryProducts(uid: String, pageSize: Int = 60): List<ProductSummary> =
         parseSearch(client.graphql(buildCategoryProductsBody(uid, pageSize.toUInt()), lang), "")

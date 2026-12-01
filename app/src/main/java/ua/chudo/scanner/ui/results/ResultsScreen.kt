@@ -134,14 +134,32 @@ internal sealed interface ResultsState {
 
 /**
  * Звичайний пошук і офлайн разом: є відповідь сайту — показуємо її; немає інтернету, сайт не відповів
- * або нічого не знайшов — збіги з офлайн-копії залишків свого магазину.
+ * або нічого не знайшов — товари сайту, які вже відкривали з інтернетом ([saved]), інакше збіги з офлайн-копії
+ * залишків свого магазину.
  */
-internal fun searchWithOffline(online: ResultsState?, matches: List<OfflineStockItem>, updatedAt: Long?): ResultsState = when {
+internal fun searchWithOffline(
+    online: ResultsState?,
+    matches: List<OfflineStockItem>,
+    updatedAt: Long?,
+    query: String = "",
+    saved: List<ProductSummary> = emptyList(),
+): ResultsState = when {
+    online != null && !siteMissed(online) -> online
+    saved.isNotEmpty() -> savedResult(query, saved)
     online == null -> ResultsState.Offline(updatedAt, matches)
-    matches.isNotEmpty() && (online is ResultsState.Failed ||
-        online is ResultsState.Done && online.result is LookupResult.NotFound) -> ResultsState.Offline(updatedAt, matches)
+    matches.isNotEmpty() -> ResultsState.Offline(updatedAt, matches)
     else -> online
 }
+
+/** Сайт не відповів (немає інтернету чи помилка) або нічого не знайшов. */
+internal fun siteMissed(online: ResultsState?): Boolean =
+    online == null || online is ResultsState.Failed || online is ResultsState.Done && online.result is LookupResult.NotFound
+
+/** Збережені товари сайту без інтернету: один — одразу картка, кілька — список. */
+internal fun savedResult(query: String, saved: List<ProductSummary>): ResultsState = ResultsState.Done(
+    if (saved.size == 1) LookupResult.Single(query, null, saved.single().urlKey, Via.Direct)
+    else LookupResult.Many(query, null, saved, Via.Direct),
+)
 
 /** Товари категорії показуємо списком навіть коли товар один — не відкриваємо картку самі. */
 internal fun categoryResult(title: String, items: List<ProductSummary>): ResultsState =
@@ -196,7 +214,9 @@ internal class ResultsViewModel(
                 // Wi-Fi без інтернету може «висіти» довго — тоді лишаємо офлайн.
                 else -> withTimeoutOrNull(20_000L) { lookupOnline() }
             }
-            _state.value = searchWithOffline(online, matches, snapshot?.updatedAt)
+            // Сайт недоступний або нічого не знайшов — товари сайту, які вже відкривали з інтернетом.
+            val saved = if (siteMissed(online)) app.repository.savedSearch(query) else emptyList()
+            _state.value = searchWithOffline(online, matches, snapshot?.updatedAt, query, saved)
         }
     }
 

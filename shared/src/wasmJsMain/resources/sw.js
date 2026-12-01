@@ -7,7 +7,7 @@
 
 const SHELL = "chudoskan-shell-v3";
 const IMAGES = "chudoskan-images-v1";
-const IMAGE_LIMIT = 400;
+const IMAGE_LIMIT = 2000;
 const PAGE_TIMEOUT_MS = 3000;
 const SHELL_FILES = ["./", "index.html", "chudoscan.js", "manifest.webmanifest", "apple-touch-icon.png", "scanner.js", "keyboard.js", "core-loader.js", "chudo_core.wasm"];
 const LIBRARY_HOSTS = ["cdn.jsdelivr.net"];
