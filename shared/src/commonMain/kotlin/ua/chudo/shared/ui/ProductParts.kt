@@ -271,11 +271,7 @@ internal fun ProductOwnStock(quantity: Double) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("У вашому магазині", fontSize = 13.sp, color = m.textTertiary)
             Text(
-                when (level) {
-                    StockLevel.NONE -> "Немає — запропонуйте інший магазин"
-                    StockLevel.LOW -> "Мало — перевірте на полиці"
-                    StockLevel.OK -> "Є на складі магазину"
-                },
+                ownStockText(level),
                 style = MaterialTheme.typography.titleMedium, color = m.text,
             )
         }
@@ -448,3 +444,7 @@ internal fun ProductActions(onPrint: () -> Unit, onCart: () -> Unit) {
         }
     }
 }
+
+/** Підпис у картці «У вашому магазині»: просто «Є в наявності» або «Немає в наявності». */
+fun ownStockText(level: ua.chudo.shared.data.StockLevel): String =
+    if (level == ua.chudo.shared.data.StockLevel.NONE) "Немає в наявності" else "Є в наявності"
