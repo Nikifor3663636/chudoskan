@@ -36,6 +36,8 @@ data class CartLine(
     val inShop: Double? = null,
     val loading: Boolean = false,
     val failed: Boolean = false,
+    /** Справжній штрихкод з довідника номенклатури 1С — для товару, доданого з сайту без штрихкоду. */
+    val ean: String = "",
 )
 
 object Cart {
@@ -81,10 +83,21 @@ object Cart {
      * касир пробиває такий товар за артикулом), без артикулу — код 1С.
      */
     fun cashierCode(l: CartLine): String =
-        if (isSiteKey(l.barcode)) l.article.takeIf(String::isNotBlank)?.let(internalCode) ?: l.article.ifBlank { l.code1C } else l.barcode
+        if (isSiteKey(l.barcode) && l.ean.isNotBlank()) l.ean
+        else if (isSiteKey(l.barcode)) l.article.takeIf(String::isNotBlank)?.let(internalCode) ?: l.article.ifBlank { l.code1C } else l.barcode
 
     /** Товар з сайту з внутрішнім кодом: касі показуємо ще й артикул. */
-    fun needsArticle(l: CartLine): Boolean = isSiteKey(l.barcode) && l.article.isNotBlank()
+    fun needsArticle(l: CartLine): Boolean = isSiteKey(l.barcode) && l.ean.isBlank() && l.article.isNotBlank()
+
+    /**
+     * Штрихкод для каси з довідника номенклатури: перший правильний EAN-13. Кілька товарів з тим самим артикулом
+     * (кольори, розміри) і без коду 1С — не вгадуємо, `null`.
+     */
+    fun eanFrom(rows: List<Pair<String, List<String>>>, code1C: String): String? {
+        val row = rows.firstOrNull { code1C.isNotBlank() && it.first.equals(code1C, ignoreCase = true) }
+            ?: rows.singleOrNull() ?: return null
+        return row.second.firstNotNullOfOrNull { ua.chudo.shared.print.Ean13.normalize(it) }
+    }
 
     /** Товар, про який уже все відомо (з картки): той самий ключ — +1, новий — нагору готовим рядком. */
     fun addKnown(lines: List<CartLine>, line: CartLine): List<CartLine> {
@@ -164,6 +177,20 @@ class CartRepository(
         )
         _lines.update { Cart.addKnown(it, line) }
         save()
+        if (Cart.isSiteKey(key)) findEan(key, line.code1C, line.article)
+    }
+
+    /** Товар з сайту без штрихкоду: справжній штрихкод — з довідника номенклатури 1С (за кодом 1С, інакше артикулом). */
+    private fun findEan(key: String, code1C: String, article: String) {
+        if (!stock.available) return
+        val query = code1C.ifBlank { cleanArticle(article) }.ifBlank { return }
+        scope.launch {
+            val rows = runCatching { stock.nomenclature(query) }.getOrNull().orEmpty()
+            val ean = Cart.eanFrom(rows.map { it.code to it.barcodes }, code1C) ?: return@launch
+            val code = rows.firstOrNull { it.barcodes.contains(ean) }?.code.orEmpty()
+            _lines.update { cur -> cur.map { if (it.barcode == key) it.copy(ean = ean, code1C = it.code1C.ifBlank { code }) else it } }
+            save()
+        }
     }
 
     fun setQty(barcode: String, qty: Int) { _lines.update { Cart.setQty(it, barcode, qty) }; save() }

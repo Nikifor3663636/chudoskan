@@ -170,7 +170,8 @@ fun ProductScreen(
             vm.highlightBarcode, p.article, NetAvailability::barcode,
             live = { app.networkLookup.byBarcode(employee.shopId, it) },
             offline = { app.offlineStock.byBarcode(employee, it) },
-            byArticle = { app.networkLookup.byArticle(employee.shopId, it) },
+            // На складах немає — довідник номенклатури: цінник усе одно отримає штрихкод і код BOC.
+            byArticle = { a -> app.networkLookup.byArticle(employee.shopId, a).ifEmpty { app.networkLookup.knownByArticle(employee.shopId, a) } },
         )
         if (net == null) own = runCatching { app.shopStock.find(employee.shopId, p.article, listOfNotNull(vm.barcode)) }.getOrNull()
         tagLoading = false
