@@ -91,6 +91,8 @@ import ua.chudo.scanner.ui.theme.isDarkTheme
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Знімки й запис екрана заборонені (рішення власника 01.12).
+        ScreenProtection.apply(window)
         enableEdgeToEdge()
         setContent {
             // Тема из профиля может не совпадать с системной — значки статус-бара под неё.
