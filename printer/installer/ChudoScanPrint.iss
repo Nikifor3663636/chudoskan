@@ -16,6 +16,17 @@ AppId={{6B0E7C1E-5D3A-4F7B-9C2E-1A8F0D4C2B51}
 AppName=ЧудоСкан Друк
 AppVersion={#AppVersion}
 AppPublisher=ЧудоСкан
+AppComments=Друк етикеток із телефонів ЧудоСкан на Godex магазину
+VersionInfoDescription=Установник «ЧудоСкан Друк»
+VersionInfoProductName=ЧудоСкан Друк
+; Логотип: значок установника, ліва панель і шапка (1× і 2× для екранів зі збільшенням).
+; Картинки генерує printer/tools/IconGen.
+SetupIconFile=..\ChudoScan.Print\Assets\ChudoScanPrint.ico
+WizardImageFile=..\ChudoScan.Print\Assets\wizard-large.bmp,..\ChudoScan.Print\Assets\wizard-large-2x.bmp
+WizardSmallImageFile=..\ChudoScan.Print\Assets\wizard-small.bmp,..\ChudoScan.Print\Assets\wizard-small-2x.bmp
+; Перед встановленням — що це за програма, що зробить установник і як підключити до магазину.
+InfoBeforeFile=info-uk.txt
+DisableWelcomePage=no
 DefaultDirName={localappdata}\Programs\ChudoScan Print
 DefaultGroupName=ЧудоСкан Друк
 DisableProgramGroupPage=yes
@@ -43,8 +54,8 @@ Source: "{#SourceDir}\ChudoScanPrint.exe"; DestDir: "{app}"; Flags: ignoreversio
 Source: "{#SourceDir}\appsettings.json"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{userprograms}\ЧудоСкан Друк"; Filename: "{app}\ChudoScanPrint.exe"
-Name: "{userdesktop}\ЧудоСкан Друк"; Filename: "{app}\ChudoScanPrint.exe"
+Name: "{userprograms}\ЧудоСкан Друк"; Filename: "{app}\ChudoScanPrint.exe"; Comment: "Друк етикеток із телефонів на Godex"
+Name: "{userdesktop}\ЧудоСкан Друк"; Filename: "{app}\ChudoScanPrint.exe"; Comment: "Друк етикеток із телефонів на Godex"
 
 [Registry]
 ; Автозапуск для поточного користувача — у трей.

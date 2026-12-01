@@ -38,6 +38,8 @@ public sealed class MainForm : Form
     {
         _agent = agent;
         Text = "ЧудоСкан Друк";
+        // Логотип програми (ApplicationIcon) — у заголовку вікна й на панелі задач; значок у треї показує стан.
+        Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         ClientSize = new Size(544, 520);
         MinimumSize = new Size(460, 480);
         StartPosition = FormStartPosition.CenterScreen;

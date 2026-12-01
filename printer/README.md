@@ -36,8 +36,9 @@ Windows 10 або 11. Права адміністратора не потріб�
 ```
 ChudoScan.Print.Core/    net8.0: Godex з WMI, код підключення, черга, загальний стан, тестова етикетка
 ChudoScan.Print.Tests/   xUnit
-ChudoScan.Print/         net8.0-windows, WinForms: вхід Firebase (анонімно), FirestoreGateway (REST), друк RAW
-installer/               Inno Setup: без прав адміністратора, автозапуск HKCU\…\Run
+ChudoScan.Print/         net8.0-windows, WinForms: вхід Supabase Auth (старий анонімний Firebase переноситься сам), друк RAW
+installer/               Inno Setup: без прав адміністратора, автозапуск HKCU\…\Run, опис для користувача (info-uk.txt)
+tools/IconGen/           логотип → ChudoScan.Print/Assets: dotnet run --project printer/tools/IconGen -- printer/ChudoScan.Print/Assets
 ```
 
 ```bash
