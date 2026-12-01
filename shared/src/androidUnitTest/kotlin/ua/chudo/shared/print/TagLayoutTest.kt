@@ -49,6 +49,33 @@ class TagLayoutTest {
         assertEquals(20, c.frames)
     }
 
+    @Test fun label40x24BarcodeIsCentered() {
+        for ((dpi, s) in listOf(TagLayout.DESIGN_DPI to 1f, TagLayout.SHEET_DPI to TagLayout.SHEET_DPI / TagLayout.DESIGN_DPI)) {
+            val m = TagLayout.moduleFor(dpi)
+            val w = 320f * s
+            val barsX = TagLayout.labelBarsX(w, m, s)
+            val left = barsX - 13f * s
+            val right = barsX + Ean13.MODULES * m
+            assertTrue("dpi $dpi: поля ${left} і ${w - right}", kotlin.math.abs(left - (w - right)) <= 1.5f)
+        }
+    }
+
+    @Test fun verticalBarcodeCenteredOnTagHeight() {
+        assertEquals(54, TagLayout.centeredTop(304f, 196))
+        assertEquals(302, TagLayout.centeredTop(840f, 236))
+        assertEquals(282, TagLayout.centeredTop(800f, 236))
+    }
+
+    @Test fun label40x24TitleThenArticle() {
+        val item = LabelItem(article = "40812", name = "Конструктор LEGO Seasons and Occasions Прикраси зі сніговиком (40812)")
+        val lines = TagLayout.labelLines(item) { it.length <= 40 }
+        assertEquals(3, lines.size)
+        assertEquals("арт.40812", lines.last())
+        val c = RecordingCanvas()
+        TagLayout.draw(c, item.copy(barcode = "5702017831008", price = 503.0), LabelFormat.Label40x24, TagLayout.DESIGN_DPI)
+        assertTrue("арт.40812" in c.texts && "грн" in c.texts)
+    }
+
     @Test fun nameWrapsToThreeLinesWithEllipsis() {
         val lines = TagLayout.wrap("один два три чотири пять шість сім", 3) { it.length <= 9 }
         assertEquals(3, lines.size)

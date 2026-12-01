@@ -103,19 +103,34 @@ object TagLayout {
         fun i(px: Float) = (px * s).roundToInt()
     }
 
+    /**
+     * Ліва межа штрихів етикетки 40×24: символ разом з першою цифрою (~13 px макету ліворуч від штрихів) — по центру.
+     */
+    internal fun labelBarsX(w: Float, module: Int, s: Float): Int = ((w - Ean13.MODULES * module + 13f * s) / 2).roundToInt()
+
+    /** Верх рамки вертикального штрихкоду довжиною [len] — по центру висоти цінника [h]. */
+    internal fun centeredTop(h: Float, len: Int): Int = ((h - len) / 2).roundToInt()
+
+    /** Середина етикетки 40×24: назва до 2 рядків (без артикула — до 3), під нею «арт.…»; усе по центру. */
+    internal fun labelLines(item: LabelItem, fits: (String) -> Boolean): List<String> {
+        val art = item.article.trim().takeIf { it.isNotEmpty() }?.let { "арт.$it" }
+        val title = item.title().trim()
+        val titleLines = if (title.isEmpty()) emptyList() else wrap(title, if (art == null) 3 else 2, fits)
+        return titleLines + listOfNotNull(art)
+    }
+
     private fun label40x24(c: TagCanvas, item: LabelItem, k: Scale) {
         val w = k.d(320f)
-        Ean13.normalize(item.barcode)?.let { code -> labelEan(c, code, k, barsX = k.i(44f), top = k.i(14f), barH = k.i(62f)) }
+        Ean13.normalize(item.barcode)?.let { code -> labelEan(c, code, k, barsX = labelBarsX(w, k.module, k.s), top = k.i(14f), barH = k.i(62f)) }
         val small = k.d(11.5f)
         val line = k.d(16f)
-        val midTop = k.d(103f)
-        val leftX = k.d(8f)
-        val leftW = k.d(88f)
-        listOf(item.brand.trim(), item.article.trim().takeIf { it.isNotEmpty() }?.let { "арт.$it" }.orEmpty())
-            .filter { it.isNotEmpty() }
-            .forEachIndexed { i, s -> c.text(fit(c, s, TagFont.GOLOS_500, small, leftW), leftX, baseline(c, TagFont.GOLOS_500, small, midTop + i * line, line), TagFont.GOLOS_500, small) }
-        val rightX = k.d(103f)
-        block(c, item.title(), TagFont.GOLOS_500, small, rightX, midTop, w - k.d(8f) - rightX, line, 3)
+        val maxW = w - k.d(16f)
+        val lines = labelLines(item) { c.measure(it, TagFont.GOLOS_500, small) <= maxW }
+        val top = k.d(103f) + (3 - lines.size) * line / 2
+        lines.forEachIndexed { i, raw ->
+            val s = fit(c, raw, TagFont.GOLOS_500, small, maxW)
+            centered(c, s, w / 2, baseline(c, TagFont.GOLOS_500, small, top + i * line, line), TagFont.GOLOS_500, small)
+        }
         val v = item.price ?: return
         val s = PriceFormat.label(v)
         val ps = k.d(26f)
@@ -158,7 +173,7 @@ object TagLayout {
         )
         val bw = if (promo) 56f else 58f
         val barX = (w - b - k.d(14f + bw)).roundToInt()
-        val barcodeLeft = ean13Box(c, item.barcode, k, barX, (b + k.d(14f)).roundToInt(), k.i(bw), k.i(196f), vertical = true)
+        val barcodeLeft = ean13Box(c, item.barcode, k, barX, centeredTop(h, k.i(196f)), k.i(bw), k.i(196f), vertical = true)
         footer(c, item, k, w, h, b, left = 16f, right = 14f, bottom = 9f, leftSize = 12f, rightSize = 11f)
         val priceLeft = b + k.d(if (promo) 28f else 14f)
         val priceBottom = h - b - k.d(30f)
@@ -179,7 +194,7 @@ object TagLayout {
         c.dashedFrame(w, h, k.d(2f), k.d(6f))
         val nameSize = k.d(44f)
         block(c, item.title(), TagFont.GOLOS_500, nameSize, b + k.d(40f), b + k.d(28f), w - k.d(1184f - 1010f), nameSize * 1.25f, 3)
-        ean13Box(c, item.barcode, k, (w - b - k.d(40f + 72f)).roundToInt(), (b + k.d(250f * vy)).roundToInt(), k.i(72f), k.i(236f), vertical = true)
+        ean13Box(c, item.barcode, k, (w - b - k.d(40f + 72f)).roundToInt(), centeredTop(h, k.i(236f)), k.i(72f), k.i(236f), vertical = true)
         footer(c, item, k, w, h, b, left = 44f, right = 40f, bottom = 26f, leftSize = 24f, rightSize = 22f)
         if (promo) oldPrice(c, item, b + k.d(40f), b + k.d(270f * vy), TagFont.MONT_700, k.d(132f), -3f / 132f, k.d(-14f), k.d(30f), k.d(62f), k.d(6f), -11f)
         price(
