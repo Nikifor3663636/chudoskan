@@ -127,6 +127,11 @@ fun ProductScreen(urlKey: String, barcode: String?, nav: Navigator, scanned: Str
     val p = product
     val url = Core.productUrl(p?.urlKey ?: urlKey, p?.urlSuffix ?: ".html")
     val seesNetwork = employee != null && NetworkAvailability.seesNetwork(employee)
+    // Гортання сусідніх товарів того списку, з якого відкрили картку (свайп, як на Android).
+    val browseAt = remember(urlKey, barcode, scanned) { if (embedded) -1 else ProductBrowse.indexOf(urlKey, listOf(barcode, scanned)) }
+    fun go(offset: Int): (() -> Unit)? = ProductBrowse.neighbor(browseAt, offset)?.let { ref -> { scope.launch { nav.openNeighbor(graph, ref) } } }
+    val previous = go(-1)
+    val next = go(1)
     Box(Modifier.fillMaxSize().background(m.bg)) {
         Column(if (embedded) Modifier.fillMaxSize() else Modifier.fillMaxSize().safeDrawingPadding()) {
             // Верхня панель: «Назад», праворуч «Поділитися посиланням» і «Сканувати».
@@ -142,7 +147,7 @@ fun ProductScreen(urlKey: String, barcode: String?, nav: Navigator, scanned: Str
                         ErrorState(error!!, url) { attempt++ }
                     }
                     p == null -> ProductSkeleton()
-                    else -> LazyColumn(Modifier.fillMaxSize().background(m.bg), contentPadding = PaddingValues(bottom = 4.dp)) {
+                    else -> LazyColumn(Modifier.fillMaxSize().background(m.bg).swipeProducts(previous, next), contentPadding = PaddingValues(bottom = 4.dp)) {
                         item { OfflineBanner() }
                         savedAt?.let { at ->
                             item { Text("Збережена картка від ${formatDateTime(at)} — ціна й наявність на сайті могли змінитися.", Modifier.padding(16.dp), fontSize = 13.sp, color = m.textSecondary) }

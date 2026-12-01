@@ -678,7 +678,7 @@ private fun ManyList(r: LookupResult.Many, own: Map<String, Double>, nav: Naviga
                 if (r.items.isEmpty()) item { SearchEmptyState(Res.drawable.ic_redesign_package_search, message = "Нічого не знайшли") }
                 items(r.items, key = { it.id }) { item ->
                     ManyRow(item, split && item.urlKey == (selected ?: r.items.firstOrNull()?.urlKey), own) {
-                        if (split) selected = item.urlKey else nav.go(Screen.Product(item.urlKey, barcode))
+                        if (split) selected = item.urlKey else { ProductBrowse.ofKeys(r.items.map { it.urlKey }); nav.go(Screen.Product(item.urlKey, barcode)) }
                     }
                 }
             }

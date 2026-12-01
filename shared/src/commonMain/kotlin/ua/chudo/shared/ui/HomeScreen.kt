@@ -181,7 +181,7 @@ fun HomeScreen(nav: Navigator) {
                 }
                 HorizontalDivider(color = m.line)
                 history.take(3).forEach { h ->
-                    RecentProductRow(h, compact = true) { nav.go(Screen.Product(h.urlKey, null)) }
+                    RecentProductRow(h, compact = true) { ProductBrowse.ofKeys(history.take(3).map { it.urlKey }); nav.go(Screen.Product(h.urlKey, null)) }
                     HorizontalDivider(color = m.line)
                 }
             }
@@ -308,7 +308,7 @@ fun RecentScreen(nav: Navigator) {
         } else LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
             item { HorizontalDivider(color = m.line) }
             items(history, key = { it.urlKey }) { h ->
-                RecentProductRow(h) { nav.go(Screen.Product(h.urlKey, null)) }
+                RecentProductRow(h) { ProductBrowse.ofKeys(history.map { it.urlKey }); nav.go(Screen.Product(h.urlKey, null)) }
                 HorizontalDivider(color = m.line)
             }
         }
