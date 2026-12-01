@@ -27,3 +27,11 @@ class GoodsCountTest {
         org.junit.Assert.assertEquals("12 товарів", ua.chudo.shared.ui.goodsCount(12))
     }
 }
+
+class OwnStockTextTest {
+    @Test fun simpleAvailability() {
+        assertEquals("Є в наявності", ua.chudo.shared.ui.ownStockText(ua.chudo.shared.data.StockLevel.OK))
+        assertEquals("Є в наявності", ua.chudo.shared.ui.ownStockText(ua.chudo.shared.data.StockLevel.LOW))
+        assertEquals("Немає в наявності", ua.chudo.shared.ui.ownStockText(ua.chudo.shared.data.StockLevel.NONE))
+    }
+}

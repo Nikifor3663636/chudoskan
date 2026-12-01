@@ -552,7 +552,10 @@ internal fun ProductActions(onPrint: () -> Unit, onCart: () -> Unit) {
 }
 
 /** Колір залишку: є — зелений, 1–2 — бурштиновий, 0 — сірий. */
-private enum class StockLevel { NONE, LOW, OK }
+internal enum class StockLevel { NONE, LOW, OK }
+
+/** Підпис у картці «У вашому магазині»: просто «Є в наявності» або «Немає в наявності». */
+internal fun ownStockText(level: StockLevel): String = if (level == StockLevel.NONE) "Немає в наявності" else "Є в наявності"
 
 private fun stockLevel(quantity: Double) = when {
     quantity <= 0 -> StockLevel.NONE
@@ -582,11 +585,7 @@ private fun OwnStock(quantity: Double) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("У вашому магазині", fontSize = 13.sp, color = m.textTertiary)
             Text(
-                when (level) {
-                    StockLevel.NONE -> "Немає — запропонуйте інший магазин"
-                    StockLevel.LOW -> "Мало — перевірте на полиці"
-                    StockLevel.OK -> "Є на складі магазину"
-                },
+                ownStockText(level),
                 style = androidx.compose.material3.MaterialTheme.typography.titleMedium, color = m.text,
             )
         }
