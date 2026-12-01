@@ -192,10 +192,15 @@ pub fn device_gate(
     account: &str,
     device_id: Option<&str>,
 ) -> Result<Option<String>, GatewayError> {
-    match db.query_one("select app.android_device_gate($1,$2)", &[&account, &device_id]) {
+    match db.query_one(
+        "select app.android_device_gate($1,$2)",
+        &[&account, &device_id],
+    ) {
         Ok(row) => Ok(row.get(0)),
         // Шлюз розгорнули раніше за міграцію 20261130110000: правила ще немає — пускаємо як раніше.
-        Err(error) if error.code() == Some(&postgres::error::SqlState::UNDEFINED_FUNCTION) => Ok(None),
+        Err(error) if error.code() == Some(&postgres::error::SqlState::UNDEFINED_FUNCTION) => {
+            Ok(None)
+        }
         Err(error) => Err(error.into()),
     }
 }
