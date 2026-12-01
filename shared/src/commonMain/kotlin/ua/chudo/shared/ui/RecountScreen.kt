@@ -19,7 +19,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -96,7 +95,7 @@ fun RecountScreen(nav: Navigator) {
             return@Column
         }
         if (counts) Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-            FilterChip(selected = onlyMismatch, onClick = { onlyMismatch = !onlyMismatch }, label = { Text("Лише розбіжності") })
+            AppFilterChip(selected = onlyMismatch, onClick = { onlyMismatch = !onlyMismatch }, label = { Text("Лише розбіжності") })
         }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 16.dp)) {
             items(shown, key = { it.barcode }) { l ->
