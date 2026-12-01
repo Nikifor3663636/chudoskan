@@ -638,12 +638,6 @@ fun StockScreen(
                         item {
                             Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) {
                                 Text(store.name.ifBlank { "ЧО $code" }, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = m.text, maxLines = 2)
-                                storeItems?.takeIf { it.isNotEmpty() }?.let { list ->
-                                    Text(
-                                        "Товарів: ${list.size}" + if (list.size >= 100) " — найбільші залишки" else "",
-                                        fontSize = 13.sp, color = m.textTertiary,
-                                    )
-                                }
                             }
                             HorizontalDivider(color = m.line)
                         }

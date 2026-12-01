@@ -8,7 +8,6 @@ import ua.chudo.shared.data.StockSearch
 import ua.chudo.shared.data.StoreDoc
 import ua.chudo.shared.data.groupThousands
 import ua.chudo.shared.ui.stockBannerDetails
-import ua.chudo.shared.ui.storeCountLine
 
 class StockOverviewTest {
     @Test fun updatedTitleLikeAndroid() {
@@ -25,11 +24,6 @@ class StockOverviewTest {
             stockBannerDetails(StockInfo("2026-11-27T11:51:00+00:00", "Вакаренко Микита", 21944, 46), 0),
         )
         assertEquals("3 магазинів", stockBannerDetails(null, 3))
-    }
-
-    @Test fun storeCount() {
-        assertEquals("Товарів: 100 — найбільші залишки", storeCountLine(100))
-        assertEquals("Товарів: 12", storeCountLine(12))
     }
 
     @Test fun storesOwnThenOwnCityThenByCity() {
