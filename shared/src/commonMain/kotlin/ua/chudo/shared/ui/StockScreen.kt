@@ -89,9 +89,6 @@ import ua.chudo.shared.res.ic_redesign_x
 
 // «Залишки» — 1:1 з Android 3.3.28 (ui/stock/StockScreen.kt, StockOverview.kt).
 
-/** Скільки товарів магазину показуємо — найбільші залишки, як на Android. */
-const val STORE_TOP = 100
-
 /** Друга лінія плашки: «21 944 товарів · 46 магазинів · завантажив(ла) …». */
 fun stockBannerDetails(info: StockInfo?, stores: Int): String = listOfNotNull(
     info?.items?.takeIf { it > 0 }?.let { "${groupThousands(it)} товарів" },
@@ -138,12 +135,16 @@ fun StockScreen(employee: Employee, nav: Navigator) {
     var picked by rememberSaveable { mutableStateOf<String?>(null) }
     val code = picked?.takeIf { p -> order.any { it.first == p } } ?: ownCode
     val own = code == null || code == ownCode
-    // Чужий магазин — запитом до бази (лише онлайн); свій — зі знімка.
-    val other by produceState<List<StoreLine>?>(null, code, own, online) {
-        value = null
-        if (!own && code != null && online) value = optional { graph.stock.storeItems(code, STORE_TOP) }?.map { StoreLine.of(it) }.orEmpty()
+    // Усі товари магазину — з бази сторінками (онлайн); свій, поки вантажиться або без мережі, — зі знімка на пристрої.
+    var loaded by androidx.compose.runtime.remember(code) { mutableStateOf(0) }
+    val fresh by produceState<StoreList>(StoreList.Loading, code, online) {
+        value = StoreList.Loading
+        loaded = 0
+        if (code == null || !online || !graph.stock.available) return@produceState
+        value = optional { graph.stock.allStoreLines(code) { loaded = it } }?.let { StoreList.Ready(it) } ?: StoreList.Failed
     }
-    val lines: List<StoreLine>? = if (own) snapshot?.let { s -> StockRows.own(s.rows).take(STORE_TOP) } else other
+    val ownSnapshot = if (own) snapshot?.let { s -> StockRows.own(s.rows) } else null
+    val lines: List<StoreLine>? = (fresh as? StoreList.Ready)?.lines ?: ownSnapshot
 
     fun search() {
         val q = query.trim()
@@ -211,10 +212,19 @@ fun StockScreen(employee: Employee, nav: Navigator) {
                     }
                     when {
                         lines == null -> item {
-                            if (own && !online) StockListMessage(offlineNote(null)) else StockListMessage("", loading = true)
+                            when {
+                                own && !online -> StockListMessage(offlineNote(null))
+                                !online -> StockListMessage("Без інтернету видно лише свій магазин.")
+                                fresh == StoreList.Failed -> StockListMessage("Не вдалося завантажити товари магазину. Перевірте інтернет і відкрийте вкладку ще раз.")
+                                else -> StockListMessage(storeLoadingText(loaded), loading = true)
+                            }
                         }
                         lines.isEmpty() -> item { StockListMessage("У цьому магазині товарів із залишком немає.") }
-                        else -> items(lines, key = { "store-$code-${it.barcode}" }) { line -> StoreItemRow(line, online) { open(line.barcode, lines.map { it.barcode }) } }
+                        else -> {
+                            if (fresh == StoreList.Loading && online) item { StockListMessage(storeLoadingText(loaded), loading = true) }
+                            val codes = lines.map { it.barcode }
+                            items(lines, key = { "store-$code-${it.barcode}" }) { line -> StoreItemRow(line, online) { open(line.barcode, codes) } }
+                        }
                     }
                 }
             }
@@ -268,6 +278,17 @@ fun StockScreen(employee: Employee, nav: Navigator) {
         }
     }
 }
+
+/** Список товарів магазину з бази. */
+private sealed interface StoreList {
+    data object Loading : StoreList
+    data object Failed : StoreList
+    data class Ready(val lines: List<StoreLine>) : StoreList
+}
+
+/** «Завантажуємо товари магазину… 3 000». */
+fun storeLoadingText(loaded: Int): String =
+    "Завантажуємо товари магазину…" + if (loaded > 0) " ${groupThousands(loaded)}" else ""
 
 /** «Код BOC022446 · Арт. 39217 · 4823077601234». */
 private fun netIds(code: String, article: String, barcode: String) =
@@ -356,11 +377,11 @@ private fun StoreItemRow(line: StoreLine, online: Boolean, onClick: () -> Unit) 
         if (online) value = graph.images.image(line.barcode, line.article, line.name)
     }
     Row(
-        Modifier.fillMaxWidth().background(m.card).clickable(onClick = onClick).heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().background(m.card).clickable(onClick = onClick).heightIn(min = 76.dp).padding(horizontal = 16.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         val shape = RoundedCornerShape(12.dp)
-        Box(Modifier.size(48.dp).clip(shape).background(m.surface).border(1.dp, m.line, shape), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(56.dp).clip(shape).background(m.surface).border(1.dp, m.line, shape), contentAlignment = Alignment.Center) {
             if (image != null) AsyncImage(image, null, Modifier.fillMaxSize().background(Color.White), contentScale = ContentScale.Fit)
             else Icon(painterResource(Res.drawable.ic_redesign_package), null, Modifier.size(22.dp), tint = m.textTertiary)
         }
@@ -380,9 +401,9 @@ private fun StoreItemRow(line: StoreLine, online: Boolean, onClick: () -> Unit) 
 private fun StockListMessage(text: String, loading: Boolean = false) {
     val m = Mine.colors
     Column(Modifier.fillMaxWidth().background(m.card)) {
-        Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.CenterStart) {
+        Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             if (loading) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = m.accent)
-            else Text(text, fontSize = 14.sp, color = m.textSecondary)
+            if (text.isNotEmpty()) Text(text, fontSize = 14.sp, color = m.textSecondary)
         }
         HorizontalDivider(color = m.line)
     }

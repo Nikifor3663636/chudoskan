@@ -95,6 +95,15 @@ class NetworkStock(private val auth: AuthRepository) {
             .map { StoreItem(it.barcode, it.item(), it.q[code] ?: 0.0) }
 
     /**
+     * Усі товари з кількістю > 0 у магазині «ЧО NN» (rpc stock_offline_page сторінками по 1000),
+     * найбільші залишки першими. [onProgress] — скільки товарів уже завантажено.
+     */
+    suspend fun allStoreLines(code: String, onProgress: (Int) -> Unit = {}): List<StoreLine> =
+        StockRows.allPages(OfflineStock.PAGE, { after ->
+            OfflineStock.parseStockPage(auth.supabaseRpc("stock_offline_page", OfflineStock.stockPageParams(code, after)), code)
+        }, onProgress)
+
+    /**
      * Пошук у залишках 1С: штрихкод — один запит; код 1С (BOC…) і артикул — точний збіг;
      * інакше — назва містить слова запиту (до 30 товарів).
      */

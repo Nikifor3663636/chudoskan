@@ -237,6 +237,17 @@ class NetworkStockLookup(private val db: FirebaseFirestore) {
             .mapNotNull { d -> d.toNetItem()?.let { StoreItem(d.id, it, it.q[code] ?: 0.0) } }
     }
 
+    /**
+     * Усі товари з кількістю > 0 у магазині «ЧО NN» (Supabase: stock_offline_page сторінками),
+     * найбільші залишки першими, далі за назвою. Firestore — як раніше, до 1000 найбільших.
+     */
+    suspend fun allStoreItems(code: String, onProgress: (Int) -> Unit = {}): List<StoreItem> {
+        if (!Backend.isSupabase) return sortStoreItems(storeItems(code, 1000))
+        return allStorePages(SupabaseStock.OFFLINE_PAGE, { after ->
+            SupabaseStock.offlinePage(code, after).map { StoreItem(it.barcode, it.item(), it.q[code] ?: 0.0) }
+        }, onProgress)
+    }
+
     private suspend fun availability(shopId: String, bc: String, item: NetItem) =
         NetworkAvailability.of(bc, item, ownCode(shopId), stores(), updatedAt())
 
@@ -246,4 +257,26 @@ class NetworkStockLookup(private val db: FirebaseFirestore) {
         val q = (get("q") as? Map<String, Any?>).orEmpty().mapNotNull { (k, v) -> (v as? Number)?.toDouble()?.let { k to it } }.toMap()
         return NetItem(getString("name").orEmpty(), getString("code").orEmpty(), getString("article").orEmpty(), q)
     }
+}
+
+/** Товари магазину: лише з кількістю > 0, найбільші залишки першими, далі за назвою. */
+internal fun sortStoreItems(items: List<StoreItem>): List<StoreItem> =
+    items.filter { it.qty > 0 }.distinctBy { it.barcode }
+        .sortedWith(compareByDescending<StoreItem> { it.qty }.thenBy { it.item.name.lowercase() })
+
+/**
+ * Усі сторінки товарів магазину за штрихкодом: [fetch] (після штрихкоду) повертає до [pageSize] рядків;
+ * коротша сторінка — кінець. [onProgress] — скільки вже завантажено.
+ */
+internal suspend fun allStorePages(pageSize: Int, fetch: suspend (after: String) -> List<StoreItem>, onProgress: (Int) -> Unit = {}): List<StoreItem> {
+    val rows = mutableListOf<StoreItem>()
+    var after = ""
+    while (true) {
+        val page = fetch(after)
+        rows += page
+        onProgress(rows.size)
+        if (page.size < pageSize || page.last().barcode == after) break
+        after = page.last().barcode
+    }
+    return sortStoreItems(rows)
 }

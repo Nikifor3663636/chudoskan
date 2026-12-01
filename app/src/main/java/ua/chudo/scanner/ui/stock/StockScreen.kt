@@ -184,6 +184,13 @@ class StockViewModel(
     val storeItems = _storeItems.asStateFlow()
     private val _storeLoading = MutableStateFlow(false)
     val storeLoading = _storeLoading.asStateFlow()
+    /** Скільки товарів магазину вже завантажено (для «Завантажуємо товари магазину… N»). */
+    private val _storeLoaded = MutableStateFlow(0)
+    val storeLoaded = _storeLoaded.asStateFlow()
+    /** Список магазину не завантажився (немає мережі). */
+    private val _storeFailed = MutableStateFlow(false)
+    val storeFailed = _storeFailed.asStateFlow()
+    private var storeJob: Job? = null
 
     private fun loadStores() {
         val n = net ?: return
@@ -204,11 +211,23 @@ class StockViewModel(
         _storeCode.value = code
         _storeItems.value = null
         _storeLoading.value = true
-        viewModelScope.launch {
-            _storeItems.value = try { n.storeItems(code) } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() }
+        _storeLoaded.value = 0
+        _storeFailed.value = false
+        storeJob?.cancel()
+        storeJob = viewModelScope.launch {
+            try {
+                _storeItems.value = n.allStoreItems(code) { _storeLoaded.value = it }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _storeFailed.value = true
+            }
             _storeLoading.value = false
         }
     }
+
+    /** «Спробувати ще» після помилки завантаження списку магазину. */
+    fun retryStore() { _storeCode.value?.let(::pickStore) }
 
     /** Товар зі списку магазину → картка з розподілом по мережі (одне читання stock/{штрихкод}). */
     fun openStoreItem(it: StoreItem) = launchState(rememberReturn = true) {
@@ -552,6 +571,8 @@ fun StockScreen(
     val storeCode by vm.storeCode.collectAsStateWithLifecycle()
     val storeItems by vm.storeItems.collectAsStateWithLifecycle()
     val storeLoading by vm.storeLoading.collectAsStateWithLifecycle()
+    val storeLoaded by vm.storeLoaded.collectAsStateWithLifecycle()
+    val storeFailed by vm.storeFailed.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     val keyboard = LocalSoftwareKeyboardController.current
     val ctx = LocalContext.current
@@ -645,7 +666,11 @@ fun StockScreen(
                     val list = storeItems
                     when {
                         storeCode == null -> Unit
-                        storeLoading || list == null -> item { StockListMessage("", loading = true) }
+                        storeFailed -> item {
+                            StockListMessage("Не вдалося завантажити товари магазину. Перевірте інтернет.")
+                            MineButton("Спробувати ще", vm::retryStore, Modifier.fillMaxWidth().padding(16.dp))
+                        }
+                        storeLoading || list == null -> item { StockListMessage(storeLoadingText(storeLoaded), loading = true) }
                         list.isEmpty() -> item { StockListMessage("У цьому магазині товарів із залишком немає.") }
                         else -> items(list, key = { "store-" + storeCode + "-" + it.barcode }) { row ->
                             // Фото — з сайту за артикулом / штрихкодом, лише для видимих рядків.
