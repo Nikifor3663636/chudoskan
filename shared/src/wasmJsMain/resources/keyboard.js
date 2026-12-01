@@ -96,7 +96,7 @@
     const el = natives.get(id);
     if (!el) return;
     el.style.fontSize = px + "px";
-    el.style.fontFamily = mono ? ""IBM Plex Mono", ui-monospace, Menlo, monospace" : "";
+    el.style.fontFamily = mono ? '"IBM Plex Mono", ui-monospace, Menlo, monospace' : "";
     el.style.letterSpacing = mono ? "0.06em" : "";
   };
 
