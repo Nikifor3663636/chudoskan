@@ -439,9 +439,30 @@ class DesignSnapshots {
         ChudoTheme(dark = true) {
             Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF49453D))) {
                 ua.chudo.scanner.ui.scan.ScannerChrome(
-                    hit = false, onClose = {}, onTorch = {}, onManual = {}, onSearch = {},
-                    onCartMode = {}, onPriceMode = {}, priceMode = true,
-                    status = "До цінників: Автомобіль базовий", tagUnits = 3, onOpenTags = {},
+                    hit = false, onClose = {}, onTorch = {}, onManual = {}, onSettings = {},
+                    tab = ua.chudo.scanner.ui.scan.ScanTab.PRICE, onTab = {},
+                    status = "До цінників: Автомобіль базовий",
+                    action = ua.chudo.scanner.ui.scan.ScanAction("Цінники · 3", ua.chudo.scanner.R.drawable.ic_redesign_printer, light = true) {},
+                )
+            }
+        }
+    }
+
+    /** «Перерахунок»: зум 2×, щойно порахований товар із розбіжністю з 1С. */
+    @Test fun scannerRecount() = paparazzi.snapshot {
+        ChudoTheme(dark = true) {
+            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF49453D))) {
+                ua.chudo.scanner.ui.scan.ScannerChrome(
+                    hit = false, onClose = {}, onTorch = {}, zoom = 2f, onZoom = {}, onManual = {}, onSettings = {},
+                    tab = ua.chudo.scanner.ui.scan.ScanTab.RECOUNT, onTab = {},
+                    topPill = "Пораховано 7 шт · 3 товари",
+                    extra = {
+                        ua.chudo.scanner.ui.scan.RecountCard(
+                            ua.chudo.scanner.data.RecountLine("5702017417912", "LEGO Duplo Поїзд", counted = 2, inShop = 3.0),
+                            counts = true, onCount = {},
+                        )
+                    },
+                    action = ua.chudo.scanner.ui.scan.ScanAction("Список · 3", ua.chudo.scanner.R.drawable.ic_redesign_clipboard_list, light = true) {},
                 )
             }
         }
@@ -455,9 +476,10 @@ class DesignSnapshots {
                     onClose = {},
                     onTorch = {},
                     onManual = {},
-                    onSearch = {},
-                    onCartMode = {},
-                    onPriceMode = {},
+                    onSettings = {},
+                    tab = ua.chudo.scanner.ui.scan.ScanTab.PRODUCT,
+                    onTab = {},
+                    action = ua.chudo.scanner.ui.scan.ScanAction("Пошук", ua.chudo.scanner.R.drawable.ic_redesign_search) {},
                 )
             }
         }

@@ -75,6 +75,10 @@ class RecountTest {
         assertEquals("Лего", list.first().name)
     }
 
+    @Test fun goodsPlural() {
+        assertEquals(listOf("1 товар", "3 товари", "5 товарів", "11 товарів", "21 товар"), listOf(1, 3, 5, 11, 21).map(Recount::goods))
+    }
+
     @Test fun zoomCycle() {
         assertEquals(2f, ScannerCamera.nextZoom(1f, 5f))
         assertEquals(3f, ScannerCamera.nextZoom(2f, 5f))

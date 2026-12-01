@@ -71,7 +71,7 @@ fun RecountScreen(nav: Navigator) {
             Column(Modifier.weight(1f).padding(start = 4.dp)) {
                 Text("Перерахунок", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                 if (lines.isNotEmpty()) Text(
-                    "${lines.size} товарів · ${Recount.units(lines)} шт" +
+                    "${Recount.goods(lines.size)} · ${Recount.units(lines)} шт" +
                         if (counts) " · розбіжностей ${lines.count(Recount::mismatch)}" else "",
                     fontSize = 12.sp, color = c.onSurfaceVariant,
                 )
@@ -116,7 +116,7 @@ fun RecountScreen(nav: Navigator) {
     if (confirmClear) AlertDialog(
         onDismissRequest = { confirmClear = false },
         title = { Text("Очистити перерахунок?") },
-        text = { Text("Усі ${lines.size} товарів буде прибрано.") },
+        text = { Text("${Recount.goods(lines.size)} — усе буде прибрано.") },
         confirmButton = { TextButton(onClick = { confirmClear = false; graph.recount.clear() }) { Text("Очистити") } },
         dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Скасувати") } },
     )

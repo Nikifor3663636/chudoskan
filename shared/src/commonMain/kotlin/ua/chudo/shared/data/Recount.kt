@@ -51,13 +51,20 @@ object Recount {
 
     fun units(lines: List<RecountLine>): Int = lines.sumOf { it.counted }
 
+    /** 1 товар, 2 товари, 5 товарів, 21 товар. */
+    fun goods(n: Int): String {
+        val d = n % 10; val h = n % 100
+        val w = when { d == 1 && h != 11 -> "товар"; d in 2..4 && h !in 12..14 -> "товари"; else -> "товарів" }
+        return "$n $w"
+    }
+
     /**
      * Текст, щоб надіслати адміну (месенджер, пошта). [counts] — чи можна показувати кількість 1С
      * (галочка «Показувати кількість співробітникам»); ні — лише нараховане.
      */
     fun shareText(lines: List<RecountLine>, shop: String, date: String, counts: Boolean): String = buildString {
         append("Перерахунок · ").append(shop).append(" · ").append(date).append('\n')
-        append("Товарів: ").append(lines.size).append(", одиниць: ").append(units(lines))
+        append(goods(lines.size)).append(", одиниць: ").append(units(lines))
         if (counts) append(", розбіжностей: ").append(lines.count(::mismatch))
         append("\n\n")
         lines.sortedWith(compareByDescending<RecountLine> { counts && mismatch(it) }.thenBy { it.name.ifBlank { it.barcode } })

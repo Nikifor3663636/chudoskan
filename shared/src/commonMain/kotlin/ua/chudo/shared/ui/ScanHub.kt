@@ -243,7 +243,7 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
             ScanModes(tab, ::switchTo, Modifier.padding(horizontal = 12.dp))
             if (tab == ScanTab.CART) CameraPill("У кошику ${Cart.units(lines)} шт", Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp))
             if (tab == ScanTab.RECOUNT) CameraPill(
-                "Пораховано ${ua.chudo.shared.data.Recount.units(recount)} шт · ${recount.size} товарів",
+                "Пораховано ${ua.chudo.shared.data.Recount.units(recount)} шт · ${ua.chudo.shared.data.Recount.goods(recount.size)}",
                 Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp),
             )
             if (web) Box(Modifier.weight(1f).fillMaxWidth().padding(16.dp)) {
