@@ -71,7 +71,7 @@ private data class ScanSummary(
 )
 
 /** Режими сканера — перемикаються на місці, камера не перезапускається. */
-enum class ScanTab { PRODUCT, CART, PRICE }
+enum class ScanTab(val title: String) { PRODUCT("Товар"), CART("Кошик"), PRICE("Цінник") }
 
 /** Що сказати після скану в режимі «Цінник». */
 internal fun tagScanStatus(name: String?, barcode: String, already: Boolean): String = when {
@@ -106,11 +106,14 @@ fun ProductScanScreen(
     val cartLast by app.cart.last.collectAsStateWithLifecycle()
     val cartLines by app.cart.lines.collectAsStateWithLifecycle()
     var tagStatus by remember { mutableStateOf<String?>(null) }
+    var settings by rememberSaveable { mutableStateOf(false) }
+    val recent by app.recentScans.items.collectAsStateWithLifecycle()
+    val lastCartBarcode by app.cart.lastBarcode.collectAsStateWithLifecycle()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val currentTags by androidx.compose.runtime.rememberUpdatedState(tagCodes)
     fun accept(barcode: String) {
         when (tab) {
-            ScanTab.PRODUCT -> code = barcode
+            ScanTab.PRODUCT -> { code = barcode; app.recentScans.push(barcode) }
             ScanTab.CART -> app.cart.add(barcode)
             ScanTab.PRICE -> {
                 if (barcode in currentTags) { tagStatus = tagScanStatus(barcode, barcode, already = true); return }
@@ -161,6 +164,8 @@ fun ProductScanScreen(
             )
         }
         loading = false
+        // «Останні»: назва товару для смужки під камерою.
+        summary?.title?.let { app.recentScans.push(barcode, it) }
     }
 
     val barcode = code
@@ -238,6 +243,7 @@ fun ProductScanScreen(
             }
         }
     }
+    val cartLine = lastCartBarcode?.let { b -> cartLines.firstOrNull { it.barcode == b } }
     ScannerScreen(
         onBarcode = {
             if (!manual) {
@@ -249,22 +255,35 @@ fun ProductScanScreen(
         onClose = onClose,
         continuous = tab != ScanTab.PRODUCT || options.continuous,
         status = when (tab) {
-            ScanTab.CART -> cartLast?.let { "Додано: $it" }
+            ScanTab.CART -> if (cartLine == null) cartLast?.let { "Додано: $it" } else null
             ScanTab.PRICE -> tagStatus ?: "Скануйте товари підряд — потім «Цінники»"
             ScanTab.PRODUCT -> null
         },
         result = if (tab == ScanTab.PRODUCT) result else null,
         onManual = { manual = true },
-        acceptingScans = !manual,
-        onCartMode = { switchTo(ScanTab.CART) },
-        onSearch = onOpenSearch,
-        priceMode = priceMode,
-        onPriceMode = { switchTo(if (it) ScanTab.PRICE else ScanTab.PRODUCT) },
-        cartUnits = if (tab == ScanTab.CART) ua.chudo.scanner.data.Cart.units(cartLines) else null,
-        onOpenCart = { onCart(null) },
-        tagUnits = if (tab == ScanTab.PRICE) tagCodes.size else null,
-        onOpenTags = onOpenTags,
+        acceptingScans = !manual && !settings,
+        tab = tab,
+        onTab = ::switchTo,
+        topPill = when (tab) {
+            ScanTab.CART -> "У кошику ${ua.chudo.scanner.data.Cart.units(cartLines)} шт"
+            else -> null
+        },
+        extra = when (tab) {
+            // Кошик: останній доданий із −/+ і «Скасувати» — без переходу в кошик.
+            ScanTab.CART -> cartLine?.let { l ->
+                { LastCartCard(l, onQty = { app.cart.setQty(l.barcode, it) }, onUndo = { app.cart.setQty(l.barcode, l.qty - 1) }) }
+            }
+            ScanTab.PRODUCT -> if (recent.isEmpty()) null else ({ RecentStrip(recent) { accept(it) } })
+            ScanTab.PRICE -> null
+        },
+        action = when (tab) {
+            ScanTab.CART -> ScanAction("Кошик · ${ua.chudo.scanner.data.Cart.units(cartLines)}", null, light = true) { onCart(null) }
+            ScanTab.PRICE -> ScanAction("Цінники · ${tagCodes.size}", R.drawable.ic_redesign_printer, light = true, onClick = onOpenTags)
+            ScanTab.PRODUCT -> ScanAction("Пошук", R.drawable.ic_redesign_search, onClick = onOpenSearch)
+        },
+        onSettings = { settings = true },
     )
+    if (settings) ScannerOptionsDialog(options, onChange = app.prefs::setScanner, onClose = { settings = false })
     if (manual) ManualScanInput(
         onClose = { manual = false },
         onSubmit = {

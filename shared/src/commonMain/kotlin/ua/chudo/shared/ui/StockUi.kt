@@ -235,7 +235,10 @@ fun ScanResultScreen(code: String, employee: Employee, nav: Navigator) {
     LaunchedEffect(code, employee.shopId) {
         summary = loadScanSummary(graph, employee, code) ?: run { nav.replace(Screen.Results(code)); return@LaunchedEffect }
     }
-    ScanResultContent(code, summary, employee, nav)
+    // Свайп по картці — сусідній товар зі списку «Залишків» (як на Android).
+    val previous = StockBrowse.neighbor(code, -1)?.let { c -> { nav.replace(Screen.ScanResult(c)) } }
+    val next = StockBrowse.neighbor(code, 1)?.let { c -> { nav.replace(Screen.ScanResult(c)) } }
+    androidx.compose.foundation.layout.Box(Modifier.swipeProducts(previous, next)) { ScanResultContent(code, summary, employee, nav) }
 }
 
 /**

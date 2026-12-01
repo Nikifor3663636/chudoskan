@@ -97,8 +97,19 @@ actual fun BarcodeScannerView(modifier: Modifier, onCode: (String) -> Unit, onUn
     val currentOnCode by androidx.compose.runtime.rememberUpdatedState(onCode)
     if (liveFailed == null) {
         androidx.compose.runtime.DisposableEffect(Unit) {
-            liveStart({ code -> currentOnCode(code) }, { error -> liveFailed = error.ifBlank { "Камера недоступна" } })
-            onDispose { liveStop() }
+            ScannerCamera.zoomDriver = { liveZoom(it) }
+            ScannerCamera.torchDriver = { liveTorch(it) }
+            liveStart(
+                { code -> currentOnCode(code) },
+                { error -> liveFailed = error.ifBlank { "Камера недоступна" } },
+                { json -> ScannerCamera.caps.value = parseCameraCaps(json) },
+            )
+            onDispose {
+                liveStop()
+                ScannerCamera.caps.value = CameraCaps()
+                ScannerCamera.zoomDriver = {}
+                ScannerCamera.torchDriver = {}
+            }
         }
         androidx.compose.foundation.layout.Box(
             modifier.onGloballyPositioned { c ->
@@ -129,8 +140,21 @@ actual fun BarcodeScannerView(modifier: Modifier, onCode: (String) -> Unit, onUn
     }
 }
 
-@JsFun("(onCode, onError) => globalThis.chudoScan.live.start(onCode, onError)")
-private external fun liveStart(onCode: (String) -> Unit, onError: (String) -> Unit)
+@JsFun("(onCode, onError, onCaps) => globalThis.chudoScan.live.start(onCode, onError, onCaps)")
+private external fun liveStart(onCode: (String) -> Unit, onError: (String) -> Unit, onCaps: (String) -> Unit)
+
+@JsFun("(z) => globalThis.chudoScan.live.setZoom(z)")
+private external fun liveZoom(z: Float)
+
+@JsFun("(on) => globalThis.chudoScan.live.setTorch(on)")
+private external fun liveTorch(on: Boolean)
+
+/** {"maxZoom":3,"torch":true} з браузера → [CameraCaps]; щось не так — без зуму й ліхтарика. */
+internal fun parseCameraCaps(json: String): CameraCaps = runCatching {
+    val o = kotlinx.serialization.json.Json.parseToJsonElement(json) as kotlinx.serialization.json.JsonObject
+    fun v(k: String) = (o[k] as? kotlinx.serialization.json.JsonPrimitive)?.content
+    CameraCaps(maxZoom = (v("maxZoom")?.toFloatOrNull() ?: 1f).coerceIn(1f, 10f), torch = v("torch") == "true")
+}.getOrDefault(CameraCaps())
 
 @JsFun("(x, y, w, h) => globalThis.chudoScan.live.place(x, y, w, h)")
 private external fun livePlace(x: Float, y: Float, w: Float, h: Float)
@@ -312,6 +336,9 @@ private external fun jsNativeSet(id: Int, value: String, kind: Int, enabled: Boo
 @JsFun("(id, x, y, w, h) => globalThis.chudoKeyboard.nativePlace(id, x, y, w, h)")
 private external fun jsNativePlace(id: Int, x: Float, y: Float, w: Float, h: Float)
 
+@JsFun("(id, px, mono) => globalThis.chudoKeyboard.nativeFont(id, px, mono)")
+private external fun jsNativeFont(id: Int, px: Float, mono: Boolean)
+
 @JsFun("(id) => globalThis.chudoKeyboard.nativeFocus(id)")
 private external fun jsNativeFocus(id: Int)
 
@@ -338,6 +365,8 @@ actual fun Modifier.nativeTextInput(
     onValue: (String) -> Unit,
     onFocus: (Boolean) -> Unit,
     onIme: () -> Unit,
+    fontSize: Float,
+    monospace: Boolean,
 ): Modifier = if (!nativeTextInputs) this else composed {
     val id = remember { nextNativeInput++ }
     val density = androidx.compose.ui.platform.LocalDensity.current.density
@@ -358,7 +387,10 @@ actual fun Modifier.nativeTextInput(
         androidx.compose.ui.text.input.ImeAction.Send -> "send"
         else -> ""
     }
-    androidx.compose.runtime.SideEffect { jsNativeSet(id, value, kind.ordinal, enabled, hint, textColor.css(), caretColor.css()) }
+    androidx.compose.runtime.SideEffect {
+        jsNativeSet(id, value, kind.ordinal, enabled, hint, textColor.css(), caretColor.css())
+        jsNativeFont(id, fontSize, monospace)
+    }
     this
         .onGloballyPositioned { c ->
             val r = c.boundsInWindow()

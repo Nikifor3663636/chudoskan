@@ -134,6 +134,10 @@ class CartRepository(
     private val _last = MutableStateFlow<String?>(null)
     val last: StateFlow<String?> = _last.asStateFlow()
 
+    /** Штрихкод (ключ рядка) останнього доданого — картка з −/+ і «Скасувати» на сканері. */
+    private val _lastBarcode = MutableStateFlow<String?>(null)
+    val lastBarcode: StateFlow<String?> = _lastBarcode.asStateFlow()
+
     private var shopId: String = ""
 
     /** Рядки, які шукали, коли застосунок закрили, — шукаємо знову. */
@@ -147,6 +151,7 @@ class CartRepository(
         var isNew = false
         _lines.update { cur -> Cart.add(cur, bc).also { isNew = it.second }.first }
         save()
+        _lastBarcode.value = bc
         if (isNew) resolve(bc) else describeLast(bc)
     }
 
@@ -172,7 +177,7 @@ class CartRepository(
 
     fun remove(barcode: String) = setQty(barcode, 0)
 
-    fun clear() { _lines.value = emptyList(); _last.value = null; save() }
+    fun clear() { _lines.value = emptyList(); _last.value = null; _lastBarcode.value = null; save() }
 
     fun retry(barcode: String) {
         _lines.update { cur -> cur.map { if (it.barcode == barcode) it.copy(loading = true, failed = false) else it } }

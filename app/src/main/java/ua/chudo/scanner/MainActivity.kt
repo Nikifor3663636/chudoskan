@@ -365,13 +365,18 @@ private fun AppNavHost(
                 tablet = wide,
             )
         }
-        composable(Routes.HOME) {
+        composable(Routes.HOME) { homeRoute ->
+            val homeHistory = LocalContext.current.chudoApp.prefs.history
             HomeScreen(
                 employee,
                 onScan = { nav.navigate(Routes.scan()) },
                 onLabels = { nav.navigate(Routes.LABELS) },
                 onSearch = { q -> nav.navigate(Routes.results(q)) },
-                onOpenProduct = { nav.navigate(Routes.product(it, null)) },
+                // Свайп по картці — сусідні з «Недавніх» (як після пошуку).
+                onOpenProduct = {
+                    homeRoute.savedStateHandle["productBrowse"] = ArrayList(homeHistory.value.map { h -> h.urlKey })
+                    nav.navigate(Routes.product(it, null))
+                },
                 onHistory = { nav.navigate(Routes.HISTORY) },
                 onNotifications = { nav.navigate(Routes.NOTIFICATIONS) },
                 onOrders = { nav.navigate(Routes.ORDERS) },
@@ -379,10 +384,14 @@ private fun AppNavHost(
                 onHighlights = if (Backend.isSupabase) ({ kind -> nav.navigate(Routes.highlights(kind)) }) else null,
             )
         }
-        composable(Routes.HISTORY) {
+        composable(Routes.HISTORY) { historyRoute ->
+            val history = LocalContext.current.chudoApp.prefs.history
             HistoryScreen(
                 onBack = { nav.popBackStack() },
-                onOpenProduct = { nav.navigate(Routes.product(it, null)) },
+                onOpenProduct = {
+                    historyRoute.savedStateHandle["productBrowse"] = ArrayList(history.value.map { h -> h.urlKey })
+                    nav.navigate(Routes.product(it, null))
+                },
             )
         }
         composable(Routes.CART) {

@@ -209,4 +209,6 @@ actual fun androidx.compose.ui.Modifier.nativeTextInput(
     onValue: (String) -> Unit,
     onFocus: (Boolean) -> Unit,
     onIme: () -> Unit,
+    fontSize: Float,
+    monospace: Boolean,
 ): androidx.compose.ui.Modifier = this

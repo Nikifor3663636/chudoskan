@@ -48,6 +48,8 @@ class ChudoApp : Application() {
     val updater by lazy { ua.chudo.scanner.data.AppUpdater(this, okHttp) }
     /** Кошик продавця: скан товарів покупця → сума (далі — оплата через ПРРО). */
     val cart by lazy { ua.chudo.scanner.data.CartRepository(this, repository, networkLookup) }
+    /** Смужка «Останні» на сканері. */
+    val recentScans by lazy { ua.chudo.scanner.data.RecentScansRepository(this) }
 }
 
 val Context.chudoApp: ChudoApp get() = applicationContext as ChudoApp

@@ -31,7 +31,10 @@ globalThis.chudoScan = {
 globalThis.chudoScan.live = {
   reader: null,
   video: null,
-  start(onCode, onError) {
+  track: null,
+  caps: { maxZoom: 1, minZoom: 1, torch: false },
+  // onCaps(json) — що вміє камера (зум, ліхтарик): кнопки показуються лише там, де браузер це дозволяє.
+  start(onCode, onError, onCaps) {
     this.stop();
     const v = document.createElement("video");
     v.setAttribute("playsinline", "");
@@ -42,11 +45,19 @@ globalThis.chudoScan.live = {
     // відео кладемо поруч із body, у <html>.
     document.documentElement.appendChild(v);
     this.video = v;
+    v.addEventListener("playing", () => {
+      const s = v.srcObject;
+      this.track = s && s.getVideoTracks ? s.getVideoTracks()[0] || null : null;
+      let c = {};
+      try { c = (this.track && this.track.getCapabilities && this.track.getCapabilities()) || {}; } catch (e) {}
+      this.caps = { maxZoom: c.zoom && c.zoom.max ? c.zoom.max : 1, minZoom: c.zoom && c.zoom.min ? c.zoom.min : 1, torch: !!c.torch };
+      if (onCaps) onCaps(JSON.stringify(this.caps));
+    });
     const F = ZXing.BarcodeFormat;
     const hints = new Map([[ZXing.DecodeHintType.POSSIBLE_FORMATS, [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.CODE_128]]]);
     this.reader = new ZXing.BrowserMultiFormatReader(hints, 150);
     this.reader
-      .decodeFromConstraints({ video: { facingMode: "environment" } }, v, (result) => {
+      .decodeFromConstraints({ video: { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 720 } } }, v, (result) => {
         if (result) onCode(result.getText());
       })
       .catch((e) => onError(String((e && e.message) || e || "Камера недоступна")));
@@ -62,7 +73,18 @@ globalThis.chudoScan.live = {
     y += r.top;
     Object.assign(v.style, { left: x + "px", top: y + "px", width: w + "px", height: h + "px", display: show ? "block" : "none" });
   },
+  setZoom(z) {
+    if (!this.track) return;
+    const c = this.caps;
+    const zoom = Math.max(c.minZoom || 1, Math.min(z, c.maxZoom || 1));
+    this.track.applyConstraints({ advanced: [{ zoom }] }).catch(() => {});
+  },
+  setTorch(on) {
+    if (this.track && this.caps.torch) this.track.applyConstraints({ advanced: [{ torch: !!on }] }).catch(() => {});
+  },
   stop() {
+    this.track = null;
+    this.caps = { maxZoom: 1, minZoom: 1, torch: false };
     if (this.reader) { try { this.reader.reset(); } catch (e) {} this.reader = null; }
     if (this.video) { this.video.remove(); this.video = null; }
   },

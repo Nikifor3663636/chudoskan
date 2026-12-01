@@ -181,7 +181,7 @@ fun HomeScreen(nav: Navigator) {
                 }
                 HorizontalDivider(color = m.line)
                 history.take(3).forEach { h ->
-                    RecentProductRow(h, compact = true) { nav.go(Screen.Product(h.urlKey, null)) }
+                    RecentProductRow(h, compact = true) { ProductBrowse.ofKeys(history.take(3).map { it.urlKey }); nav.go(Screen.Product(h.urlKey, null)) }
                     HorizontalDivider(color = m.line)
                 }
             }
@@ -200,6 +200,7 @@ fun HomeScreen(nav: Navigator) {
                 }
             }
         }
+        fun searchHome() { homeQuery(query)?.let { q -> nav.go(Screen.Results(q)); query = "" } }
         // Пошук — унизу, над навігацією: туди дістає великий палець однією рукою. Тап — екран пошуку.
         Box(Modifier.fillMaxWidth().background(m.bg).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp)) {
             Row(
@@ -210,13 +211,12 @@ fun HomeScreen(nav: Navigator) {
                 Spacer(Modifier.width(10.dp))
                 androidx.compose.foundation.text.BasicTextField(
                     value = query, onValueChange = { query = it }, singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = m.text),
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = typedColor(m.text)),
                     cursorBrush = androidx.compose.ui.graphics.SolidColor(m.accent),
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
-                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = {
-                        homeQuery(query)?.let { q -> nav.go(Screen.Results(q)); query = "" }
-                    }),
-                    modifier = Modifier.weight(1f).keyboardTarget(),
+                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { searchHome() }),
+                    // iPhone у браузері: справжнє HTML-поле — клавіатура з першого дотику (як на екрані входу).
+                    modifier = Modifier.weight(1f).typing(query, { query = it }, androidx.compose.ui.text.input.ImeAction.Search, ::searchHome, m.text, m.accent),
                     decorationBox = { inner ->
                         if (query.isEmpty()) Text("Штрихкод, артикул або назва", style = MaterialTheme.typography.bodyLarge, color = m.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         inner()
@@ -308,7 +308,7 @@ fun RecentScreen(nav: Navigator) {
         } else LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
             item { HorizontalDivider(color = m.line) }
             items(history, key = { it.urlKey }) { h ->
-                RecentProductRow(h) { nav.go(Screen.Product(h.urlKey, null)) }
+                RecentProductRow(h) { ProductBrowse.ofKeys(history.map { it.urlKey }); nav.go(Screen.Product(h.urlKey, null)) }
                 HorizontalDivider(color = m.line)
             }
         }

@@ -79,8 +79,8 @@ internal fun ManualScanInput(onClose: () -> Unit, onSubmit: (String) -> Unit) {
                 ) {
                     val style = CodeStyle.copy(fontSize = 26.sp, letterSpacing = 1.56.sp)
                     BasicTextField(
-                        text, { text = it }, Modifier.weight(1f).keyboardTarget().semantics { contentDescription = "Штрихкод або артикул" },
-                        singleLine = true, textStyle = style.copy(color = m.text), cursorBrush = SolidColor(m.accent),
+                        text, { text = it }, Modifier.weight(1f).typing(text, { text = it }, ImeAction.Search, { submit() }, m.text, m.accent, fontSize = 26f, monospace = true).semantics { contentDescription = "Штрихкод або артикул" },
+                        singleLine = true, textStyle = style.copy(color = typedColor(m.text)), cursorBrush = SolidColor(m.accent),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { submit() }),
                         decorationBox = { field ->

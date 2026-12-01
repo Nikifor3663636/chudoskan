@@ -511,8 +511,8 @@ private fun ResultsHeader(
         ) {
             SearchIcon(Res.drawable.ic_redesign_search, 18)
             BasicTextField(
-                query, onQuery, modifier = Modifier.weight(1f).keyboardTarget().focusRequester(focus).semantics { contentDescription = "Пошук" },
-                singleLine = true, textStyle = MaterialTheme.typography.bodyLarge.copy(color = m.text),
+                query, onQuery, modifier = Modifier.weight(1f).typing(query, onQuery, ImeAction.Search, onSubmit, m.text, m.accent).focusRequester(focus).semantics { contentDescription = "Пошук" },
+                singleLine = true, textStyle = MaterialTheme.typography.bodyLarge.copy(color = typedColor(m.text)),
                 cursorBrush = SolidColor(m.accent),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
@@ -678,7 +678,7 @@ private fun ManyList(r: LookupResult.Many, own: Map<String, Double>, nav: Naviga
                 if (r.items.isEmpty()) item { SearchEmptyState(Res.drawable.ic_redesign_package_search, message = "Нічого не знайшли") }
                 items(r.items, key = { it.id }) { item ->
                     ManyRow(item, split && item.urlKey == (selected ?: r.items.firstOrNull()?.urlKey), own) {
-                        if (split) selected = item.urlKey else nav.go(Screen.Product(item.urlKey, barcode))
+                        if (split) selected = item.urlKey else { ProductBrowse.ofKeys(r.items.map { it.urlKey }); nav.go(Screen.Product(item.urlKey, barcode)) }
                     }
                 }
             }

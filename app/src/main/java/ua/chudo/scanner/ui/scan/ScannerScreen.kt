@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -96,9 +97,20 @@ import com.google.mlkit.vision.common.InputImage
 import ua.chudo.scanner.ui.common.MessageState
 import java.util.concurrent.Executors
 
+import androidx.camera.core.FocusMeteringAction
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+
+/** Кнопка внизу сканера праворуч від «Ввести код»: «Пошук», «Кошик · N», «Цінники · N», «Список · N». */
+class ScanAction(val title: String, @DrawableRes val icon: Int?, val light: Boolean = false, val onClick: () -> Unit)
+
 /**
  * [continuous] — сканувати підряд (кошик): камера не закривається, кожен код віддаємо в [onBarcode];
  * [status] — що вже додано («LEGO · 2 шт»). Той самий код, поки він у кадрі, — один раз.
+ * [tab]/[onTab] — режими «Товар / Кошик / Цінник / Перерахунок» (без них — простий сканер для «Залишків»).
+ * [extra] — над кнопками: картка останнього в кошику чи «Останні».
  */
 @Composable
 fun ScannerScreen(
@@ -108,17 +120,13 @@ fun ScannerScreen(
     status: String? = null,
     result: (@Composable () -> Unit)? = null,
     onManual: (() -> Unit)? = null,
-    onCartMode: (() -> Unit)? = null,
-    onSearch: (() -> Unit)? = null,
-    priceMode: Boolean = false,
-    onPriceMode: ((Boolean) -> Unit)? = null,
-    cartUnits: Int? = null,
     acceptingScans: Boolean = true,
-    /** «Цінник»: скільки товарів набрано для друку; кнопка «Цінники · N» → [onOpenTags]. */
-    tagUnits: Int? = null,
-    onOpenTags: (() -> Unit)? = null,
-    /** «Кошик · N» — відкрити кошик (без — закрити сканер, як раніше). */
-    onOpenCart: (() -> Unit)? = null,
+    tab: ScanTab? = null,
+    onTab: ((ScanTab) -> Unit)? = null,
+    topPill: String? = null,
+    extra: (@Composable () -> Unit)? = null,
+    action: ScanAction? = null,
+    onSettings: (() -> Unit)? = null,
 ) {
     val ctx = LocalContext.current
     var granted by remember {
@@ -134,7 +142,7 @@ fun ScannerScreen(
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (granted) {
             CameraSystemBars()
-            CameraScreen(onBarcode, onClose, continuous, status, result, onManual, onCartMode, onSearch, priceMode, onPriceMode, cartUnits, acceptingScans, tagUnits, onOpenTags, onOpenCart)
+            CameraScreen(onBarcode, onClose, continuous, status, result, onManual, acceptingScans, tab, onTab, topPill, extra, action, onSettings)
         } else if (askedOnce) {
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.Center) {
                 MessageState(
@@ -178,15 +186,13 @@ private fun CameraScreen(
     status: String?,
     result: (@Composable () -> Unit)?,
     onManual: (() -> Unit)?,
-    onCartMode: (() -> Unit)?,
-    onSearch: (() -> Unit)?,
-    priceMode: Boolean,
-    onPriceMode: ((Boolean) -> Unit)?,
-    cartUnits: Int?,
     acceptingScans: Boolean,
-    tagUnits: Int?,
-    onOpenTags: (() -> Unit)?,
-    onOpenCart: (() -> Unit)?,
+    tab: ScanTab?,
+    onTab: ((ScanTab) -> Unit)?,
+    topPill: String?,
+    extra: (@Composable () -> Unit)?,
+    action: ScanAction?,
+    onSettings: (() -> Unit)?,
 ) {
     val ctx = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -195,7 +201,7 @@ private fun CameraScreen(
     val signal = remember { ScanFeedback(ctx) }
     DisposableEffect(signal) { onDispose { signal.release() } }
     val canScan by rememberUpdatedState(acceptingScans)
-    // Режим «підряд» змінюється з перемикачем «Товар / У кошик / Цінник» — без перезапуску камери.
+    // Режим «підряд» змінюється з перемикачем режимів — без перезапуску камери.
     val scanInRow by rememberUpdatedState(continuous)
     val onSuccessfulScan by rememberUpdatedState<(String) -> Unit> {
         if (feedback.vibrate) signal.vibrate()
@@ -213,6 +219,15 @@ private fun CameraScreen(
     val hasResult = result != null
     LaunchedEffect(hasResult) {
         if (!hasResult) done = false
+    }
+    // Зум: кнопка 1× → 2× → 3× і щипок двома пальцями; найбільший — що дозволяє камера.
+    var zoom by remember { mutableStateOf(1f) }
+    var maxZoom by remember { mutableStateOf(1f) }
+    DisposableEffect(camera) {
+        val state = camera?.cameraInfo?.zoomState
+        val observer = androidx.lifecycle.Observer<androidx.camera.core.ZoomState> { maxZoom = it.maxZoomRatio; zoom = it.zoomRatio }
+        state?.observe(lifecycleOwner, observer)
+        onDispose { state?.removeObserver(observer) }
     }
 
     val scanner = remember {
@@ -284,6 +299,22 @@ private fun CameraScreen(
 
     Box(Modifier.fillMaxSize().background(Color(0xFF0D0F12))) {
         AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
+        // Дотик — фокус у цю точку; щипок — зум. Кнопки над камерою перехоплюють свої дотики самі.
+        Box(
+            Modifier.fillMaxSize()
+                .pointerInput(camera) {
+                    detectTapGestures { p ->
+                        val point = previewView.meteringPointFactory.createPoint(p.x, p.y)
+                        camera?.cameraControl?.startFocusAndMetering(FocusMeteringAction.Builder(point).build())
+                    }
+                }
+                .pointerInput(camera) {
+                    detectTransformGestures { _, _, change, _ ->
+                        val next = (zoom * change).coerceIn(1f, maxZoom)
+                        camera?.cameraControl?.setZoomRatio(next)
+                    }
+                },
+        )
         ScannerChrome(
             hit = hasResult,
             onClose = onClose,
@@ -292,20 +323,29 @@ private fun CameraScreen(
                 torch = !torch
                 camera?.cameraControl?.enableTorch(torch)
             }) else null,
+            zoom = zoom,
+            onZoom = if (maxZoom >= 2f) ({ camera?.cameraControl?.setZoomRatio(nextZoom(zoom, maxZoom)) }) else null,
+            onSettings = onSettings,
             status = status,
             result = result,
             onManual = onManual,
-            onCartMode = onCartMode,
-            onSearch = onSearch,
-            priceMode = priceMode,
-            onPriceMode = onPriceMode,
-            cartUnits = cartUnits,
-            tagUnits = tagUnits,
-            onOpenTags = onOpenTags,
-            onOpenCart = onOpenCart,
+            tab = tab,
+            onTab = onTab,
+            topPill = topPill,
+            extra = extra,
+            action = action,
         )
     }
 }
+
+/** Наступний зум для кнопки: 1× → 2× (→ 3×, якщо камера вміє) → 1×. */
+internal fun nextZoom(current: Float, max: Float): Float = when {
+    current < 1.5f && max >= 2f -> 2f
+    current < 2.5f && max >= 3f -> 3f
+    else -> 1f
+}
+
+internal fun zoomLabel(z: Float): String = "%.1f".format(java.util.Locale.US, z).removeSuffix(".0") + "×"
 
 @Composable
 internal fun ScannerChrome(
@@ -313,21 +353,21 @@ internal fun ScannerChrome(
     onClose: () -> Unit,
     torch: Boolean = false,
     onTorch: (() -> Unit)? = null,
+    zoom: Float = 1f,
+    onZoom: (() -> Unit)? = null,
+    onSettings: (() -> Unit)? = null,
     status: String? = null,
     result: (@Composable () -> Unit)? = null,
     onManual: (() -> Unit)? = null,
-    onCartMode: (() -> Unit)? = null,
-    onSearch: (() -> Unit)? = null,
-    priceMode: Boolean = false,
-    onPriceMode: ((Boolean) -> Unit)? = null,
-    cartUnits: Int? = null,
-    tagUnits: Int? = null,
-    onOpenTags: (() -> Unit)? = null,
-    onOpenCart: (() -> Unit)? = null,
+    tab: ScanTab? = null,
+    onTab: ((ScanTab) -> Unit)? = null,
+    topPill: String? = null,
+    extra: (@Composable () -> Unit)? = null,
+    action: ScanAction? = null,
 ) {
     Box(Modifier.fillMaxSize()) {
         ScanOverlay(Modifier.fillMaxSize(), hit)
-        if (!hit) {
+        if (!hit && extra == null) {
             Layout(content = {
                 Text(
                     "Наведіть на штрихкод — скан спрацює сам",
@@ -345,55 +385,43 @@ internal fun ScannerChrome(
         Column(Modifier.fillMaxWidth().statusBarsPadding()) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 CameraButton(R.drawable.ic_redesign_x, "Закрити", onClose)
-                if (onPriceMode != null && onCartMode != null) {
-                    Row(
-                        Modifier.clip(RoundedCornerShape(16.dp)).background(CameraInk.copy(alpha = 0.6f))
-                            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
-                            .selectableGroup().padding(3.dp),
-                    ) {
-                        ScanMode("Товар", !priceMode && cartUnits == null) { onPriceMode(false) }
-                        ScanMode("У кошик", cartUnits != null, onCartMode)
-                        ScanMode("Цінник", priceMode) { onPriceMode(true) }
-                    }
-                }
+                Spacer(Modifier.weight(1f))
+                if (onZoom != null) CameraTextButton(zoomLabel(zoom), "Зум ${zoomLabel(zoom)}", onZoom, active = zoom > 1.05f)
                 if (onTorch != null) CameraButton(R.drawable.ic_redesign_flashlight, "Ліхтарик", onTorch, torch)
-                else Box(Modifier.size(44.dp))
+                if (onSettings != null) CameraButton(R.drawable.ic_redesign_settings, "Налаштування сканера", onSettings)
             }
-            if (cartUnits != null) {
+            if (tab != null && onTab != null) ScanModes(tab, onTab, Modifier.padding(horizontal = 12.dp))
+            if (topPill != null) {
                 val shape = RoundedCornerShape(16.dp)
-                Row(
-                    Modifier.align(Alignment.CenterHorizontally).background(CameraInk.copy(alpha = 0.72f), shape)
+                Text(
+                    topPill,
+                    Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp).background(CameraInk.copy(alpha = 0.72f), shape)
                         .border(1.dp, Color.White.copy(alpha = 0.14f), shape).padding(horizontal = 12.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(painterResource(R.drawable.ic_redesign_shopping_cart), null, Modifier.size(16.dp), tint = Color.White)
-                    Text("У кошику $cartUnits шт", color = Color.White, fontSize = 13.sp)
-                }
+                    color = Color.White, fontSize = 13.sp,
+                )
             }
         }
 
         if (result != null) {
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) { result() }
-        } else if (onManual != null || onSearch != null || cartUnits != null || tagUnits != null) {
+        } else if (onManual != null || action != null || extra != null) {
             Column(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding()
                     .padding(start = 16.dp, end = 16.dp, bottom = 30.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+                if (extra != null) Box(Modifier.fillMaxWidth().padding(bottom = 12.dp)) { extra() }
                 if (status != null) Text(
                     status, Modifier.padding(bottom = 10.dp),
                     color = Color.White, fontSize = 14.sp, maxLines = 2, textAlign = TextAlign.Center,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (onManual != null) CameraAction("Ввести код", R.drawable.ic_redesign_keyboard, Modifier.weight(1f), onClick = onManual)
-                    if (cartUnits != null) CameraAction("Кошик · $cartUnits", null, Modifier.weight(1f), onOpenCart ?: onClose, light = true)
-                    else if (tagUnits != null && onOpenTags != null) CameraAction("Цінники · $tagUnits", R.drawable.ic_redesign_printer, Modifier.weight(1f), onOpenTags, light = true)
-                    else if (onSearch != null) CameraAction("Пошук", R.drawable.ic_redesign_search, Modifier.weight(1f), onClick = onSearch)
+                    if (action != null) CameraAction(action.title, action.icon, Modifier.weight(1f), action.onClick, light = action.light)
                 }
             }
         }
@@ -402,16 +430,29 @@ internal fun ScannerChrome(
 
 private val CameraInk = Color(0xFF14161A)
 
+/** Режими на всю ширину: чотири однакові кнопки, щоб «Перерахунок» влазив і на вузькому екрані. */
 @Composable
-private fun ScanMode(label: String, active: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(12.dp)
-    Text(
-        label,
-        Modifier.clip(shape).background(if (active) Color.White else Color.Transparent)
-            .selectable(active, role = Role.Tab, onClick = onClick).padding(horizontal = 12.dp, vertical = 6.dp),
-        color = if (active) Color(0xFF111111) else Color.White.copy(alpha = 0.75f),
-        fontSize = 13.sp, lineHeight = 19.5.sp, fontWeight = FontWeight.Medium,
-    )
+private fun ScanModes(tab: ScanTab, onTab: (ScanTab) -> Unit, modifier: Modifier) {
+    Row(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(CameraInk.copy(alpha = 0.6f))
+            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
+            .selectableGroup().padding(3.dp),
+    ) {
+        ScanTab.entries.forEach { t ->
+            val active = t == tab
+            val shape = RoundedCornerShape(12.dp)
+            Box(
+                Modifier.weight(1f).clip(shape).background(if (active) Color.White else Color.Transparent)
+                    .selectable(active, role = Role.Tab) { onTab(t) }.padding(vertical = 9.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    t.title, color = if (active) Color(0xFF111111) else Color.White.copy(alpha = 0.8f),
+                    fontSize = 13.sp, lineHeight = 19.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false,
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -425,6 +466,20 @@ private fun CameraButton(@DrawableRes icon: Int, label: String, onClick: () -> U
         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
     ) {
         Box(contentAlignment = Alignment.Center) { Icon(painterResource(icon), label, Modifier.size(20.dp)) }
+    }
+}
+
+@Composable
+private fun CameraTextButton(text: String, label: String, onClick: () -> Unit, active: Boolean) {
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.size(44.dp).semantics { contentDescription = label; selected = active },
+        shape = CircleShape,
+        color = if (active) Color.White else CameraInk.copy(alpha = 0.6f),
+        contentColor = if (active) Color(0xFF111111) else Color.White,
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+    ) {
+        Box(contentAlignment = Alignment.Center) { Text(text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
     }
 }
 

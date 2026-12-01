@@ -54,6 +54,8 @@ class AppGraph {
     val activity = ua.chudo.shared.data.ActivityLog(kv)
     /** Пакет «Друк цінників» (сканер «Цінник», залишки). */
     val tags = TagQueue()
+    /** Смужка «Останні» на сканері. */
+    val recentScans = ua.chudo.shared.data.RecentScansRepository(kv)
 }
 
 val LocalGraph = staticCompositionLocalOf<AppGraph> { error("AppGraph не задано") }

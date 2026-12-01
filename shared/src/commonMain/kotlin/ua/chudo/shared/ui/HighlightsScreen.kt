@@ -107,6 +107,7 @@ private fun NewProductsList(nav: Navigator) {
     LaunchedEffect(openProduct) {
         val row = openProduct ?: return@LaunchedEffect
         val code = row.article.ifBlank { row.barcode }
+        ProductBrowse.ofCodes(rows.map { it.article.ifBlank { it.barcode } })
         val result = try {
             graph.repo.lookup(code)
         } catch (e: CancellationException) {
@@ -115,7 +116,7 @@ private fun NewProductsList(nav: Navigator) {
             null
         }
         openProduct = null
-        if (result is LookupResult.Single) nav.go(Screen.Product(result.urlKey, row.barcode.ifBlank { null }))
+        if (result is LookupResult.Single) nav.go(Screen.Product(result.urlKey, row.barcode.ifBlank { null }, code))
         else nav.go(Screen.Results(code))
     }
 

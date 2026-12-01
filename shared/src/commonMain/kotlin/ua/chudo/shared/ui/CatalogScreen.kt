@@ -208,7 +208,7 @@ fun CatalogProductsScreen(title: String, path: String, nav: Navigator) {
             r.first.isEmpty() -> Text("У цій категорії товарів немає.", Modifier.padding(16.dp))
             else -> LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Catalog.header(r.first.size, r.second)?.let { h -> item { Text(h, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
-                items(r.first, key = { it.id }) { p -> ProductCard(p) { nav.go(Screen.Product(p.urlKey, null)) } }
+                items(r.first, key = { it.id }) { p -> ProductCard(p) { ProductBrowse.ofKeys(r.first.map { it.urlKey }); nav.go(Screen.Product(p.urlKey, null)) } }
             }
         }
     }

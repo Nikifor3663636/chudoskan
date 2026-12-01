@@ -32,6 +32,29 @@ expect val platformName: String
 @Composable
 expect fun BarcodeScannerView(modifier: Modifier, onCode: (String) -> Unit, onUnavailable: (String) -> Unit)
 
+/** Що вміє камера сканера: найбільший зум (1 — без зуму) і ліхтарик. */
+data class CameraCaps(val maxZoom: Float = 1f, val torch: Boolean = false)
+
+/**
+ * Зум і ліхтарик камери сканера. Заповнює платформа, де це можливо (браузер — якщо Safari/Chrome
+ * дає ці налаштування камери); де ні — [caps] лишається без зуму й ліхтарика, кнопок немає.
+ */
+object ScannerCamera {
+    val caps = kotlinx.coroutines.flow.MutableStateFlow(CameraCaps())
+    internal var zoomDriver: (Float) -> Unit = {}
+    internal var torchDriver: (Boolean) -> Unit = {}
+
+    fun setZoom(ratio: Float) = zoomDriver(ratio.coerceIn(1f, caps.value.maxZoom))
+    fun setTorch(on: Boolean) = torchDriver(on)
+
+    /** Наступний зум для кнопки: 1× → 2× (→ 3×, якщо камера вміє) → 1×. */
+    fun nextZoom(current: Float, max: Float = caps.value.maxZoom): Float = when {
+        current < 1.5f && max >= 2f -> 2f
+        current < 2.5f && max >= 3f -> 3f
+        else -> 1f
+    }
+}
+
 /** «28.11 о 14:30» за місцевим часом пристрою. */
 expect fun formatDateTime(epochMs: Long): String
 /** Зсув місцевого часу від UTC у хвилинах (Київ: +120 / +180). */
@@ -100,4 +123,7 @@ expect fun Modifier.nativeTextInput(
     onValue: (String) -> Unit,
     onFocus: (Boolean) -> Unit,
     onIme: () -> Unit,
+    /** Розмір тексту в справжньому полі (sp ≈ px); [monospace] — поле коду. */
+    fontSize: Float = 16f,
+    monospace: Boolean = false,
 ): Modifier

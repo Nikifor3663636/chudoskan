@@ -165,7 +165,11 @@ fun StockScreen(employee: Employee, nav: Navigator) {
             }
         }
     }
-    fun open(barcode: String) = nav.go(if (online) Screen.ScanResult(barcode) else Screen.StockItem(barcode))
+    /** [list] — штрихкоди того списку, звідки відкрили: на картці свайп до сусіднього. */
+    fun open(barcode: String, list: List<String> = emptyList()) {
+        StockBrowse.codes = list
+        nav.go(if (online) Screen.ScanResult(barcode) else Screen.StockItem(barcode))
+    }
     // Код зі сканера («Скан» на цій вкладці) — одразу шукаємо, як на Android.
     LaunchedEffect(nav.stockCode) {
         nav.stockCode?.let { code -> nav.stockCode = null; query = code; search() }
@@ -212,7 +216,7 @@ fun StockScreen(employee: Employee, nav: Navigator) {
                             if (own && !online) StockListMessage(offlineNote(null)) else StockListMessage("", loading = true)
                         }
                         lines.isEmpty() -> item { StockListMessage("У цьому магазині товарів із залишком немає.") }
-                        else -> items(lines, key = { "store-$code-${it.barcode}" }) { line -> StoreItemRow(line, online) { open(line.barcode) } }
+                        else -> items(lines, key = { "store-$code-${it.barcode}" }) { line -> StoreItemRow(line, online) { open(line.barcode, lines.map { it.barcode }) } }
                     }
                 }
             }
@@ -229,7 +233,7 @@ fun StockScreen(employee: Employee, nav: Navigator) {
                         is StockFind.Pick -> {
                             Text("Обери товар", Modifier.padding(horizontal = 4.dp), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = m.textSecondary)
                             f.items.forEach { av ->
-                                Surface(Modifier.fillMaxWidth().clickable { open(av.barcode) }, shape = Mine.cardShape, color = m.card, contentColor = m.text, border = BorderStroke(1.dp, m.line)) {
+                                Surface(Modifier.fillMaxWidth().clickable { open(av.barcode, f.items.map { it.barcode }) }, shape = Mine.cardShape, color = m.card, contentColor = m.text, border = BorderStroke(1.dp, m.line)) {
                                     Column(Modifier.padding(16.dp)) {
                                         Text(av.item.name.ifBlank { av.barcode }, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
                                         Text(netIds(av.item.code, cleanArticle(av.item.article), av.barcode), fontSize = 14.sp, color = m.textSecondary)
@@ -240,7 +244,7 @@ fun StockScreen(employee: Employee, nav: Navigator) {
                         is StockFind.Offline -> if (f.lines.isEmpty()) {
                             MessageState(Icons.Rounded.SearchOff, "Не знайшли «${query.trim()}»", "У залишках магазину на телефоні такого товару немає.")
                         } else Column {
-                            f.lines.take(StockRows.PAGE).forEach { line -> StoreItemRow(line, online = false) { open(line.barcode) } }
+                            f.lines.take(StockRows.PAGE).forEach { line -> StoreItemRow(line, online = false) { open(line.barcode, f.lines.map { it.barcode }) } }
                         }
                     }
                 }
@@ -293,11 +297,11 @@ internal fun MineSearchField(value: String, onChange: (String) -> Unit, placehol
         Spacer(Modifier.width(12.dp))
         BasicTextField(
             value = value, onValueChange = onChange, singleLine = true,
-            textStyle = TextStyle(fontSize = 17.sp, color = m.text),
+            textStyle = TextStyle(fontSize = 17.sp, color = typedColor(m.text)),
             cursorBrush = SolidColor(m.accent),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
-            modifier = Modifier.weight(1f).keyboardTarget(),
+            modifier = Modifier.weight(1f).typing(value, onChange, ImeAction.Search, onSubmit, m.text, m.accent, fontSize = 17f),
             decorationBox = { inner ->
                 if (value.isEmpty()) Text(placeholder, fontSize = 17.sp, color = m.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 inner()
