@@ -102,6 +102,18 @@ class AppPrefs(context: Context) {
         _region.value = regionByCode(code)
     }
 
+    /** Телефон (9 цифр після +380), з яким востаннє входили: підставляємо на вході й у «Забули пароль?». */
+    var lastPhone: String
+        get() = sp.getString(KEY_LAST_PHONE, "").orEmpty()
+        set(value) { if (value.length == 9) sp.edit { putString(KEY_LAST_PHONE, value) } }
+
+    /** Останній вибраний магазин ([region] — код області): підставляємо в «Забули пароль?». */
+    fun lastShop(region: String): String? = shopFor(sp.getString(KEY_LAST_SHOP, null), region)
+
+    fun rememberShop(region: String, shop: String) {
+        if (shop.isNotBlank()) sp.edit { putString(KEY_LAST_SHOP, shopEntry(region, shop)) }
+    }
+
     /** Штрихкод → url_key товара, который пользователь подтвердил вручную. */
     fun rememberedProduct(barcode: String): String? = sp.getString("$KEY_BARCODE$barcode", null)
 
@@ -148,9 +160,18 @@ class AppPrefs(context: Context) {
 
     private companion object {
         const val KEY_REGION = "region"
+        const val KEY_LAST_PHONE = "last_phone"
+        const val KEY_LAST_SHOP = "last_shop"
         const val KEY_THEME = "theme"
         const val KEY_HISTORY = "history"
         const val KEY_BARCODE = "bc:"
         const val MAX_HISTORY = 20
     }
 }
+
+/** Останній магазин зберігаємо як «код області, перенос рядка, адреса». */
+internal fun shopEntry(region: String, shop: String): String = region + "\n" + shop
+
+/** Адреса з [entry], якщо вона з тієї самої області [region]; інакше `null`. */
+internal fun shopFor(entry: String?, region: String): String? =
+    entry?.split('\n', limit = 2)?.takeIf { it.size == 2 && it[0] == region }?.get(1)?.takeIf { it.isNotBlank() }

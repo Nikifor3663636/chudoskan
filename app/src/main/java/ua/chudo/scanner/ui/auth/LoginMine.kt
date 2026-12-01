@@ -180,11 +180,15 @@ fun AuthInputBox(
 fun AuthTextInput(
     value: String,
     onChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
     enabled: Boolean = true,
     placeholder: String = "",
     keyboard: KeyboardType = KeyboardType.Text,
     isError: Boolean = false,
     @DrawableRes leading: Int? = null,
+    imeAction: ImeAction = ImeAction.Default,
+    onIme: () -> Unit = {},
+    capitalization: androidx.compose.ui.text.input.KeyboardCapitalization = androidx.compose.ui.text.input.KeyboardCapitalization.None,
 ) {
     val m = Mine.colors
     var focused by remember { mutableStateOf(false) }
@@ -194,8 +198,9 @@ fun AuthTextInput(
             value = value, onValueChange = onChange, enabled = enabled, singleLine = true,
             textStyle = TextStyle(fontSize = 16.sp, color = m.text),
             cursorBrush = SolidColor(m.info),
-            keyboardOptions = KeyboardOptions(keyboardType = keyboard),
-            modifier = Modifier.weight(1f).onFocusChanged { focused = it.isFocused },
+            keyboardOptions = KeyboardOptions(keyboardType = keyboard, imeAction = imeAction, capitalization = capitalization),
+            keyboardActions = KeyboardActions(onAny = { onIme() }),
+            modifier = modifier.weight(1f).onFocusChanged { focused = it.isFocused },
             decorationBox = { inner ->
                 if (value.isEmpty() && placeholder.isNotEmpty()) Text(placeholder, fontSize = 16.sp, color = m.textTertiary)
                 inner()
@@ -209,6 +214,7 @@ fun AuthTextInput(
 fun MinePhoneField(
     digits: String,
     enabled: Boolean,
+    modifier: Modifier = Modifier,
     isError: Boolean = false,
     imeAction: ImeAction = ImeAction.Default,
     onIme: () -> Unit = {},
@@ -231,7 +237,7 @@ fun MinePhoneField(
             visualTransformation = PhoneMask,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = imeAction),
             keyboardActions = KeyboardActions(onAny = { onIme() }),
-            modifier = Modifier.weight(1f).onFocusChanged { focused = it.isFocused },
+            modifier = modifier.weight(1f).onFocusChanged { focused = it.isFocused },
             decorationBox = { inner ->
                 if (digits.isEmpty()) Text("XX XXX XX XX", fontSize = 16.sp, color = m.textTertiary)
                 inner()
