@@ -22,8 +22,8 @@ android {
         applicationId = "com.chudoostriv.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 53
-        versionName = "3.3.32"
+        versionCode = 54
+        versionName = "3.3.33"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
 
         // Де дані: supabase (за замовчуванням) | firestore (відкат: -Pbackend=firestore або змінна BACKEND). Вхід — завжди Firebase Auth.
