@@ -5,7 +5,7 @@
 // Фото товарів — спершу кеш (не змінюються), щоб товар було видно без інтернету.
 // Запити до сайту (POST GraphQL), Supabase і входу не кешуємо — їх зберігає сам застосунок.
 
-const SHELL = "chudoskan-shell-v2";
+const SHELL = "chudoskan-shell-v3";
 const IMAGES = "chudoskan-images-v1";
 const IMAGE_LIMIT = 400;
 const PAGE_TIMEOUT_MS = 3000;
@@ -31,6 +31,9 @@ function strategy(url, mode) {
   if (mode === "navigate" || /\/$|\/index\.html$/.test(u.pathname)) return "page";
   // Webpack Kotlin/Wasm дає wasm-файлам назву з хешу вмісту; бібліотека з CDN — з версією в адресі.
   if (/\/[0-9a-f]{16,}\.wasm$/i.test(u.pathname) || /@\d+\.\d+\.\d+\//.test(u.pathname)) return "immutable";
+  // Код застосунку без хешу в назві (chudoscan.js, chudo_core.wasm…) — спершу мережа (не довше 3 с):
+  // інакше нова версія з'являлася лише з другого запуску. Без мережі — з кешу.
+  if (/\.(m?js|wasm)$/i.test(u.pathname) && !LIBRARY_HOSTS.includes(u.hostname)) return "page";
   return "swr";
 }
 
@@ -45,7 +48,8 @@ async function page(request) {
     return await withTimeout(fresh, PAGE_TIMEOUT_MS);
   } catch (e) {
     fresh.catch(() => {});
-    const cached = await cache.match(request, { ignoreSearch: true }) || await cache.match("index.html") || await cache.match("./");
+    const cached = await cache.match(request, { ignoreSearch: true })
+      || (request.mode === "navigate" ? await cache.match("index.html") || await cache.match("./") : undefined);
     if (cached) return cached;
     return fresh;
   }
