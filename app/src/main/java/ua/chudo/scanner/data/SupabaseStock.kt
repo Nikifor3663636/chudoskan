@@ -39,8 +39,8 @@ data class SbNomenclatureRow(
     /** Що шукати на сайті: артикул, інакше назва. */
     val siteQuery: String get() = cleanArticle(article).ifBlank { title }
 
-    /** «Код BOC022446 · Арт. 39217». */
-    val ids: String get() = listOfNotNull("Код $code", cleanArticle(article).ifBlank { null }?.let { "Арт. $it" }).joinToString(" · ")
+    /** «Арт. 39217»; код 1С — лише на цінниках. */
+    val ids: String get() = cleanArticle(article).ifBlank { null }?.let { "Арт. $it" }.orEmpty()
 }
 
 @Serializable

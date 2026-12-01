@@ -821,7 +821,7 @@ private val FILE_TYPES = arrayOf(
 
 /** «Код BOC022446 · Арт. 39217 · 4823077601234». */
 private fun netIds(code: String, article: String, barcode: String) =
-    listOfNotNull(code.ifBlank { null }?.let { "Код $it" }, article.ifBlank { null }?.let { "Арт. $it" }, barcode).joinToString(" · ")
+    article.ifBlank { null }?.let { "Арт. $it" } ?: ""
 
 @Composable
 private fun ProductHeader(p: ProductDetails?, item: StockItem?, net: NetAvailability? = null) {
@@ -1002,7 +1002,7 @@ private fun SiteProductLink(net: NetAvailability, knownKey: String?, vm: StockVi
             Text(
                 when (state) {
                     "…" -> "Шукаємо…"
-                    null -> listOfNotNull(article.ifBlank { null }?.let { "арт. $it" }, net.barcode).joinToString(" · ")
+                    null -> article.ifBlank { null }?.let { "арт. $it" }.orEmpty()
                     else -> state.orEmpty()
                 },
                 fontSize = 14.sp, color = if (state != null && state != "…") m.warningText else m.textSecondary,

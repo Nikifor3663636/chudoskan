@@ -116,7 +116,7 @@ internal fun OfflineItemRow(item: OfflineItem, onClick: () -> Unit) {
 }
 
 private fun ids(item: OfflineItem) =
-    listOfNotNull(item.article.ifBlank { null }?.let { "Арт. $it" }, item.code.ifBlank { null }, item.barcode).joinToString(" · ")
+    ua.chudo.shared.data.cleanArticle(item.article).ifBlank { null }?.let { "Арт. $it" }.orEmpty()
 
 /** Результати пошуку без мережі — із залишків свого магазину. */
 @Composable
@@ -160,9 +160,7 @@ internal fun StockItemScreen(barcode: String, nav: Navigator) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(item.name.ifBlank { barcode }, style = MaterialTheme.typography.titleLarge)
-                    if (item.article.isNotBlank()) Text("Артикул: ${item.article}", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (item.code.isNotBlank()) Text("Код 1С: ${item.code}", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("Штрихкод: ${item.barcode}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (ua.chudo.shared.data.cleanArticle(item.article).isNotBlank()) Text("Артикул: ${ua.chudo.shared.data.cleanArticle(item.article)}", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             item { OwnShopCard(item, snapshot) }
@@ -208,7 +206,7 @@ internal fun StockItemScreen(barcode: String, nav: Navigator) {
             // Мережа є — шукаємо товар на сайті за артикулом або штрихкодом.
             if (saved == null && online) item {
                 TextButton(onClick = { nav.go(Screen.Results(item.article.ifBlank { item.barcode })) }) {
-                    Text("Товар на сайті · " + listOfNotNull(item.article.ifBlank { null }?.let { "арт. $it" }, item.barcode).joinToString(" · "))
+                    Text("Товар на сайті" + (ua.chudo.shared.data.cleanArticle(item.article).ifBlank { null }?.let { " · арт. $it" } ?: ""))
                 }
             }
         }
