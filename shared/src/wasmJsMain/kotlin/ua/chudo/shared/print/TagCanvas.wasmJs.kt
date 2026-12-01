@@ -16,7 +16,8 @@ import org.jetbrains.skia.Typeface
 actual fun newTagCanvas(width: Int, height: Int, fonts: Map<TagFont, ByteArray>): TagCanvas? = SkiaTagCanvas(width, height, fonts)
 
 private class SkiaTagCanvas(override val width: Int, override val height: Int, fontBytes: Map<TagFont, ByteArray>) : TagCanvas {
-    private val bitmap = Bitmap().apply { allocPixels(ImageInfo.makeA8(width, height)) }
+    // Не `apply`: усередині нього width/height — поля самого Bitmap (0×0), а не розмір цінника.
+    private val bitmap = Bitmap().also { it.allocPixels(ImageInfo.makeA8(width, height)) }
     private val canvas = Canvas(bitmap)
     private val typefaces: Map<TagFont, Typeface?> = fontBytes.mapValues { (_, bytes) ->
         FontMgr.default.makeFromData(Data.makeFromBytes(bytes))
