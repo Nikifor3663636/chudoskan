@@ -30,3 +30,4 @@ jobs:
         with:
           node-version: 24
       - run: node --test supabase/functions/reset-password/password.test.ts
+      - run: node --test supabase/functions/auth-migrate/migrate.test.ts

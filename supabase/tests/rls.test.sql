@@ -1087,5 +1087,37 @@ select ok(not has_function_privilege('anon', 'public.my_stock_counts()', 'execut
 select ok(not has_function_privilege('anon', 'public.set_stock_counts_visible(boolean)', 'execute'), 'анонім не перемикає');
 reset role;
 
+-- ---------- Вхід Supabase Auth (вихід із Firebase) ----------
+create function tests.login_sb(sub text, fb_uid text default null, extra jsonb default '{}')
+returns void language plpgsql as $$
+begin
+  perform set_config('request.jwt.claims',
+    (jsonb_build_object('sub', sub, 'iss', 'https://wbboztsxzuxfocdqjyzk.supabase.co/auth/v1', 'aud', 'authenticated',
+                        'role', 'authenticated', 'email', '380501112233@tel.chudoostriv.app',
+                        'app_metadata', case when fb_uid is null then '{}'::jsonb else jsonb_build_object('fb_uid', fb_uid) end)
+     || extra)::text, true);
+  perform set_config('role', 'authenticated', true);
+end $$;
+
+select tests.login_sb('6f1c0d6e-0000-4000-8000-000000000001', 'emp22');
+select is(app.uid(), 'emp22', 'Supabase-токен перенесеного: uid = uid Firebase');
+select ok(app.firebase_identity_ok(), 'Supabase-токен приймається');
+select ok((select count(*) from users where uid = 'emp22') = 1, 'перенесений бачить свою анкету');
+select tests.login_sb('6f1c0d6e-0000-4000-8000-000000000002');
+select is(app.uid(), '6f1c0d6e-0000-4000-8000-000000000002', 'новий користувач Supabase: uid = його id');
+select tests.login_sb('6f1c0d6e-0000-4000-8000-000000000001', 'emp22', '{"is_anonymous": true}');
+select ok(not app.firebase_identity_ok(), 'анонімний вхід Supabase — ні');
+select tests.login_sb('6f1c0d6e-0000-4000-8000-000000000001', 'emp22', '{"aud": "other"}');
+select ok(not app.firebase_identity_ok(), 'чужа аудиторія — ні');
+select tests.login('emp22');
+select is(app.uid(), 'emp22', 'Firebase-токен — як раніше');
+select is((select count(*)::int from auth_migration_status()), 0, 'статус переходу — лише адміну мережі');
+select tests.login('sup');
+select is((select count(*)::int from auth_migration_status()), 1, 'адмін мережі бачить статус переходу');
+select tests.anon();
+select ok(not has_function_privilege('authenticated', 'public.auth_link_save(text, uuid, text)', 'execute'), 'зв''язки пише лише сервер');
+select ok(not has_function_privilege('authenticated', 'public.auth_user_by_email(text)', 'execute'), 'пошук за email — лише сервер');
+reset role;
+
 select * from finish();
 rollback;
