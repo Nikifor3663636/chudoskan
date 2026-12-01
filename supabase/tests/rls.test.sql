@@ -1118,6 +1118,23 @@ select tests.login('sup');
 select set_stock_counts_visible(false);
 select tests.login('emp22');
 select is(my_stock_counts(), false, 'галочку знято — знову без кількості');
+
+-- Кількість окремому співробітнику: вмикає лише адмін мережі.
+select ok(tests.no($$update users set stock_counts = true where uid = 'emp22'$$), 'сам собі кількість — ні');
+select ok(tests.no($$select set_staff_stock_counts('emp22', true)$$), 'співробітник не вмикає собі кількість');
+select tests.login('adm22');
+select ok(tests.no($$select set_staff_stock_counts('emp22', true)$$), 'адмін магазину не вмикає кількість');
+select tests.login('sup');
+select set_staff_stock_counts('emp22', true);
+select is((select count(*)::int from admin_log where action = 'staff.stockCounts'), 1, 'кількість співробітнику — у журналі дій');
+select tests.login('emp22');
+select is(my_stock_counts(), true, 'співробітник з позначкою бачить кількість');
+select tests.login('adm22');
+select is(my_stock_counts(), false, 'інші без позначки — ні');
+select tests.login('sup');
+select set_staff_stock_counts('emp22', false);
+select tests.login('emp22');
+select is(my_stock_counts(), false, 'позначку знято — знову без кількості');
 select tests.anon();
 select ok(not has_function_privilege('anon', 'public.my_stock_counts()', 'execute'), 'анонім — ні');
 select ok(not has_function_privilege('anon', 'public.set_stock_counts_visible(boolean)', 'execute'), 'анонім не перемикає');

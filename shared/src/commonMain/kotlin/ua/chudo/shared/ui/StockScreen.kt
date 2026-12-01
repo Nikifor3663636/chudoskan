@@ -92,9 +92,6 @@ import ua.chudo.shared.res.ic_redesign_x
 /** Скільки товарів магазину показуємо — найбільші залишки, як на Android. */
 const val STORE_TOP = 100
 
-/** Підпис під назвою магазину: «Товарів: 100 — найбільші залишки». */
-fun storeCountLine(size: Int): String = "Товарів: $size" + if (size >= STORE_TOP) " — найбільші залишки" else ""
-
 /** Друга лінія плашки: «21 944 товарів · 46 магазинів · завантажив(ла) …». */
 fun stockBannerDetails(info: StockInfo?, stores: Int): String = listOfNotNull(
     info?.items?.takeIf { it > 0 }?.let { "${groupThousands(it)} товарів" },
@@ -209,9 +206,7 @@ fun StockScreen(employee: Employee, nav: Navigator) {
                     item {
                         val name = order.firstOrNull { it.first == code }?.second?.name?.ifBlank { null }
                         Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) {
-                            Text(name ?: code?.let { "ЧО $it" } ?: employee.shop, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = m.text, maxLines = 2)
-                            lines?.takeIf { it.isNotEmpty() }?.let { Text(storeCountLine(it.size), fontSize = 13.sp, color = m.textTertiary) }
-                        }
+                            Text(name ?: code?.let { "ЧО $it" } ?: employee.shop, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = m.text, maxLines = 2)                        }
                         HorizontalDivider(color = m.line)
                     }
                     when {

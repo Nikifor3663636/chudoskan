@@ -912,7 +912,7 @@ async function openStaffCard(row, onChange, changedBefore = false) {
   const optional = promise => timed(promise, READ_TIMEOUT, 'картка').then(r => (r.error ? null : r.data)).catch(() => null);
   const [fresh, access, overrides, history, live, sessions, owners] = await Promise.all([
     optional(sb.from('users').select('uid,name,phone,shop,shop_id,approved,admin,blocked,super_admin,stock_admin,job_title').eq('uid', row.uid).maybeSingle()),
-    me.superAdmin ? optional(sb.from('users').select('leadership,audit_access').eq('uid', row.uid).maybeSingle()) : null,
+    me.superAdmin ? optional(sb.from('users').select('*').eq('uid', row.uid).maybeSingle()) : null,
     optional(sb.from('staff_permissions').select('perm,allowed').eq('uid', row.uid)),
     optional(sb.from('admin_log').select('at,action,by_uid,target,shop_id,details').eq('target', row.uid).order('id', { ascending: false }).limit(8)),
     me.superAdmin ? optional(sb.rpc('security_live')).then(rows => (rows ?? []).find(item => item.uid === row.uid) ?? null) : null,
@@ -1009,7 +1009,9 @@ async function openStaffCard(row, onChange, changedBefore = false) {
           <label class="switch-row"><input type="checkbox" role="switch" id="card-leadership" ${access.leadership ? 'checked' : ''} ${editable ? '' : 'disabled'}>
             <span>Керівництво<small>Бачить усю мережу, лише перегляд</small></span></label>
           <label class="switch-row"><input type="checkbox" role="switch" id="card-audit" ${access.audit_access ? 'checked' : ''} ${editable ? '' : 'disabled'}>
-            <span>Журнал дій свого магазину<small>Діє для керуючого й старшого продавця</small></span></label>`}
+            <span>Журнал дій свого магазину<small>Діє для керуючого й старшого продавця</small></span></label>${'stock_counts' in access ? `
+          <label class="switch-row"><input type="checkbox" role="switch" id="card-counts" ${access.stock_counts ? 'checked' : ''} ${editable ? '' : 'disabled'}>
+            <span>Бачить кількість у залишках<small>Скільки штук у магазинах, навіть якщо для всієї мережі кількість прихована</small></span></label>` : ''}`}
       </section>` : ''}
 
       <section class="card-section">
@@ -1091,6 +1093,14 @@ async function openStaffCard(row, onChange, changedBefore = false) {
   });
   const leadership = drawer.querySelector('#card-leadership');
   const audit = drawer.querySelector('#card-audit');
+  const counts = drawer.querySelector('#card-counts');
+  if (counts) counts.onchange = async () => {
+    counts.disabled = true;
+    try {
+      must(await timed(sb.rpc('set_staff_stock_counts', { p_uid: person.uid, p_on: counts.checked }), WRITE_TIMEOUT, 'кількість'));
+      await refresh(counts.checked ? 'Кількість показується' : 'Кількість приховано');
+    } catch (error) { counts.disabled = false; counts.checked = !counts.checked; fail(error); }
+  };
   [leadership, audit].filter(Boolean).forEach(box => {
     box.onchange = async () => {
       box.disabled = true;
