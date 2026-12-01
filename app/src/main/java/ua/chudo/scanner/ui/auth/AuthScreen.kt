@@ -1,5 +1,8 @@
 package ua.chudo.scanner.ui.auth
 
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.layout.heightIn
@@ -431,12 +434,14 @@ private enum class SignedOutPage { LOGIN, FORGOT, REGISTER }
 
 @Composable
 private fun SignedOutFlow(vm: AuthViewModel) {
+    val prefs = LocalContext.current.chudoApp.prefs
     var page by rememberSaveable { mutableStateOf(SignedOutPage.LOGIN) }
+    // Телефон з минулого входу — не треба вводити щоразу; той самий — у «Забули пароль?».
+    var digits by rememberSaveable { mutableStateOf(prefs.lastPhone) }
     val open = { p: SignedOutPage -> vm.clearError(); page = p }
     if (page != SignedOutPage.LOGIN) androidx.activity.compose.BackHandler { open(SignedOutPage.LOGIN) }
     when (page) {
         SignedOutPage.LOGIN -> {
-            var digits by rememberSaveable { mutableStateOf("") }
             var password by rememberSaveable { mutableStateOf("") }
             val busy by vm.busy.collectAsStateWithLifecycle()
             val error by vm.error.collectAsStateWithLifecycle()
@@ -444,25 +449,26 @@ private fun SignedOutFlow(vm: AuthViewModel) {
                 LoginMineForm(
                     digits, password, error, busy,
                     onDigits = { digits = it }, onPassword = { password = it },
-                    onSubmit = { vm.signIn(digits, password) },
+                    onSubmit = { prefs.lastPhone = digits; vm.signIn(digits, password) },
                     onForgot = { open(SignedOutPage.FORGOT) }, onRegister = { open(SignedOutPage.REGISTER) },
                 )
             }
         }
-        SignedOutPage.FORGOT -> ForgotPage(vm) { open(SignedOutPage.LOGIN) }
+        SignedOutPage.FORGOT -> ForgotPage(vm, digits) { open(SignedOutPage.LOGIN) }
         SignedOutPage.REGISTER -> ProfileFlow(vm, needsAccount = true, sub = "Крок 1 з 2", onBack = { open(SignedOutPage.LOGIN) })
     }
 }
 
 /** Відновлення пароля: запит адміну магазину (Supabase) або пояснення (резервне сховище Firestore). */
 @Composable
-private fun ForgotPage(vm: AuthViewModel, onBack: () -> Unit) {
+private fun ForgotPage(vm: AuthViewModel, phone: String, onBack: () -> Unit) {
     if (!Backend.isSupabase) return ForgotInfoPage(onBack)
     val app = LocalContext.current.chudoApp
     val currentRegion by app.prefs.region.collectAsStateWithLifecycle()
-    var digits by rememberSaveable { mutableStateOf("") }
+    // Телефон — з поля входу, магазин — останній вибраний: найчастіше лишається лише натиснути «Надіслати».
+    var digits by rememberSaveable { mutableStateOf(phone) }
     var region by rememberSaveable { mutableStateOf(currentRegion.code) }
-    var shop by rememberSaveable { mutableStateOf("") }
+    var shop by rememberSaveable { mutableStateOf(app.prefs.lastShop(currentRegion.code).orEmpty()) }
     var picking by rememberSaveable { mutableStateOf(false) }
     var sent by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -475,7 +481,7 @@ private fun ForgotPage(vm: AuthViewModel, onBack: () -> Unit) {
         ShopPickerPage(
             vm, region, shop,
             onRegion = { region = it; shop = "" },
-            onPick = { shop = it; picking = false; error = null },
+            onPick = { shop = it; picking = false; error = null; app.prefs.rememberShop(region, it) },
             onManual = null,
             onBack = { picking = false },
         )
@@ -528,25 +534,12 @@ fun ForgotForm(ui: ForgotUi, onDigits: (String) -> Unit, onPickShop: () -> Unit,
             return@AuthNavPage
         }
         Column(Modifier.padding(horizontal = 16.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Box(
-                Modifier.height(22.dp).background(m.infoTint, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp),
-                contentAlignment = Alignment.Center,
-            ) { Text("Нове", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = m.info) }
             Text(
                 "Пароль скидає адмін вашого магазину — SMS не потрібні. Надішліть запит, і адмін побачить його в «Мій магазин».",
                 fontSize = 15.sp, lineHeight = 22.sp, color = m.text,
             )
-            AuthField("Телефон") { MinePhoneField(ui.digits, !ui.busy, onChange = onDigits) }
-            AuthField("Магазин", error = ui.error) {
-                AuthInputBox(focused = false, isError = ui.error != null, modifier = Modifier.clickable(enabled = !ui.busy, onClick = onPickShop)) {
-                    Text(
-                        ui.shop.ifBlank { "Оберіть магазин" }, Modifier.weight(1f), fontSize = 16.sp,
-                        color = if (ui.shop.isBlank()) m.textTertiary else m.text, maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    )
-                    Icon(painterResource(R.drawable.ic_redesign_chevron_down), null, Modifier.size(18.dp), tint = m.textTertiary)
-                }
-            }
+            AuthField("Телефон") { MinePhoneField(ui.digits, !ui.busy, imeAction = ImeAction.Done, onIme = onSend, onChange = onDigits) }
+            AuthField("Магазин", error = ui.error) { ShopField(ui.shop, !ui.busy, isError = ui.error != null, onClick = onPickShop) }
             AuthPrimaryButton("Надіслати запит", ui.busy, onClick = onSend)
             Text(
                 "Після скидання адмін передасть тимчасовий пароль особисто. При вході застосунок попросить змінити його.",
@@ -590,6 +583,8 @@ private fun ProfileFlow(vm: AuthViewModel, needsAccount: Boolean, sub: String?, 
     var picking by rememberSaveable { mutableStateOf(false) }
     val busy by vm.busy.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
+    val phoneFocus = remember { FocusRequester() }
+    val passwordFocus = remember { FocusRequester() }
 
     LaunchedEffect(region) { vm.loadShops(region) }
 
@@ -598,7 +593,7 @@ private fun ProfileFlow(vm: AuthViewModel, needsAccount: Boolean, sub: String?, 
         ShopPickerPage(
             vm, region, shop,
             onRegion = { region = it; shop = "" },
-            onPick = { shop = it; manualShop = false; picking = false },
+            onPick = { shop = it; manualShop = false; picking = false; app.prefs.rememberShop(region, it) },
             onManual = { manualShop = true; shop = ""; picking = false },
             onBack = { picking = false },
         )
@@ -606,32 +601,55 @@ private fun ProfileFlow(vm: AuthViewModel, needsAccount: Boolean, sub: String?, 
     }
     AuthNavPage("Анкета співробітника", onBack, sub = sub) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            AuthField("Ім’я та прізвище") { AuthTextInput(name, { name = it }, enabled = !busy) }
+            // Клавіатура веде полями: ім'я → телефон → пароль; «Готово» на паролі — одразу вибір магазину.
+            AuthField("Ім’я та прізвище") {
+                AuthTextInput(
+                    name, { name = it }, enabled = !busy, imeAction = if (needsAccount) ImeAction.Next else ImeAction.Done,
+                    onIme = { if (needsAccount) phoneFocus.requestFocus() else if (shop.isBlank() && !manualShop) picking = true },
+                    capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Words,
+                )
+            }
             if (needsAccount) {
-                AuthField("Телефон", hint = "Він же буде логіном") { MinePhoneField(digits, !busy) { digits = it } }
-                AuthField("Пароль", hint = "Щонайменше $MIN_PASSWORD символів") { MinePasswordField(password, !busy) { password = it } }
+                AuthField("Телефон", hint = "Він же буде логіном") {
+                    MinePhoneField(
+                        digits, !busy, imeAction = ImeAction.Next, onIme = { passwordFocus.requestFocus() },
+                        modifier = Modifier.focusRequester(phoneFocus),
+                    ) { digits = it }
+                }
+                AuthField("Пароль", hint = "Щонайменше $MIN_PASSWORD символів") {
+                    MinePasswordField(
+                        password, !busy, modifier = Modifier.focusRequester(passwordFocus), imeAction = ImeAction.Done,
+                        onIme = { if (shop.isBlank() && !manualShop) picking = true },
+                    ) { password = it }
+                }
             }
             AuthField("Магазин") {
                 if (manualShop) {
                     AuthTextInput(shop, { shop = it }, enabled = !busy, placeholder = "Адреса магазину", leading = R.drawable.ic_redesign_store)
-                } else {
-                    AuthInputBox(focused = false, modifier = Modifier.clickable(enabled = !busy) { picking = true }) {
-                        Icon(painterResource(R.drawable.ic_redesign_store), null, Modifier.size(18.dp), tint = m.textTertiary)
-                        Text(
-                            shop.ifBlank { "Оберіть магазин" }, Modifier.weight(1f), fontSize = 16.sp,
-                            color = if (shop.isBlank()) m.textTertiary else m.text, maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                        )
-                        Icon(painterResource(R.drawable.ic_redesign_chevron_right), null, Modifier.size(18.dp), tint = m.textTertiary)
-                    }
-                }
+                } else ShopField(shop, !busy) { picking = true }
             }
             error?.let { Text(it, fontSize = 13.sp, lineHeight = 18.sp, color = m.danger) }
             AuthPrimaryButton(if (needsAccount) "Надіслати анкету" else "Зберегти", busy, Modifier.padding(top = 8.dp)) {
+                if (needsAccount) app.prefs.lastPhone = digits
                 if (needsAccount) vm.register(digits, Passwords(password, password), NewProfile(name, region, shop))
                 else vm.completeProfile(name, region, shop)
             }
         }
+    }
+}
+
+/** Поле «Магазин» — однакове в анкеті й у «Забули пароль?»: значок магазину, назва, стрілка до списку. */
+@Composable
+private fun ShopField(shop: String, enabled: Boolean, isError: Boolean = false, onClick: () -> Unit) {
+    val m = Mine.colors
+    AuthInputBox(focused = false, isError = isError, modifier = Modifier.clickable(enabled = enabled, onClickLabel = "Обрати магазин", onClick = onClick)) {
+        Icon(painterResource(R.drawable.ic_redesign_store), null, Modifier.size(18.dp), tint = m.textTertiary)
+        Text(
+            shop.ifBlank { "Оберіть магазин" }, Modifier.weight(1f), fontSize = 16.sp,
+            color = if (shop.isBlank()) m.textTertiary else m.text, maxLines = 2,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        )
+        Icon(painterResource(R.drawable.ic_redesign_chevron_right), null, Modifier.size(18.dp), tint = m.textTertiary)
     }
 }
 
