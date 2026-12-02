@@ -97,8 +97,10 @@ fun AuthPage(content: @Composable ColumnScope.() -> Unit) {
             Column(
                 Modifier.widthIn(max = 460.dp).fillMaxWidth().heightIn(min = minHeight)
                     .padding(start = 20.dp, top = 20.dp, end = 20.dp, bottom = 20.dp),
-                content = content,
-            )
+            ) {
+                content()
+                CopyrightText(Modifier.align(Alignment.CenterHorizontally).padding(top = 16.dp))
+            }
         }
     }
 }
