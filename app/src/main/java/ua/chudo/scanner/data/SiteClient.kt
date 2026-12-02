@@ -26,6 +26,8 @@ class SiteClient(
     private val web: WebViewFetcher,
     /** Відповіді сайту на пристрої: без інтернету — остання збережена. `null` — без збереження. */
     val cache: ResponseCache? = null,
+    /** Повна копія каталогу сайту: без інтернету відповідає на пошук, каталог і картки по всіх товарах. */
+    val catalog: SiteCatalog? = null,
 ) {
     @Volatile private var preferWebView = false
 
@@ -35,7 +37,15 @@ class SiteClient(
             "Accept" to "application/json",
             "Store" to storeHeader(lang),
         )
-        return cached(cache?.key("g", lang.name, body)) { site("POST", graphqlUrl(), headers, body) }
+        // Без мережі — одразу копія сайту (вона свіжіша за збережені відповіді); не вміє — як було.
+        if (catalog != null && !catalog.online()) catalog.answer(body)?.let { return it }
+        return try {
+            cached(cache?.key("g", lang.name, body)) { site("POST", graphqlUrl(), headers, body) }
+        } catch (e: IOException) {
+            // Мережа «є», але запит не дійшов (слабкий сигнал, сайт не відповів) — теж копія.
+            if (e is HttpException || e is BlockedException) throw e
+            catalog?.answer(body) ?: throw e
+        }
     }
 
     private suspend fun cached(key: String?, fetch: suspend () -> String): String =

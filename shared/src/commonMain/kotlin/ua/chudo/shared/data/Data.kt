@@ -25,16 +25,30 @@ class HttpException(val code: Int) : Exception("HTTP $code")
 class BlockedException(val kind: BlockKind) : Exception("Сайт заблокував запит: $kind")
 
 /** HTTP к сайту chudo-ostriv.com.ua (GraphQL + наличие по магазинам) и к UPCitemdb. */
-class SiteClient(private val http: HttpClient) {
+class SiteClient(
+    private val http: HttpClient,
+    /** Повна копія каталогу сайту на пристрої: без інтернету відповідає на пошук, каталог і картки. */
+    private val copy: () -> SiteCopy? = { null },
+) {
     suspend fun graphql(body: String, lang: ua.chudo.shared.core.Lang = ua.chudo.shared.core.Lang.UA): String {
-        val r = http.post(Core.graphqlUrl()) {
-            header("Content-Type", "application/json")
-            header("Accept", "application/json")
-            header("Store", Core.storeHeader(lang))
-            header("User-Agent", UA)
-            setBody(body)
+        val local = copy()
+        // Без мережі — одразу копія сайту; не вміє такий запит — як було (помилка й збережене раніше).
+        if (local != null && !deviceOnline()) local.answer(body)?.let { return it }
+        return try {
+            val r = http.post(Core.graphqlUrl()) {
+                header("Content-Type", "application/json")
+                header("Accept", "application/json")
+                header("Store", Core.storeHeader(lang))
+                header("User-Agent", UA)
+                setBody(body)
+            }
+            checked(r.status, r.bodyAsText())
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            // Мережа «є», але запит не дійшов — теж копія.
+            if (local != null && e.isNetworkFailure()) local.answer(body)?.let { return it }
+            throw e
         }
-        return checked(r.status, r.bodyAsText())
     }
 
     /** Сторінка сайту (меню каталогу — з головної). */

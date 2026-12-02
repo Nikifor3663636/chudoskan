@@ -39,9 +39,13 @@ class AppGraph {
     val http = createHttpClient()
     val prefs = Prefs(kv)
     val large = LargeStore()
-    val repo = ChudoRepository(SiteClient(http), prefs, large)
+    val repo = ChudoRepository(SiteClient(http) { siteCopy }, prefs, large)
     val auth = AuthRepository(http, kv)
         .also { it.highlightCache = ua.chudo.shared.data.ResponseCache(large, "highlights", 150) }
+    /** Повна копія каталогу сайту для роботи без інтернету (лише де сховище вміщає десятки МБ — браузер). */
+    val siteCopy: ua.chudo.shared.data.SiteCopy? by lazy {
+        if (ua.chudo.shared.data.bigStorage) ua.chudo.shared.data.SiteCopy(large, auth::restRpc, auth::restGet) else null
+    }
     val offlineStock = OfflineStock(auth, large)
     val promoSheet = ua.chudo.shared.data.PromoSheet(http, large)
     val stock = ua.chudo.shared.data.NetworkStock(auth)
@@ -167,6 +171,7 @@ fun App(onSurfaceColor: (androidx.compose.ui.graphics.Color) -> Unit = {}) {
 }
 
 @Composable
+@OptIn(kotlin.time.ExperimentalTime::class)
 private fun MainScreens(employee: Employee) {
     val graph = LocalGraph.current
     val nav = remember(employee.uid) { Navigator(Screen.Home) }
@@ -188,6 +193,14 @@ private fun MainScreens(employee: Employee) {
             }
             wasOnline = online
             kotlinx.coroutines.delay(15_000)
+        }
+    }
+    // Копія сайту для роботи без інтернету: зміни за ніч — раз на 12 год, окремо, щоб не гальмувати решту.
+    LaunchedEffect(employee.uid) {
+        val copy = graph.siteCopy ?: return@LaunchedEffect
+        while (true) {
+            if (deviceOnline()) copy.syncIfDue(kotlin.time.Clock.System.now().toEpochMilliseconds())
+            kotlinx.coroutines.delay(30 * 60_000L)
         }
     }
     CompositionLocalProvider(LocalEmployee provides employee) { Screens(nav, employee) }

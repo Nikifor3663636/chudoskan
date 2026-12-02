@@ -55,3 +55,5 @@ actual class LargeStore actual constructor() : TextStore {
         idbPut(key, value != null, value.orEmpty(), { c.resume(Unit) }, { c.resumeWithException(IllegalStateException(it)) })
     }
 }
+
+actual val bigStorage: Boolean = true

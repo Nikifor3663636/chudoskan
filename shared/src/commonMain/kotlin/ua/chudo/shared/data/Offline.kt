@@ -22,6 +22,9 @@ expect class LargeStore() : TextStore
 /** Чи бачить пристрій мережу (у браузері — navigator.onLine). */
 expect fun deviceOnline(): Boolean
 
+/** Чи вміщає сховище копію сайту (десятки МБ): браузер (IndexedDB) — так; NSUserDefaults / KeyValueStore — ні. */
+expect val bigStorage: Boolean
+
 /**
  * Помилка — це відсутність мережі, а не відповідь сервера: сайт заблокував, сервер повернув помилку,
  * ядро не розібрало відповідь чи вхід відхилено — це не «немає інтернету».
