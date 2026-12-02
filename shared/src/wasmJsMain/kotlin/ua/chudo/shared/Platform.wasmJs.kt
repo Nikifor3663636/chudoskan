@@ -84,7 +84,18 @@ actual val platformName: String = "Web"
 @JsFun("() => String(globalThis.navigator && navigator.userAgent || '')")
 private external fun userAgent(): String
 
-actual val deviceDescription: String get() = ua.chudo.shared.data.browserLabel(userAgent())
+@JsFun("() => (globalThis.screen && screen.width) | 0")
+private external fun screenWidth(): Int
+
+@JsFun("() => (globalThis.screen && screen.height) | 0")
+private external fun screenHeight(): Int
+
+@JsFun("() => Number(globalThis.devicePixelRatio || 1)")
+private external fun pixelRatio(): Double
+
+/** Модель iPhone Safari не називає — передаємо розмір екрана, з нього оцінюємо модель. */
+actual val deviceDescription: String
+    get() = ua.chudo.shared.data.browserLabel(userAgent(), ua.chudo.shared.data.Screen(screenWidth(), screenHeight(), pixelRatio()))
 
 /** В браузере iPhone нет живого распознавания штрихкодов — фото камерой + ZXing (scanner.js на странице). */
 @JsFun(

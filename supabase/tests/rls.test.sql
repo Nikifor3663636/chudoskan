@@ -1449,6 +1449,50 @@ update staff_activity set at = now() - interval '31 days' where uid = 'cash22';
 select app.staff_activity_trim();
 select is((select count(*)::int from staff_activity where uid = 'cash22'), 0, 'старші за 30 днів видаляються');
 select is((select count(*)::int from cron.job where jobname = 'staff-activity-trim'), 1, 'чистка щогодини');
+-- ===================== Ключ входу iPhone (passkey, purpose 4) =====================
+reset role;
+select set_config('request.headers', '{}', true);
+update users set approved = true, blocked = false where uid = 'emp62';
+select is((app.passkey_status('emp62')).status, 'enroll', 'iPhone без ключа — реєстрація');
+select ok(app.issue_passkey_enrollment('emp62', decode(repeat('b1', 32), 'hex')), 'шлюз видає код реєстрації');
+select ok(app.consume_passkey_enrollment('emp62', decode(repeat('b1', 32), 'hex')), 'код реєстрації гаситься');
+select ok(not app.consume_passkey_enrollment('emp62', decode(repeat('b1', 32), 'hex')), 'код реєстрації — лише раз');
+select ok(not app.consume_passkey_enrollment('emp22', decode(repeat('b1', 32), 'hex')), 'чужий код реєстрації — ні');
+select ok(not app.issue_passkey_enrollment('nobody', decode(repeat('b2', 32), 'hex')), 'невідомому код не видається');
+select is(app.request_passkey_enrollment('emp62', decode('04' || repeat('03', 64), 'hex'), decode('c0ffee', 'hex'), '192.0.2.9'),
+  'pending', 'ключ iPhone чекає адміна мережі');
+select is((app.passkey_status('emp62')).status, 'pending', 'стан — очікує');
+select is((app.passkey_status('emp62')).credential_id, null::bytea, 'до підтвердження ідентифікатор ключа не видається');
+select is(app.issue_device_challenge('emp62', 4, decode(repeat('b3', 32), 'hex')), null::bigint,
+  'непідтверджений iPhone не отримує код входу');
+select set_config('tests.iphone_request', (select id from app.device_enrollments where uid = 'emp62' and purpose = 4)::text, true);
+select tests.login('emp62');
+select is(decide_device_access(current_setting('tests.iphone_request')::uuid, 'approve'), false, 'співробітник не підтверджує iPhone');
+select tests.login('sup');
+select is((select status from device_access where uid = 'emp62' and purpose = 4), 'pending', 'адмін мережі бачить заявку iPhone');
+select ok(decide_device_access((select id from device_access where uid = 'emp62' and purpose = 4), 'approve'),
+  'адмін мережі підтверджує iPhone');
+reset role;
+select is((app.passkey_status('emp62')).status, 'approved', 'iPhone прив''язано');
+select is((app.passkey_status('emp62')).credential_id, decode('c0ffee', 'hex'), 'шлюз знає, який ключ просити');
+select isnt(app.issue_device_challenge('emp62', 4, decode(repeat('b3', 32), 'hex')), null::bigint,
+  'прив''язаний iPhone отримує код входу');
+select set_config('tests.iphone_session',
+  app.finish_device_challenge('emp62', 4, decode(repeat('b3', 32), 'hex'), '192.0.2.10')::text, true);
+select is(app.finish_device_challenge('emp62', 4, decode(repeat('b3', 32), 'hex'), '192.0.2.10'), null::uuid,
+  'код входу iPhone — лише раз');
+insert into app.device_required values ('emp62'), ('emp22') on conflict do nothing;
+select tests.login('emp62');
+select is(app.firebase_ok(), false, 'обов''язкова прив''язка: без сесії iPhone — ні');
+select set_config('request.headers', jsonb_build_object('x-device-session', current_setting('tests.iphone_session'))::text, true);
+select is(app.firebase_ok(), true, 'сесія ключа iPhone пускає свого співробітника');
+select tests.login('emp22');
+select is(app.firebase_ok(), false, 'чужа сесія iPhone — ні');
+select tests.login('emp62');
+select ok(not has_function_privilege('authenticated', 'app.request_passkey_enrollment(text, bytea, bytea, inet)', 'execute'),
+  'заявку з ключем пише лише шлюз');
+select ok(not has_function_privilege('authenticated', 'app.passkey_status(text)', 'execute'), 'стан ключа — лише шлюзу');
+reset role;
 select set_config('request.headers', '{}', true);
 
 select * from finish();

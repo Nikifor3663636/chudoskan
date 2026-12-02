@@ -3,6 +3,7 @@
 //! atomically consume stored challenges before granting sessions.
 
 pub mod gateway;
+pub mod webauthn;
 
 use p256::ecdsa::{signature::Verifier, Signature, VerifyingKey};
 use p256::elliptic_curve::rand_core::{OsRng, RngCore};
@@ -15,6 +16,8 @@ pub enum DeviceUse {
     AndroidSignIn = 1,
     AdminSignIn = 2,
     PrinterAgent = 3,
+    /// iPhone / web: platform passkey (WebAuthn), see `webauthn`.
+    WebPasskey = 4,
 }
 
 #[derive(Debug, PartialEq, Eq)]
