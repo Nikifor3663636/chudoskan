@@ -12,6 +12,7 @@ import {
   formatPhone, phoneDigits, nextSort, sortable, transferPatch, proxyBase, siteProduct, siteSearchBody, stockByShop, STAFF_LOG, staffActions, staffPatch, stockStale, commandMatches, enrichRows, importDrop, navCount, PAGE_SIZE, shopLines, toCsv,
 } from './admin.js';
 import { nomenclatureReport } from './nomenclature.js';
+import { storePricesReport } from './storePrices.js';
 import { dayText, highlightReport, highlightSummary } from './highlights.js';
 import { readXlsx } from './xlsx.js';
 import { bindingState, browserLabel, liveCounts, liveFilter, onlineState, outcomeText, securityTitle } from './security.js';
@@ -239,6 +240,7 @@ const importKinds = [
   { key: 'stock', label: 'Залишки', path: 'M3 7h18v13H3z M3 7l3-4h12l3 4 M9 11h6' },
   { key: 'new', label: 'Новинки', path: 'M12 2l2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5z' },
   { key: 'promo', label: 'Акції', path: 'M7 17L17 7 M9 8a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0 M18 16a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0' },
+  { key: 'prices', label: 'Ціни магазину', path: 'M12 2v20 M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6' },
   { key: 'nomenclature', label: 'Номенклатура', path: 'M4 4h16v16H4z M8 8h8 M8 12h8 M8 16h5' },
   { key: 'history', label: 'Історія залишків', path: 'M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5m4 0v5l3 2' },
 ];
@@ -247,7 +249,7 @@ const importKinds = [
 const navIcons = {
   products: 'inventory_2', shops: 'storefront', staff: 'group', printers: 'print', devices: 'computer',
   deviceAccess: 'phonelink_lock', security: 'shield_person', audit: 'receipt_long', stock: 'warehouse', new: 'new_releases',
-  promo: 'sell', nomenclature: 'list_alt', history: 'history', search: 'search', out: 'logout', keyboard: 'keyboard',
+  promo: 'sell', prices: 'payments', nomenclature: 'list_alt', history: 'history', search: 'search', out: 'logout', keyboard: 'keyboard',
   download: 'download', clock: 'schedule', overview: 'space_dashboard', online: 'sensors', passwords: 'password', close: 'close',
   settings: 'settings', phone: 'smartphone', eye: 'visibility', lock: 'lock', copy: 'content_copy', menu: 'menu', menuOpen: 'menu_open',
   themeAuto: 'brightness_auto', themeLight: 'light_mode', themeDark: 'dark_mode', upload: 'upload_file',
@@ -298,7 +300,7 @@ function navItems() {
     ['Робота', [{ key: 'overview', label: 'Огляд' }, sections.products, imports.stock, imports.new, imports.promo]],
     ['Мережа', [sections.shops, sections.staff, sections.passwords, sections.printers, sections.devices]],
     ['Безпека', [{ key: 'online', label: 'Онлайн і прив’язка' }, sections.deviceAccess, sections.security, sections.audit]],
-    ['Дані', [imports.nomenclature, imports.history]],
+    ['Дані', [imports.prices, imports.nomenclature, imports.history]],
     ['Налаштування', [{ key: 'settings', label: 'Налаштування мережі' }]],
   ].map(([label, items]) => [label, items.filter(item =>
     (sb || item.key === 'stock') && canViewSection(item.key, me))]);
@@ -311,6 +313,7 @@ function navigateTo(kind) {
   else if (kind === 'stock') homeView();
   else if (kind === 'history') historyView();
   else if (kind === 'nomenclature') nomenclatureView();
+  else if (kind === 'prices') pricesView();
   else if (adminSections[kind]) adminView(kind);
   else highlightsView(kind);
 }
@@ -1936,6 +1939,146 @@ function previewNomenclature(file, result, current) {
       await nomenclatureView(`<div class="banner ok-banner" role="status"><span class="dot ok"></span><span><b>Завантажено ${fmt(report.items)} товарів.</b> Нових ${fmt(report.added)}, прибрано ${fmt(report.removed)}. Пошук за кодом і артикулом у застосунку вже бачить їх.</span></div>`);
     } catch (error) {
       if (uploadId) sb.rpc('nomenclature_upload_abort', { p_id: uploadId }).then(() => {}, () => {});
+      if (!button.isConnected) return;
+      button.disabled = false;
+      $('#cancel').disabled = false;
+      $('#publish-progress').hidden = true;
+      const box = $('#publish-error');
+      box.hidden = false;
+      box.textContent = errorText(error);
+    }
+  };
+}
+
+// ---------- «Ціни магазину»: роздрібна ціна 1С за кодом BOC — картка товару показує її поруч із ціною сайту ----------
+
+const PRICES_CHUNK = 2000;
+const PRICES_SUB = 'Роздрібна ціна 1С на картці товару — поруч із ціною сайту';
+
+async function pricesView(notice = '') {
+  const account = me;
+  importWorkspace('prices', 'Ціни магазину', '<div class="card" role="status">Завантаження…</div>', '', PRICES_SUB);
+  const shell = app.querySelector('.workspace');
+  const meta = await timed(sb.from('meta_store_prices').select('*'), READ_TIMEOUT, 'ціни')
+    .then(r => (r.error ? undefined : r.data?.[0] ?? null)).catch(() => undefined);
+  if (!account || me !== account || !shell.isConnected) return;
+  const when = meta ? new Date(meta.updated_at).toLocaleString('uk-UA', { dateStyle: 'short', timeStyle: 'short' }) : '';
+  importWorkspace('prices', 'Ціни магазину', `
+    ${notice}
+    <div class="card">
+      <h2>Зараз у застосунку</h2>
+      ${meta === undefined ? '<p class="muted">Не вдалося прочитати ціни.</p>'
+        : meta ? `<div class="stats"><div><b>${fmt(meta.items)}</b><span>товарів з ціною</span></div>
+            <div><b>${esc(when)}</b><span>${esc(meta.updated_by || 'оновлено')}</span></div></div>`
+          : '<p class="muted">Ще не завантажували.</p>'}
+    </div>
+    <div class="card">
+      <h2>Завантажити ціни з 1С</h2>
+      <p class="error banner-error" role="alert" id="cat-error" hidden></p>
+      <div class="drop" id="drop">
+        ${navIcon('upload')}
+        <input type="file" id="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+        <b>Перетягніть файл .xlsx сюди</b>
+        <button type="button" class="primary" id="choose-file">Вибрати файл</button>
+        <small>Усі ціни — новий файл замінить поточні. До 30 МБ.</small>
+      </div>
+      <details class="columns-help" open>
+        <summary>Який файл потрібен</summary>
+        <p class="muted">У 1С звіт <b>«Анализ цен номенклатуры»</b>: тип цен «Розничная A», групування рядків «Номенклатура», додаткове поле «Номенклатура.Код». Збережіть як .xlsx.</p>
+        <p class="muted">Підійде й проста таблиця з колонками <b>Код</b> (BOC…) і <b>Ціна</b> (або «Цена», «Ціна в магазині»).</p>
+        <small>Ціна інтернет-магазину сюди не входить — картка бере її з сайту.</small>
+      </details>
+    </div>`, '', PRICES_SUB);
+  const errorBox = $('#cat-error');
+  const input = $('#file');
+  const drop = $('#drop');
+  $('#choose-file').onclick = () => input.click();
+  input.onchange = () => input.files[0] && check(input.files[0]);
+  drop.ondragover = event => { event.preventDefault(); drop.classList.add('over'); };
+  drop.ondragleave = () => drop.classList.remove('over');
+  drop.ondrop = event => { event.preventDefault(); drop.classList.remove('over'); const file = event.dataTransfer.files[0]; if (file) check(file); };
+
+  async function check(file) {
+    errorBox.hidden = true;
+    if (!/\.xlsx$/i.test(file.name) || file.size > 30 * 1024 * 1024) {
+      errorBox.hidden = false;
+      errorBox.textContent = 'Потрібен файл Excel .xlsx до 30 МБ (у 1С: Файл → Сохранить как → .xlsx).';
+      input.value = '';
+      return;
+    }
+    drop.innerHTML = `<b>Перевіряю ${esc(file.name)}…</b><div class="bar" style="width:min(100%,360px)"><div id="cat-bar" style="width:0%"></div></div>`;
+    try {
+      const report = storePricesReport();
+      await readXlsx(new Uint8Array(await file.arrayBuffer()), report.row,
+        p => { const bar = $('#cat-bar'); if (bar) bar.style.width = `${Math.round(p * 100)}%`; });
+      const result = report.finish();
+      if (me === account && shell.isConnected) previewPrices(file, result, meta?.items ?? 0);
+    } catch (error) {
+      if (!shell.isConnected) return;
+      pricesView(`<div class="banner error" role="alert">${navIcon('close')}<span><b>Файл не прийнято.</b> ${esc(errorText(error))}</span></div>`);
+    }
+  }
+}
+
+function previewPrices(file, result, current) {
+  const { rows } = result;
+  const preview = rows.slice(0, 20);
+  const money = value => `${value.toLocaleString('uk-UA', { maximumFractionDigits: 2 })} грн`;
+  const warnings = [
+    result.skipped ? `${fmt(result.skipped)} рядків без ціни або з незвичним кодом пропущено.` : '',
+    result.conflicts ? `${fmt(result.conflicts)} кодів мають у файлі різні ціни — береться остання.` : '',
+    current && rows.length < current / 2 ? `У файлі ${fmt(rows.length)} цін — менше половини від чинних (${fmt(current)}). Перевірте, що це повний звіт.` : '',
+  ].filter(Boolean);
+  importWorkspace('prices', 'Ціни магазину', `<div class="card">
+    <h2>Перевірка файлу</h2>
+    <p class="muted">${esc(file.name)}</p>
+    <div class="stats">
+      <div><b>${fmt(rows.length)}</b><span>товарів з ціною</span></div>
+      <div><b>${fmt(current)}</b><span>зараз у застосунку — буде замінено</span></div>
+    </div>
+    ${warnings.map(text => `<div class="banner warn" role="status">${navIcon('clock')}<span>${esc(text)}</span></div>`).join('')}
+    <div class="table-wrap" tabindex="0" role="region" aria-label="Попередній перегляд">
+      <table><thead><tr><th scope="col">Код</th><th scope="col">Ціна в магазині</th></tr></thead><tbody>
+      ${preview.map(row => `<tr><td class="mono">${esc(row.code)}</td><td class="mono">${esc(money(row.price))}</td></tr>`).join('')}
+      </tbody></table>
+    </div>
+    <p class="muted">Показано перші ${preview.length} з ${fmt(rows.length)}.</p>
+    <div class="row"><button class="primary" id="publish">Завантажити ${fmt(rows.length)} цін</button><button type="button" id="cancel">Вибрати інший файл</button></div>
+    <p class="muted" id="publish-progress" role="status" hidden></p>
+    <p class="error" role="alert" id="publish-error" hidden></p>
+  </div>`, '', 'Перевірка перед завантаженням');
+  $('#cancel').onclick = () => pricesView();
+  const button = $('#publish');
+  const progress = text => { const p = $('#publish-progress'); if (p) { p.hidden = false; p.textContent = text; } };
+  button.onclick = async () => {
+    button.disabled = true;
+    $('#cancel').disabled = true;
+    let uploadId = null;
+    try {
+      uploadId = must(await timed(sb.rpc('store_prices_upload_begin', { p_file_name: file.name.slice(0, 300) }), WRITE_TIMEOUT, 'початок'));
+      for (let i = 0; i < rows.length; i += PRICES_CHUNK) {
+        progress(`Надсилаю ${fmt(Math.min(i + PRICES_CHUNK, rows.length))} з ${fmt(rows.length)}…`);
+        must(await timed(sb.rpc('store_prices_upload_chunk', { p_id: uploadId, p_rows: rows.slice(i, i + PRICES_CHUNK) }), WRITE_TIMEOUT, 'пачка'));
+      }
+      progress('Застосовую…');
+      const commit = confirm => timed(sb.rpc('store_prices_upload_commit', { p_id: uploadId, p_confirm: confirm }), WRITE_TIMEOUT, 'застосування');
+      let r = await commit(false);
+      if (r.error && String(r.error.message ?? '').includes('confirm_required')) {
+        const [inFile, before] = String(r.error.details ?? '').split(',').map(Number);
+        const yes = await confirmDialog({
+          title: 'Файл менший за чинні ціни',
+          text: `У файлі ${fmt(inFile || rows.length)} цін, а зараз ${fmt(before || current)}. Ціни товарів, яких немає у файлі, буде прибрано.`,
+          ok: 'Замінити',
+        });
+        if (!yes) throw new Error('Скасовано — ціни не змінено.');
+        r = await commit(true);
+      }
+      const report = must(r);
+      uploadId = null;
+      toast(`Ціни магазину: ${fmt(report.items)}`);
+      await pricesView(`<div class="banner ok-banner" role="status"><span class="dot ok"></span><span><b>Завантажено ${fmt(report.items)} цін.</b> Нових ${fmt(report.added)}, змінилось ${fmt(report.changed)}, прибрано ${fmt(report.removed)}. Картки товарів у застосунку вже показують їх.</span></div>`);
+    } catch (error) {
+      if (uploadId) sb.rpc('store_prices_upload_abort', { p_id: uploadId }).then(() => {}, () => {});
       if (!button.isConnected) return;
       button.disabled = false;
       $('#cancel').disabled = false;

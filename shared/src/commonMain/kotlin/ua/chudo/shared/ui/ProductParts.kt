@@ -208,15 +208,31 @@ internal fun ProductCodes(article: String?, barcode: String?, code1C: String?) {
 }
 
 @Composable
-internal fun ProductPrice(p: ProductDetails) {
+internal fun ProductPrice(p: ProductDetails, siteLabel: Boolean = false) {
     val m = Mine.colors
     val price = p.price
-    if (price == null) { Text("Ціна недоступна", Modifier.padding(top = 14.dp), fontSize = 16.sp, color = m.textSecondary); return }
-    Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    val top = if (siteLabel) 2.dp else 14.dp
+    // Є ціна магазину — підписуємо, що велика ціна з інтернет-магазину.
+    if (siteLabel) Text("Інтернет-магазин", Modifier.padding(top = 14.dp), fontSize = 12.sp, color = m.textTertiary)
+    if (price == null) { Text("Ціна недоступна", Modifier.padding(top = top), fontSize = 16.sp, color = m.textSecondary); return }
+    Row(Modifier.fillMaxWidth().padding(top = top), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(productPrice(price.finalPrice), Modifier.alignByBaseline(), style = PriceStyle, color = m.text)
         if (price.regularPrice > price.finalPrice) {
             Text(productPrice(price.regularPrice), Modifier.alignByBaseline(), fontSize = 16.sp, color = m.textTertiary, textDecoration = TextDecoration.LineThrough)
             Text("−${productPrice(price.regularPrice - price.finalPrice)}", Modifier.alignByBaseline(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = m.onDanger)
+        }
+    }
+}
+
+/** Ціна магазину (роздрібна 1С) під ціною сайту; інша, ніж на сайті, — з позначкою. Як на Android. */
+@Composable
+internal fun StorePrice(price: Double, site: Double?) {
+    val m = Mine.colors
+    Text("У магазині", Modifier.padding(top = 10.dp), fontSize = 12.sp, color = m.textTertiary)
+    Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(productPrice(price), Modifier.alignByBaseline(), fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = m.text)
+        if (site != null && kotlin.math.abs(site - price) >= 0.01) {
+            Text("інша, ніж на сайті", Modifier.alignByBaseline(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = m.onDanger)
         }
     }
 }

@@ -43,6 +43,10 @@ data class SbNomenclatureRow(
     val ids: String get() = cleanArticle(article).ifBlank { null }?.let { "Арт. $it" }.orEmpty()
 }
 
+/** Ціна магазину (store_prices.price). */
+@Serializable
+data class SbPriceRow(val price: Double)
+
 @Serializable
 data class StoreRow(
     val code: String,
@@ -104,6 +108,18 @@ object SupabaseStock {
             limit(10)
         }.decodeList()
     }
+
+    /** Ціна магазину (роздрібна 1С) за кодом BOC…; `null` — ціни немає. */
+    suspend fun storePrice(code: String): Double? =
+        db.from("store_prices").select(Columns.list("price")) { filter { eq("code", code) }; limit(1) }
+            .decodeList<SbPriceRow>().firstOrNull()?.price
+
+    /** Усі ціни магазину {код → ціна} одним запитом — для копії на телефоні. */
+    suspend fun storePricesAll(): Map<String, Double> = db.postgrest.rpc("store_prices_all").decodeAs()
+
+    /** Коли востаннє завантажували ціни магазину (мс); `null` — ще ні або немає доступу. */
+    suspend fun storePricesUpdatedAt(): Long? =
+        db.from("meta_store_prices").select(Columns.list("updated_at")).decodeList<MetaRow>().firstOrNull()?.updatedAt.let(::parseTime)?.time
 
     suspend fun stores(): Map<String, StoreDoc> =
         db.from("stores").select(Columns.list("code", "name", "city", "shop_id")).decodeList<StoreRow>().associate { it.code to it.doc() }

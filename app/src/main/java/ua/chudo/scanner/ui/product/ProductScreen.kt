@@ -175,6 +175,14 @@ fun ProductScreen(
         if (net == null) own = runCatching { app.shopStock.find(employee.shopId, p.article, listOfNotNull(vm.barcode)) }.getOrNull()
         tagLoading = false
     }
+    // Ціна магазину (роздрібна 1С) — за кодом BOC з залишків чи довідника; без інтернету — з копії на телефоні.
+    val code1C = net?.item?.code?.ifBlank { null }
+    var storePrice by remember(p?.id) { mutableStateOf<Double?>(null) }
+    LaunchedEffect(code1C) {
+        storePrice = code1C?.let { c ->
+            try { app.networkLookup.storePrice(c) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+        }
+    }
 
     fun printTag(product: ProductDetails) = TagData.merge(
         TagData.Site(product.name, product.article, product.price?.finalPrice, product.price?.regularPrice),
@@ -198,6 +206,7 @@ fun ProductScreen(
                         onCity = { showRegions = true },
                         onRetryShops = vm::loadShops, onMap = ctx::openMap,
                         onRemember = vm::rememberBarcode, onForget = vm::dismissRemember, net = net, highlights = highlights,
+                        storePrice = storePrice,
                         onPreviousProduct = onPreviousProduct, onNextProduct = onNextProduct, tablet = tabletModel != null,
                         showNetwork = employee.seesNetworkStock,
                         similar = similar, onOpenProduct = onOpenProduct,
@@ -279,6 +288,8 @@ fun ProductPage(
     /** Залишки мережі з stock/{штрихкод}; `null` — даних немає, лише наявність із сайту. */
     net: NetAvailability? = null,
     highlights: List<ProductHighlight> = emptyList(),
+    /** Ціна магазину (роздрібна 1С); `null` — немає, показуємо лише ціну сайту. */
+    storePrice: Double? = null,
     onPreviousProduct: (() -> Unit)? = null,
     onNextProduct: (() -> Unit)? = null,
     tablet: Boolean = false,
@@ -311,7 +322,8 @@ fun ProductPage(
             }
             Text(p.name, fontSize = 18.sp, lineHeight = 23.4.sp, fontWeight = FontWeight.SemiBold, color = m.text)
             ProductCodes(p.article, barcode ?: net?.barcode ?: own?.barcode, net?.item?.code)
-            PriceBox(p)
+            PriceBox(p, siteLabel = storePrice != null)
+            storePrice?.let { StorePrice(it, p.price?.finalPrice) }
             highlights.firstOrNull { it.kind == HighlightKind.PROMO.key }?.let { promo ->
                 promo.endsOn?.let { end ->
                     Text("Акція діє до $end включно", Modifier.padding(top = 4.dp), fontSize = 13.sp, color = m.textSecondary)
@@ -504,21 +516,36 @@ private fun productPrice(price: Double): String =
     }.format(price)
 
 @Composable
-private fun PriceBox(p: ProductDetails) {
+private fun PriceBox(p: ProductDetails, siteLabel: Boolean = false) {
     val m = Mine.colors
     val price = p.price
+    // Є ціна магазину — підписуємо, що велика ціна з інтернет-магазину.
+    if (siteLabel) Text("Інтернет-магазин", Modifier.padding(top = 14.dp), fontSize = 12.sp, color = m.textTertiary)
     if (price == null) {
-        Text("Ціна недоступна", Modifier.padding(top = 14.dp), fontSize = 16.sp, color = m.textSecondary)
+        Text("Ціна недоступна", Modifier.padding(top = if (siteLabel) 2.dp else 14.dp), fontSize = 16.sp, color = m.textSecondary)
         return
     }
     Row(
-        Modifier.fillMaxWidth().padding(top = 14.dp),
+        Modifier.fillMaxWidth().padding(top = if (siteLabel) 2.dp else 14.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(productPrice(price.finalPrice), Modifier.alignByBaseline(), style = PriceStyle, color = m.text)
         if (price.regularPrice > price.finalPrice) {
             Text(productPrice(price.regularPrice), Modifier.alignByBaseline(), fontSize = 16.sp, color = m.textTertiary, textDecoration = TextDecoration.LineThrough)
             Text("−${productPrice(price.regularPrice - price.finalPrice)}", Modifier.alignByBaseline(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = m.onDanger)
+        }
+    }
+}
+
+/** Ціна магазину (роздрібна 1С) під ціною сайту; інша, ніж на сайті, — з позначкою. */
+@Composable
+private fun StorePrice(price: Double, site: Double?) {
+    val m = Mine.colors
+    Text("У магазині", Modifier.padding(top = 10.dp), fontSize = 12.sp, color = m.textTertiary)
+    Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(productPrice(price), Modifier.alignByBaseline(), fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = m.text)
+        if (site != null && kotlin.math.abs(site - price) >= 0.01) {
+            Text("інша, ніж на сайті", Modifier.alignByBaseline(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = m.onDanger)
         }
     }
 }

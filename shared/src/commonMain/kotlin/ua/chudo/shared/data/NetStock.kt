@@ -320,6 +320,10 @@ data class StockInfo(
 /** «21 944» — тисячі через нерозривний пробіл, як на Android. */
 fun groupThousands(n: Int): String = n.toString().reversed().chunked(3).joinToString(" ").reversed()
 
+/** Рядок `public.store_prices`: ціна магазину (роздрібна 1С). */
+@Serializable
+data class StorePriceRow(val price: Double)
+
 // ---------- Довідник номенклатури 1С (усі товари, зокрема без залишку) ----------
 
 /** Рядок `public.nomenclature`: код 1С, артикул, назви, чи є на сайті й штрихкоди (поки 1С їх не віддає — порожньо). */
