@@ -528,8 +528,17 @@ impl Gateway {
     }
 
     /// iPhone / web: what to do next — register a passkey, wait for the administrator, or sign in.
-    fn passkey_begin(&self, db: &mut Client, uid: &str, _: IpAddr, _: Value) -> Result<Value, Failure> {
-        let row = db.query_one("select status, credential_id from app.passkey_status($1)", &[&uid])?;
+    fn passkey_begin(
+        &self,
+        db: &mut Client,
+        uid: &str,
+        _: IpAddr,
+        _: Value,
+    ) -> Result<Value, Failure> {
+        let row = db.query_one(
+            "select status, credential_id from app.passkey_status($1)",
+            &[&uid],
+        )?;
         let status: String = row.get(0);
         let credential: Option<Vec<u8>> = row.get(1);
         match (status.as_str(), credential) {
@@ -544,7 +553,9 @@ impl Gateway {
                     "rp_id": self.passkey_rp_id,
                 }))
             }
-            ("pending", _) => Ok(json!({"status": "pending", "required": Self::required(db, uid)?})),
+            ("pending", _) => {
+                Ok(json!({"status": "pending", "required": Self::required(db, uid)?}))
+            }
             ("enroll", _) | ("approved", None) => {
                 let nonce = Challenge::random_nonce().map_err(|_| Failure::Upstream)?;
                 let allowed: bool = db
@@ -568,7 +579,13 @@ impl Gateway {
         }
     }
 
-    fn passkey_enroll(&self, db: &mut Client, uid: &str, ip: IpAddr, data: Value) -> Result<Value, Failure> {
+    fn passkey_enroll(
+        &self,
+        db: &mut Client,
+        uid: &str,
+        ip: IpAddr,
+        data: Value,
+    ) -> Result<Value, Failure> {
         let nonce = decode_field(data.get("nonce"), 32)?;
         let client_data = decode_field(data.get("client_data"), 4096)?;
         let attestation = decode_field(data.get("attestation"), 8192)?;
@@ -600,7 +617,13 @@ impl Gateway {
         }, "required": Self::required(db, uid)?}))
     }
 
-    fn passkey_prove(&self, db: &mut Client, uid: &str, ip: IpAddr, data: Value) -> Result<Value, Failure> {
+    fn passkey_prove(
+        &self,
+        db: &mut Client,
+        uid: &str,
+        ip: IpAddr,
+        data: Value,
+    ) -> Result<Value, Failure> {
         let nonce = decode_field(data.get("nonce"), 32)?
             .try_into()
             .map_err(|_| Failure::BadRequest)?;
@@ -702,7 +725,11 @@ fn preflight_headers(origin: &str) -> [Header; 5] {
     [
         Header::from_bytes("Access-Control-Allow-Origin", origin.as_bytes()).unwrap(),
         Header::from_bytes("Access-Control-Allow-Methods", "POST").unwrap(),
-        Header::from_bytes("Access-Control-Allow-Headers", "Authorization, Content-Type").unwrap(),
+        Header::from_bytes(
+            "Access-Control-Allow-Headers",
+            "Authorization, Content-Type",
+        )
+        .unwrap(),
         Header::from_bytes("Access-Control-Max-Age", "600").unwrap(),
         Header::from_bytes("Vary", "Origin").unwrap(),
     ]

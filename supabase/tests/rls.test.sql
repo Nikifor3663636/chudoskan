@@ -1430,7 +1430,7 @@ select set_config('tests.iphone_session',
   app.finish_device_challenge('emp62', 4, decode(repeat('b3', 32), 'hex'), '192.0.2.10')::text, true);
 select is(app.finish_device_challenge('emp62', 4, decode(repeat('b3', 32), 'hex'), '192.0.2.10'), null::uuid,
   'код входу iPhone — лише раз');
-insert into app.device_required values ('emp62') on conflict do nothing;
+insert into app.device_required values ('emp62'), ('emp22') on conflict do nothing;
 select tests.login('emp62');
 select is(app.firebase_ok(), false, 'обов''язкова прив''язка: без сесії iPhone — ні');
 select set_config('request.headers', jsonb_build_object('x-device-session', current_setting('tests.iphone_session'))::text, true);

@@ -51,18 +51,27 @@ pub fn registration(
 ) -> Result<Passkey, WebAuthnError> {
     client_data(client_data_json, "webauthn.create", challenge, relying)?;
     let object = Cbor::parse(attestation_object)?;
-    let auth_data = object.text_key("authData").and_then(Cbor::bytes).ok_or(WebAuthnError::Cbor)?;
+    let auth_data = object
+        .text_key("authData")
+        .and_then(Cbor::bytes)
+        .ok_or(WebAuthnError::Cbor)?;
     let flags = auth_flags(auth_data, relying)?;
     if flags & AT == 0 {
         return Err(WebAuthnError::AuthData);
     }
     // rpIdHash(32) flags(1) signCount(4) aaguid(16) credentialIdLength(2) credentialId COSE_Key
     let rest = auth_data.get(37 + 16..).ok_or(WebAuthnError::AuthData)?;
-    let id_len = u16::from_be_bytes([*rest.first().ok_or(WebAuthnError::AuthData)?, *rest.get(1).ok_or(WebAuthnError::AuthData)?]) as usize;
+    let id_len = u16::from_be_bytes([
+        *rest.first().ok_or(WebAuthnError::AuthData)?,
+        *rest.get(1).ok_or(WebAuthnError::AuthData)?,
+    ]) as usize;
     if id_len == 0 || id_len > 1023 {
         return Err(WebAuthnError::AuthData);
     }
-    let credential_id = rest.get(2..2 + id_len).ok_or(WebAuthnError::AuthData)?.to_vec();
+    let credential_id = rest
+        .get(2..2 + id_len)
+        .ok_or(WebAuthnError::AuthData)?
+        .to_vec();
     let cose = rest.get(2 + id_len..).ok_or(WebAuthnError::AuthData)?;
     let (key, _) = Cbor::parse_prefix(cose)?;
     Ok(Passkey {
@@ -82,18 +91,26 @@ pub fn assertion(
 ) -> Result<(), WebAuthnError> {
     client_data(client_data_json, "webauthn.get", challenge, relying)?;
     auth_flags(authenticator_data, relying)?;
-    let key = VerifyingKey::from_sec1_bytes(enrolled_public_key_sec1).map_err(|_| WebAuthnError::Key)?;
+    let key =
+        VerifyingKey::from_sec1_bytes(enrolled_public_key_sec1).map_err(|_| WebAuthnError::Key)?;
     let signature = Signature::from_der(signature_der).map_err(|_| WebAuthnError::Signature)?;
     // Authenticators may return high-S signatures; the one-time challenge already stops replays.
     let signature = signature.normalize_s().unwrap_or(signature);
     let mut signed = authenticator_data.to_vec();
     signed.extend_from_slice(&Sha256::digest(client_data_json));
-    key.verify(&signed, &signature).map_err(|_| WebAuthnError::Signature)
+    key.verify(&signed, &signature)
+        .map_err(|_| WebAuthnError::Signature)
 }
 
-fn client_data(json: &[u8], kind: &str, challenge: &[u8], relying: &Relying) -> Result<(), WebAuthnError> {
+fn client_data(
+    json: &[u8],
+    kind: &str,
+    challenge: &[u8],
+    relying: &Relying,
+) -> Result<(), WebAuthnError> {
     use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
-    let data: serde_json::Value = serde_json::from_slice(json).map_err(|_| WebAuthnError::ClientData)?;
+    let data: serde_json::Value =
+        serde_json::from_slice(json).map_err(|_| WebAuthnError::ClientData)?;
     if data.get("type").and_then(|v| v.as_str()) != Some(kind) {
         return Err(WebAuthnError::Type);
     }
@@ -105,8 +122,13 @@ fn client_data(json: &[u8], kind: &str, challenge: &[u8], relying: &Relying) -> 
     if sent != challenge {
         return Err(WebAuthnError::Challenge);
     }
-    let origin = data.get("origin").and_then(|v| v.as_str()).ok_or(WebAuthnError::Origin)?;
-    if !relying.origins.iter().any(|o| o == origin) || data.get("crossOrigin").and_then(|v| v.as_bool()) == Some(true) {
+    let origin = data
+        .get("origin")
+        .and_then(|v| v.as_str())
+        .ok_or(WebAuthnError::Origin)?;
+    if !relying.origins.iter().any(|o| o == origin)
+        || data.get("crossOrigin").and_then(|v| v.as_bool()) == Some(true)
+    {
         return Err(WebAuthnError::Origin);
     }
     Ok(())
@@ -135,8 +157,16 @@ fn cose_p256(key: &Cbor) -> Result<Vec<u8>, WebAuthnError> {
     if int(1) != Some(2) || int(3) != Some(-7) || int(-1) != Some(1) {
         return Err(WebAuthnError::Key);
     }
-    let x = key.int_key(-2).and_then(Cbor::bytes).filter(|b| b.len() == 32).ok_or(WebAuthnError::Key)?;
-    let y = key.int_key(-3).and_then(Cbor::bytes).filter(|b| b.len() == 32).ok_or(WebAuthnError::Key)?;
+    let x = key
+        .int_key(-2)
+        .and_then(Cbor::bytes)
+        .filter(|b| b.len() == 32)
+        .ok_or(WebAuthnError::Key)?;
+    let y = key
+        .int_key(-3)
+        .and_then(Cbor::bytes)
+        .filter(|b| b.len() == 32)
+        .ok_or(WebAuthnError::Key)?;
     let mut sec1 = Vec::with_capacity(65);
     sec1.push(4);
     sec1.extend_from_slice(x);
@@ -183,7 +213,10 @@ impl Cbor {
             24..=27 => {
                 let n = 1usize << (info - 24);
                 let bytes = data.get(1..1 + n).ok_or(WebAuthnError::Cbor)?;
-                (bytes.iter().fold(0u64, |acc, b| (acc << 8) | *b as u64), 1 + n)
+                (
+                    bytes.iter().fold(0u64, |acc, b| (acc << 8) | *b as u64),
+                    1 + n,
+                )
             }
             _ => return Err(WebAuthnError::Cbor), // indefinite lengths are not used by WebAuthn
         };
@@ -192,7 +225,10 @@ impl Cbor {
             0 => Cbor::Int(i64::try_from(arg).map_err(|_| WebAuthnError::Cbor)?),
             1 => Cbor::Int(-1 - i64::try_from(arg).map_err(|_| WebAuthnError::Cbor)?),
             2 | 3 => {
-                let bytes = data.get(at..at.checked_add(len).ok_or(WebAuthnError::Cbor)?).ok_or(WebAuthnError::Cbor)?.to_vec();
+                let bytes = data
+                    .get(at..at.checked_add(len).ok_or(WebAuthnError::Cbor)?)
+                    .ok_or(WebAuthnError::Cbor)?
+                    .to_vec();
                 at += len;
                 if major == 2 {
                     Cbor::Bytes(bytes)
@@ -206,7 +242,8 @@ impl Cbor {
                 }
                 let mut items = Vec::new();
                 for _ in 0..len * if major == 5 { 2 } else { 1 } {
-                    let (item, used) = Self::item(data.get(at..).ok_or(WebAuthnError::Cbor)?, depth + 1)?;
+                    let (item, used) =
+                        Self::item(data.get(at..).ok_or(WebAuthnError::Cbor)?, depth + 1)?;
                     items.push(item);
                     at += used;
                 }
@@ -229,14 +266,20 @@ impl Cbor {
 
     fn text_key(&self, key: &str) -> Option<&Cbor> {
         match self {
-            Cbor::Map(pairs) => pairs.iter().find(|(k, _)| matches!(k, Cbor::Text(t) if t == key)).map(|(_, v)| v),
+            Cbor::Map(pairs) => pairs
+                .iter()
+                .find(|(k, _)| matches!(k, Cbor::Text(t) if t == key))
+                .map(|(_, v)| v),
             _ => None,
         }
     }
 
     fn int_key(&self, key: i64) -> Option<&Cbor> {
         match self {
-            Cbor::Map(pairs) => pairs.iter().find(|(k, _)| *k == Cbor::Int(key)).map(|(_, v)| v),
+            Cbor::Map(pairs) => pairs
+                .iter()
+                .find(|(k, _)| *k == Cbor::Int(key))
+                .map(|(_, v)| v),
             _ => None,
         }
     }
@@ -330,8 +373,17 @@ mod tests {
         let key = SigningKey::random(&mut OsRng);
         let nonce = [9u8; 32];
         let origins = vec![ORIGIN.to_owned()];
-        let passkey = registration(&client("webauthn.create", &nonce, ORIGIN), &attestation(&key, UP | UV | AT, RP, 6), &nonce, &relying(&origins)).unwrap();
-        assert_eq!(passkey.public_key, key.verifying_key().to_encoded_point(false).as_bytes());
+        let passkey = registration(
+            &client("webauthn.create", &nonce, ORIGIN),
+            &attestation(&key, UP | UV | AT, RP, 6),
+            &nonce,
+            &relying(&origins),
+        )
+        .unwrap();
+        assert_eq!(
+            passkey.public_key,
+            key.verifying_key().to_encoded_point(false).as_bytes()
+        );
         assert_eq!(passkey.credential_id, [7u8; 16]);
     }
 
@@ -342,23 +394,65 @@ mod tests {
         let origins = vec![ORIGIN.to_owned()];
         let r = relying(&origins);
         let good = attestation(&key, UP | UV | AT, RP, 6);
-        assert_eq!(registration(&client("webauthn.create", &[8u8; 32], ORIGIN), &good, &nonce, &r), Err(WebAuthnError::Challenge));
-        assert_eq!(registration(&client("webauthn.create", &nonce, "https://evil.example"), &good, &nonce, &r), Err(WebAuthnError::Origin));
-        assert_eq!(registration(&client("webauthn.get", &nonce, ORIGIN), &good, &nonce, &r), Err(WebAuthnError::Type));
         assert_eq!(
-            registration(&client("webauthn.create", &nonce, ORIGIN), &attestation(&key, UP | UV | AT, "evil.example", 6), &nonce, &r),
+            registration(
+                &client("webauthn.create", &[8u8; 32], ORIGIN),
+                &good,
+                &nonce,
+                &r
+            ),
+            Err(WebAuthnError::Challenge)
+        );
+        assert_eq!(
+            registration(
+                &client("webauthn.create", &nonce, "https://evil.example"),
+                &good,
+                &nonce,
+                &r
+            ),
+            Err(WebAuthnError::Origin)
+        );
+        assert_eq!(
+            registration(&client("webauthn.get", &nonce, ORIGIN), &good, &nonce, &r),
+            Err(WebAuthnError::Type)
+        );
+        assert_eq!(
+            registration(
+                &client("webauthn.create", &nonce, ORIGIN),
+                &attestation(&key, UP | UV | AT, "evil.example", 6),
+                &nonce,
+                &r
+            ),
             Err(WebAuthnError::RpId)
         );
         assert_eq!(
-            registration(&client("webauthn.create", &nonce, ORIGIN), &attestation(&key, UP | AT, RP, 6), &nonce, &r),
+            registration(
+                &client("webauthn.create", &nonce, ORIGIN),
+                &attestation(&key, UP | AT, RP, 6),
+                &nonce,
+                &r
+            ),
             Err(WebAuthnError::UserVerification)
         );
         // EdDSA (-8) or any algorithm other than ES256 (-7) is refused.
         assert_eq!(
-            registration(&client("webauthn.create", &nonce, ORIGIN), &attestation(&key, UP | UV | AT, RP, 7), &nonce, &r),
+            registration(
+                &client("webauthn.create", &nonce, ORIGIN),
+                &attestation(&key, UP | UV | AT, RP, 7),
+                &nonce,
+                &r
+            ),
             Err(WebAuthnError::Key)
         );
-        assert_eq!(registration(&client("webauthn.create", &nonce, ORIGIN), b"\xff", &nonce, &r), Err(WebAuthnError::Cbor));
+        assert_eq!(
+            registration(
+                &client("webauthn.create", &nonce, ORIGIN),
+                b"\xff",
+                &nonce,
+                &r
+            ),
+            Err(WebAuthnError::Cbor)
+        );
     }
 
     fn sign(key: &SigningKey, auth_data: &[u8], client_data: &[u8]) -> Vec<u8> {
@@ -378,14 +472,51 @@ mod tests {
         let r = relying(&origins);
         let data = auth(UP | UV, RP);
         let cd = client("webauthn.get", &nonce, ORIGIN);
-        assert_eq!(assertion(&cd, &data, &sign(&enrolled, &data, &cd), &nonce, &r, public.as_bytes()), Ok(()));
-        assert_eq!(assertion(&cd, &data, &sign(&stranger, &data, &cd), &nonce, &r, public.as_bytes()), Err(WebAuthnError::Signature));
+        assert_eq!(
+            assertion(
+                &cd,
+                &data,
+                &sign(&enrolled, &data, &cd),
+                &nonce,
+                &r,
+                public.as_bytes()
+            ),
+            Ok(())
+        );
+        assert_eq!(
+            assertion(
+                &cd,
+                &data,
+                &sign(&stranger, &data, &cd),
+                &nonce,
+                &r,
+                public.as_bytes()
+            ),
+            Err(WebAuthnError::Signature)
+        );
         // An old signature for another nonce is useless.
         let old = client("webauthn.get", &[4u8; 32], ORIGIN);
-        assert_eq!(assertion(&old, &data, &sign(&enrolled, &data, &old), &nonce, &r, public.as_bytes()), Err(WebAuthnError::Challenge));
+        assert_eq!(
+            assertion(
+                &old,
+                &data,
+                &sign(&enrolled, &data, &old),
+                &nonce,
+                &r,
+                public.as_bytes()
+            ),
+            Err(WebAuthnError::Challenge)
+        );
         let no_presence = auth(UV, RP);
         assert_eq!(
-            assertion(&cd, &no_presence, &sign(&enrolled, &no_presence, &cd), &nonce, &r, public.as_bytes()),
+            assertion(
+                &cd,
+                &no_presence,
+                &sign(&enrolled, &no_presence, &cd),
+                &nonce,
+                &r,
+                public.as_bytes()
+            ),
             Err(WebAuthnError::UserPresence)
         );
     }
@@ -393,7 +524,10 @@ mod tests {
     #[test]
     fn cbor_limits() {
         assert_eq!(Cbor::parse(&[0x1f]), Err(WebAuthnError::Cbor));
-        assert_eq!(Cbor::parse(&[0x5a, 0xff, 0xff, 0xff, 0xff]), Err(WebAuthnError::Cbor));
+        assert_eq!(
+            Cbor::parse(&[0x5a, 0xff, 0xff, 0xff, 0xff]),
+            Err(WebAuthnError::Cbor)
+        );
         assert_eq!(Cbor::parse(&[0x00, 0x00]), Err(WebAuthnError::Cbor));
         assert_eq!(Cbor::parse(&[0x38, 0x18]), Ok(Cbor::Int(-25)));
         let mut deep = vec![0x81; 20];
