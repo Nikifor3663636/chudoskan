@@ -9,3 +9,6 @@ actual class LargeStore actual constructor() : TextStore {
 }
 
 actual fun deviceOnline(): Boolean = true
+
+/** Справжній Android-застосунок — модуль app зі своєю SQLite-копією сайту; тут лише KeyValueStore. */
+actual val bigStorage: Boolean = false

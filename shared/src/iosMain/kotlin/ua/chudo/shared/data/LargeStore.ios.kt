@@ -9,3 +9,6 @@ actual class LargeStore actual constructor() : TextStore {
 }
 
 actual fun deviceOnline(): Boolean = true
+
+/** NSUserDefaults не для десятків МБ — копії сайту на iOS поки немає (веб на iPhone — є). */
+actual val bigStorage: Boolean = false
