@@ -1,7 +1,9 @@
 package ua.chudo.scanner.data
 
-import android.content.ContentValues
 import android.content.Context
+import androidx.core.content.contentValuesOf
+import androidx.core.content.edit
+import androidx.core.database.sqlite.transaction
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import io.github.jan.supabase.postgrest.from
@@ -156,55 +158,44 @@ class SiteCatalog(context: Context, val online: () -> Boolean, private val unmet
                 save(page)
                 at = page.last().updatedAt
                 id = page.last().id
-                prefs.edit().putString(CURSOR_AT, at).putInt(CURSOR_ID, id).apply()
+                prefs.edit { putString(CURSOR_AT, at); putInt(CURSOR_ID, id) }
                 got += page.size
                 if (page.size < PAGE) break
             }
             removeGone(api.rpc("site_catalog_ids").decodeAs<List<Int>>())
             saveCategories()
-            prefs.edit().putLong(SYNCED_AT, System.currentTimeMillis()).apply()
+            prefs.edit { putLong(SYNCED_AT, System.currentTimeMillis()) }
             got
         }
     }
 
     private fun save(rows: List<SiteCatalogRow>) {
-        val w = db.writableDatabase
-        w.beginTransaction()
-        try {
+        db.writableDatabase.transaction {
             for (r in rows) {
                 val cats = (r.summary["categories"] as? JsonArray).orEmpty()
                     .mapNotNull { (it as? JsonObject)?.get("id")?.jsonPrimitive?.intOrNull }
-                w.insertWithOnConflict("p", null, ContentValues().apply {
-                    put("id", r.id)
-                    put("url_key", r.urlKey)
-                    put("art_key", OfflineGraphql.key(r.article))
-                    put("art_lc", r.article.lowercase(Locale.ROOT))
-                    put("name_lc", r.name.lowercase(Locale.ROOT))
-                    put("cats", cats.joinToString(",", ",", ","))
-                    put("summary", r.summary.toString())
-                    put("details", r.details?.toString())
-                }, SQLiteDatabase.CONFLICT_REPLACE)
+                insertWithOnConflict(
+                    "p", null,
+                    contentValuesOf(
+                        "id" to r.id, "url_key" to r.urlKey, "art_key" to OfflineGraphql.key(r.article),
+                        "art_lc" to r.article.lowercase(Locale.ROOT), "name_lc" to r.name.lowercase(Locale.ROOT),
+                        "cats" to cats.joinToString(",", ",", ","), "summary" to r.summary.toString(), "details" to r.details?.toString(),
+                    ),
+                    SQLiteDatabase.CONFLICT_REPLACE,
+                )
             }
-            w.setTransactionSuccessful()
-        } finally {
-            w.endTransaction()
         }
     }
 
     /** Товари, яких уже немає в базі. Підозріло короткий список (<90% копії) — нічого не видаляємо. */
     private fun removeGone(ids: List<Int>) {
         if (ids.isEmpty() || ids.size < 0.9 * scalar("select count(*) from p")) return
-        val w = db.writableDatabase
-        w.beginTransaction()
-        try {
-            w.execSQL("create temp table if not exists keep (id integer primary key)")
-            w.execSQL("delete from keep")
-            val ins = w.compileStatement("insert or ignore into keep (id) values (?)")
+        db.writableDatabase.transaction {
+            execSQL("create temp table if not exists keep (id integer primary key)")
+            execSQL("delete from keep")
+            val ins = compileStatement("insert or ignore into keep (id) values (?)")
             for (i in ids) { ins.bindLong(1, i.toLong()); ins.executeInsert() }
-            w.execSQL("delete from p where id not in (select id from keep)")
-            w.setTransactionSuccessful()
-        } finally {
-            w.endTransaction()
+            execSQL("delete from p where id not in (select id from keep)")
         }
     }
 
@@ -218,14 +209,9 @@ class SiteCatalog(context: Context, val online: () -> Boolean, private val unmet
             if (page.size < 1000) break
         }
         if (all.size < 100) return
-        val w = db.writableDatabase
-        w.beginTransaction()
-        try {
-            w.delete("cat", null, null)
-            for (c in all) w.insert("cat", null, ContentValues().apply { put("uid", c.uid); put("id", c.id); put("url_path", c.urlPath) })
-            w.setTransactionSuccessful()
-        } finally {
-            w.endTransaction()
+        db.writableDatabase.transaction {
+            delete("cat", null, null)
+            for (c in all) insert("cat", null, contentValuesOf("uid" to c.uid, "id" to c.id, "url_path" to c.urlPath))
         }
     }
 
