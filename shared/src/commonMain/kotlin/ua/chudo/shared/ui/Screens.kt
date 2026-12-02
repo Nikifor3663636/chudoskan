@@ -360,7 +360,8 @@ fun ProfileScreen(employee: Employee, nav: Navigator) {
             Spacer(Modifier.width(8.dp))
             Text("Вийти", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
         }
-        Text("Магазин і місто змінює адміністратор.", Modifier.padding(bottom = 16.dp), fontSize = 15.sp, color = m.textTertiary)
+        Text("Магазин і місто змінює адміністратор.", fontSize = 15.sp, color = m.textTertiary)
+        CopyrightText(Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp, bottom = 16.dp))
     }
     if (editName) {
         var name by remember { mutableStateOf(employee.name) }
