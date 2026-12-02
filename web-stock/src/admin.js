@@ -5,6 +5,9 @@ const by = (key, label, get = row => row[key]) => ({ key, label, get });
 const extra = (key, label, get) => ({ ...by(key, label, get), virtual: true });
 const total = row => Object.values(row.q ?? {}).reduce((sum, qty) => sum + qty, 0);
 
+/** Тип пристрою в «Доступ пристроїв» (device_enrollments.purpose); 4 — iPhone з ключем входу (Face ID). */
+export const DEVICE_KINDS = { 1: 'Android', 2: 'Адмінка', 3: 'Принтер', 4: 'iPhone' };
+
 export const adminSections = {
   products: {
     title: 'Товари', sub: 'Назви й коди — з 1С, кількість — по всій мережі', placeholder: 'Назва товару', table: 'stock', search: 'name', order: 'barcode',
@@ -59,7 +62,7 @@ export const adminSections = {
   deviceAccess: {
     title: 'Доступ пристроїв', table: 'device_access', search: 'name', order: 'requested_at', tie: 'id', descending: true,
     columns: [by('id', 'Запит'), by('name', "Ім’я"), by('uid', 'Обліковий запис'),
-      by('purpose', 'Тип', row => ({ 1: 'Android', 2: 'Адмінка', 3: 'Принтер' })[row.purpose]),
+      by('purpose', 'Тип', row => DEVICE_KINDS[row.purpose]),
       by('status', 'Стан', row => ({ pending: 'Очікує', approved: 'Підтверджено', blocked: 'Заблоковано', replaced: 'Замінено' })[row.status]),
       by('requested_at', 'Подано'), by('request_ip', 'IP запиту'), by('last_ip', 'IP останнього входу'), by('seen_at', 'Останній вхід')],
   },
