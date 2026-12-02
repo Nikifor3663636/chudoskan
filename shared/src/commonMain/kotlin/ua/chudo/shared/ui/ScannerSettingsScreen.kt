@@ -103,7 +103,51 @@ fun ScannerSettingsScreen(employee: Employee, nav: Navigator) {
             Text("Оновити копію", fontSize = 17.sp, color = if (loading) m.textTertiary else m.link)
         }
         error?.let { Text(it, Modifier.padding(16.dp), fontSize = 16.sp, color = m.warningText) }
+        SiteCopyBlock()
     }
+}
+
+/** Повна копія сайту на пристрої (як «Копія сайту без інтернету» на Android): скільки товарів, «Оновити зараз». */
+@OptIn(kotlin.time.ExperimentalTime::class)
+@Composable
+private fun SiteCopyBlock() {
+    val copy = LocalGraph.current.siteCopy ?: return
+    val m = Mine.colors
+    val scope = rememberCoroutineScope()
+    var status by remember { mutableStateOf<Triple<Int, Int, Long>?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { status = runCatching { copy.status() }.getOrNull() }
+    val (count, withDetails, at) = status ?: Triple(0, 0, 0L)
+    HorizontalDivider(color = m.line)
+    Column(Modifier.fillMaxWidth().background(m.card).padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text("Копія сайту без інтернету", fontWeight = FontWeight.Medium, color = m.text, fontSize = 18.sp, lineHeight = 23.sp)
+        Text(
+            when {
+                busy && count == 0 -> "Завантаження… Перший раз — кілька десятків МБ, краще по Wi-Fi"
+                busy -> "Оновлення…"
+                count == 0 -> "Ще не завантажено. Натисніть «Оновити зараз» (краще по Wi-Fi), далі оновлюється сама"
+                else -> "$count товарів, з них $withDetails з описом · оновлено ${ua.chudo.shared.formatDateTime(at)}"
+            },
+            color = m.textTertiary, fontSize = 15.sp, lineHeight = 20.sp,
+        )
+        Text("Пошук, каталог і картки — по всіх товарах сайту; фото — лише ті, що вже відкривали", color = m.textTertiary, fontSize = 15.sp, lineHeight = 20.sp)
+    }
+    TextButton(
+        onClick = {
+            busy = true; error = null
+            scope.launch {
+                try {
+                    copy.sync(kotlin.time.Clock.System.now().toEpochMilliseconds())
+                    status = copy.status()
+                } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                    error = "Не вдалося оновити копію сайту: ${e.message ?: "немає зв’язку"}"
+                } finally { busy = false }
+            }
+        },
+        enabled = !busy, modifier = Modifier.padding(horizontal = 8.dp),
+    ) { Text("Оновити зараз", fontSize = 17.sp, color = if (busy) m.textTertiary else m.link) }
+    error?.let { Text(it, Modifier.padding(16.dp), fontSize = 16.sp, color = m.warningText) }
 }
 
 @Composable
