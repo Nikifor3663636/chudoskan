@@ -7,9 +7,9 @@ const require = createRequire(import.meta.url);
 const { strategy, route } = require("../../shared/src/wasmJsMain/resources/sw.js");
 const host = "https://chudoskan.pages.dev";
 
-test("код застосунку без хешу — спершу мережа, щоб нова версія була видна з першого запуску", () => {
+test("код застосунку без хешу — одразу з кешу, нова версія докачується у фоні (запуск не чекає мережі)", () => {
   for (const f of ["chudoscan.js", "scanner.js", "keyboard.js", "core-loader.js", "chudo_core.wasm"]) {
-    assert.equal(strategy(`${host}/${f}`, "no-cors"), "page", f);
+    assert.equal(strategy(`${host}/${f}`, "no-cors"), "swr", f);
   }
 });
 

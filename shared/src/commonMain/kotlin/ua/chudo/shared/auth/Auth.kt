@@ -124,7 +124,17 @@ class AuthRepository(private val http: HttpClient, private val kv: KeyValueStore
     private val firestore get() = "https://firestore.googleapis.com/v1/projects/${FirebaseConfig.PROJECT_ID}/databases/(default)/documents"
 
     init {
-        if (configured) scope.launch { if (kv.get(K_REFRESH) == null) _state.value = AuthState.SignedOut else loadProfile() }
+        if (configured) scope.launch {
+            if (kv.get(K_REFRESH) == null) { _state.value = AuthState.SignedOut; return@launch }
+            // Швидкий старт: збережена підтверджена анкета — одразу головний екран, без очікування мережі.
+            // Перевірка з сервером — тут же у фоні; заблокували чи зняли підтвердження — стан зміниться.
+            // Доступ до даних однаково перевіряє сервер (RLS), тож збережена анкета нічого зайвого не відкриває.
+            quickStart(kv.get(K_PROFILE), kv.get(K_UID))?.let { cached ->
+                ua.chudo.shared.data.StockCounts.visible = ua.chudo.shared.data.stockCountsFallback(cached)
+                _state.value = AuthState.Ready(cached)
+            }
+            loadProfile()
+        }
     }
 
     suspend fun signIn(digits: String, password: String) {
@@ -271,8 +281,11 @@ class AuthRepository(private val http: HttpClient, private val kv: KeyValueStore
             if (e.code.startsWith("TOKEN") || e.code.startsWith("INVALID_REFRESH") || e.code.startsWith("USER_NOT_FOUND")) {
                 signOut(); return
             }
+            // Сервер тимчасово не відповів (5xx тощо) після швидкого старту — працюємо далі зі збереженою анкетою.
+            if (keepsQuickStart(e.code) && keepWorking()) return
             AuthState.Failed(e.authMessage())
         } catch (e: Exception) {
+            if (keepWorking()) return
             // Немає мережі — відкриваємо застосунок зі збереженою анкетою (лише підтвердженою).
             val cached = if (e.isNetworkFailure()) cachedEmployee(kv.get(K_PROFILE), kv.get(K_UID)) else null
             if (cached != null) {
@@ -292,6 +305,13 @@ class AuthRepository(private val http: HttpClient, private val kv: KeyValueStore
                 while (isActive && _state.value is AuthState.Pending) { delay(15_000); loadProfile() }
             }
         }
+    }
+
+    /** Швидкий старт уже показав застосунок: лишаємо його, позначаємо «без мережі», щоб перечитати пізніше. */
+    private fun keepWorking(): Boolean {
+        if (_state.value !is AuthState.Ready) return false
+        _offline.value = true
+        return true
     }
 
     /**
@@ -683,6 +703,12 @@ class AuthRepository(private val http: HttpClient, private val kv: KeyValueStore
         }.getOrDefault(false)
 
         /** Збережена підтверджена анкета того самого входу; інша чи пошкоджена — `null`. */
+        /** Анкета для швидкого старту: збережена, того ж облікового запису, підтверджена, без обов'язкової зміни пароля. */
+        fun quickStart(saved: String?, uid: String?): Employee? = cachedEmployee(saved, uid)?.takeIf { !it.mustChangePassword }
+
+        /** Помилки, з якими після швидкого старту працюємо далі: усе, крім відмови в доступі. */
+        fun keepsQuickStart(code: String): Boolean = code != "PERMISSION_DENIED"
+
         fun cachedEmployee(saved: String?, uid: String?): Employee? = runCatching {
             Json { ignoreUnknownKeys = true }.decodeFromString(Employee.serializer(), saved ?: return null)
         }.getOrNull()?.takeIf { it.uid == uid && it.approved }

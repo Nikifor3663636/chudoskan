@@ -1,14 +1,15 @@
 // ЧудоСкан у браузері без мережі й без очікування: файли застосунку й фото товарів — у кеші браузера.
-// Сторінка (index.html) — спершу мережа, але не довше 3 с: так помічаємо нову версію.
+// Сторінка (index.html) — спершу мережа, але не довше 1,5 с: так помічаємо нову версію.
 // Файли з хешем у назві (8f3a….wasm) — не змінюються: лише з кешу, мережа — один раз.
-// Решта файлів застосунку — одразу з кешу, а свіжа копія тихо завантажується для наступного запуску.
+// Код застосунку й решта файлів — одразу з кешу (швидкий запуск), свіжа копія тихо завантажується для
+// наступного запуску; «Перевірити оновлення» в «Профілі» очищає кеш і бере нову версію одразу.
 // Фото товарів — спершу кеш (не змінюються), щоб товар було видно без інтернету.
 // Запити до сайту (POST GraphQL), Supabase і входу не кешуємо — їх зберігає сам застосунок.
 
 const SHELL = "chudoskan-shell-v3";
 const IMAGES = "chudoskan-images-v1";
 const IMAGE_LIMIT = 2000;
-const PAGE_TIMEOUT_MS = 3000;
+const PAGE_TIMEOUT_MS = 1500;
 const SHELL_FILES = ["./", "index.html", "chudoscan.js", "manifest.webmanifest", "apple-touch-icon.png", "scanner.js", "keyboard.js", "core-loader.js", "chudo_core.wasm"];
 const LIBRARY_HOSTS = ["cdn.jsdelivr.net"];
 
@@ -31,9 +32,8 @@ function strategy(url, mode) {
   if (mode === "navigate" || /\/$|\/index\.html$/.test(u.pathname)) return "page";
   // Webpack Kotlin/Wasm дає wasm-файлам назву з хешу вмісту; бібліотека з CDN — з версією в адресі.
   if (/\/[0-9a-f]{16,}\.wasm$/i.test(u.pathname) || /@\d+\.\d+\.\d+\//.test(u.pathname)) return "immutable";
-  // Код застосунку без хешу в назві (chudoscan.js, chudo_core.wasm…) — спершу мережа (не довше 3 с):
-  // інакше нова версія з'являлася лише з другого запуску. Без мережі — з кешу.
-  if (/\.(m?js|wasm)$/i.test(u.pathname) && !LIBRARY_HOSTS.includes(u.hostname)) return "page";
+  // Код застосунку без хешу в назві (chudoscan.js, chudo_core.wasm…) — одразу з кешу: запуск не чекає мережі
+  // (раніше — до 3 с на кожен файл). Нова версія — з наступного запуску або одразу через «Перевірити оновлення».
   return "swr";
 }
 
