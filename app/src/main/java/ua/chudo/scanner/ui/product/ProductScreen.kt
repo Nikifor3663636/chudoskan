@@ -102,7 +102,6 @@ import ua.chudo.scanner.ui.common.RegionPickerSheet
 import ua.chudo.scanner.ui.common.Shimmer
 import ua.chudo.scanner.ui.common.openMap
 import ua.chudo.scanner.ui.common.openUrl
-import ua.chudo.scanner.ui.common.shareText
 import ua.chudo.scanner.ui.common.shopsOfCity
 import ua.chudo.scanner.ui.print.PrintSheet
 import ua.chudo.scanner.ui.theme.Mine
@@ -189,7 +188,7 @@ fun ProductScreen(
 
     Box(Modifier.fillMaxSize().background(Mine.colors.bg)) {
         Column(Modifier.fillMaxSize()) {
-            TopBar(onBack, onShare = { ctx.shareText(listOfNotNull(p?.name, url).joinToString("\n")) }, onScan = onScan)
+            TopBar(onBack, onShare = { ctx.openUrl(url) }, onScan = onScan)
             PullToRefreshBox(isRefreshing = s.refreshing, onRefresh = { vm.load(refresh = true) }, modifier = Modifier.weight(1f)) {
                 when {
                     s.loading -> ProductSkeleton()
@@ -418,7 +417,7 @@ private fun TopBar(onBack: () -> Unit, onShare: () -> Unit, onScan: () -> Unit) 
     ) {
         ProductIconButton(R.drawable.ic_redesign_chevron_left, "Назад", onBack, 24)
         Spacer(Modifier.weight(1f))
-        ProductIconButton(R.drawable.ic_redesign_external_link, "Поділитися посиланням", onShare)
+        ProductIconButton(R.drawable.ic_redesign_external_link, "Відкрити на сайті", onShare)
         ProductIconButton(R.drawable.ic_redesign_scan_barcode, "Сканувати", onScan)
     }
 }

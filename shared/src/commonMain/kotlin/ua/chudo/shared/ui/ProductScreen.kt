@@ -50,7 +50,7 @@ import ua.chudo.shared.res.Res
 import ua.chudo.shared.res.ic_redesign_chevron_left
 import ua.chudo.shared.res.ic_redesign_external_link
 import ua.chudo.shared.res.ic_redesign_scan_barcode
-import ua.chudo.shared.shareText
+import ua.chudo.shared.openUrl
 
 // Картка товару — 1:1 з Android 3.3.28 (ui/product/ProductScreen.kt).
 
@@ -136,11 +136,11 @@ fun ProductScreen(urlKey: String, barcode: String?, nav: Navigator, scanned: Str
     val next = go(1)
     Box(Modifier.fillMaxSize().background(m.bg)) {
         Column(if (embedded) Modifier.fillMaxSize() else Modifier.fillMaxSize().safeDrawingPadding()) {
-            // Верхня панель: «Назад», праворуч «Поділитися посиланням» і «Сканувати».
+            // Верхня панель: «Назад», праворуч «Відкрити на сайті» і «Сканувати».
             Row(Modifier.fillMaxWidth().background(m.bg).height(64.dp).padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (!embedded) ProductIconButton(Res.drawable.ic_redesign_chevron_left, "Назад", { nav.back() }, 24)
                 Spacer(Modifier.weight(1f))
-                ProductIconButton(Res.drawable.ic_redesign_external_link, "Поділитися посиланням", { shareText(listOfNotNull(p?.name, url).joinToString("\n")) })
+                ProductIconButton(Res.drawable.ic_redesign_external_link, "Відкрити на сайті", { openUrl(url) })
                 if (!embedded) ProductIconButton(Res.drawable.ic_redesign_scan_barcode, "Сканувати", { nav.go(Screen.Scan) })
             }
             Box(Modifier.weight(1f)) {
