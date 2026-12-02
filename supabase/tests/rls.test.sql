@@ -616,6 +616,18 @@ select app.site_catalog_save_page((select max(id) from app.site_catalog_run),
   '{"data":{"products":{"items":[{"id":1,"url_key":"lego-new","external_id":"L1","name":"Лего","price_range":{"v":2}}]}}}');
 select is((select details from public.site_catalog where id = 1), null, 'нова адреса товару — картку беремо заново');
 
+-- Категорії: дерево → плоский список «адреса → uid»; підозріло короткий список не міняє наявний.
+select is(app.site_catalog_save_categories(jsonb_build_object('data', jsonb_build_object('categories', jsonb_build_object('items',
+  jsonb_build_array(jsonb_build_object('uid', 'Mg==', 'name', 'Корінь', 'url_path', null, 'children',
+    (select jsonb_agg(jsonb_build_object('uid', encode(convert_to(g::text, 'UTF8'), 'base64'), 'name', 'К' || g,
+       'url_path', 'kat-' || g, 'children', jsonb_build_array(jsonb_build_object('uid', '!!', 'url_path', 'bad'))))
+       from generate_series(10, 129) g))))))::text),
+  120, 'категорії: дерево розгорнуто, корінь без адреси й зіпсований uid пропущено');
+select is((select id from site_catalog_categories where url_path = 'kat-27'), 27, 'uid категорії → id (base64)');
+select is(tests.rows($q$select app.site_catalog_save_categories('{"data":{"categories":{"items":[{"uid":"MzA=","url_path":"igrushki"}]}}}')$q$),
+  -1, 'одна категорія замість сотень — список не міняємо');
+select is((select count(*)::int from site_catalog_categories), 120, 'категорії лишились');
+
 -- Повний обхід прибирає зняті з сайту; неповний — ні.
 update public.site_catalog set seen_run = 0;
 insert into app.site_catalog_run (started_by) values ('cron');
@@ -652,8 +664,15 @@ select tests.login('emp22');
 select is((select count(*)::int from site_catalog), 2, 'працівник бачить каталог');
 select is(tests.rows($q$insert into site_catalog (id, url_key, summary) values (9, 'x', '{}')$q$), -1, 'працівник не пише в каталог');
 select is(tests.rows($q$select * from site_catalog_status()$q$), -1, 'консультант не бачить стан копії каталогу');
+select is((select count(*)::int from site_catalog_changes(null, null, 1)), 1, 'зміни каталогу — сторінками');
+select is((select count(*)::int from site_catalog_changes(
+  (select updated_at from site_catalog order by updated_at, id limit 1),
+  (select id from site_catalog order by updated_at, id limit 1), 10)), 1, 'наступна сторінка — після (час, id), без повторів');
+select is(cardinality(site_catalog_ids()), 2, 'усі id каталогу — щоб прибрати зняті з сайту');
+select is((select count(*)::int from site_catalog_categories), 120, 'працівник бачить категорії каталогу');
 select tests.login('new22');
 select is((select count(*)::int from site_catalog), 0, 'непідтверджений працівник каталогу не бачить');
+select is((select count(*)::int from site_catalog_changes(null, null, 10)), 0, 'непідтверджений не забирає зміни каталогу');
 select tests.login('emp22', 'foreign');
 select is((select count(*)::int from site_catalog), 0, 'чужий Firebase проєкт каталогу не бачить');
 select tests.login('stocker');

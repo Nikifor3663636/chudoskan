@@ -48,7 +48,7 @@ create table app.site_catalog_run (
 create table app.site_catalog_req (
   id           bigint generated always as identity primary key,
   run_id       bigint references app.site_catalog_run (id) on delete cascade,
-  kind         text not null check (kind in ('page', 'details')),
+  kind         text not null check (kind in ('page', 'details', 'categories')),
   page         integer,
   ids          integer[],
   request_id   bigint not null,
@@ -59,6 +59,20 @@ create table app.site_catalog_req (
 );
 create index site_catalog_req_open on app.site_catalog_req (finished_at) where finished_at is null;
 revoke all on app.site_catalog_run, app.site_catalog_req from public, anon, authenticated;
+
+-- Категорії сайту (~1,8 тис.): адреса пункту меню («konstruktory.html») → категорія — для каталогу без інтернету.
+create table public.site_catalog_categories (
+  uid      text primary key,                      -- base64(id), як у GraphQL сайту
+  id       integer not null,
+  url_path text not null,
+  name     text not null default ''
+);
+create index site_catalog_categories_path on public.site_catalog_categories (url_path);
+alter table public.site_catalog_categories enable row level security;
+revoke all on public.site_catalog_categories from anon, authenticated;
+grant select on public.site_catalog_categories to authenticated;
+create policy site_catalog_categories_read on public.site_catalog_categories for select to authenticated
+using ((select app.firebase_ok()) and (select app.is_approved()));
 
 -- ---------- Запити до сайту ----------
 
@@ -192,6 +206,44 @@ begin
 end $$;
 revoke all on function app.site_catalog_save_details(text) from public, anon, authenticated;
 
+/** Дерево категорій → site_catalog_categories (плоско). Підозріло мало (<100) — не міняємо. */
+create function app.site_catalog_save_categories(p_content text) returns integer
+language plpgsql security definer set search_path = '' as $$
+declare
+  body jsonb;
+  cats jsonb;
+  n integer;
+begin
+  begin
+    body := p_content::jsonb;
+  exception when others then
+    raise exception 'Сайт відповів не JSON' using errcode = '22023';
+  end;
+  with recursive t(node) as (
+    select e from jsonb_array_elements(coalesce(body -> 'data' -> 'categories' -> 'items', '[]')) e
+    union all
+    select c from t, jsonb_array_elements(coalesce(t.node -> 'children', '[]')) c
+  ), flat as (
+    select distinct on (node ->> 'uid') node ->> 'uid' as uid, node ->> 'url_path' as url_path,
+           left(coalesce(node ->> 'name', ''), 300) as name,
+           -- uid — base64(id); інше (зіпсоване) пропускаємо, а не падаємо на decode.
+           case when node ->> 'uid' ~ '^[A-Za-z0-9+/]{2,16}={0,2}$' and length(node ->> 'uid') % 4 = 0
+                then convert_from(decode(node ->> 'uid', 'base64'), 'SQL_ASCII') end as id_text
+      from t where coalesce(node ->> 'uid', '') <> '' and coalesce(node ->> 'url_path', '') <> ''
+  )
+  select coalesce(jsonb_agg(jsonb_build_object('uid', uid, 'id', id_text::integer, 'url_path', url_path, 'name', name)), '[]')
+    into cats from flat where id_text ~ '^[0-9]{1,9}$';
+  n := jsonb_array_length(cats);
+  if n < 100 then
+    raise exception 'Сайт віддав лише % категорій — не міняємо', n using errcode = '22023';
+  end if;
+  delete from public.site_catalog_categories where true;
+  insert into public.site_catalog_categories (uid, id, url_path, name)
+  select x.uid, x.id, x.url_path, x.name from jsonb_to_recordset(cats) as x(uid text, id integer, url_path text, name text);
+  return n;
+end $$;
+revoke all on function app.site_catalog_save_categories(text) from public, anon, authenticated;
+
 -- ---------- Хід обходу (pg_cron щохвилини) ----------
 
 /** Новий нічний обхід: перша сторінка; поки попередній іде — новий не починаємо. */
@@ -208,6 +260,11 @@ begin
    where finished_at is null;
   insert into app.site_catalog_run (started_by) values (p_by) returning id into run;
   perform app.site_catalog_request_page(run, 1);
+  -- Дерево категорій (до 5 рівнів) — один швидкий запит.
+  insert into app.site_catalog_req (run_id, kind, request_id)
+  values (run, 'categories', app.site_catalog_post(
+    '{categories(filters:{},pageSize:5000){items{' || repeat('uid name url_path children{', 5) || 'uid name url_path'
+    || repeat('}', 5) || '}}}', 60000));
   return run;
 end $$;
 revoke all on function app.site_catalog_start(text) from public, anon, authenticated;
@@ -242,6 +299,7 @@ begin
         raise exception 'Сайт не відповів%', coalesce(' (код ' || r.status_code || ')', '') || coalesce(': ' || left(r.error_msg, 200), '');
       end if;
       if q.kind = 'page' then perform app.site_catalog_save_page(q.run_id, r.content);
+      elsif q.kind = 'categories' then perform app.site_catalog_save_categories(r.content);
       else perform app.site_catalog_save_details(r.content);
       end if;
       update app.site_catalog_req set finished_at = now() where id = q.id;
@@ -290,6 +348,32 @@ begin
   delete from app.site_catalog_run where started_at < now() - interval '30 days';
 end $$;
 revoke all on function app.site_catalog_tick() from public, anon, authenticated;
+
+-- ---------- Застосунки: забрати зміни ----------
+
+/**
+ * Рядки, що змінились після (p_after_at, p_after_id), у порядку (updated_at, id) — сторінками, без пропусків
+ * на межі сторінок. Права — як у таблиці (RLS): лише підтверджені працівники.
+ */
+create function public.site_catalog_changes(p_after_at timestamptz, p_after_id integer, p_limit integer default 500)
+returns table (id integer, url_key text, article text, name text, summary jsonb, details jsonb, updated_at timestamptz)
+language sql stable security invoker set search_path = '' as $$
+  select c.id, c.url_key, c.article, c.name, c.summary, c.details, c.updated_at
+    from public.site_catalog c
+   where (c.updated_at, c.id) > (coalesce(p_after_at, '-infinity'::timestamptz), coalesce(p_after_id, 0))
+   order by c.updated_at, c.id
+   limit least(greatest(coalesce(p_limit, 500), 1), 1000);
+$$;
+revoke all on function public.site_catalog_changes(timestamptz, integer, integer) from public, anon;
+grant execute on function public.site_catalog_changes(timestamptz, integer, integer) to authenticated;
+
+/** Усі id каталогу — застосунок прибирає в себе товари, яких на сайті вже немає. */
+create function public.site_catalog_ids() returns integer[]
+language sql stable security invoker set search_path = '' as $$
+  select coalesce(array_agg(c.id order by c.id), '{}') from public.site_catalog c;
+$$;
+revoke all on function public.site_catalog_ids() from public, anon;
+grant execute on function public.site_catalog_ids() to authenticated;
 
 -- ---------- Адмінка /stock/ ----------
 
