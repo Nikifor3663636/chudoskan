@@ -1310,6 +1310,58 @@ select ok(not has_function_privilege('anon', 'public.my_store_prices()', 'execut
 select ok(not has_function_privilege('anon', 'public.set_store_prices_visible(boolean)', 'execute'), 'анонім не перемикає ціни');
 reset role;
 
+-- ---------- Входи з iPhone / веб-версії і ПІБ ----------
+select tests.login('emp22');
+select set_config('request.headers', '{"x-forwarded-for": "203.0.113.7, 10.0.0.1"}', true);
+select is(note_app_login('iPhone · iOS 18.1 · Safari'), true, 'вхід з iPhone записано');
+select is((select host(ip) from security_events where by_uid = 'emp22' and action = 'session.app' order by id desc limit 1),
+  '203.0.113.7', 'IP — перший у x-forwarded-for');
+select is((select device from security_events where by_uid = 'emp22' and action = 'session.app' order by id desc limit 1),
+  'iPhone · iOS 18.1 · Safari', 'пристрій записано');
+select is(note_app_login('iPhone · iOS 18.1 · Safari'), false, 'той самий IP за годину — не дублюємо');
+select set_config('request.headers', '{"cf-connecting-ip": "198.51.100.4", "x-forwarded-for": "10.0.0.1"}', true);
+select is(note_app_login('iPhone'), true, 'новий IP — пишемо одразу');
+select is((select host(ip) from security_events where by_uid = 'emp22' and action = 'session.app' order by id desc limit 1),
+  '198.51.100.4', 'cf-connecting-ip має перевагу');
+select set_config('request.headers', '{}', true);
+select is((select count(*)::int from security_events where action = 'session.app'), 0, 'співробітник не читає журнал безпеки');
+select tests.login('new22');
+select is(note_app_login('iPhone'), false, 'непідтверджений — не пишемо');
+select tests.login('emp22', 'other-project');
+select is(note_app_login('iPhone'), false, 'чужий токен — не пишемо');
+select tests.login('sup');
+select is((select count(*)::int from security_events where by_uid = 'emp22' and action = 'session.app'), 2, 'адмін мережі бачить входи з iPhone');
+select set_config('request.headers', '{"x-real-ip": "192.0.2.9"}', true);
+select note_web_login('Chrome 140, Windows');
+select is((select host(ip) from security_events where by_uid = 'sup' and action = 'session.web' order by id desc limit 1),
+  '192.0.2.9', 'вхід у вебадмінку — з IP');
+select set_config('request.headers', '{}', true);
+
+select tests.login('emp22');
+select ok(tests.no($$select set_staff_name('emp22', 'Ольга Петренко')$$), 'співробітник не змінює ПІБ через адмінку');
+select tests.login('adm22');
+select ok(tests.no($$select set_staff_name('emp22', 'Ольга Петренко')$$), 'адмін магазину не змінює ПІБ');
+select tests.login('sup');
+select set_staff_name('emp22', '  Петренко   Ольга  Іванівна ');
+select is((select name from users where uid = 'emp22'), 'Петренко Ольга Іванівна', 'адмін мережі змінює ПІБ, пробіли прибрано');
+select is((select details ->> 'from' from admin_log where action = 'staff.name' order by id desc limit 1), 'Оля', 'у журналі — старе ПІБ');
+select is((select details ->> 'to' from admin_log where action = 'staff.name' order by id desc limit 1), 'Петренко Ольга Іванівна', 'і нове');
+select set_staff_name('emp22', 'Петренко Ольга Іванівна');
+select is((select count(*)::int from admin_log where action = 'staff.name'), 1, 'те саме ПІБ — без запису');
+select ok(tests.no($$select set_staff_name('emp22', ' ')$$), 'порожнє ПІБ — ні');
+select ok(tests.no($$select set_staff_name('nobody', 'Хтось')$$), 'немає такого — ні');
+select set_staff_name('emp22', 'Оля');
+select tests.anon();
+select ok(not has_function_privilege('anon', 'public.note_app_login(text)', 'execute'), 'анонім не пише вхід');
+select ok(not has_function_privilege('anon', 'public.set_staff_name(text, text)', 'execute'), 'анонім не змінює ПІБ');
+select ok(not has_function_privilege('authenticated', 'app.request_ip()', 'execute'), 'request_ip — лише всередині');
+reset role;
+select set_config('request.headers', '{"x-forwarded-for": "не-ip"}', true);
+select is(app.request_ip(), null, 'сміття в заголовку — IP немає');
+select set_config('request.headers', '{"x-forwarded-for": "2001:db8::1"}', true);
+select is(host(app.request_ip()), '2001:db8::1', 'IPv6 теж');
+select set_config('request.headers', '{}', true);
+
 -- ---------- Вхід Supabase Auth (вихід із Firebase) ----------
 create function tests.login_sb(sub text, fb_uid text default null, extra jsonb default '{}')
 returns void language plpgsql as $$

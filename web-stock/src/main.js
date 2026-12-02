@@ -10,6 +10,7 @@ import { match, parseReport, plan, storesToWrite, StockFileError } from './repor
 import {
   adminQuery, adminSections, auditTitle, canViewSection, detailsText, JOB_TITLES, lastSeenText, permissionRows, permissionValue, resetErrorText, sectionKey,
   formatPhone, phoneDigits, nextSort, sortable, transferPatch, proxyBase, siteProduct, siteSearchBody, stockByShop, STAFF_LOG, staffActions, staffPatch, stockStale, commandMatches, enrichRows, importDrop, navCount, PAGE_SIZE, shopLines, toCsv,
+  cleanStaffName, lastAppLogin, staffNameError,
 } from './admin.js';
 import { nomenclatureReport } from './nomenclature.js';
 import { storePricesReport } from './storePrices.js';
@@ -930,7 +931,7 @@ async function openStaffCard(row, onChange, changedBefore = false) {
     optional(sb.from('admin_log').select('at,action,by_uid,target,shop_id,details').eq('target', row.uid).order('id', { ascending: false }).limit(8)),
     me.superAdmin ? optional(sb.rpc('security_live')).then(rows => (rows ?? []).find(item => item.uid === row.uid) ?? null) : null,
     me.superAdmin ? optional(sb.from('security_events').select('at,action,ip,device,outcome').eq('by_uid', row.uid)
-      .in('action', ['session.allowed', 'session.denied', 'session.revoked', 'session.web']).order('id', { ascending: false }).limit(10)) : null,
+      .in('action', ['session.allowed', 'session.denied', 'session.revoked', 'session.web', 'session.app']).order('id', { ascending: false }).limit(10)) : null,
     me.superAdmin ? optional(sb.rpc('network_owner_uids')) : null,
   ]);
   if (!wrap.isConnected) return;
@@ -947,6 +948,7 @@ async function openStaffCard(row, onChange, changedBefore = false) {
   const role = person.super_admin ? 'Адмін мережі' : person.stock_admin ? 'Адмін залишків' : person.admin ? 'Адмін магазину' : 'Консультант';
   const state = person.blocked ? ['blocked', 'Заблоковано'] : person.approved ? ['approved', 'Активний'] : ['pending', 'Очікує'];
   const perms = permissionRows(person.job_title, overrides ?? []);
+  const appLogin = lastAppLogin(sessions);
 
   drawer.innerHTML = `
     <header class="drawer-head">
@@ -970,13 +972,14 @@ async function openStaffCard(row, onChange, changedBefore = false) {
           <dt>Зараз</dt><dd><span class="seen ${onlineState(live.last_seen_at).online ? 'on' : ''}"><span class="dot ${onlineState(live.last_seen_at).online ? 'ok pulse' : 'off'}"></span>${esc(onlineState(live.last_seen_at).text)}</span></dd>
           <dt>Телефон</dt><dd>${esc(live.device || 'Не прив’язано')}${live.shared_with ? `<small class="shared">Також на цьому телефоні: ${esc(live.shared_with)}</small>` : ''}</dd>
           <dt>IP телефону</dt><dd class="mono">${esc(live.last_ip || '—')}</dd>
+          <dt>iPhone / веб</dt><dd>${appLogin ? `${esc(when(appLogin.at))}${appLogin.device ? `<small>${esc(appLogin.device)}</small>` : ''}${appLogin.ip ? `<small class="mono">IP ${esc(appLogin.ip)}</small>` : ''}` : 'Не входив'}</dd>
           <dt>Вебадмінка</dt><dd>${live.web_seen_at ? esc(when(live.web_seen_at)) : 'Не входив'}</dd>
           <dt>Прив’язка</dt><dd><span class="status-pill ${bindingState(live)[0]}">${esc(bindingState(live)[1])}</span></dd>
         </dl>` : '<p class="muted">Дані про входи з’являться після оновлення бази (міграція security_control).</p>'}
         ${sessions?.length ? `<ol class="timeline">${sessions.map(item => `<li><b>${esc(securityTitle(item.action))}</b>
           <small>${esc(when(item.at))}${item.ip ? ` · IP ${esc(item.ip)}` : ''}${item.device ? ` · ${esc(item.device)}` : ''}${outcomeText(item.outcome) ? ` · ${esc(outcomeText(item.outcome))}` : ''}</small></li>`).join('')}</ol>`
           : sessions ? '<p class="muted">Входів ще не записано.</p>' : ''}
-        <small>Телефон підтверджує себе кожні 30 с; у журнал вхід пишеться за новим IP або раз на годину.</small>
+        <small>Телефон підтверджує себе кожні 30 с; у журнал вхід пишеться за новим IP або раз на годину. iPhone і веб-версія — так само, IP визначає сервер.</small>
       </section>
       ${owners?.includes(person.uid) ? '<section class="card-section"><h3>Ролі в мережі</h3><p class="muted">Власник мережі: ролі й доступ з адмінки не змінюються.</p></section>'
         : person.approved && !person.blocked && person.uid !== me.uid ? `<section class="card-section">
@@ -987,6 +990,13 @@ async function openStaffCard(row, onChange, changedBefore = false) {
           <span>Адмін залишків<small>Завантаження залишків, новинок і акцій</small></span></label>
         ${me.owner ? '' : '<small>Адміна мережі призначає лише власник мережі.</small>'}
       </section>` : ''}` : ''}
+
+      ${me.superAdmin ? `<section class="card-section">
+        <h3>ПІБ</h3>
+        <div class="row link-store"><input id="card-name" type="text" maxlength="200" autocomplete="off" aria-label="Прізвище, ім’я, по батькові" value="${esc(person.name || '')}">
+        <button type="button" class="tonal" id="card-name-save" disabled>Зберегти</button></div>
+        <small>Співробітник побачить нове ПІБ у застосунку; зміна — у «Журнал дій».</small>
+      </section>` : ''}
 
       ${me.superAdmin && editable && !person.super_admin ? `<section class="card-section">
         <h3>Перевести в інший магазин</h3>
@@ -1051,6 +1061,23 @@ async function openStaffCard(row, onChange, changedBefore = false) {
   });
 
   const target = drawer.querySelector('#card-shop');
+  const nameInput = drawer.querySelector('#card-name');
+  const nameSave = drawer.querySelector('#card-name-save');
+  if (nameInput) {
+    nameInput.oninput = () => { nameSave.disabled = cleanStaffName(nameInput.value) === cleanStaffName(person.name); };
+    nameInput.onkeydown = event => { if (event.key === 'Enter' && !nameSave.disabled) nameSave.click(); };
+    nameSave.onclick = async () => {
+      const problem = staffNameError(nameInput.value);
+      if (problem) { fail(new Error(problem)); return; }
+      const next = cleanStaffName(nameInput.value);
+      if (!await confirmDialog({ title: 'Змінити ПІБ?', text: `«${name}» → «${next}»`, ok: 'Змінити' })) return;
+      nameSave.disabled = true;
+      try {
+        must(await timed(sb.rpc('set_staff_name', { p_uid: person.uid, p_name: next }), WRITE_TIMEOUT, 'ПІБ'));
+        await refresh(`ПІБ змінено: ${next}`);
+      } catch (error) { nameSave.disabled = false; fail(error); }
+    };
+  }
   const transfer = drawer.querySelector('#card-transfer');
   if (target) {
     target.onchange = () => { transfer.disabled = !target.value; };

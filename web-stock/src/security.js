@@ -66,7 +66,7 @@ export function liveCounts(rows, now = Date.now()) {
 /** Назви подій безпеки (security_events.action). */
 export const SECURITY_TITLES = {
   'session.allowed': 'Вхід з телефону', 'session.denied': 'Вхід заборонено', 'session.revoked': 'Сеанс завершено',
-  'session.web': 'Вхід у вебадмінку', 'account.registered': 'Реєстрація', 'account.profile_changed': 'Змінено анкету',
+  'session.web': 'Вхід у вебадмінку', 'session.app': 'Вхід з iPhone / вебу', 'account.registered': 'Реєстрація', 'account.profile_changed': 'Змінено анкету',
   'account.access_changed': 'Змінено доступ', 'printer.added': 'Додано принтер', 'printer.changed': 'Змінено принтер',
   'printer.removed': 'Видалено принтер', 'device.paired': 'Підключено комп’ютер', 'device.unpaired': 'Відключено комп’ютер',
   'print.queued': 'Друк у черзі', 'print.status_changed': 'Стан друку', 'stock.imported': 'Завантажено залишки',

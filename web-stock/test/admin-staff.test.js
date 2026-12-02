@@ -150,3 +150,27 @@ test('застарілі залишки — від 2 днів', () => {
   assert.equal(stockStale('2026-11-27T08:00:00Z', now), 3);
   assert.equal(stockStale(null, now), null);
 });
+
+test('ПІБ: пробіли прибираються, порожнє й задовге — ні', async () => {
+  const { cleanStaffName, staffNameError, detailsText, auditTitle } = await import('../src/admin.js');
+  assert.equal(cleanStaffName('  Петренко   Ольга\tІванівна '), 'Петренко Ольга Іванівна');
+  assert.equal(staffNameError('Петренко Ольга'), '');
+  assert.match(staffNameError('  '), /прізвище/);
+  assert.match(staffNameError('я'.repeat(201)), /до 200/);
+  assert.equal(auditTitle('staff.name'), 'Змінено ПІБ');
+  assert.equal(detailsText({ from: 'Оля', to: 'Петренко Ольга' }), '«Оля» → «Петренко Ольга»');
+});
+
+test('картка: останній вхід з iPhone / вебу', async () => {
+  const { lastAppLogin } = await import('../src/admin.js');
+  const { securityTitle } = await import('../src/security.js');
+  const rows = [
+    { action: 'session.allowed', at: '2026-12-02T10:00:00Z' },
+    { action: 'session.app', at: '2026-12-02T09:00:00Z', ip: '203.0.113.7', device: 'iPhone · iOS 18.1 · Safari' },
+    { action: 'session.app', at: '2026-12-01T09:00:00Z' },
+  ];
+  assert.equal(lastAppLogin(rows).ip, '203.0.113.7');
+  assert.equal(lastAppLogin([]), null);
+  assert.equal(lastAppLogin(null), null);
+  assert.equal(securityTitle('session.app'), 'Вхід з iPhone / вебу');
+});

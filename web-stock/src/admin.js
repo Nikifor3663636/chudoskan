@@ -204,6 +204,7 @@ export const AUDIT_TITLES = {
   linkStore: 'Прив’язано склад 1С', printerRename: 'Перейменовано принтер', printerDelete: 'Видалено принтер', actAs: 'Адмін мережі працював у магазині', jobTitle: 'Змінено посаду',
   stockImport: 'Завантажено залишки', 'staff.permission': 'Змінено право', 'staff.access': 'Змінено доступ',
   'device.oneAccount': 'Один телефон — один обліковий запис', 'device.required': 'Лише з прив’язаного телефону', 'device.policy': 'Прив’язка телефонів для мережі', 'stock.counts': 'Кількість у залишках для співробітників', 'stock.storePrices': 'Ціна магазину для співробітників', 'staff.stockCounts': 'Кількість у залишках співробітнику', 'device.exempt': 'Виняток для браузера',
+  'staff.name': 'Змінено ПІБ',
 };
 
 export const auditTitle = action => AUDIT_TITLES[action] ?? action ?? '';
@@ -227,7 +228,24 @@ export function detailsText(details) {
       details.audit_access != null && `журнал магазину: ${yes(details.audit_access)}`].filter(Boolean).join(', ');
   }
   if ('visible' in details) return details.visible ? 'показувати' : 'приховати';
+  if ('from' in details && 'to' in details) return `«${details.from || '—'}» → «${details.to}»`;
   return JSON.stringify(details);
+}
+
+/** ПІБ з поля вводу: зайві пробіли прибрано (як робить сервер, set_staff_name). */
+export const cleanStaffName = value => String(value ?? '').replace(/\s+/gu, ' ').trim();
+
+/** Що не так з ПІБ; '' — можна зберігати. */
+export function staffNameError(value) {
+  const name = cleanStaffName(value);
+  if (name.length < 2) return 'Введіть прізвище та ім’я.';
+  if (name.length > 200) return 'Задовге ПІБ — до 200 символів.';
+  return '';
+}
+
+/** Останній вхід з iPhone / веб-версії серед подій картки: { at, ip, device } або null. */
+export function lastAppLogin(sessions) {
+  return (sessions ?? []).find(item => item?.action === 'session.app') ?? null;
 }
 
 /** Дія з меню «⋯» → код у журналі (як в Android). */

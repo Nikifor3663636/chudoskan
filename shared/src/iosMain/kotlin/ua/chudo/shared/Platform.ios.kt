@@ -77,6 +77,8 @@ actual fun shareText(text: String) {
 
 actual val platformName: String = "iOS " + UIDevice.currentDevice.systemVersion
 
+actual val deviceDescription: String get() = UIDevice.currentDevice.model + " · iOS " + UIDevice.currentDevice.systemVersion + " · застосунок"
+
 /** Вид с превью камеры; слой растягиваем при каждом изменении размера. */
 @OptIn(ExperimentalForeignApi::class)
 private class PreviewView(val session: AVCaptureSession) : UIView(frame = CGRectMake(0.0, 0.0, 0.0, 0.0)) {
