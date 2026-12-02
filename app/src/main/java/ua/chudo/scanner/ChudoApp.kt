@@ -48,8 +48,18 @@ class ChudoApp : Application(), coil.ImageLoaderFactory {
 
     val promoSheet by lazy { ua.chudo.scanner.data.PromoSheet(okHttp) }
 
+    /** Повна копія каталогу сайту (оновлює база щоночі; телефон забирає зміни по Wi-Fi). */
+    val siteCatalog by lazy { ua.chudo.scanner.data.SiteCatalog(this, ::hasInternet, ::onWifi) }
+
+    /** Безлімітна мережа (Wi-Fi): лише тоді копія сайту оновлюється сама — перший раз це десятки МБ. */
+    fun onWifi(): Boolean {
+        val manager = getSystemService(android.net.ConnectivityManager::class.java) ?: return false
+        return manager.getNetworkCapabilities(manager.activeNetwork)
+            ?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED) ?: false
+    }
+
     val repository by lazy {
-        ChudoRepository(SiteClient(okHttp, WebViewFetcher(this), responseCache), prefs)
+        ChudoRepository(SiteClient(okHttp, WebViewFetcher(this), responseCache, siteCatalog), prefs)
     }
 
     /** Фото товарів зі звіту 1С — з сайту, кеш на сесію. */

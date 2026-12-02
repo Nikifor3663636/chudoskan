@@ -88,6 +88,23 @@ fun ScannerSettingsScreen(employee: Employee, onBack: () -> Unit) {
             }
         }
     }
+    // Повна копія каталогу сайту: скільки товарів, коли оновлено, «Оновити зараз» (будь-яка мережа).
+    var site by remember { mutableStateOf(SiteCopyUi(0, 0, app.siteCatalog.syncedAt, loading = true)) }
+    suspend fun readSite() = SiteCopyUi(app.siteCatalog.count(), app.siteCatalog.withDetails(), app.siteCatalog.syncedAt)
+    LaunchedEffect(Unit) { site = runCatching { readSite() }.getOrElse { site.copy(loading = false) } }
+    fun syncSite() {
+        scope.launch {
+            site = site.copy(loading = true, error = null)
+            site = try {
+                app.siteCatalog.sync()
+                readSite()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                site.copy(loading = false, error = "Не вдалося оновити копію сайту: ${e.message ?: "немає зв’язку"}")
+            }
+        }
+    }
     val options by prefs.scanner.collectAsStateWithLifecycle()
     ScannerSettingsContent(
         options = options,
@@ -95,10 +112,30 @@ fun ScannerSettingsScreen(employee: Employee, onBack: () -> Unit) {
         onOptions = prefs::setScanner,
         offline = if (Backend.isSupabase) OfflineSettingsUi(snapshot?.rows?.size, loading, error) else null,
         onOffline = ::changeCache,
+        site = if (Backend.isSupabase) site else null,
+        onSiteSync = ::syncSite,
     )
 }
 
 internal data class OfflineSettingsUi(val rows: Int?, val loading: Boolean, val error: String? = null)
+
+/** Копія сайту на телефоні: товарів, з повними картками, коли востаннє оновлено (0 — ще ні разу). */
+internal data class SiteCopyUi(
+    val products: Int,
+    val withDetails: Int,
+    val syncedAt: Long,
+    val loading: Boolean = false,
+    val error: String? = null,
+) {
+    val detail: String get() = when {
+        loading && products == 0 -> "Завантаження… Перший раз — кілька десятків МБ, краще по Wi-Fi"
+        loading -> "Оновлення…"
+        products == 0 -> "Ще не завантажено. Сама завантажиться по Wi-Fi або натисніть «Оновити зараз»"
+        else -> "$products товарів, з них $withDetails з описом · оновлено " +
+            java.text.SimpleDateFormat("d.MM, HH:mm", java.util.Locale("uk")).format(java.util.Date(syncedAt)) +
+            " · сама оновлюється по Wi-Fi"
+    }
+}
 
 @Composable
 internal fun ScannerSettingsContent(
@@ -107,6 +144,8 @@ internal fun ScannerSettingsContent(
     onOptions: (ScannerOptions) -> Unit,
     offline: OfflineSettingsUi?,
     onOffline: (Boolean) -> Unit,
+    site: SiteCopyUi? = null,
+    onSiteSync: () -> Unit = {},
 ) {
     val m = Mine.colors
     Column(Modifier.fillMaxSize().background(m.bg).statusBarsPadding().verticalScroll(rememberScrollState())) {
@@ -146,6 +185,21 @@ internal fun ScannerSettingsContent(
                 onClick = { onOffline(true) }, enabled = !offline.loading, modifier = Modifier.padding(horizontal = 8.dp),
             ) { Text("Оновити копію", fontSize = 17.sp, color = if (offline.loading) m.textTertiary else m.link) }
             offline.error?.let { Text(it, Modifier.padding(16.dp), fontSize = 16.sp, color = m.warningText) }
+        }
+        if (site != null) {
+            HorizontalDivider(color = m.line)
+            Column(
+                Modifier.fillMaxWidth().background(m.card).padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Text("Копія сайту без інтернету", fontWeight = FontWeight.Medium, color = m.text, fontSize = 18.sp, lineHeight = 23.sp)
+                Text(site.detail, color = m.textTertiary, fontSize = 15.sp, lineHeight = 20.sp)
+                Text("Пошук, каталог і картки — по всіх товарах сайту; фото — лише ті, що вже відкривали", color = m.textTertiary, fontSize = 15.sp, lineHeight = 20.sp)
+            }
+            TextButton(onClick = onSiteSync, enabled = !site.loading, modifier = Modifier.padding(horizontal = 8.dp)) {
+                Text("Оновити зараз", fontSize = 17.sp, color = if (site.loading) m.textTertiary else m.link)
+            }
+            site.error?.let { Text(it, Modifier.padding(16.dp), fontSize = 16.sp, color = m.warningText) }
         }
     }
 }

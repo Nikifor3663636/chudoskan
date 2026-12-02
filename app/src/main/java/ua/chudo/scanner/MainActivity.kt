@@ -190,6 +190,8 @@ private fun AppNav(home: Employee) {
     LaunchedEffect(employee.uid, employee.shopId) {
         if (ua.chudo.scanner.data.Backend.isSupabase) chudo.offlineStock.refreshIfDue(employee, chudo.networkLookup)
     }
+    // Повна копія каталогу сайту для роботи без інтернету: зміни за ніч — раз на 12 год, лише по Wi-Fi.
+    LaunchedEffect(employee.uid) { chudo.siteCatalog.syncIfDue() }
     // Нова версія на GitHub — банер «Оновити» на головній (перевірка не частіше ніж раз на 3 години).
     val updater = LocalContext.current.chudoApp.updater
     LaunchedEffect(Unit) { updater.check() }
