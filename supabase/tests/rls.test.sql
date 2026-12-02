@@ -1398,5 +1398,58 @@ select ok(not has_function_privilege('authenticated', 'public.auth_link_save(tex
 select ok(not has_function_privilege('authenticated', 'public.auth_user_by_email(text)', 'execute'), 'пошук за email — лише сервер');
 reset role;
 
+-- ===================== Стрічка дій співробітників =====================
+reset role;
+delete from app.device_required;
+select set_config('request.headers', '{"x-forwarded-for": "198.51.100.20"}', true);
+select tests.login('cons22');
+select is(log_staff_activity('[{"kind": "scan", "d": {"code": "4820000000001", "mode": "товар"}},
+  {"kind": "search", "d": {"query": "лего", "results": 12, "secret": "x"}},
+  {"kind": "hack", "d": {}}, "рядок"]'::jsonb, '≈ iPhone 12 / 13 / 14 · iOS 18.1 · Safari 18'), 2,
+  'співробітник пише дії; невідомий вид і сміття пропускаються');
+select is((select count(*)::int from staff_activity), 0, 'співробітник не читає стрічку');
+select ok(tests.no($$insert into staff_activity (uid, kind) values ('cons22', 'scan')$$), 'напряму в стрічку не писати');
+select ok(tests.no($$delete from staff_activity$$), 'стрічку не стерти');
+select is((select count(*)::int from staff_feed()), 0, 'співробітнику стрічка порожня');
+select tests.login('new22');
+select is(log_staff_activity('[{"kind": "scan", "d": {"code": "1"}}]'), 0, 'непідтверджений не пише');
+select tests.login('emp62');
+select is(log_staff_activity('[{"kind": "product", "d": {"code": "62", "name": "Лялька"}}]'), 1, 'співробітник ЧО 62 пише');
+select tests.anon();
+select ok(not has_function_privilege('anon', 'public.log_staff_activity(jsonb, text)', 'execute'), 'анонім не пише');
+reset role;
+select is((select detail from staff_activity where uid = 'cons22' and kind = 'search'), '{"query": "лего", "results": 12}'::jsonb,
+  'зберігаються лише відомі поля');
+select is((select host(ip) from staff_activity where uid = 'cons22' limit 1), '198.51.100.20', 'IP ставить сервер');
+select is((select shop_id from staff_activity where uid = 'cons22' limit 1), '22', 'магазин — з профілю');
+select is((select uid from staff_activity where kind = 'scan'), 'cons22', 'хто — з токена');
+select is(app.activity_detail(jsonb_build_object('name', repeat('я', 300) || E'\n')) ->> 'name', repeat('я', 120), 'рядок до 120 символів');
+
+select tests.login('sup');
+select is((select count(*)::int from staff_feed() where source = 'app'), 3, 'адмін мережі бачить усі дії в застосунках');
+select ok((select count(*) from staff_feed() where source in ('security', 'admin')) > 0, 'і входи та дії адмінів');
+select is((select name from staff_feed() where kind = 'scan'), 'Консультант 22', 'з іменем співробітника');
+select is((select count(*)::int from staff_feed(p_shop => '62') where source = 'app'), 1, 'фільтр за магазином');
+select is((select count(*)::int from staff_feed(p_uid => 'cons22') where source = 'app'), 2, 'фільтр за співробітником');
+select is((select count(*)::int from staff_feed(p_since => clock_timestamp() + interval '1 minute')), 0, 'лише нове після мітки');
+select tests.login('mgr22');
+select is((select count(*)::int from staff_feed() where source = 'app'), 2, 'керуюча з дозволом — дії свого магазину');
+select is((select count(*)::int from staff_activity where shop_id = '62'), 0, 'чужого магазину — ні');
+select tests.login('adm62');
+select is((select count(*)::int from staff_feed() where source = 'app'), 0, 'адмін магазину без дозволу журналу — ні');
+select tests.login('boss');
+select is((select count(*)::int from staff_feed() where source = 'app'), 3, '«Керівництво» бачить усе');
+
+reset role;
+insert into staff_activity (uid, shop_id, kind) select 'cash22', '22', 'scan' from generate_series(1, 600);
+select tests.login('cash22');
+select is(log_staff_activity('[{"kind": "scan"}]'), 0, 'понад 600 дій за 10 хвилин — відкидається');
+reset role;
+update staff_activity set at = now() - interval '31 days' where uid = 'cash22';
+select app.staff_activity_trim();
+select is((select count(*)::int from staff_activity where uid = 'cash22'), 0, 'старші за 30 днів видаляються');
+select is((select count(*)::int from cron.job where jobname = 'staff-activity-trim'), 1, 'чистка щогодини');
+select set_config('request.headers', '{}', true);
+
 select * from finish();
 rollback;

@@ -137,6 +137,8 @@ class CartRepository(
     context: Context,
     private val repo: ChudoRepository,
     private val net: NetworkStockLookup,
+    /** Стрічка дій для адмінки; null — у тестах. */
+    private val trail: ActionTrail? = null,
 ) {
     private val sp = context.getSharedPreferences("cart", Context.MODE_PRIVATE)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -166,6 +168,7 @@ class CartRepository(
         save()
         _lastBarcode.value = bc
         if (isNew) resolve(bc) else describeLast(bc)
+        trail?.add("cart_add", "code" to bc)
     }
 
     /**
@@ -185,6 +188,7 @@ class CartRepository(
         save()
         describeLast(key)
         if (Cart.isSiteKey(key)) findEan(key, line.code1C, line.article)
+        trail?.add("cart_add", "code" to line.ean.ifBlank { barcode ?: p.urlKey }, "name" to p.name)
     }
 
     /** Товар з сайту без штрихкоду: справжній штрихкод — з довідника номенклатури 1С (за кодом 1С, інакше артикулом). */
@@ -199,11 +203,20 @@ class CartRepository(
         }
     }
 
-    fun setQty(barcode: String, qty: Int) { _lines.update { Cart.setQty(it, barcode, qty) }; save() }
+    fun setQty(barcode: String, qty: Int) {
+        val name = _lines.value.firstOrNull { it.barcode == barcode }?.name
+        _lines.update { Cart.setQty(it, barcode, qty) }
+        save()
+        trail?.add(if (qty <= 0) "cart_remove" else "cart_add", "code" to barcode, "name" to name, "qty" to qty)
+    }
 
     fun remove(barcode: String) = setQty(barcode, 0)
 
-    fun clear() { _lines.value = emptyList(); _last.value = null; _lastBarcode.value = null; save() }
+    fun clear() {
+        val count = _lines.value.size
+        _lines.value = emptyList(); _last.value = null; _lastBarcode.value = null; save()
+        if (count > 0) trail?.add("cart_clear", "count" to count)
+    }
 
     fun retry(barcode: String) {
         _lines.update { cur -> cur.map { if (it.barcode == barcode) it.copy(loading = true, failed = false) else it } }

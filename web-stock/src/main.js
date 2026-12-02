@@ -17,6 +17,7 @@ import { storePricesReport } from './storePrices.js';
 import { dayText, highlightReport, highlightSummary } from './highlights.js';
 import { readXlsx } from './xlsx.js';
 import { bindingState, browserLabel, liveCounts, liveFilter, onlineState, outcomeText, securityTitle } from './security.js';
+import { FEED_GROUPS, feedGroup, feedSince, feedText, feedTime, filterFeed, mergeFeed } from './feed.js';
 import {
   filterPromos, kyivToday, normalizeStoreCode, parsePromoRows, parsePromoSheet, promoCounts, PROMO_SHEET_CSV, PROMO_SHEET_TAB, PROMO_SHEET_URL,
 } from './promos.js';
@@ -249,7 +250,7 @@ const importKinds = [
 // Іконки — Material Symbols Rounded (шрифт у index.html): ключ розділу → назва символу.
 const navIcons = {
   products: 'inventory_2', shops: 'storefront', staff: 'group', printers: 'print', devices: 'computer',
-  deviceAccess: 'phonelink_lock', security: 'shield_person', audit: 'receipt_long', stock: 'warehouse', new: 'new_releases',
+  deviceAccess: 'phonelink_lock', security: 'shield_person', audit: 'receipt_long', feed: 'dynamic_feed', stock: 'warehouse', new: 'new_releases',
   promo: 'sell', prices: 'payments', nomenclature: 'list_alt', history: 'history', search: 'search', out: 'logout', keyboard: 'keyboard',
   download: 'download', clock: 'schedule', overview: 'space_dashboard', online: 'sensors', passwords: 'password', close: 'close',
   settings: 'settings', phone: 'smartphone', eye: 'visibility', lock: 'lock', copy: 'content_copy', menu: 'menu', menuOpen: 'menu_open',
@@ -300,7 +301,7 @@ function navItems() {
   return [
     ['Робота', [{ key: 'overview', label: 'Огляд' }, sections.products, imports.stock, imports.new, imports.promo]],
     ['Мережа', [sections.shops, sections.staff, sections.passwords, sections.printers, sections.devices]],
-    ['Безпека', [{ key: 'online', label: 'Онлайн і прив’язка' }, sections.deviceAccess, sections.security, sections.audit]],
+    ['Безпека', [{ key: 'feed', label: 'Стрічка дій' }, { key: 'online', label: 'Онлайн і прив’язка' }, sections.deviceAccess, sections.security, sections.audit]],
     ['Дані', [imports.prices, imports.nomenclature, imports.history]],
     ['Налаштування', [{ key: 'settings', label: 'Налаштування мережі' }]],
   ].map(([label, items]) => [label, items.filter(item =>
@@ -310,6 +311,7 @@ function navItems() {
 function navigateTo(kind) {
   if (kind === 'overview') overviewView();
   else if (kind === 'online') onlineView();
+  else if (kind === 'feed') feedView();
   else if (kind === 'settings') settingsView();
   else if (kind === 'stock') homeView();
   else if (kind === 'history') historyView();
@@ -1464,6 +1466,99 @@ async function onlineView() {
     try { await loadLive(); } catch (error) { liveState.error = error; }
     if ($('#live-card')) { renderPolicy(); renderLive(); }
   }, LIVE_REFRESH_MS);
+}
+
+// ---------- «Стрічка дій»: усе, що роблять співробітники, у реальному часі ----------
+
+const FEED_REFRESH_MS = 3_000;
+const feedState = { rows: [], group: '', query: '', paused: false, error: null, at: 0, timer: 0, busy: false };
+
+async function loadFeed() {
+  if (feedState.busy) return;
+  feedState.busy = true;
+  try {
+    const since = feedSince(feedState.rows);
+    const rows = must(await timed(sb.rpc('staff_feed', since ? { p_since: since, p_limit: 500 } : { p_limit: 300 }), READ_TIMEOUT, 'стрічка дій'));
+    feedState.rows = mergeFeed(feedState.rows, rows ?? []);
+    feedState.error = null;
+    feedState.at = Date.now();
+  } catch (error) {
+    feedState.error = error;
+  } finally {
+    feedState.busy = false;
+  }
+}
+
+async function feedView() {
+  if (!me || !canViewSection('feed', me)) return;
+  const sub = 'Що роблять співробітники зараз: скани, пошук, товари, кошик, друк, екрани, входи';
+  importWorkspace('feed', 'Стрічка дій', '<div class="card" id="feed-card" role="status">Завантаження…</div>', '', sub);
+  feedState.rows = [];
+  await loadFeed();
+  renderFeed();
+  clearInterval(feedState.timer);
+  feedState.timer = setInterval(async () => {
+    if (!$('#feed-card')) { clearInterval(feedState.timer); return; }
+    if (document.hidden || feedState.paused || document.querySelector('.drawer-wrap, .cmd-wrap')) return;
+    const before = feedState.rows[0]?.key;
+    await loadFeed();
+    if ($('#feed-card') && (feedState.rows[0]?.key !== before || feedState.error)) renderFeed();
+    else renderFeedTick();
+  }, FEED_REFRESH_MS);
+}
+
+function renderFeedTick() {
+  const tick = $('#feed-tick');
+  if (tick) tick.innerHTML = feedTickHtml();
+}
+
+function feedTickHtml() {
+  if (feedState.paused) return '<span class="dot off"></span>Пауза';
+  if (feedState.error) return `<span class="dot err pulse"></span>Немає зв’язку — показано останнє`;
+  return `<span class="dot ok pulse"></span>Наживо · ${esc(new Date(feedState.at || Date.now()).toLocaleTimeString('uk-UA'))}`;
+}
+
+function renderFeed() {
+  const box = $('#feed-card');
+  if (!box) return;
+  if (feedState.error && !feedState.rows.length) {
+    box.innerHTML = `<p class="error" role="alert">${esc(errorText(feedState.error))}</p>
+      <p class="muted">Якщо це перший запуск — на сервері ще немає міграції staff_activity.</p>
+      <div class="row"><button type="button" id="feed-retry">Повторити</button></div>`;
+    $('#feed-retry').onclick = feedView;
+    return;
+  }
+  const now = new Date();
+  const rows = filterFeed(feedState.rows, feedState.group, feedState.query);
+  const count = group => (group ? feedState.rows.filter(row => feedGroup(row) === group).length : feedState.rows.length);
+  const chip = ([value, label]) => `<button type="button" data-feed="${value}" aria-pressed="${feedState.group === value}">${label} <span class="n">${fmt(count(value))}</span></button>`;
+  const focused = document.activeElement?.id === 'feed-query';
+  box.innerHTML = `
+    <div class="row between">
+      <h2>Стрічка дій</h2>
+      <div class="row"><small class="live-tick" id="feed-tick">${feedTickHtml()}</small>
+        <button type="button" class="tonal" id="feed-pause">${feedState.paused ? 'Продовжити' : 'Пауза'}</button></div>
+    </div>
+    <div class="admin-toolbar">
+      <label class="search-field">${navIcon('search')}<input type="search" id="feed-query" aria-label="Пошук" placeholder="Ім’я, ЧО 22, штрихкод, запит" value="${esc(feedState.query)}" maxlength="100"></label>
+      <div class="filters" role="group" aria-label="Відбір">${FEED_GROUPS.map(chip).join('')}</div>
+    </div>
+    ${rows.length ? `<div class="table-wrap" tabindex="0" role="region" aria-label="Стрічка дій"><table>
+      <thead><tr><th scope="col">Час</th><th scope="col">Співробітник</th><th scope="col">Дія</th><th scope="col">Пристрій</th><th scope="col">IP</th></tr></thead>
+      <tbody>${rows.map(row => `<tr>
+        <td class="mono">${esc(feedTime(row.at, now))}</td>
+        <td><span class="cell-2"><span>${esc(row.name || row.uid || '—')}</span><small>${row.shop_id ? `ЧО ${esc(row.shop_id)}` : '—'}</small></span></td>
+        <td>${esc(feedText(row))}</td>
+        <td>${esc(row.device || '—')}</td>
+        <td class="mono">${esc(row.ip || '—')}</td>
+      </tr>`).join('')}</tbody></table></div>`
+      : `<p class="muted">${feedState.rows.length ? 'За цим відбором нічого.' : 'Поки що дій немає. Щойно співробітник щось зробить у застосунку — з’явиться тут.'}</p>`}
+    <p class="muted">Показано до 500 останніх дій. Дії в застосунках зберігаються 30 днів.</p>`;
+  box.querySelectorAll('[data-feed]').forEach(button => button.onclick = () => { feedState.group = button.dataset.feed; renderFeed(); });
+  $('#feed-pause').onclick = () => { feedState.paused = !feedState.paused; renderFeed(); };
+  const input = $('#feed-query');
+  input.oninput = () => { feedState.query = input.value; renderFeed(); };
+  if (focused) { const q = $('#feed-query'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
 }
 
 function renderPolicy() {

@@ -180,6 +180,7 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
             }
             ScanTab.PRICE -> if (gate.accept(value, clock.elapsedNow().inWholeMilliseconds)) {
                 scanSignal(options.sound, options.vibrate)
+                graph.trail.add("scan", "code" to value, "mode" to "Цінник")
                 if (graph.tags.contains(value)) { tagStatus = tagScanStatus(value, value, already = true); return }
                 tagStatus = "Шукаю $value…"
                 scope.launch {

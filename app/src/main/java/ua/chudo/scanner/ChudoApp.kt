@@ -3,6 +3,7 @@ package ua.chudo.scanner
 import android.app.Application
 import android.content.Context
 import com.google.firebase.firestore.FirebaseFirestore
+import io.github.jan.supabase.postgrest.postgrest
 import okhttp3.OkHttpClient
 import ua.chudo.scanner.data.AppPrefs
 import ua.chudo.scanner.data.AuthRepository
@@ -26,7 +27,23 @@ class ChudoApp : Application(), coil.ImageLoaderFactory {
         ua.chudo.scanner.data.ProductHighlights.cache = responseCache
     }
 
-    val prefs by lazy { AppPrefs(this) }
+    val prefs by lazy {
+        AppPrefs(this).also { p ->
+            p.onActivity = { kind, title, detail -> ua.chudo.scanner.data.Trail.forActivity(kind, title, detail)?.let(trail::add) }
+        }
+    }
+
+    /** Стрічка дій для адмінки (скани, пошук, товари, кошик, друк, екрани) — пакетами на сервер. */
+    val trail by lazy {
+        ua.chudo.scanner.data.ActionTrail(send = { batch ->
+            if (ua.chudo.scanner.data.Backend.isSupabase) {
+                ua.chudo.scanner.data.Supabase.client.postgrest.rpc("log_staff_activity", kotlinx.serialization.json.buildJsonObject {
+                    put("p_events", batch)
+                    put("p_device", kotlinx.serialization.json.JsonPrimitive("${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}, Android ${android.os.Build.VERSION.RELEASE}"))
+                })
+            }
+        })
+    }
     val offlineStock by lazy { ua.chudo.scanner.data.OfflineStock(this) }
 
     private val okHttp by lazy {
@@ -81,7 +98,7 @@ class ChudoApp : Application(), coil.ImageLoaderFactory {
     /** Оновлення застосунку з GitHub Releases. */
     val updater by lazy { ua.chudo.scanner.data.AppUpdater(this, okHttp) }
     /** Кошик продавця: скан товарів покупця → сума (далі — оплата через ПРРО). */
-    val cart by lazy { ua.chudo.scanner.data.CartRepository(this, repository, networkLookup) }
+    val cart by lazy { ua.chudo.scanner.data.CartRepository(this, repository, networkLookup, trail) }
     /** Смужка «Останні» на сканері. */
     val recentScans by lazy { ua.chudo.scanner.data.RecentScansRepository(this) }
 }

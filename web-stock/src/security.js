@@ -79,7 +79,7 @@ export function outcomeText(outcome) {
   if (!text) return '';
   if (text.startsWith('device_verified')) return 'телефон перевірено';
   return ({
-    awaiting_device_approval: 'чекає підтвердження телефону', web_admin: 'браузер', blocked: 'заблоковано',
+    awaiting_device_approval: 'чекає підтвердження телефону', web_admin: 'браузер', web_app: '', blocked: 'заблоковано',
     device_required: 'потрібен прив’язаний телефон', done: 'готово', failed: 'помилка',
   })[text] ?? text;
 }

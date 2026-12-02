@@ -175,7 +175,13 @@ private fun AppNav(home: Employee) {
         acting = e
         nav.navigate(Routes.HOME) { popUpTo(Routes.HOME) { inclusive = true } }
     }
-    val route = nav.currentBackStackEntryAsState().value?.destination?.route
+    val entry = nav.currentBackStackEntryAsState().value
+    val route = entry?.destination?.route
+    // Кожен відкритий екран (пошук, товар, каталог…) — у стрічку дій адмінки.
+    val trail = LocalContext.current.chudoApp.trail
+    LaunchedEffect(entry?.id) {
+        entry?.let { e -> trail.add(ua.chudo.scanner.data.Trail.forRoute(e.destination.route) { key -> e.arguments?.getString(key) }) }
+    }
     val printing = LocalContext.current.chudoApp.printing
     val ordersRepo = LocalContext.current.chudoApp.orders
     LaunchedEffect(employee.shopId) { ordersRepo.load(employee.shopId) }
