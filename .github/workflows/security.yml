@@ -1,0 +1,32 @@
+name: Security
+
+# Сервер перевірки телефонів (security/): формат, clippy, тести.
+on:
+  push:
+    branches: [main]
+    paths: [security/**, .github/workflows/security.yml]
+  pull_request:
+    paths: [security/**, .github/workflows/security.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  security:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: security
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            security/target
+          key: security-${{ runner.os }}-${{ hashFiles('security/Cargo.lock') }}
+      - run: rustup component add rustfmt clippy
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
