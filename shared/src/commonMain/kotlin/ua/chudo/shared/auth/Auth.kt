@@ -284,12 +284,28 @@ class AuthRepository(private val http: HttpClient, private val kv: KeyValueStore
             AuthState.Failed(e.authMessage())
         }
         _offline.value = false
-        (_state.value as? AuthState.Ready)?.let { refreshStockCounts(it.employee) }
+        (_state.value as? AuthState.Ready)?.let { refreshStockCounts(it.employee); noteLogin() }
         (_state.value as? AuthState.Ready)?.let { kv.put(K_PROFILE, json.encodeToString(Employee.serializer(), it.employee)) }
         if (_state.value !is AuthState.Ready) kv.put(K_PROFILE, null)
         if (_state.value is AuthState.Pending && pollJob?.isActive != true) {
             pollJob = scope.launch {
                 while (isActive && _state.value is AuthState.Pending) { delay(15_000); loadProfile() }
+            }
+        }
+    }
+
+    /**
+     * Вхід — у журнал безпеки (адмін мережі бачить у картці співробітника): пристрій звідси, IP — сервер.
+     * Сервер сам пропускає повтори (той самий IP за годину); помилка не заважає роботі.
+     */
+    private fun noteLogin() {
+        if (!supabase) return
+        scope.launch {
+            try {
+                supabaseRpc("note_app_login", buildJsonObject { put("p_device", ua.chudo.shared.deviceDescription) })
+            } catch (c: kotlinx.coroutines.CancellationException) {
+                throw c
+            } catch (_: Exception) {
             }
         }
     }

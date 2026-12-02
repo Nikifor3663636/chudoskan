@@ -25,6 +25,9 @@ expect fun reloadApp()
 /** Название платформы для User-Agent и экрана «Про застосунок». */
 expect val platformName: String
 
+/** Пристрій для журналу входів, який бачить адмін мережі: «iPhone · iOS 18.1 · Safari 18». */
+expect val deviceDescription: String
+
 /**
  * Живой сканер штрихкодов камерой (EAN-13/EAN-8/UPC/Code128).
  * [onCode] вызывается один раз на найденный код. [onUnavailable] — нет камеры или доступа.

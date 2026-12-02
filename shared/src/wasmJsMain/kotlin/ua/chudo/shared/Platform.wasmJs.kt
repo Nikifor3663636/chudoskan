@@ -81,6 +81,11 @@ actual fun shareText(text: String) = browserShare(text)
 
 actual val platformName: String = "Web"
 
+@JsFun("() => String(globalThis.navigator && navigator.userAgent || '')")
+private external fun userAgent(): String
+
+actual val deviceDescription: String get() = ua.chudo.shared.data.browserLabel(userAgent())
+
 /** В браузере iPhone нет живого распознавания штрихкодов — фото камерой + ZXing (scanner.js на странице). */
 @JsFun(
     """(onCode, onError) => globalThis.chudoScan.photo()
