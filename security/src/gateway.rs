@@ -6,13 +6,21 @@ use std::net::IpAddr;
 use p256::ecdsa::VerifyingKey;
 use postgres::{Client, GenericClient};
 
+use crate::webauthn::{self, Passkey, Relying, WebAuthnError};
 use crate::{Challenge, DeviceUse, InvalidProof};
 
 #[derive(Debug)]
 pub enum GatewayError {
     Proof(InvalidProof),
     Unavailable,
+    Passkey(WebAuthnError),
     Database(postgres::Error),
+}
+
+impl From<WebAuthnError> for GatewayError {
+    fn from(error: WebAuthnError) -> Self {
+        Self::Passkey(error)
+    }
 }
 
 impl From<postgres::Error> for GatewayError {
@@ -131,6 +139,78 @@ pub fn open_session(
     let challenge = Challenge::from_storage(account, purpose, nonce, expires_at)?;
     challenge.verify(now, account, purpose, public_key, signature_der)?;
 
+    let ip = observed_ip.map(|addr| addr.to_string());
+    let session: Option<String> = db
+        .query_one(
+            "select app.finish_device_challenge($1,$2,$3,$4::text::inet)::text",
+            &[&account, &kind, &nonce_bytes, &ip],
+        )?
+        .get(0);
+    session.ok_or(GatewayError::Unavailable)
+}
+
+/// iPhone / web: a passkey registration already verified by `webauthn::registration`
+/// for a consumed enrollment challenge. Same decision flow as Android keys.
+pub fn request_passkey_enrollment(
+    db: &mut impl GenericClient,
+    account: &str,
+    passkey: &Passkey,
+    observed_ip: IpAddr,
+) -> Result<Enrollment, GatewayError> {
+    VerifyingKey::from_sec1_bytes(&passkey.public_key).map_err(|_| InvalidProof::Key)?;
+    let ip = observed_ip.to_string();
+    let status: String = db
+        .query_one(
+            "select app.request_passkey_enrollment($1,$2,$3,$4::text::inet)",
+            &[&account, &passkey.public_key, &passkey.credential_id, &ip],
+        )?
+        .get(0);
+    match status.as_str() {
+        "pending" => Ok(Enrollment::Pending),
+        "approved" => Ok(Enrollment::Approved),
+        "blocked" => Ok(Enrollment::Blocked),
+        "another_pending" => Ok(Enrollment::AnotherPending),
+        _ => Err(GatewayError::Unavailable),
+    }
+}
+
+/// The browser's signed answer to a stored sign-in challenge.
+pub struct PasskeyAssertion<'a> {
+    pub client_data_json: &'a [u8],
+    pub authenticator_data: &'a [u8],
+    pub signature_der: &'a [u8],
+}
+
+/// Return a session only after the enrolled passkey signed this exact, unexpired challenge.
+pub fn open_passkey_session(
+    db: &mut Client,
+    account: &str,
+    nonce: [u8; 32],
+    proof: &PasskeyAssertion,
+    relying: &Relying,
+    observed_ip: Option<IpAddr>,
+) -> Result<String, GatewayError> {
+    let kind = DeviceUse::WebPasskey as i32;
+    let nonce_bytes = &nonce[..];
+    let row = db
+        .query_opt(
+            "select public_key, expires_at, floor(extract(epoch from statement_timestamp()))::bigint
+             from app.device_challenge($1,$2,$3)",
+            &[&account, &kind, &nonce_bytes],
+        )?
+        .ok_or(GatewayError::Unavailable)?;
+    let public_key: &[u8] = row.get(0);
+    if deadline(row.get(2))? >= deadline(row.get(1))? {
+        return Err(InvalidProof::Expired.into());
+    }
+    webauthn::assertion(
+        proof.client_data_json,
+        proof.authenticator_data,
+        proof.signature_der,
+        &nonce,
+        relying,
+        public_key,
+    )?;
     let ip = observed_ip.map(|addr| addr.to_string());
     let session: Option<String> = db
         .query_one(
