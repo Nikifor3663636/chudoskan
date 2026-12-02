@@ -1,6 +1,7 @@
 package ua.chudo.scanner.data
 
 import android.content.Context
+import androidx.core.content.edit
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuth
@@ -115,9 +116,9 @@ class AuthRepository(context: Context) {
         if (configured) scope.launch {
             state.collect { s ->
                 when (s) {
-                    is AuthState.Ready -> if (s.employee.actingCode == null) quick.edit().putString(K_QUICK, QuickStart.encode(s.employee)).apply()
+                    is AuthState.Ready -> if (s.employee.actingCode == null) quick.edit { putString(K_QUICK, QuickStart.encode(s.employee)) }
                     AuthState.SignedOut, is AuthState.Pending, is AuthState.NoProfile, AuthState.DeviceBlocked, AuthState.DeviceTaken ->
-                        quick.edit().remove(K_QUICK).apply()
+                        quick.edit { remove(K_QUICK) }
                     else -> Unit
                 }
             }
