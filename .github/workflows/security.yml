@@ -27,6 +27,7 @@ jobs:
             security/target
           key: security-${{ runner.os }}-${{ hashFiles('security/Cargo.lock') }}
       - run: rustup component add rustfmt clippy
-      - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
+      # Формат: різниця у вигляді латки (git apply), якщо код не відформатовано.
+      - run: cargo fmt && git diff --exit-code
