@@ -44,8 +44,14 @@ test("wasm із хешем у назві й бібліотека з версіє
   assert.equal(strategy("https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js", "cors"), "immutable");
 });
 
+test("код застосунку без хешу в назві — спершу мережа, щоб нова версія була видна з першого запуску", () => {
+  for (const f of ["chudoscan.js", "chudo_core.wasm", "skiko.wasm", "core-loader.js"]) {
+    assert.equal(strategy(`${origin}/app/${f}`, "cors"), "page", f);
+  }
+});
+
 test("решта файлів застосунку — одразу з кешу, оновлення у фоні", () => {
-  for (const f of ["chudoscan.js", "chudo_core.wasm", "skiko.wasm", "composeResources/ua.chudo.shared.res/font/ibm_plex_sans_400.ttf"]) {
+  for (const f of ["composeResources/ua.chudo.shared.res/font/ibm_plex_sans_400.ttf", "logo.svg"]) {
     assert.equal(strategy(`${origin}/app/${f}`, "cors"), "swr", f);
   }
 });
