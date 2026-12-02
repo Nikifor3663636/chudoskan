@@ -44,9 +44,9 @@ test("wasm із хешем у назві й бібліотека з версіє
   assert.equal(strategy("https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js", "cors"), "immutable");
 });
 
-test("код застосунку без хешу в назві — спершу мережа, щоб нова версія була видна з першого запуску", () => {
+test("код застосунку без хешу в назві — одразу з кешу, нова версія докачується у фоні (запуск не чекає мережі)", () => {
   for (const f of ["chudoscan.js", "chudo_core.wasm", "skiko.wasm", "core-loader.js"]) {
-    assert.equal(strategy(`${origin}/app/${f}`, "cors"), "page", f);
+    assert.equal(strategy(`${origin}/app/${f}`, "cors"), "swr", f);
   }
 });
 
