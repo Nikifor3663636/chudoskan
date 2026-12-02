@@ -588,6 +588,81 @@ reset role;
 select isnt((select jobid from cron.job where jobname = 'site-novelties-request'), null, 'pg_cron: новинки з сайту двічі на день');
 select ok(not has_function_privilege('authenticated', 'app.site_novelties_publish(text)', 'execute'), 'напряму записати новинки з сайту — ні');
 
+-- ===================== Повна копія каталогу сайту (pg_net + pg_cron) =====================
+insert into app.site_catalog_run (started_by) values ('test');
+select is(app.site_catalog_save_page((select max(id) from app.site_catalog_run),
+  '{"data":{"products":{"total_count":3,"page_info":{"total_pages":1},"items":[
+    {"id":1,"url_key":"lego-1","external_id":"L1","name":"Лего","price_range":{"v":1}},
+    {"id":1,"url_key":"lego-1","external_id":"L1","name":"Лего (дубль)","price_range":{"v":1}},
+    {"id":2,"url_key":"bike","external_id":"","name":"Велосипед"},
+    {"id":3,"url_key":"","name":"Без адреси"}]}}}'),
+  2, 'каталог: сторінка списку — дубль id і товар без адреси пропущено');
+select is((select total_pages from app.site_catalog_run order by id desc limit 1), 1, 'кількість сторінок — з першої відповіді');
+update public.site_catalog set updated_at = '2026-01-01';
+select app.site_catalog_save_page((select max(id) from app.site_catalog_run),
+  '{"data":{"products":{"items":[{"id":1,"url_key":"lego-1","external_id":"L1","name":"Лего","price_range":{"v":2}},
+    {"id":2,"url_key":"bike","external_id":"","name":"Велосипед"}]}}}');
+select ok((select updated_at > '2026-01-02' from public.site_catalog where id = 1), 'змінилась ціна — застосунки заберуть товар');
+select is((select updated_at from public.site_catalog where id = 2), '2026-01-01'::timestamptz, 'без змін — updated_at той самий');
+select is(tests.rows($q$select app.site_catalog_save_page(1, '<html>')$q$), -1, 'каталог: сайт відповів не JSON — помилка');
+select is(tests.rows($q$select app.site_catalog_save_page(1, '{"errors":[{"message":"x"}]}')$q$), -1, 'каталог: без списку — помилка');
+
+select is(app.site_catalog_save_details('{"data":{"products":{"items":[
+  {"id":1,"description":{"html":"<p>Опис</p>"},"specifications":[{"code":"age","label":"Вік","value":"6+"}]}]}}}'),
+  1, 'повна картка збережена');
+select is((select details -> 'description' ->> 'html' from public.site_catalog where id = 1), '<p>Опис</p>', 'опис у details, без id');
+select ok((select details_at is not null and not details ? 'id' from public.site_catalog where id = 1), 'час картки записано');
+select app.site_catalog_save_page((select max(id) from app.site_catalog_run),
+  '{"data":{"products":{"items":[{"id":1,"url_key":"lego-new","external_id":"L1","name":"Лего","price_range":{"v":2}}]}}}');
+select is((select details from public.site_catalog where id = 1), null, 'нова адреса товару — картку беремо заново');
+
+-- Повний обхід прибирає зняті з сайту; неповний — ні.
+update public.site_catalog set seen_run = 0;
+insert into app.site_catalog_run (started_by) values ('cron');
+insert into app.site_catalog_req (run_id, kind, page, request_id)
+values ((select max(id) from app.site_catalog_run), 'page', 1, -60);
+insert into net._http_response (id, status_code, content, timed_out, created)
+values (-60, 200, '{"data":{"products":{"total_count":1,"page_info":{"total_pages":1},"items":[
+  {"id":2,"url_key":"bike","external_id":"","name":"Велосипед"}]}}}', false, now());
+select app.site_catalog_tick();
+select is((select count(*)::int from public.site_catalog), 1, 'повний обхід: знятий із сайту товар прибрано');
+select is((select removed from app.site_catalog_run order by id desc limit 1), 1, 'скільки прибрано — у звіті обходу');
+
+insert into public.site_catalog (id, url_key, summary) values (5, 'old', '{}');
+insert into app.site_catalog_run (started_by) values ('cron');
+insert into app.site_catalog_req (run_id, kind, page, request_id)
+values ((select max(id) from app.site_catalog_run), 'page', 1, -61);
+insert into net._http_response (id, status_code, content, timed_out, created)
+values (-61, 200, '{"data":{"products":{"total_count":100,"page_info":{"total_pages":1},"items":[
+  {"id":2,"url_key":"bike","external_id":"","name":"Велосипед"}]}}}', false, now());
+select app.site_catalog_tick();
+select is((select count(*)::int from public.site_catalog), 2, 'урізана відповідь сайту (1 зі 100) каталог не стирає');
+select ok((select error like 'Неповний обхід%' from app.site_catalog_run order by id desc limit 1), 'неповний обхід — помилка в звіті');
+
+insert into app.site_catalog_run (started_by) values ('cron');
+insert into app.site_catalog_req (run_id, kind, page, request_id, requested_at)
+values ((select max(id) from app.site_catalog_run), 'page', 7, -62, now() - interval '10 minutes');
+select app.site_catalog_tick();
+select is((select error from app.site_catalog_req where request_id = -62), 'Сайт не відповів', 'сторінка без відповіді — помилка');
+select is((select attempt from app.site_catalog_req where page = 7 and finished_at is null), 2, 'і запит повторено');
+update app.site_catalog_run set finished_at = now() where finished_at is null;
+update app.site_catalog_req set finished_at = now() where finished_at is null;
+
+select tests.login('emp22');
+select is((select count(*)::int from site_catalog), 2, 'працівник бачить каталог');
+select is(tests.rows($q$insert into site_catalog (id, url_key, summary) values (9, 'x', '{}')$q$), -1, 'працівник не пише в каталог');
+select is(tests.rows($q$select * from site_catalog_status()$q$), -1, 'консультант не бачить стан копії каталогу');
+select tests.login('new22');
+select is((select count(*)::int from site_catalog), 0, 'непідтверджений працівник каталогу не бачить');
+select tests.login('emp22', 'foreign');
+select is((select count(*)::int from site_catalog), 0, 'чужий Firebase проєкт каталогу не бачить');
+select tests.login('stocker');
+select is((select products from site_catalog_status()), 2, 'адмін залишків бачить, скільки товарів у копії');
+reset role;
+select isnt((select jobid from cron.job where jobname = 'site-catalog-start'), null, 'pg_cron: нічний обхід сайту');
+select isnt((select jobid from cron.job where jobname = 'site-catalog-tick'), null, 'pg_cron: крок обходу щохвилини');
+select ok(not has_function_privilege('authenticated', 'app.site_catalog_save_page(bigint, text)', 'execute'), 'напряму записати каталог — ні');
+
 -- Server-generated audit: only an approved network admin may read it, and no
 -- authenticated client can write or erase events.
 select tests.login('emp22');
