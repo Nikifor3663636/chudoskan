@@ -1271,6 +1271,45 @@ select ok(not has_function_privilege('anon', 'public.my_stock_counts()', 'execut
 select ok(not has_function_privilege('anon', 'public.set_stock_counts_visible(boolean)', 'execute'), 'анонім не перемикає');
 reset role;
 
+-- ---------- Ціна магазину: галочка мережі ----------
+select tests.login('emp22');
+select is(my_store_prices(), true, 'типово співробітник бачить ціну магазину');
+select ok(tests.ok($$select * from store_prices$$), 'типово ціни читаються');
+select ok(tests.no($$select set_store_prices_visible(false)$$), 'співробітник не перемикає ціну магазину');
+select is((select count(*)::int from store_prices_setting()), 0, 'співробітник не бачить налаштування цін');
+select tests.login('adm22');
+select ok(tests.no($$select set_store_prices_visible(false)$$), 'адмін магазину не перемикає ціну магазину');
+select tests.login('sup');
+select is((select visible from store_prices_setting()), true, 'галочка цін типово стоїть');
+select ok(tests.no($$select set_store_prices_visible(null)$$), 'ціни: порожнє значення — ні');
+select set_store_prices_visible(false);
+select is((select visible from store_prices_setting()), false, 'адмін мережі знімає галочку цін');
+select is((select count(*)::int from admin_log where action = 'stock.storePrices'), 1, 'зміна цін — у журналі дій');
+select is(my_store_prices(), true, 'адмін мережі бачить ціну магазину завжди');
+select tests.login('stocker');
+select is(my_store_prices(), true, 'адмін залишків бачить ціну магазину завжди');
+select ok(tests.ok($$select * from store_prices$$), 'адмін залишків читає ціни і без галочки');
+select tests.login('emp22');
+select is(my_store_prices(), false, 'без галочки співробітник не бачить ціну магазину');
+select is((select count(*)::int from store_prices), 0, 'без галочки рядків цін немає');
+select is(store_prices_all(), '{}'::jsonb, 'без галочки копія для телефону порожня');
+select tests.login('adm22');
+select is(my_store_prices(), false, 'без галочки адмін магазину теж без ціни');
+select is((select count(*)::int from store_prices), 0, 'адмін магазину без галочки цін не читає');
+select tests.login('new22');
+select is(my_store_prices(), false, 'непідтверджений — ціни магазину ні');
+select tests.login('emp22', 'other-project');
+select is(my_store_prices(), false, 'чужий токен — ціни магазину ні');
+select tests.login('sup');
+select set_store_prices_visible(true);
+select tests.login('emp22');
+select is(my_store_prices(), true, 'галочку повернуто — ціна магазину знову видна');
+select ok(tests.ok($$select * from store_prices$$), 'і рядки цін знову читаються');
+select tests.anon();
+select ok(not has_function_privilege('anon', 'public.my_store_prices()', 'execute'), 'анонім — ціни магазину ні');
+select ok(not has_function_privilege('anon', 'public.set_store_prices_visible(boolean)', 'execute'), 'анонім не перемикає ціни');
+reset role;
+
 -- ---------- Вхід Supabase Auth (вихід із Firebase) ----------
 create function tests.login_sb(sub text, fb_uid text default null, extra jsonb default '{}')
 returns void language plpgsql as $$

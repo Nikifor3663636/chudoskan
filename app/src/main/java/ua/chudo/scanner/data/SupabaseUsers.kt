@@ -89,6 +89,10 @@ object SupabaseUsers {
     suspend fun myStockCounts(): Boolean =
         db.postgrest.rpc("my_stock_counts").decodeAs<Boolean>()
 
+    /** Чи показувати мені ціну магазину (галочка мережі + роль; вирішує сервер). */
+    suspend fun myStorePrices(): Boolean =
+        db.postgrest.rpc("my_store_prices").decodeAs<Boolean>()
+
     /** Анкета під час реєстрації — завжди непідтверджена (ролі ставить RLS / Dashboard). Уже є — переписати (до підтвердження). */
     suspend fun saveProfile(uid: String, name: String, phone: String, region: String, shop: String, shopId: String) {
         val fields = buildJsonObject {

@@ -79,7 +79,11 @@ class NetworkStockCopy(context: Context) {
             val info = SupabaseStock.info()?.updatedAt?.time
             val pricesAt = runCatching { SupabaseStock.storePricesUpdatedAt() }.getOrNull()
             val saved = index()?.file
-            if (saved != null && saved.updatedAt == info && saved.pricesAt == pricesAt && now - saved.savedAt < REFRESH_MS && shopId in saved.ownCodes) return false
+            if (saved != null && saved.updatedAt == info && saved.pricesAt == pricesAt && now - saved.savedAt < REFRESH_MS && shopId in saved.ownCodes) {
+                // Адмін сховав ціну магазину — прибираємо її і з копії.
+                saved.withoutHiddenPrices(StorePriceAccess.visible)?.let { write(it); return true }
+                return false
+            }
             download(shopId, lookup, info, pricesAt, now)
             true
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -106,7 +110,11 @@ class NetworkStockCopy(context: Context) {
         val file = NetworkStockFile(
             updatedAt, now, stores, ownCodes, rows,
             prices ?: old?.prices.orEmpty(), if (prices != null) pricesAt else old?.pricesAt,
-        )
+        ).let { it.withoutHiddenPrices(StorePriceAccess.visible) ?: it }
+        write(file)
+    }
+
+    private suspend fun write(file: NetworkStockFile) {
         withContext(Dispatchers.IO) {
             val out = target.startWrite()
             try {

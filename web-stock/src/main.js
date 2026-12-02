@@ -20,7 +20,7 @@ import {
   filterPromos, kyivToday, normalizeStoreCode, parsePromoRows, parsePromoSheet, promoCounts, PROMO_SHEET_CSV, PROMO_SHEET_TAB, PROMO_SHEET_URL,
 } from './promos.js';
 import { loadSiteShops } from './siteShops.js';
-import { stockCountsQuestion, stockCountsState } from './stockCounts.js';
+import { stockCountsQuestion, stockCountsState, storePricesQuestion, storePricesVisibleState } from './stockCounts.js';
 import { confirmDialog, settingHtml } from './ui.js';
 import { activityChartHtml, activityDays, activitySince } from './activity.js';
 import { parseReportRust } from './rustReport.js';
@@ -1329,13 +1329,15 @@ async function settingsView() {
   const sub = 'Що бачать співробітники і як вони входять';
   importWorkspace('settings', title, '<div class="card" role="status">Завантаження…</div>', '', sub);
   const shell = app.querySelector('.workspace');
-  const [countsRows, policyRows, liveRows] = await Promise.all([
+  const [countsRows, policyRows, liveRows, pricesRows] = await Promise.all([
     timed(sb.rpc('stock_counts_setting'), READ_TIMEOUT, 'кількість').then(must).catch(() => null),
     timed(sb.rpc('security_policy'), READ_TIMEOUT, 'прив’язка').then(must).catch(() => null),
     timed(sb.rpc('security_live'), READ_TIMEOUT, 'онлайн').then(must).catch(() => null),
+    timed(sb.rpc('store_prices_setting'), READ_TIMEOUT, 'ціна магазину').then(must).catch(() => null),
   ]);
   if (!shell.isConnected) return;
   const counts = stockCountsState(countsRows);
+  const prices = storePricesVisibleState(pricesRows);
   const policy = (policyRows ?? [])[0] ?? null;
   const unbound = (liveRows ?? []).filter(row => row.approved && !row.blocked && !row.bound && !row.exempt).length;
   const missing = '<p class="muted">Не вдалося завантажити. Оновіть сторінку; якщо не допоможе — на сервері ще немає міграції.</p>';
@@ -1359,6 +1361,9 @@ async function settingsView() {
       <h2 id="set-stock">Залишки</h2>
       ${counts ? settingHtml({
         id: 'set-counts', icon: navIcon('eye'), title: 'Показувати кількість співробітникам', checked: counts.visible, text: counts.text,
+      }) : missing}
+      ${prices ? settingHtml({
+        id: 'set-store-prices', icon: navIcon('eye'), title: 'Показувати ціну магазину співробітникам', checked: prices.visible, text: prices.text,
       }) : missing}
     </section>
     <section class="card m3-settings" aria-labelledby="set-security">
@@ -1388,6 +1393,8 @@ async function settingsView() {
   };
   bind('set-counts', stockCountsQuestion, on => sb.rpc('set_stock_counts_visible', { p_on: on }),
     on => (on ? 'Кількість показується співробітникам' : 'Кількість приховано: лише «є» / «немає»'));
+  bind('set-store-prices', storePricesQuestion, on => sb.rpc('set_store_prices_visible', { p_on: on }),
+    on => (on ? 'Ціна магазину показується співробітникам' : 'Ціну магазину приховано: лише ціна сайту'));
   bind('set-enforce', on => (on
     ? `Увімкнути прив’язку до телефону для всієї мережі?\n\n• Співробітник працює лише з підтвердженого телефону; з іншого — доступу немає.\n• Зараз без телефону: ${unbound} — вони втратять доступ, доки не підтвердите їхній телефон.\n• Адмінам, які працюють з ПК, додайте «Виняток для браузера».`
     : 'Вимкнути обов’язкову прив’язку?\n\nСпівробітники знову зможуть входити з будь-якого телефону (нові все одно з’являтимуться в «Доступ пристроїв»).'),
