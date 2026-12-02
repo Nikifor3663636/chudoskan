@@ -16,6 +16,8 @@ pub enum DeviceUse {
     AndroidSignIn = 1,
     AdminSignIn = 2,
     PrinterAgent = 3,
+    /// iPhone / web: platform passkey (WebAuthn), see `webauthn`.
+    WebPasskey = 4,
 }
 
 #[derive(Debug, PartialEq, Eq)]

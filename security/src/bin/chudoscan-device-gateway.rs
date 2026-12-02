@@ -7,7 +7,8 @@ use std::{
 
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use chudoscan_device_proof::{
-    gateway::{self, Enrollment, GatewayError},
+    gateway::{self, Enrollment, GatewayError, PasskeyAssertion},
+    webauthn::{self, Relying},
     Challenge, DeviceUse,
 };
 use jsonwebtoken::{decode, decode_header, jwk::JwkSet, Algorithm, DecodingKey, Validation};
@@ -20,6 +21,7 @@ use postgres_native_tls::MakeTlsConnector;
 use reqwest::blocking::Client as HttpClient;
 use serde::Deserialize;
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use tiny_http::{Header, Request, Response, Server, StatusCode};
 
 const APP: &str = "com.chudoostriv.app";
@@ -30,6 +32,9 @@ const FIREBASE_KEYS: &str =
 const SUPABASE_URL: &str = "https://wbboztsxzuxfocdqjyzk.supabase.co";
 const ANDROID_REVOCATIONS: &str = "https://android.googleapis.com/attestation/status";
 const MAX_BODY: usize = 32 * 1024;
+/// iPhone web app: the passkey belongs to this site (override with PASSKEY_RP_ID / PASSKEY_ORIGINS).
+const PASSKEY_RP_ID: &str = "chudoskan.pages.dev";
+const PASSKEY_ORIGINS: &str = "https://chudoskan.pages.dev";
 
 type Cached<T> = Mutex<Option<(Instant, T)>>;
 
@@ -43,6 +48,9 @@ struct Gateway {
     revocations: Cached<Vec<Vec<u8>>>,
     app: ExpectedAppIdentity,
     render: bool,
+    passkey_rp_id: String,
+    /// Exact page origins allowed to use passkeys and to call the gateway from a browser.
+    passkey_origins: Vec<String>,
 }
 
 /// Supabase Auth access token: staff moved from Firebase keep their old uid in app_metadata.fb_uid.
@@ -98,7 +106,9 @@ impl From<GatewayError> for Failure {
     fn from(error: GatewayError) -> Self {
         match error {
             GatewayError::Database(error) => error.into(),
-            GatewayError::Proof(_) | GatewayError::Unavailable => Self::Denied,
+            GatewayError::Proof(_) | GatewayError::Passkey(_) | GatewayError::Unavailable => {
+                Self::Denied
+            }
         }
     }
 }
@@ -136,6 +146,10 @@ fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             signing_cert_sha256: app_digest,
         },
         render: env::var("RENDER").as_deref() == Ok("true"),
+        passkey_rp_id: env::var("PASSKEY_RP_ID").unwrap_or_else(|_| PASSKEY_RP_ID.to_owned()),
+        passkey_origins: origins(
+            &env::var("PASSKEY_ORIGINS").unwrap_or_else(|_| PASSKEY_ORIGINS.to_owned()),
+        ),
     });
     let port = env::var("PORT")
         .unwrap_or_else(|_| "8080".into())
@@ -146,6 +160,20 @@ fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             let (server, state) = (Arc::clone(&server), Arc::clone(&state));
             scope.spawn(move || {
                 for mut request in server.incoming_requests() {
+                    // Browsers (iPhone web app) call from the site's origin: CORS only for listed origins.
+                    let cors = header(&request, "Origin")
+                        .filter(|origin| state.passkey_origins.iter().any(|o| o == origin))
+                        .map(str::to_owned);
+                    if request.method() == &tiny_http::Method::Options {
+                        let mut response = Response::empty(StatusCode(204));
+                        if let Some(origin) = &cors {
+                            for header in preflight_headers(origin) {
+                                response.add_header(header);
+                            }
+                        }
+                        let _ = request.respond(response);
+                        continue;
+                    }
                     let (code, body) = match state.handle(&mut request) {
                         Ok(body) => (200, body),
                         Err(error) => match error {
@@ -160,7 +188,15 @@ fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                         .with_header(
                             Header::from_bytes("Content-Type", "application/json").unwrap(),
                         )
-                        .with_header(Header::from_bytes("Cache-Control", "no-store").unwrap());
+                        .with_header(Header::from_bytes("Cache-Control", "no-store").unwrap())
+                        .with_header(Header::from_bytes("Vary", "Origin").unwrap());
+                    let response = match &cors {
+                        Some(origin) => response.with_header(
+                            Header::from_bytes("Access-Control-Allow-Origin", origin.as_bytes())
+                                .unwrap(),
+                        ),
+                        None => response,
+                    };
                     let _ = request.respond(response);
                 }
             });
@@ -173,7 +209,8 @@ impl Gateway {
     fn handle(&self, request: &mut Request) -> Result<Value, Failure> {
         if request.method() == &tiny_http::Method::Get && request.url() == "/healthz" {
             // soft_mode: шлюз уже відповідає «required» (м'який режим) — перевірка після розгортання.
-            return Ok(json!({"status": "ok", "soft_mode": true}));
+            // passkey: шлюз приймає ключі входу iPhone (/v1/passkey/...).
+            return Ok(json!({"status": "ok", "soft_mode": true, "passkey": true}));
         }
         if request.method() != &tiny_http::Method::Post {
             return Err(Failure::BadRequest);
@@ -182,6 +219,9 @@ impl Gateway {
             "/v1/android/begin" => Self::begin,
             "/v1/android/enroll" => Self::enroll,
             "/v1/android/prove" => Self::prove,
+            "/v1/passkey/begin" => Self::passkey_begin,
+            "/v1/passkey/enroll" => Self::passkey_enroll,
+            "/v1/passkey/prove" => Self::passkey_prove,
             _ => return Err(Failure::BadRequest),
         };
         let bearer = header(request, "Authorization")
@@ -480,6 +520,118 @@ impl Gateway {
         Ok(json!({"status": "approved", "session": session}))
     }
 
+    fn relying(&self) -> Relying<'_> {
+        Relying {
+            rp_id: &self.passkey_rp_id,
+            origins: &self.passkey_origins,
+        }
+    }
+
+    /// iPhone / web: what to do next — register a passkey, wait for the administrator, or sign in.
+    fn passkey_begin(&self, db: &mut Client, uid: &str, _: IpAddr, _: Value) -> Result<Value, Failure> {
+        let row = db.query_one("select status, credential_id from app.passkey_status($1)", &[&uid])?;
+        let status: String = row.get(0);
+        let credential: Option<Vec<u8>> = row.get(1);
+        match (status.as_str(), credential) {
+            ("approved", Some(credential)) => {
+                let (nonce, expires_at) =
+                    gateway::issue_with_expiry(db, uid, DeviceUse::WebPasskey)?;
+                Ok(json!({
+                    "status": "prove",
+                    "nonce": URL_SAFE_NO_PAD.encode(nonce),
+                    "expires_at": expires_at,
+                    "credential_id": URL_SAFE_NO_PAD.encode(credential),
+                    "rp_id": self.passkey_rp_id,
+                }))
+            }
+            ("pending", _) => Ok(json!({"status": "pending", "required": Self::required(db, uid)?})),
+            ("enroll", _) | ("approved", None) => {
+                let nonce = Challenge::random_nonce().map_err(|_| Failure::Upstream)?;
+                let allowed: bool = db
+                    .query_one(
+                        "select app.issue_passkey_enrollment($1,$2)",
+                        &[&uid, &&nonce[..]],
+                    )?
+                    .get(0);
+                if !allowed {
+                    return Err(Failure::Denied);
+                }
+                Ok(json!({
+                    "status": "enroll",
+                    "nonce": URL_SAFE_NO_PAD.encode(nonce),
+                    "rp_id": self.passkey_rp_id,
+                    "user_id": passkey_user_id(uid),
+                    "required": Self::required(db, uid)?,
+                }))
+            }
+            _ => Err(Failure::Denied),
+        }
+    }
+
+    fn passkey_enroll(&self, db: &mut Client, uid: &str, ip: IpAddr, data: Value) -> Result<Value, Failure> {
+        let nonce = decode_field(data.get("nonce"), 32)?;
+        let client_data = decode_field(data.get("client_data"), 4096)?;
+        let attestation = decode_field(data.get("attestation"), 8192)?;
+        let passkey = webauthn::registration(&client_data, &attestation, &nonce, &self.relying())
+            .map_err(|_| Failure::Denied)?;
+        let mut transaction = db.transaction()?;
+        let consumed: bool = transaction
+            .query_one(
+                "select app.consume_passkey_enrollment($1,$2)",
+                &[&uid, &nonce],
+            )?
+            .get(0);
+        if !consumed {
+            return Err(Failure::Denied);
+        }
+        let status = gateway::request_passkey_enrollment(&mut transaction, uid, &passkey, ip)?;
+        transaction.commit()?;
+        gateway::label_enrollment(
+            db,
+            uid,
+            DeviceUse::WebPasskey,
+            &passkey.public_key,
+            device_label(&data).as_deref(),
+        );
+        Ok(json!({"status": match status {
+            Enrollment::Pending | Enrollment::Approved => "pending",
+            Enrollment::Blocked => "blocked",
+            Enrollment::AnotherPending => "another_pending",
+        }, "required": Self::required(db, uid)?}))
+    }
+
+    fn passkey_prove(&self, db: &mut Client, uid: &str, ip: IpAddr, data: Value) -> Result<Value, Failure> {
+        let nonce = decode_field(data.get("nonce"), 32)?
+            .try_into()
+            .map_err(|_| Failure::BadRequest)?;
+        let client_data = decode_field(data.get("client_data"), 4096)?;
+        let authenticator_data = decode_field(data.get("authenticator_data"), 1024)?;
+        let signature = decode_field(data.get("signature"), 80)?;
+        let session = gateway::open_passkey_session(
+            db,
+            uid,
+            nonce,
+            &PasskeyAssertion {
+                client_data_json: &client_data,
+                authenticator_data: &authenticator_data,
+                signature_der: &signature,
+            },
+            &self.relying(),
+            Some(ip),
+        )?;
+        if !gateway::session_valid(db, uid, DeviceUse::WebPasskey, &session)? {
+            return Err(Failure::Denied);
+        }
+        gateway::label_session(
+            db,
+            uid,
+            DeviceUse::WebPasskey,
+            &session,
+            device_label(&data).as_deref(),
+        );
+        Ok(json!({"status": "approved", "session": session}))
+    }
+
     fn fetch<T: serde::de::DeserializeOwned>(&self, url: &str) -> Result<T, Failure> {
         self.http
             .get(url)
@@ -532,6 +684,30 @@ fn header<'a>(request: &'a Request, name: &'static str) -> Option<&'a str> {
     Some(value)
 }
 
+/// WebAuthn user.id: stable per account, no personal data (the uid itself is not revealed).
+fn passkey_user_id(uid: &str) -> String {
+    URL_SAFE_NO_PAD.encode(Sha256::digest(format!("chudoscan/passkey-user/v1\0{uid}")))
+}
+
+/// "https://a, https://b" → exact origins; blanks are dropped.
+fn origins(list: &str) -> Vec<String> {
+    list.split(',')
+        .map(str::trim)
+        .filter(|origin| !origin.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+fn preflight_headers(origin: &str) -> [Header; 5] {
+    [
+        Header::from_bytes("Access-Control-Allow-Origin", origin.as_bytes()).unwrap(),
+        Header::from_bytes("Access-Control-Allow-Methods", "POST").unwrap(),
+        Header::from_bytes("Access-Control-Allow-Headers", "Authorization, Content-Type").unwrap(),
+        Header::from_bytes("Access-Control-Max-Age", "600").unwrap(),
+        Header::from_bytes("Vary", "Origin").unwrap(),
+    ]
+}
+
 fn decode_field(value: Option<&Value>, max: usize) -> Result<Vec<u8>, Failure> {
     let value = value.and_then(Value::as_str).ok_or(Failure::BadRequest)?;
     let bytes = URL_SAFE_NO_PAD
@@ -564,6 +740,19 @@ mod tests {
 
     fn claims(json: &str) -> SupabaseClaims {
         serde_json::from_str(json).unwrap()
+    }
+
+    #[test]
+    fn passkey_origins_are_exact_and_user_id_hides_the_uid() {
+        assert_eq!(
+            origins(" https://chudoskan.pages.dev, ,https://example.org "),
+            ["https://chudoskan.pages.dev", "https://example.org"]
+        );
+        let id = passkey_user_id("fbUid123");
+        assert_eq!(id, passkey_user_id("fbUid123"));
+        assert_ne!(id, passkey_user_id("fbUid124"));
+        assert!(!id.contains("fbUid123"));
+        assert_eq!(URL_SAFE_NO_PAD.decode(&id).unwrap().len(), 32);
     }
 
     #[test]

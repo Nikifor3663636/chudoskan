@@ -34,13 +34,21 @@ const UP: u8 = 0x01;
 const UV: u8 = 0x04;
 const AT: u8 = 0x40;
 
-/// `navigator.credentials.create()`: returns the credential public key (SEC1, 65 bytes).
+/// A verified new passkey: the id the browser asks for at sign-in and its P-256 key.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Passkey {
+    pub credential_id: Vec<u8>,
+    /// SEC1 uncompressed, 65 bytes.
+    pub public_key: Vec<u8>,
+}
+
+/// `navigator.credentials.create()` over this exact challenge.
 pub fn registration(
     client_data_json: &[u8],
     attestation_object: &[u8],
     challenge: &[u8],
     relying: &Relying,
-) -> Result<Vec<u8>, WebAuthnError> {
+) -> Result<Passkey, WebAuthnError> {
     client_data(client_data_json, "webauthn.create", challenge, relying)?;
     let object = Cbor::parse(attestation_object)?;
     let auth_data = object.text_key("authData").and_then(Cbor::bytes).ok_or(WebAuthnError::Cbor)?;
@@ -54,9 +62,13 @@ pub fn registration(
     if id_len == 0 || id_len > 1023 {
         return Err(WebAuthnError::AuthData);
     }
+    let credential_id = rest.get(2..2 + id_len).ok_or(WebAuthnError::AuthData)?.to_vec();
     let cose = rest.get(2 + id_len..).ok_or(WebAuthnError::AuthData)?;
     let (key, _) = Cbor::parse_prefix(cose)?;
-    cose_p256(&key)
+    Ok(Passkey {
+        credential_id,
+        public_key: cose_p256(&key)?,
+    })
 }
 
 /// `navigator.credentials.get()` signed by the enrolled key over this exact challenge.
@@ -139,8 +151,11 @@ enum Cbor {
     Int(i64),
     Bytes(Vec<u8>),
     Text(String),
+    // Parsed only to step over them; the contents are never needed.
+    #[allow(dead_code)]
     Array(Vec<Cbor>),
     Map(Vec<(Cbor, Cbor)>),
+    #[allow(dead_code)]
     Simple(u8),
 }
 
@@ -315,8 +330,9 @@ mod tests {
         let key = SigningKey::random(&mut OsRng);
         let nonce = [9u8; 32];
         let origins = vec![ORIGIN.to_owned()];
-        let sec1 = registration(&client("webauthn.create", &nonce, ORIGIN), &attestation(&key, UP | UV | AT, RP, 6), &nonce, &relying(&origins)).unwrap();
-        assert_eq!(sec1, key.verifying_key().to_encoded_point(false).as_bytes());
+        let passkey = registration(&client("webauthn.create", &nonce, ORIGIN), &attestation(&key, UP | UV | AT, RP, 6), &nonce, &relying(&origins)).unwrap();
+        assert_eq!(passkey.public_key, key.verifying_key().to_encoded_point(false).as_bytes());
+        assert_eq!(passkey.credential_id, [7u8; 16]);
     }
 
     #[test]
