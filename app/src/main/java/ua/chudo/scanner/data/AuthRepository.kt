@@ -100,6 +100,9 @@ class AuthRepository(context: Context) {
 
     private var profileListener: ListenerRegistration? = null
 
+    /** Збережена анкета для швидкого запуску ([QuickStart]). */
+    private val quick = context.getSharedPreferences("auth_quick", Context.MODE_PRIVATE)
+
     /** Supabase: завантаження анкети й підписка Realtime на неї. */
     private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
     private var profileJob: kotlinx.coroutines.Job? = null
@@ -108,6 +111,17 @@ class AuthRepository(context: Context) {
         DeviceGateway.init(context)
         Account.init(context)
         if (configured) scope.launch { Account.current.distinctUntilChangedBy { it?.uid }.collect { onUser(it) } }
+        // Підтверджена анкета — на наступний запуск; інший стан (вихід, не підтверджено) — забуваємо.
+        if (configured) scope.launch {
+            state.collect { s ->
+                when (s) {
+                    is AuthState.Ready -> if (s.employee.actingCode == null) quick.edit().putString(K_QUICK, QuickStart.encode(s.employee)).apply()
+                    AuthState.SignedOut, is AuthState.Pending, is AuthState.NoProfile, AuthState.DeviceBlocked, AuthState.DeviceTaken ->
+                        quick.edit().remove(K_QUICK).apply()
+                    else -> Unit
+                }
+            }
+        }
     }
 
     private fun onUser(user: SignedIn?) {
@@ -120,7 +134,9 @@ class AuthRepository(context: Context) {
             _state.value = AuthState.SignedOut
             return
         }
-        _state.value = AuthState.Loading
+        // Швидкий запуск: збережена анкета — одразу головний екран; перевірки нижче йдуть у фоні.
+        val cached = if (Backend.isSupabase) QuickStart.decode(quick.getString(K_QUICK, null), user.uid) else null
+        _state.value = cached?.let { StockCounts.visible = stockCountsFallback(it); AuthState.Ready(it) } ?: AuthState.Loading
         if (Backend.isSupabase) { profileJob = scope.launch { watchSupabase(user) }; return }
         // Слушаем анкету: как только администратор поставит approved = true, вход откроется сам.
         profileListener = db.collection(USERS).document(user.uid).addSnapshotListener { snap, err ->
@@ -158,8 +174,13 @@ class AuthRepository(context: Context) {
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (Account.uid == user.uid) _state.value = AuthState.Failed(e.message ?: e.javaClass.simpleName)
+            if (Account.uid == user.uid) settle(AuthState.Failed(e.message ?: e.javaClass.simpleName))
         }
+    }
+
+    /** Новий стан; тимчасова помилка після швидкого запуску не виганяє з застосунку ([QuickStart.keep]). */
+    private fun settle(next: AuthState) {
+        if (!QuickStart.keep(_state.value, next)) _state.value = next
     }
 
     /** Галочка «Показувати кількість» (сервер); не відповів — лише адмінам ([stockCountsFallback]). */
@@ -210,6 +231,7 @@ class AuthRepository(context: Context) {
                 AuthState.Failed("Не вдалося перевірити доступ. Повторюємо автоматично.")
             }
             if (Account.uid != user.uid) return
+            if (QuickStart.keep(_state.value, next)) { delay(30_000); continue }
             if (next !is AuthState.Ready) DeviceGateway.clear()
             _state.value = next
             delay(30_000)
@@ -298,6 +320,7 @@ class AuthRepository(context: Context) {
     companion object {
         const val USERS = "users"
         private const val LOGIN_DOMAIN = "@tel.chudoostriv.app"
+        private const val K_QUICK = "employee"
 
         /**
          * Firebase умеет пароль только в паре с email, поэтому логин — служебный адрес из номера
