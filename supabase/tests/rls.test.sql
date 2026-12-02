@@ -1414,8 +1414,9 @@ select is((app.passkey_status('emp62')).status, 'pending', 'стан — очі�
 select is((app.passkey_status('emp62')).credential_id, null::bytea, 'до підтвердження ідентифікатор ключа не видається');
 select is(app.issue_device_challenge('emp62', 4, decode(repeat('b3', 32), 'hex')), null::bigint,
   'непідтверджений iPhone не отримує код входу');
+select set_config('tests.iphone_request', (select id from app.device_enrollments where uid = 'emp62' and purpose = 4)::text, true);
 select tests.login('emp62');
-select is(decide_device_access((select id from app.device_enrollments where uid = 'emp62' and purpose = 4), 'approve'), false, 'співробітник не підтверджує iPhone');
+select is(decide_device_access(current_setting('tests.iphone_request')::uuid, 'approve'), false, 'співробітник не підтверджує iPhone');
 select tests.login('sup');
 select is((select status from device_access where uid = 'emp62' and purpose = 4), 'pending', 'адмін мережі бачить заявку iPhone');
 select ok(decide_device_access((select id from device_access where uid = 'emp62' and purpose = 4), 'approve'),
