@@ -144,6 +144,7 @@ private object Routes {
     const val ADMIN_SHOPS = "admin-shops"
     const val ADMIN_STAFF = "admin-staff?shop={shop}"
     const val ADMIN_HISTORY = "admin-history"
+    const val ADMIN_SETTINGS = "admin-settings"
     const val MY_SHOP = "my-shop"
 
     fun adminStaff(shop: String? = null) = "admin-staff" + (shop?.let { "?shop=" + Uri.encode(it) } ?: "")
@@ -314,7 +315,11 @@ private fun AppNavHost(
                 home, onBack = { nav.popBackStack() },
                 onShops = { nav.navigate(Routes.ADMIN_SHOPS) }, onStaff = { nav.navigate(Routes.adminStaff()) },
                 onHistory = { nav.navigate(Routes.ADMIN_HISTORY) },
+                onSettings = if (Backend.isSupabase) ({ nav.navigate(Routes.ADMIN_SETTINGS) }) else null,
             ) else nav.popBackStack()
+        }
+        composable(Routes.ADMIN_SETTINGS) {
+            if (home.superAdmin) ua.chudo.scanner.ui.admin.NetworkSettingsScreen(onBack = { nav.popBackStack() }) else nav.popBackStack()
         }
         composable(Routes.ADMIN_SHOPS) {
             if (home.superAdmin) ShopsAdminScreen(home, onBack = { nav.popBackStack() }, onActAs = onActAs, onStaffOf = { nav.navigate(Routes.adminStaff(it)) })

@@ -29,7 +29,10 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -178,6 +181,13 @@ class NetworkAdminViewModel(
     fun setJob(m: StaffMember, job: ua.chudo.scanner.data.JobTitle?, onDone: (String) -> Unit) =
         act(onDone, "Посада: ${job?.title ?: "не вказано"}") { repo.setJobTitle(employee.uid, m, job) }
 
+    /** ПІБ співробітника (лише адмін мережі; сервер пише стару й нову назву в журнал дій). */
+    fun rename(m: StaffMember, name: String, onDone: (String) -> Unit) =
+        act(onDone, "ПІБ змінено: $name") { ua.chudo.scanner.data.SupabaseUsers.setStaffName(m.uid, name) }
+
+    /** Останні входи співробітника: з телефону, iPhone / вебу, у вебадмінку — час, IP, пристрій. */
+    suspend fun logins(m: StaffMember): List<ua.chudo.scanner.data.LoginEvent> = ua.chudo.scanner.data.SupabaseUsers.logins(m.uid)
+
     fun logActAs(shopId: String, code: String?) = viewModelScope.launch {
         runCatching { repo.log(employee.uid, "actAs", code ?: shopId, shopId) }
     }
@@ -223,6 +233,7 @@ private fun date(d: Date?) = d?.let { DATE.format(it) } ?: "—"
 fun NetworkAdminScreen(
     employee: Employee, onBack: () -> Unit,
     onShops: () -> Unit, onStaff: () -> Unit, onHistory: () -> Unit,
+    onSettings: (() -> Unit)? = null,
 ) {
     val vm = adminVm(employee)
     val data by vm.data.collectAsStateWithLifecycle()
@@ -237,6 +248,73 @@ fun NetworkAdminScreen(
             AdminRow("Співробітники", data?.let { "${it.staff.count { s -> s.approved }} підтверджених" + if (pending > 0) " · очікують: $pending" else "" } ?: "Завантажую…", onStaff, accent = pending > 0)
         }
         item { AdminRow("Історія завантажень", "Залишки мережі й дії адмінів", onHistory) }
+        onSettings?.let { item { AdminRow("Налаштування мережі", "Що бачать співробітники: кількість, ціна магазину", it) } }
+    }
+}
+
+// ---------- Налаштування мережі ----------
+
+/** Галочки мережі — ті самі, що у вебадмінці («Налаштування мережі» → «Залишки»). Кожна зміна — у журнал дій. */
+@Composable
+fun NetworkSettingsScreen(onBack: () -> Unit) {
+    val m = Mine.colors
+    val scope = rememberCoroutineScope()
+    val state = remember { mutableStateMapOf<ua.chudo.scanner.data.NetworkSetting, Boolean?>() }
+    var loaded by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var ask by remember { mutableStateOf<Pair<ua.chudo.scanner.data.NetworkSetting, Boolean>?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        ua.chudo.scanner.data.NetworkSetting.entries.forEach { s ->
+            state[s] = try { ua.chudo.scanner.data.SupabaseUsers.networkSetting(s) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+        }
+        loaded = true
+    }
+    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { MineHeader("Налаштування мережі", onBack) }
+        message?.let { item { Text(it, fontSize = 15.sp, color = m.textSecondary) } }
+        if (!loaded) item { CircularProgressIndicator(color = m.accent) }
+        else items(ua.chudo.scanner.data.NetworkSetting.entries.toList(), key = { it.name }) { s ->
+            val on = state[s]
+            MineCard(padding = 18.dp) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text(s.title, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        Text(on?.let(s::text) ?: "Не вдалося завантажити. Перевірте інтернет і спробуйте ще раз.",
+                            Modifier.padding(top = 4.dp), fontSize = 14.sp, lineHeight = 19.sp, color = m.textSecondary)
+                    }
+                    androidx.compose.material3.Switch(checked = on == true, onCheckedChange = { ask = s to it }, enabled = on != null && !busy)
+                }
+            }
+        }
+        item { Text("Кожна зміна записується в журнал дій.", Modifier.padding(horizontal = 4.dp), fontSize = 14.sp, color = m.textSecondary) }
+    }
+    ask?.let { (s, on) ->
+        AlertDialog(
+            onDismissRequest = { ask = null },
+            title = { Text(if (on) "Увімкнути?" else "Вимкнути?") },
+            text = { Text("«${s.title}»\n\n${s.text(on)}") },
+            confirmButton = {
+                TextButton(onClick = {
+                    ask = null
+                    busy = true
+                    scope.launch {
+                        try {
+                            ua.chudo.scanner.data.SupabaseUsers.setNetworkSetting(s, on)
+                            state[s] = on
+                            message = (if (on) "Увімкнено: " else "Вимкнено: ") + s.title.lowercase()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            message = e.authMessage()
+                        } finally {
+                            busy = false
+                        }
+                    }
+                }) { Text(if (on) "Увімкнути" else "Вимкнути") }
+            },
+            dismissButton = { TextButton(onClick = { ask = null }) { Text("Скасувати") } },
+        )
     }
 }
 
@@ -355,6 +433,8 @@ fun StaffAdminScreen(employee: Employee, onBack: () -> Unit, shopFilter: String?
     var confirm by remember { mutableStateOf<Triple<StaffMember, StaffAction, ShopDoc?>?>(null) }
     var transfer by remember { mutableStateOf<StaffMember?>(null) }
     var jobFor by remember { mutableStateOf<StaffMember?>(null) }
+    var renameFor by remember { mutableStateOf<StaffMember?>(null) }
+    var loginsFor by remember { mutableStateOf<StaffMember?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     // Лише в пам’яті: після закриття вікна пароль більше ніде не видно.
     var tempPassword by remember { mutableStateOf<Pair<ua.chudo.scanner.data.PasswordRequest, String>?>(null) }
@@ -426,7 +506,13 @@ fun StaffAdminScreen(employee: Employee, onBack: () -> Unit, shopFilter: String?
                         chosen = null
                         jobFor = s
                     }, Modifier.fillMaxWidth(), tone = MineTone.OUTLINE, enabled = !busy)
-                    if (actions.isEmpty() && !canJob) Text("Змінити цю анкету з телефону не можна.", fontSize = 14.sp)
+                    // Адмін мережі: ПІБ і входи — як у вебадмінці.
+                    val network = employee.superAdmin && !ownShopOnly && ua.chudo.scanner.data.Backend.isSupabase
+                    if (network) {
+                        MineButton("Змінити ПІБ", { chosen = null; renameFor = s }, Modifier.fillMaxWidth(), tone = MineTone.OUTLINE, enabled = !busy)
+                        MineButton("Входи й пристрій", { chosen = null; loginsFor = s }, Modifier.fillMaxWidth(), tone = MineTone.OUTLINE)
+                    }
+                    if (actions.isEmpty() && !canJob && !network) Text("Змінити цю анкету з телефону не можна.", fontSize = 14.sp)
                     actions.forEach { a ->
                         MineButton(a.title, {
                             chosen = null
@@ -476,6 +562,60 @@ fun StaffAdminScreen(employee: Employee, onBack: () -> Unit, shopFilter: String?
                 }
             },
             confirmButton = { TextButton(onClick = { jobFor = null }) { Text("Скасувати") } },
+        )
+    }
+    renameFor?.let { s ->
+        var name by remember(s.uid) { mutableStateOf(s.name) }
+        val problem = ua.chudo.scanner.data.StaffLogins.nameError(name)
+        val clean = ua.chudo.scanner.data.StaffLogins.cleanName(name)
+        AlertDialog(
+            onDismissRequest = { renameFor = null },
+            title = { Text("ПІБ співробітника") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.OutlinedTextField(
+                        name, { name = it.take(200) }, Modifier.fillMaxWidth(),
+                        label = { Text("Прізвище, ім’я, по батькові") }, singleLine = true,
+                    )
+                    Text(problem ?: "Співробітник побачить нове ПІБ у застосунку; зміна — у журнал дій.", fontSize = 14.sp,
+                        color = if (problem != null && name.isNotEmpty()) m.warningText else m.textSecondary)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { renameFor = null; vm.rename(s, clean) { message = it } },
+                    enabled = problem == null && clean != s.name && !busy) { Text("Зберегти") }
+            },
+            dismissButton = { TextButton(onClick = { renameFor = null }) { Text("Скасувати") } },
+        )
+    }
+    loginsFor?.let { s ->
+        var rows by remember(s.uid) { mutableStateOf<List<ua.chudo.scanner.data.LoginEvent>?>(null) }
+        var failed by remember(s.uid) { mutableStateOf<String?>(null) }
+        LaunchedEffect(s.uid) {
+            try { rows = vm.logins(s) } catch (e: CancellationException) { throw e } catch (e: Exception) { failed = e.authMessage() }
+        }
+        AlertDialog(
+            onDismissRequest = { loginsFor = null },
+            title = { Text("Входи · ${s.name.ifBlank { s.phone }}") },
+            text = {
+                val list = rows
+                val error = failed
+                when {
+                    error != null -> Text(error, fontSize = 15.sp, color = m.warningText)
+                    list == null -> CircularProgressIndicator(color = m.accent)
+                    list.isEmpty() -> Text("Входів ще не записано.", fontSize = 15.sp, color = m.textSecondary)
+                    else -> LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                        items(list) { e ->
+                            Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                                Text(ua.chudo.scanner.data.StaffLogins.title(e.action), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                Text(ua.chudo.scanner.data.StaffLogins.line(e, DATE::format), fontSize = 14.sp, lineHeight = 19.sp, color = m.textSecondary)
+                            }
+                            HorizontalDivider(color = m.line)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { loginsFor = null }) { Text("Закрити") } },
         )
     }
     confirm?.let { (s, a, target) ->

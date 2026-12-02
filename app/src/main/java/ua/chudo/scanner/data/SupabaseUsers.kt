@@ -75,6 +75,14 @@ data class LogRow(
     val details: JsonElement? = null,
 )
 
+/** Рядок security_events для картки співробітника. */
+@Serializable
+data class LoginRow(val at: String? = null, val action: String = "", val ip: String? = null, val device: String? = null)
+
+/** Відповідь stock_counts_setting() / store_prices_setting(). */
+@Serializable
+data class SettingRow(val visible: Boolean? = null)
+
 /** Анкети, магазини й журнал у Supabase (ті самі відповіді, що з Firestore). */
 object SupabaseUsers {
     private val db get() = Supabase.client
@@ -149,6 +157,26 @@ object SupabaseUsers {
     }
 
     // ---------- Адміністрування ----------
+
+    /** Останні входи співробітника (журнал безпеки читає лише адмін мережі й «Керівництво»). */
+    suspend fun logins(uid: String, limit: Long = 15): List<LoginEvent> =
+        db.from("security_events").select(Columns.list("at", "action", "ip", "device")) {
+            filter { eq("by_uid", uid); isIn("action", StaffLogins.ACTIONS) }
+            order("id", Order.DESCENDING); limit(limit)
+        }.decodeList<LoginRow>().map { LoginEvent(parseTime(it.at), it.action, it.ip, it.device) }
+
+    /** ПІБ співробітника — лише адмін мережі; сервер прибирає пробіли й пише в журнал дій. */
+    suspend fun setStaffName(uid: String, name: String) {
+        db.postgrest.rpc("set_staff_name", buildJsonObject { put("p_uid", uid); put("p_name", name) })
+    }
+
+    /** Стан галочки мережі; `null` — немає прав або міграції. */
+    suspend fun networkSetting(s: NetworkSetting): Boolean? =
+        db.postgrest.rpc(s.read).decodeList<SettingRow>().firstOrNull()?.visible
+
+    suspend fun setNetworkSetting(s: NetworkSetting, on: Boolean) {
+        db.postgrest.rpc(s.write, buildJsonObject { put("p_on", on) })
+    }
 
     suspend fun shops(): List<ShopDoc> =
         db.from("shops").select(Columns.list("id", "address", "region", "code1c")).decodeList<ShopRow>()
