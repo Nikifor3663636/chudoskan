@@ -73,7 +73,7 @@ fn stock_error(msg: &str) -> CoreError {
     CoreError::Stock { msg: msg.to_string() }
 }
 
-pub fn parse_stock_report<R: Read + Seek>(input: R) -> Result<StockReport, CoreError> {
+pub fn parse_stock_report<R: Read + Seek + Send>(input: R) -> Result<StockReport, CoreError> {
     let mut zip = Zip::open(input)
         .ok_or_else(|| stock_error("Це не файл Excel .xlsx. Збережіть звіт 1С як «Книга Excel (.xlsx)»."))?;
     // Частини zip — без урахування регістру: 1С пише `xl/SharedStrings.xml`. Перший аркуш — з найменшим номером.
@@ -97,6 +97,11 @@ pub fn parse_stock_report<R: Read + Seek>(input: R) -> Result<StockReport, CoreE
         None => Vec::new(),
     };
     let (_, sheet) = sheet.ok_or_else(|| stock_error("У файлі Excel немає аркушів."))?;
+    // Швидкий сканер для звичайного аркуша (так пише 1С і Excel); незвичний XML — повільніший quick-xml.
+    let mut report = ReportBuilder::default();
+    if prefetched(zip.read(sheet)?, |input| scan_sheet(input, &strings, |row| report.row(row)))? {
+        return report.finish();
+    }
     let mut report = ReportBuilder::default();
     read_sheet(BufReader::with_capacity(1 << 16, zip.read(sheet)?), &strings, |row| report.row(row))?;
     report.finish()
@@ -126,7 +131,7 @@ fn u32_at(b: &[u8], i: usize) -> u32 {
     u32::from_le_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]])
 }
 
-impl<R: Read + Seek> Zip<R> {
+impl<R: Read + Seek + Send> Zip<R> {
     /// Оглавлення (central directory) з кінця файлу. Не zip — `None`.
     fn open(mut input: R) -> Option<Self> {
         let len = input.seek(SeekFrom::End(0)).ok()?;
@@ -159,7 +164,7 @@ impl<R: Read + Seek> Zip<R> {
     }
 
     /// Вміст частини потоком: без розпакування всього аркуша в пам'ять.
-    fn read(&mut self, i: usize) -> Result<Box<dyn Read + '_>, CoreError> {
+    fn read(&mut self, i: usize) -> Result<Box<dyn Read + Send + '_>, CoreError> {
         let broken = || stock_error("Файл Excel пошкоджено.");
         let e = &self.entries[i];
         let (method, compressed) = (e.method, e.compressed);
@@ -349,6 +354,273 @@ fn read_sheet<R: BufRead>(
         buf.clear();
     }
     Ok(())
+}
+
+// ---------- Швидкий сканер аркуша ----------
+// quick-xml розбирає кожну подію загально — на 4+ млн клітинок це більша частина часу. Тут — лише те, що є
+// в аркуші: <row>, <c r t>, <v>/<t> з текстом, сутності. Префікси (<x:c>) і CDATA — повертаємо `false`,
+// і аркуш читає quick-xml (`read_sheet`), той самий результат.
+
+/// Розбір аркуша потоком; `Ok(false)` — незвичний XML, `on_row` треба почати спочатку іншим читачем.
+fn scan_sheet<R: Read>(
+    mut input: R,
+    strings: &[String],
+    mut on_row: impl FnMut(&[&str]),
+) -> Result<bool, CoreError> {
+    let mut buf: Vec<u8> = Vec::with_capacity(1 << 20);
+    let mut row = RowState::default();
+    let mut eof = false;
+    while !eof {
+        // Дочитуємо шматок і розбираємо до останнього цілого рядка `</row>`; хвіст лишається на наступний раз.
+        let have = buf.len();
+        buf.resize(have + (1 << 18), 0);
+        let n = read_full(&mut input, &mut buf[have..]).map_err(|_| stock_error("Файл Excel пошкоджено."))?;
+        buf.truncate(have + n);
+        eof = n == 0;
+        let cut = if eof {
+            buf.len()
+        } else {
+            match memchr::memmem::rfind(&buf, b"</row>") {
+                Some(p) => p + 6,
+                None => continue,
+            }
+        };
+        if !scan_rows(&buf[..cut], strings, &mut row, &mut on_row)? {
+            return Ok(false);
+        }
+        buf.drain(..cut);
+    }
+    Ok(true)
+}
+
+/// Розпакування в окремому потоці, поки цей потік розбирає XML (телефон і ПК; у браузері потоків немає).
+#[cfg(not(target_arch = "wasm32"))]
+fn prefetched<T>(mut input: impl Read + Send, f: impl FnOnce(&mut dyn Read) -> T) -> T {
+    use std::sync::mpsc::{sync_channel, Receiver};
+
+    struct Chunks {
+        rx: Receiver<std::io::Result<Vec<u8>>>,
+        cur: Vec<u8>,
+        pos: usize,
+    }
+    impl Read for Chunks {
+        fn read(&mut self, out: &mut [u8]) -> std::io::Result<usize> {
+            if self.pos == self.cur.len() {
+                match self.rx.recv() {
+                    Ok(chunk) => (self.cur, self.pos) = (chunk?, 0),
+                    Err(_) => return Ok(0), // кінець
+                }
+            }
+            let n = out.len().min(self.cur.len() - self.pos);
+            out[..n].copy_from_slice(&self.cur[self.pos..self.pos + n]);
+            self.pos += n;
+            Ok(n)
+        }
+    }
+
+    std::thread::scope(|s| {
+        let (tx, rx) = sync_channel(4);
+        s.spawn(move || loop {
+            let mut chunk = vec![0u8; 1 << 18];
+            let sent = match read_full(&mut input, &mut chunk) {
+                Ok(0) => break,
+                Ok(n) => {
+                    chunk.truncate(n);
+                    tx.send(Ok(chunk))
+                }
+                Err(e) => tx.send(Err(e)),
+            };
+            // Розбір закінчився раніше (незвичний XML, помилка) — приймача вже немає.
+            if sent.is_err() {
+                break;
+            }
+        });
+        // `Chunks` (приймач) зникає разом із цим замиканням — потік зупиниться, і scope його дочекається.
+        f(&mut Chunks { rx, cur: Vec::new(), pos: 0 })
+    })
+}
+
+#[cfg(target_arch = "wasm32")]
+fn prefetched<T>(mut input: impl Read + Send, f: impl FnOnce(&mut dyn Read) -> T) -> T {
+    f(&mut input)
+}
+
+fn read_full<R: Read>(input: &mut R, out: &mut [u8]) -> std::io::Result<usize> {
+    let mut n = 0;
+    while n < out.len() {
+        match input.read(&mut out[n..]) {
+            Ok(0) => break,
+            Ok(k) => n += k,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(n)
+}
+
+#[derive(Default)]
+struct RowState {
+    in_row: bool,
+    cells: Vec<CellText>,
+    text: String,
+    col: usize,
+    shared: bool,
+    start: usize,
+}
+
+/// Ім'я тегу після `<` (без `/`), до пробілу, `>` або `/`.
+fn tag_name(b: &[u8]) -> &[u8] {
+    let end =
+        b.iter().position(|&c| matches!(c, b' ' | b'>' | b'/' | b'\t' | b'\n' | b'\r')).unwrap_or(b.len());
+    &b[..end]
+}
+
+fn scan_rows(
+    b: &[u8],
+    strings: &[String],
+    st: &mut RowState,
+    on_row: &mut impl FnMut(&[&str]),
+) -> Result<bool, CoreError> {
+    let broken = || stock_error("Файл Excel пошкоджено: не вдалося прочитати аркуш.");
+    let mut i = 0;
+    while let Some(p) = memchr::memchr(b'<', &b[i..]) {
+        let lt = i + p;
+        let rest = &b[lt + 1..];
+        // Кінець тегу; `>` в значеннях атрибутів аркуша не буває (Excel пише &gt;).
+        let Some(gt) = memchr::memchr(b'>', rest).map(|g| lt + 1 + g) else {
+            return Err(broken());
+        };
+        let closing = rest.first() == Some(&b'/');
+        let name = tag_name(if closing { &rest[1..] } else { rest });
+        i = gt + 1;
+        match rest.first() {
+            Some(b'?') => continue,
+            Some(b'!') => {
+                // Коментар <!-- … --> пропускаємо; CDATA тощо — до quick-xml.
+                if !rest.starts_with(b"!--") {
+                    return Ok(false);
+                }
+                let Some(end) = memchr::memmem::find(&b[lt..], b"-->") else { return Err(broken()) };
+                i = lt + end + 3;
+                continue;
+            }
+            _ => {}
+        }
+        if name.contains(&b':') {
+            let local = &name[name.iter().rposition(|&c| c == b':').unwrap() + 1..];
+            if matches!(local, b"row" | b"c" | b"v" | b"t" | b"is" | b"sheetData") {
+                return Ok(false);
+            }
+            continue;
+        }
+        let self_closing = b[gt - 1] == b'/';
+        match (closing, name) {
+            (false, b"row") if self_closing => on_row(&[]),
+            (false, b"row") => {
+                st.in_row = true;
+                st.cells.clear();
+                st.text.clear();
+            }
+            // Порожня клітинка <c r="B7" s="3"/> — як і в quick-xml-читачі, нічого не пишемо.
+            (false, b"c") if !self_closing => {
+                let (at, shared) = scan_cell_attrs(&b[lt + 2..gt]);
+                st.col = at.unwrap_or(st.cells.len());
+                st.shared = shared;
+                st.start = st.text.len();
+            }
+            (false, b"v" | b"t") if !self_closing => {
+                // Текст значення — до наступного тегу.
+                let end = memchr::memchr(b'<', &b[i..]).map_or(b.len(), |e| i + e);
+                let raw = std::str::from_utf8(&b[i..end]).map_err(|_| broken())?;
+                if raw.contains('&') {
+                    unescape_into(raw, &mut st.text);
+                } else {
+                    st.text.push_str(raw);
+                }
+                i = end;
+            }
+            (true, b"c") if st.in_row => {
+                let cell = if st.shared {
+                    let index = st.text[st.start..].trim().parse::<usize>().ok();
+                    st.text.truncate(st.start);
+                    index.filter(|&k| k < strings.len()).map_or(CellText::Empty, CellText::Shared)
+                } else {
+                    CellText::Inline(st.start, st.text.len())
+                };
+                if st.cells.len() <= st.col {
+                    st.cells.resize(st.col + 1, CellText::Empty);
+                }
+                st.cells[st.col] = cell;
+            }
+            (true, b"row") if st.in_row => {
+                st.in_row = false;
+                let text = &st.text;
+                let v: Vec<&str> = st
+                    .cells
+                    .iter()
+                    .map(|c| match *c {
+                        CellText::Empty => "",
+                        CellText::Shared(k) => strings[k].as_str(),
+                        CellText::Inline(a, z) => &text[a..z],
+                    })
+                    .collect();
+                on_row(&v);
+            }
+            _ => {}
+        }
+    }
+    Ok(true)
+}
+
+/// Атрибути `r="B7"` і `t="s"` з тексту тегу після `<c`.
+fn scan_cell_attrs(mut a: &[u8]) -> (Option<usize>, bool) {
+    let (mut col, mut shared) = (None, false);
+    while let Some(eq) = memchr::memchr(b'=', a) {
+        let key = a[..eq].trim_ascii();
+        let Some(&q) = a.get(eq + 1) else { break };
+        if q != b'"' && q != b'\'' {
+            break;
+        }
+        let Some(len) = memchr::memchr(q, &a[eq + 2..]) else { break };
+        let value = &a[eq + 2..eq + 2 + len];
+        match key {
+            b"r" => col = Some(column_index(value)),
+            b"t" => shared = value == b"s",
+            _ => {}
+        }
+        a = &a[eq + 2 + len + 1..];
+    }
+    (col, shared)
+}
+
+/// `&amp;`, `&#1234;`, `&#x4E2D;` → символи.
+fn unescape_into(s: &str, out: &mut String) {
+    let mut rest = s;
+    while let Some(p) = rest.find('&') {
+        out.push_str(&rest[..p]);
+        rest = &rest[p..];
+        let Some(semi) = rest.find(';') else { break };
+        let name = &rest[1..semi];
+        let c = match name {
+            "amp" => Some('&'),
+            "lt" => Some('<'),
+            "gt" => Some('>'),
+            "quot" => Some('"'),
+            "apos" => Some('\''),
+            _ => name
+                .strip_prefix("#x")
+                .or_else(|| name.strip_prefix("#X"))
+                .map(|h| u32::from_str_radix(h, 16))
+                .or_else(|| name.strip_prefix('#').map(str::parse))
+                .and_then(Result::ok)
+                .and_then(char::from_u32),
+        };
+        if let Some(c) = c {
+            out.push(c);
+        }
+        rest = &rest[semi + 1..];
+    }
+    out.push_str(rest);
 }
 
 // ---------- Звіт ----------
@@ -740,5 +1012,58 @@ mod tests {
         assert!(e.contains("Не знайшли шапку звіту"), "{e}");
         let e = parse_stock_report_bytes(b"not a zip").unwrap_err().to_string();
         assert!(e.contains(".xlsx"), "{e}");
+    }
+
+    fn rows_quick(xml: &str, strings: &[String]) -> Vec<Vec<String>> {
+        let mut out = Vec::new();
+        read_sheet(xml.as_bytes(), strings, |r| out.push(r.iter().map(|s| s.to_string()).collect())).unwrap();
+        out
+    }
+
+    fn rows_fast(xml: &str, strings: &[String]) -> Option<Vec<Vec<String>>> {
+        let mut out = Vec::new();
+        let ok = scan_sheet(xml.as_bytes(), strings, |r| out.push(r.iter().map(|s| s.to_string()).collect()))
+            .unwrap();
+        ok.then_some(out)
+    }
+
+    #[test]
+    fn fast_scanner_matches_quick_xml() {
+        let strings: Vec<String> = vec!["Номенклатура".into(), "ЧО 01 Київ".into(), "A & B".into()];
+        let xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<worksheet xmlns="x" xmlns:mc="m"><mc:AlternateContent/><sheetData>
+<row r="1"><c r="A1" t="s"><v>0</v></c><c r="C1" s="1" t="s"><v> 1 </v></c></row>
+<row r="2"/>
+<!-- коментар <row> -->
+<row r="3" spans="1:4"><c r="A3" t="inlineStr"><is><r><t xml:space="preserve">Lego &amp; </t></r><r><t>Duplo &#1031;&#x0407; &lt;&gt;&quot;&apos;</t></r></is></c><c r="B3" s="3"/><c r="D3"><f>B3&gt;0</f><v>4820000000001</v></c></row>
+<row><c t="s"><v>2</v></c><c><v>2.5</v></c><c t="s"><v>99</v></c></row>
+<row r="5"><c r="AB5"><v>x</v></c></row>
+</sheetData><tableParts count="0"/></worksheet>"#;
+        let quick = rows_quick(xml, &strings);
+        assert_eq!(rows_fast(xml, &strings).unwrap(), quick);
+        assert_eq!(quick[2][0], "Lego & Duplo ЇЇ <>\"'");
+        assert_eq!(quick[2][3], "4820000000001");
+        assert_eq!(quick[3], ["A & B", "2.5", ""]);
+        assert_eq!(quick[4].len(), 28);
+
+        // Великий аркуш — рядки перетинають межі шматків читання.
+        let mut big = String::from("<worksheet><sheetData>");
+        for r in 0..20_000 {
+            big.push_str(&format!(
+                r#"<row r="{r}"><c r="A{r}" t="s"><v>{}</v></c><c r="B{r}"><v>{r}.5 &amp; Ї</v></c></row>"#,
+                r % 3
+            ));
+        }
+        big.push_str("</sheetData></worksheet>");
+        assert!(big.len() > 3 << 18);
+        assert_eq!(rows_fast(&big, &strings).unwrap(), rows_quick(&big, &strings));
+
+        // Префікси й CDATA — швидкий сканер відмовляється, читає quick-xml.
+        assert!(rows_fast(
+            r#"<x:worksheet><x:sheetData><x:row><x:c><x:v>1</x:v></x:c></x:row></x:sheetData></x:worksheet>"#,
+            &strings
+        )
+        .is_none());
+        assert!(rows_fast(r#"<worksheet><sheetData><row><c t="inlineStr"><is><t><![CDATA[a<b]]></t></is></c></row></sheetData></worksheet>"#, &strings).is_none());
     }
 }
