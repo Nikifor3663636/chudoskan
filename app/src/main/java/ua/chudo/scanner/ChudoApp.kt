@@ -72,7 +72,9 @@ class ChudoApp : Application(), coil.ImageLoaderFactory {
     /** Залишки мережі (лише stockAdmin); знімок попереднього файлу — у filesDir. */
     val networkStock by lazy { ua.chudo.scanner.data.NetworkStockRepository(FirebaseFirestore.getInstance(), filesDir) }
     /** Показ залишків мережі: склади й дата — раз на сесію. */
-    val networkLookup by lazy { ua.chudo.scanner.data.NetworkStockLookup(FirebaseFirestore.getInstance()) }
+    val networkLookup by lazy { ua.chudo.scanner.data.NetworkStockLookup(FirebaseFirestore.getInstance(), networkCopy, ::hasInternet) }
+    /** Залишки всієї мережі на телефоні — без інтернету картка показує свій магазин і місто. */
+    val networkCopy by lazy { ua.chudo.scanner.data.NetworkStockCopy(this) }
     /** Интернет-заказы на самовывоз (пока демо-источник). */
     val orders by lazy { ua.chudo.scanner.data.OrdersRepository() }
     val printing by lazy { ua.chudo.scanner.print.PrintService(this) }

@@ -271,7 +271,11 @@ pub fn parse_details(json: &str) -> Result<ProductDetails, CoreError> {
     let mut media: Vec<RawMedia> =
         p.media_gallery.into_iter().filter(|m| m.disabled != Some(true) && m.url.is_some()).collect();
     media.sort_by_key(|m| m.position.unwrap_or(i64::MAX));
-    let images = media.into_iter().filter_map(|m| real_image(m.url)).collect();
+    let mut images: Vec<String> = media.into_iter().filter_map(|m| real_image(m.url)).collect();
+    // Галереї немає (копія сайту без повної картки) — фото зі списку, щоб картка не була без фото.
+    if images.is_empty() {
+        images.extend(p.small_image.and_then(|i| real_image(i.url)));
+    }
     let price = p.price_range.and_then(RawPriceRange::into_price);
     let labels = labels(&p.categories, price.as_ref());
     let similar_uid = similar_uid(&p.categories);
@@ -451,6 +455,16 @@ mod tests {
     fn graphql_error_is_reported() {
         let r = parse_search(r#"{"errors":[{"message":"boom"}]}"#, "x");
         assert!(matches!(r, Err(CoreError::GraphQl { .. })));
+    }
+
+    #[test]
+    fn card_without_gallery_uses_list_photo() {
+        let json = r#"{"data":{"products":{"items":[{"id":1,"name":"Лего","url_key":"lego",
+            "small_image":{"url":"https://x/cache/a/b/boc1.jpg"},"media_gallery":[]}]}}}"#;
+        assert_eq!(parse_details(json).unwrap().images, ["https://x/cache/a/b/boc1.jpg"]);
+        let placeholder = r#"{"data":{"products":{"items":[{"id":1,"name":"Лего","url_key":"lego",
+            "small_image":{"url":"https://x/placeholder/small.jpg"}}]}}}"#;
+        assert!(parse_details(placeholder).unwrap().images.is_empty());
     }
 
     #[test]

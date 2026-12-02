@@ -86,7 +86,25 @@ data class StoreItem(val barcode: String, val item: NetItem, val qty: Double)
  * Читання залишків мережі: товар — ОДНЕ читання `stock/{штрихкод}`; склади (`stores`), `meta/stock`
  * і код свого магазину читаються раз на сесію й тримаються в пам'яті.
  */
-class NetworkStockLookup(private val db: FirebaseFirestore) {
+class NetworkStockLookup(
+    private val db: FirebaseFirestore,
+    /** Залишки мережі на телефоні: без інтернету (або запит не дійшов) — відповідь з копії. */
+    private val copy: NetworkStockCopy? = null,
+    private val online: () -> Boolean = { true },
+) {
+    /** Спершу база; без мережі чи помилка запиту — копія на телефоні (якщо вона вміє відповісти). */
+    private suspend fun <T> live(fromCopy: suspend (NetworkStockIndex) -> T?, query: suspend () -> T): T {
+        val c = if (copy != null && Backend.isSupabase) copy.index() else null
+        if (c != null && !online()) fromCopy(c)?.let { return it }
+        return try {
+            query()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            c?.let { fromCopy(it) } ?: throw e
+        }
+    }
+
     private val lock = Mutex()
     private var stores: Map<String, StoreDoc>? = null
     private var updatedAt: Date? = null
@@ -95,7 +113,7 @@ class NetworkStockLookup(private val db: FirebaseFirestore) {
 
     /** Один запит на всі склади за сесію. */
     suspend fun stores(): Map<String, StoreDoc> = lock.withLock {
-        stores ?: if (Backend.isSupabase) SupabaseStock.stores().also { stores = it } else db.collection(NetworkStockRepository.STORES).get().await().documents.associate {
+        stores ?: if (Backend.isSupabase) live({ it.stores.takeIf { s -> s.isNotEmpty() } }) { SupabaseStock.stores() }.also { stores = it } else db.collection(NetworkStockRepository.STORES).get().await().documents.associate {
             it.id to StoreDoc(it.getString("name").orEmpty(), it.getString("city").orEmpty(), it.getString("shopId")?.ifEmpty { null })
         }.also { stores = it }
     }
@@ -104,7 +122,7 @@ class NetworkStockLookup(private val db: FirebaseFirestore) {
 
     private suspend fun loadMeta() = lock.withLock {
         if (!metaLoaded && Backend.isSupabase) {
-            updatedAt = runCatching { SupabaseStock.info()?.updatedAt }.getOrNull()
+            updatedAt = runCatching { live({ it.updatedAt }) { SupabaseStock.info()?.updatedAt } }.getOrNull()
             metaLoaded = true
         }
         if (!metaLoaded) {
@@ -158,7 +176,7 @@ class NetworkStockLookup(private val db: FirebaseFirestore) {
         val c = lock.withLock {
             if (shopId !in code1C) {
                 code1C[shopId] = runCatching {
-                    if (Backend.isSupabase) return@runCatching SupabaseStock.code1C(shopId)
+                    if (Backend.isSupabase) return@runCatching live({ it.file.ownCodes[shopId] }) { SupabaseStock.code1C(shopId) }
                     db.collection(NetworkStockRepository.SHOPS).document(shopId).get().await().getString("code1C")
                 }.getOrNull()
             }
@@ -174,7 +192,7 @@ class NetworkStockLookup(private val db: FirebaseFirestore) {
     suspend fun byBarcode(shopId: String, barcode: String): NetAvailability? {
         val bc = barcode.filter(Char::isDigit).ifEmpty { return null }
         // Скан — один запит за штрихкодом.
-        val item = if (Backend.isSupabase) SupabaseStock.byBarcode(bc) ?: return null
+        val item = if (Backend.isSupabase) live({ c -> c.barcode(bc)?.item() ?: NO_ITEM }) { SupabaseStock.byBarcode(bc) ?: NO_ITEM }.takeIf { it !== NO_ITEM } ?: return null
         else db.collection(NetworkStockRepository.STOCK).document(bc).get().await().toNetItem() ?: return null
         return availability(shopId, bc, item)
     }
@@ -191,7 +209,7 @@ class NetworkStockLookup(private val db: FirebaseFirestore) {
         val code = ownCode(shopId) ?: return emptyMap()
         val clean = articles.map(String::trim).filter(String::isNotEmpty).distinct()
         if (clean.isEmpty()) return emptyMap()
-        val items = if (Backend.isSupabase) SupabaseStock.byArticles(clean)
+        val items = if (Backend.isSupabase) live({ c -> c.articles(clean).map { it.item() } }) { SupabaseStock.byArticles(clean) }
         else clean.chunked(30).flatMap { chunk ->
             db.collection(NetworkStockRepository.STOCK).whereIn("article", chunk).limit(300).get().await().documents.mapNotNull { it.toNetItem() }
         }
@@ -208,6 +226,10 @@ class NetworkStockLookup(private val db: FirebaseFirestore) {
      */
     suspend fun knownByArticle(shopId: String, article: String): List<NetAvailability> =
         nomenclature(cleanArticle(article)).filter { it.article.isNotBlank() }.map { r ->
+            // У звіті 1С буває порожній артикул (лише штрихкод) — тоді залишок шукаємо за штрихкодами з довідника.
+            r.barcodes.firstNotNullOfOrNull { runCatching { byBarcode(shopId, it) }.getOrNull() }?.let { found ->
+                return@map found.copy(item = found.item.copy(code = found.item.code.ifBlank { r.code }, article = found.item.article.ifBlank { r.article }))
+            }
             val bc = r.barcodes.firstNotNullOfOrNull { ua.chudo.scanner.print.Ean13.normalize(it) } ?: r.barcodes.firstOrNull().orEmpty()
             availability(shopId, bc, NetItem(r.title, r.code, r.article, emptyMap()))
         }
@@ -217,7 +239,10 @@ class NetworkStockLookup(private val db: FirebaseFirestore) {
 
     private suspend fun query(shopId: String, field: String, value: String): List<NetAvailability> {
         if (value.isEmpty()) return emptyList()
-        if (Backend.isSupabase) return SupabaseStock.byField(field, value).map { (bc, it) -> availability(shopId, bc, it) }
+        if (Backend.isSupabase) {
+            val rows = live({ c -> c.field(field, value).map { it.barcode to it.item() } }) { SupabaseStock.byField(field, value) }
+            return rows.map { (bc, it) -> availability(shopId, bc, it) }
+        }
         val docs = db.collection(NetworkStockRepository.STOCK).whereEqualTo(field, value).limit(10).get().await().documents
         return docs.mapNotNull { d -> d.toNetItem()?.let { availability(shopId, d.id, it) } }
     }
@@ -256,6 +281,11 @@ class NetworkStockLookup(private val db: FirebaseFirestore) {
         @Suppress("UNCHECKED_CAST")
         val q = (get("q") as? Map<String, Any?>).orEmpty().mapNotNull { (k, v) -> (v as? Number)?.toDouble()?.let { k to it } }.toMap()
         return NetItem(getString("name").orEmpty(), getString("code").orEmpty(), getString("article").orEmpty(), q)
+    }
+
+    private companion object {
+        /** «Товару немає» — щоб відрізнити від «копія не знає» (тоді не підставляємо стару відповідь). */
+        val NO_ITEM = NetItem("", "", "", emptyMap())
     }
 }
 
