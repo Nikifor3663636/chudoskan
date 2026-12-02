@@ -220,7 +220,7 @@ class NetworkStockLookup(
     /** Ціна магазину за кодом BOC…; без інтернету — з копії на телефоні; `null` — ціни немає. */
     suspend fun storePrice(code: String): Double? {
         val c = code.trim().uppercase().ifEmpty { return null }
-        if (!Backend.isSupabase) return null
+        if (!Backend.isSupabase || !StorePriceAccess.visible) return null
         return live({ it.price(c) }) { SupabaseStock.storePrice(c) }
     }
 

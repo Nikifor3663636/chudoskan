@@ -171,6 +171,13 @@ class AuthRepository(context: Context) {
         } catch (_: Exception) {
             stockCountsFallback(e)
         }
+        // Ціна магазину: сервер не відповів (немає міграції чи інтернету) — лишаємо як було.
+        try {
+            StorePriceAccess.visible = SupabaseUsers.myStorePrices()
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Exception) {
+        }
     }
 
     /** Доступ телефону; шлюз не відповів — у м'якому режимі пускаємо (див. [accessWhenGatewayDown]). */
