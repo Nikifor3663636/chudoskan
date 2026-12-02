@@ -61,6 +61,7 @@ import kotlin.time.ExperimentalTime
 fun AppGraph.logActivity(employee: Employee?, kind: ActivityKind, title: String, detail: String) {
     val e = employee ?: return
     activity.add(e.uid, e.shopId, kind, title, detail, Clock.System.now().toEpochMilliseconds())
+    trailFor(kind, title, detail)?.let(trail::add)
 }
 
 private fun activityIcon(kind: ActivityKind): DrawableResource = when (kind) {

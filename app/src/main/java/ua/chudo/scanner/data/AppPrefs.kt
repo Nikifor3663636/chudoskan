@@ -57,11 +57,15 @@ class AppPrefs(context: Context) {
         }
     }.getOrDefault(emptyList())
 
+    /** Кожна нова операція — ще й у стрічку дій адмінки (ставить ChudoApp). */
+    var onActivity: ((ActivityKind, String, String) -> Unit)? = null
+
     @Synchronized
     fun addActivity(employee: Employee, kind: ActivityKind, title: String, detail: String, time: Long = System.currentTimeMillis()) {
         val event = ShopActivity(kind, title, detail, time)
         val old = activities(employee)
         if (event in old) return
+        onActivity?.invoke(kind, title, detail)
         val rows = JSONArray()
         (listOf(event) + old).sortedByDescending { it.time }.take(100).forEach {
             rows.put(JSONObject().put("kind", it.kind.name).put("title", it.title).put("detail", it.detail).put("time", it.time))

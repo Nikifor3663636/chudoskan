@@ -50,7 +50,14 @@ class AppGraph {
     val promoSheet = ua.chudo.shared.data.PromoSheet(http, large)
     val stock = ua.chudo.shared.data.NetworkStock(auth)
     val shopAdmin = ua.chudo.shared.data.ShopAdmin(auth)
-    val cart = ua.chudo.shared.data.CartRepository(kv, repo, stock)
+    /** Стрічка дій для адмінки (скани, пошук, товари, кошик, друк, екрани) — пакетами на сервер. */
+    val trail = ua.chudo.shared.data.ActionTrail(send = { batch ->
+        auth.supabaseRpc("log_staff_activity", kotlinx.serialization.json.buildJsonObject {
+            put("p_events", batch)
+            put("p_device", kotlinx.serialization.json.JsonPrimitive(ua.chudo.shared.deviceDescription))
+        })
+    })
+    val cart = ua.chudo.shared.data.CartRepository(kv, repo, stock, trail)
     /** Фото з сайту для рядків 1С (за артикулом, штрихкодом або назвою фото). */
     val images = ua.chudo.shared.data.SiteImages { q -> repo.search(q, 10) }
     /** Замовлення на самовивіз — як на Android (поки демо-дані). */
@@ -175,6 +182,9 @@ fun App(onSurfaceColor: (androidx.compose.ui.graphics.Color) -> Unit = {}) {
 private fun MainScreens(employee: Employee) {
     val graph = LocalGraph.current
     val nav = remember(employee.uid) { Navigator(Screen.Home) }
+    // Кожен відкритий екран (пошук, товар, каталог…) — у стрічку дій адмінки.
+    val shown = nav.current
+    LaunchedEffect(shown) { graph.trail.add(trailFor(shown)) }
     // Поиск и наличие сразу в городе сотрудника.
     LaunchedEffect(employee.uid) {
         if (employee.region.isNotEmpty() && graph.prefs.region.value.code != employee.region) graph.prefs.setRegion(employee.region)
