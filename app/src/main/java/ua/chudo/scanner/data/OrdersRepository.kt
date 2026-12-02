@@ -75,6 +75,13 @@ object DemoOrders : OrdersSource {
     )
 }
 
+/**
+ * Порядок позицій на екрані збирання: спершу те, що ще треба зібрати (у порядку замовлення), далі — зібране.
+ * Індекси — як у замовленні (для [OrdersRepository.adjust]).
+ */
+fun pickOrder(lines: List<OrderLine>): Pair<List<IndexedValue<OrderLine>>, List<IndexedValue<OrderLine>>> =
+    lines.withIndex().partition { !it.value.done }
+
 /** Результат сканирования при сборке — для snackbar. */
 sealed interface ScanResult {
     data class Added(val name: String, val order: PickupOrder) : ScanResult
@@ -144,6 +151,23 @@ class OrdersRepository(private val source: OrdersSource = DemoOrders) {
         val order = _orders.value.firstOrNull { it.number == number && it.stage == OrderStage.PICKING } ?: return null
         val line = order.lines.getOrNull(index) ?: return null
         val lines = order.lines.mapIndexed { at, item -> if (at == index) item.copy(picked = if (line.done) 0 else line.qty) else item }
+        val done = lines.all { it.done }
+        val updated = order.copy(lines = lines, stage = if (done) OrderStage.READY else OrderStage.PICKING)
+        _orders.update { list -> list.map { if (it.number == number) updated else it } }
+        if (done && _activeNumber.value == number) _activeNumber.value = null
+        return updated
+    }
+
+    /**
+     * Лічильник позиції вручну: +1 / −1 (товар без штрихкоду, не читається, або взяли не все одразу).
+     * Межі — від 0 до потрібної кількості; усе зібрано — замовлення «Готові».
+     */
+    @Synchronized
+    fun adjust(number: String, index: Int, delta: Int): PickupOrder? {
+        val order = _orders.value.firstOrNull { it.number == number && it.stage == OrderStage.PICKING } ?: return null
+        val line = order.lines.getOrNull(index) ?: return null
+        val picked = (minOf(line.picked, line.qty) + delta).coerceIn(0, line.qty)
+        val lines = order.lines.mapIndexed { at, item -> if (at == index) item.copy(picked = picked) else item }
         val done = lines.all { it.done }
         val updated = order.copy(lines = lines, stage = if (done) OrderStage.READY else OrderStage.PICKING)
         _orders.update { list -> list.map { if (it.number == number) updated else it } }
