@@ -147,6 +147,12 @@ class NetworkStock(private val auth: AuthRepository) {
         return json.decodeFromString(auth.supabaseGet(path))
     }
 
+    /** Ціна магазину (роздрібна 1С) за кодом BOC…; `null` — ціни немає. */
+    suspend fun storePrice(code: String): Double? {
+        val c = code.trim().uppercase().ifEmpty { return null }
+        return json.decodeFromString<List<StorePriceRow>>(auth.supabaseGet("store_prices?select=price&code=eq.${c.encodeURLParameter()}&limit=1")).firstOrNull()?.price
+    }
+
     /** Коли, хто й скільки завантажив востаннє (meta_stock); `null` — ще не завантажували або немає доступу. */
     suspend fun info(): StockInfo? =
         json.decodeFromString<List<StockInfo>>(auth.supabaseGet("meta_stock?select=updated_at,updated_by,items,stores")).firstOrNull()

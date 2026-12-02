@@ -24,6 +24,9 @@ internal data class NetworkStockFile(
     val stores: Map<String, CopyStore>,
     val ownCodes: Map<String, String> = emptyMap(),
     val rows: List<SbStockRow>,
+    /** Ціни магазину {BOC… → ціна} і коли їх завантажив адмін. */
+    val prices: Map<String, Double> = emptyMap(),
+    val pricesAt: Long? = null,
 )
 
 /** Пошук у копії: за штрихкодом, кодом 1С і артикулом — як запити до stock. */
@@ -41,6 +44,7 @@ internal class NetworkStockIndex(val file: NetworkStockFile) {
         "article" -> byArticle[value.trim()].orEmpty()
         else -> emptyList()
     }.take(10)
+    fun price(code: String): Double? = file.prices[code.trim().uppercase()]
     fun articles(articles: List<String>): List<SbStockRow> = articles.flatMap { byArticle[it.trim()].orEmpty() }
 }
 
@@ -73,9 +77,10 @@ class NetworkStockCopy(context: Context) {
         if (!Backend.isSupabase) return false
         return try {
             val info = SupabaseStock.info()?.updatedAt?.time
+            val pricesAt = runCatching { SupabaseStock.storePricesUpdatedAt() }.getOrNull()
             val saved = index()?.file
-            if (saved != null && saved.updatedAt == info && now - saved.savedAt < REFRESH_MS && shopId in saved.ownCodes) return false
-            download(shopId, lookup, info, now)
+            if (saved != null && saved.updatedAt == info && saved.pricesAt == pricesAt && now - saved.savedAt < REFRESH_MS && shopId in saved.ownCodes) return false
+            download(shopId, lookup, info, pricesAt, now)
             true
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -84,7 +89,7 @@ class NetworkStockCopy(context: Context) {
         }
     }
 
-    private suspend fun download(shopId: String, lookup: NetworkStockLookup, updatedAt: Long?, now: Long) {
+    private suspend fun download(shopId: String, lookup: NetworkStockLookup, updatedAt: Long?, pricesAt: Long?, now: Long) {
         val rows = ArrayList<SbStockRow>(24_000)
         while (true) {
             val page = SupabaseStock.catalogPage(rows.size, PAGE)
@@ -95,7 +100,13 @@ class NetworkStockCopy(context: Context) {
         val stores = lookup.stores().mapValues { (_, s) -> CopyStore(s.name, s.city, s.shopId) }
         val own = lookup.storeCode(shopId)
         val ownCodes = (index()?.file?.ownCodes.orEmpty() + listOfNotNull(own?.let { shopId to it })).toMap()
-        val file = NetworkStockFile(updatedAt, now, stores, ownCodes, rows)
+        // Ціни не прочитались — лишаються ті, що вже були в копії.
+        val old = index()?.file
+        val prices = if (pricesAt == null) null else runCatching { SupabaseStock.storePricesAll() }.getOrNull()
+        val file = NetworkStockFile(
+            updatedAt, now, stores, ownCodes, rows,
+            prices ?: old?.prices.orEmpty(), if (prices != null) pricesAt else old?.pricesAt,
+        )
         withContext(Dispatchers.IO) {
             val out = target.startWrite()
             try {

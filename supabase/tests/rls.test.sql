@@ -387,6 +387,43 @@ select tests.login('new22');
 select ok(tests.no($$select * from nomenclature$$), 'непідтверджений довідник не читає');
 reset role;
 
+-- ===================== Ціни магазину =====================
+select tests.login('emp22');
+select ok(tests.no($$insert into store_prices (code, price) values ('BOC000009', 1)$$), 'співробітник не пише store_prices');
+select ok(tests.no($$select store_prices_upload_begin('ceny.xlsx')$$), 'співробітник не завантажує ціни');
+select tests.login('adm22');
+select ok(tests.no($$select store_prices_upload_begin('ceny.xlsx')$$), 'адмін магазину не завантажує ціни');
+reset role;
+create temp table price_up (id bigint) on commit drop;
+grant all on price_up to authenticated;
+select tests.login('stocker');
+select ok(tests.no($$insert into store_prices (code, price) values ('BOC000009', 1)$$), 'stocker напряму ціни не пише');
+insert into price_up select store_prices_upload_begin('ceny.xlsx');
+select is(store_prices_upload_chunk((select id from price_up), $$[
+  {"code": "boc000001", "price": 1455},
+  {"code": "BOC000002", "price": "269.5"},
+  {"code": "BOC000003", "price": 99},
+  {"code": "BOC000004", "price": -5},
+  {"code": "BOC000005", "price": "абв"},
+  {"code": "", "price": 10}
+]$$::jsonb), 3, 'пачка: від''ємна, нечислова ціна й порожній код — пропускаються');
+select is(store_prices_upload_commit((select id from price_up)) ->> 'added', '3', 'ціни застосовано');
+select is((select price from store_prices where code = 'BOC000001'), 1455.00, 'код — великими');
+select is((select price from store_prices where code = 'BOC000002'), 269.50, 'копійки');
+delete from price_up;
+insert into price_up select store_prices_upload_begin('ceny2.xlsx');
+select is(store_prices_upload_chunk((select id from price_up), $$[{"code": "BOC000001", "price": 1500}]$$::jsonb), 1, 'друга пачка');
+select throws_ok($$select store_prices_upload_commit((select id from price_up))$$, 'P0001', 'confirm_required', 'ціни: менше половини — питаємо');
+select is(store_prices_upload_commit((select id from price_up), true) ->> 'changed', '1', 'ціни: з підтвердженням — застосовано');
+select is((select count(*)::int from store_prices), 1, 'кодів, яких немає у файлі, більше немає');
+select tests.login('emp62');
+select ok(tests.ok($$select * from store_prices where code = 'BOC000001'$$), 'ціни читає підтверджений');
+select ok(tests.ok($$select * from meta_store_prices$$), 'meta_store_prices читає підтверджений');
+select is(store_prices_all() ->> 'BOC000001', '1500.00', 'store_prices_all — усі ціни об''єктом');
+select tests.login('new22');
+select is(store_prices_all(), '{}'::jsonb, 'непідтверджений цін не бачить');
+reset role;
+
 -- ===================== shops =====================
 select tests.login('adm22');
 select ok(tests.ok($$update shops set code1c = '000000022' where id = '22'$$), 'code1c — адмін свого магазину');

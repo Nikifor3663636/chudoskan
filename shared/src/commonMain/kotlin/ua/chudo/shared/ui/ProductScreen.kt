@@ -108,6 +108,10 @@ fun ProductScreen(urlKey: String, barcode: String?, nav: Navigator, scanned: Str
             // На складах немає — довідник номенклатури: цінник і кошик усе одно отримають штрихкод і код BOC.
             ?: p.article?.let { a -> optional { graph.stock.knownByArticle(employee.shopId, a) } }
     }
+    // Ціна магазину (роздрібна 1С) — за кодом BOC із залишків чи довідника.
+    var storePrice by remember(urlKey) { mutableStateOf<Double?>(null) }
+    val code1C = net?.item?.code?.ifBlank { null }
+    LaunchedEffect(code1C) { storePrice = code1C?.let { c -> optional { graph.stock.storePrice(c) } } }
     // «Схожі товари» — з тієї ж категорії сайту; не вдалось — блоку просто немає.
     LaunchedEffect(product?.id) {
         val p = product ?: return@LaunchedEffect
@@ -160,7 +164,8 @@ fun ProductScreen(urlKey: String, barcode: String?, nav: Navigator, scanned: Str
                                 p.categories.lastOrNull()?.let { Text(it, Modifier.padding(bottom = 6.dp), fontSize = 12.sp, color = m.textTertiary) }
                                 Text(p.name, fontSize = 18.sp, lineHeight = 23.4.sp, fontWeight = FontWeight.SemiBold, color = m.text)
                                 ProductCodes(p.article, scanned ?: barcode ?: net?.barcode, net?.item?.code)
-                                ProductPrice(p)
+                                ProductPrice(p, siteLabel = storePrice != null)
+                                storePrice?.let { StorePrice(it, p.price?.finalPrice) }
                                 highlights.firstOrNull { it.kind == "promo" }?.let { promo ->
                                     promoLines(promo.endsOn, promo.promoPrice, p.price?.finalPrice).forEach { line ->
                                         Text(line, Modifier.padding(top = 4.dp), fontSize = 13.sp, color = if (line.startsWith("Акція ·")) m.onDanger else m.textSecondary)
