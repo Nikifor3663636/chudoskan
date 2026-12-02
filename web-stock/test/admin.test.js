@@ -253,3 +253,11 @@ test('security sections show the phone model and IP', () => {
   assert.equal(enforced.get({ enforced: true }), 'Так');
   assert.equal(enforced.get({ enforced: false }), 'Ні');
 });
+
+test('«Доступ пристроїв»: тип 4 — iPhone з ключем входу', async () => {
+  const { DEVICE_KINDS, adminSections } = await import('../src/admin.js');
+  assert.equal(DEVICE_KINDS[4], 'iPhone');
+  const column = adminSections.deviceAccess.columns.find(c => c.key === 'purpose');
+  assert.equal(column.get({ purpose: 4 }), 'iPhone');
+  assert.equal(column.get({ purpose: 1 }), 'Android');
+});
