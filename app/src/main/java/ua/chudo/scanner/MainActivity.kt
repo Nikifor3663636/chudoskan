@@ -192,6 +192,8 @@ private fun AppNav(home: Employee) {
     }
     // Повна копія каталогу сайту для роботи без інтернету: зміни за ніч — раз на 12 год, лише по Wi-Fi.
     LaunchedEffect(employee.uid) { chudo.siteCatalog.syncIfDue() }
+    // Залишки всієї мережі з 1С на телефоні (~1 МБ): новий звіт або раз на 12 год.
+    LaunchedEffect(employee.uid, employee.shopId) { chudo.networkCopy.syncIfDue(employee.shopId, chudo.networkLookup) }
     // Нова версія на GitHub — банер «Оновити» на головній (перевірка не частіше ніж раз на 3 години).
     val updater = LocalContext.current.chudoApp.updater
     LaunchedEffect(Unit) { updater.check() }

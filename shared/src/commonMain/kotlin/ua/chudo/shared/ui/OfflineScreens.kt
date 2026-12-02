@@ -270,43 +270,7 @@ internal fun OfflineStockSection(shopId: String) {
                 }
             }
         }) { Text(if (online) "Оновити залишки на телефоні" else "Оновлення — коли з'явиться мережа") }
-        SiteCopySection(online)
     }
-}
-
-/** Повна копія сайту на пристрої: скільки товарів, коли оновлено, «Оновити зараз». */
-@OptIn(kotlin.time.ExperimentalTime::class)
-@Composable
-private fun SiteCopySection(online: Boolean) {
-    val copy = LocalGraph.current.siteCopy ?: return
-    val scope = rememberCoroutineScope()
-    var status by remember { mutableStateOf<Triple<Int, Int, Long>?>(null) }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) { status = runCatching { copy.status() }.getOrNull() }
-    Text("Копія сайту", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
-    Text(
-        status?.takeIf { it.first > 0 }?.let { (n, d, at) -> "$n товарів, з них $d з описом · оновлено ${formatDateTime(at)}. Без інтернету пошук, каталог і картки — по всіх товарах; фото — лише ті, що вже відкривали." }
-            ?: "Ще не завантажено: перший раз — кілька десятків МБ, краще по Wi-Fi. Далі оновлюється сама.",
-        style = MaterialTheme.typography.bodyMedium,
-    )
-    error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-    if (busy) CircularProgressIndicator(Modifier.size(24.dp))
-    else TextButton(enabled = online, onClick = {
-        busy = true; error = null
-        scope.launch {
-            try {
-                copy.sync(kotlin.time.Clock.System.now().toEpochMilliseconds())
-                status = copy.status()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                error = e.uiMessage()
-            } finally {
-                busy = false
-            }
-        }
-    }) { Text(if (online) "Оновити копію сайту" else "Оновлення — коли з'явиться мережа") }
 }
 
 /** Товар сайту: спершу за штрихкодом, потім за артикулом 1С — як на Android. */

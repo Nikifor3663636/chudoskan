@@ -130,6 +130,10 @@ class NetworkStock(private val auth: AuthRepository) {
      */
     suspend fun knownByArticle(shopId: String, article: String): NetAvailability? {
         val r = nomenclature(cleanArticle(article)).firstOrNull { it.article.isNotBlank() } ?: return null
+        // У звіті 1С буває порожній артикул (лише штрихкод) — тоді залишок шукаємо за штрихкодами з довідника.
+        for (b in r.barcodes) byBarcode(shopId, b)?.let { found ->
+            return found.copy(item = found.item.copy(code = found.item.code.ifBlank { r.code }, article = found.item.article.ifBlank { r.article }))
+        }
         val bc = r.barcodes.firstNotNullOfOrNull { ua.chudo.shared.print.Ean13.normalize(it) } ?: r.barcodes.firstOrNull().orEmpty()
         return NetworkAvailability.of(bc, NetItem(r.title, r.code, r.article, emptyMap()), storeCode(shopId), stores(), updatedAt())
     }
