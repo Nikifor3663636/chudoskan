@@ -102,6 +102,22 @@ class SiteCopyTest {
         assertEquals("1 id замість 10 — нічого не видаляємо", 10, copy.status().first)
     }
 
+    /** Сама копія не завантажується: перший раз — лише кнопкою; далі — раз на 12 год. */
+    @Test fun firstDownloadOnlyByButton() = runBlocking {
+        val (s, _) = store()
+        val db = FakeDb((1..3).map { row(it, "p$it", "A$it", "Товар $it", listOf(27), "2026-12-02T01:00:${10 + it}+00:00") }, (1..3).toList())
+        val copy = SiteCopy(s, db::rpc, db::get)
+        assertEquals(false, copy.syncIfDue(13L * 60 * 60 * 1000))
+        assertTrue("копії немає — жодного запиту", db.calls.isEmpty())
+
+        copy.sync(1000)
+        db.calls.clear()
+        assertEquals("менше 12 год — не оновлюємо", false, copy.syncIfDue(1000 + 60_000))
+        assertTrue(db.calls.isEmpty())
+        assertEquals("копія є, минуло 12 год — оновлюємо", true, copy.syncIfDue(1000 + 12L * 60 * 60 * 1000))
+        assertTrue("site_catalog_changes" in db.calls)
+    }
+
     @Test fun recognisesRequests() {
         assertEquals(27, OfflineGraphql.categoryId("Mjc="))
         assertNull(OfflineGraphql.categoryId("!!"))

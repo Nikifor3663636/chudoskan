@@ -217,6 +217,8 @@ private fun MainScreens(employee: Employee) {
     // Копія сайту для роботи без інтернету: зміни за ніч — раз на 12 год, окремо, щоб не гальмувати решту.
     LaunchedEffect(employee.uid) {
         val copy = graph.siteCopy ?: return@LaunchedEffect
+        // Не одразу після запуску: спершу головний екран, пошук і залишки.
+        kotlinx.coroutines.delay(2 * 60_000L)
         while (true) {
             if (deviceOnline()) copy.syncIfDue(kotlin.time.Clock.System.now().toEpochMilliseconds())
             kotlinx.coroutines.delay(30 * 60_000L)

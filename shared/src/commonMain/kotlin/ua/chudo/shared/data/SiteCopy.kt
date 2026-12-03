@@ -1,6 +1,7 @@
 package ua.chudo.shared.data
 
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.yield
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -120,9 +121,15 @@ class SiteCopy(private val store: TextStore, private val rpc: suspend (String, J
     private suspend fun loadDetails(b: Int): MutableMap<String, String> =
         store.get("$PREFIX:d:$b")?.let { runCatching { json.decodeFromString(details, it) }.getOrNull() }.orEmpty().toMutableMap()
 
-    /** Пора оновити (12 год) — тихо забираємо зміни; помилка — наступного разу. */
+    /**
+     * Пора оновити (12 год) — тихо забираємо зміни; помилка — наступного разу.
+     * Копії ще немає — нічого не робимо: перше завантаження (десятки МБ) лише кнопкою «Оновити зараз»
+     * в «Сканер і офлайн». Інакше кожен телефон сам качав і перебудовував увесь каталог — застосунок гальмував.
+     */
     suspend fun syncIfDue(now: Long): Boolean {
-        if (now - meta().syncedAt < REFRESH_MS) return false
+        val m = meta()
+        if (m.at == null && m.syncedAt == 0L) return false
+        if (now - m.syncedAt < REFRESH_MS) return false
         return try { sync(now); true } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { false }
     }
 
@@ -150,8 +157,13 @@ class SiteCopy(private val store: TextStore, private val rpc: suspend (String, J
         removeGone(json.decodeFromString(ListSerializer(Int.serializer()), rpc("site_catalog_ids", JsonObject(emptyMap()))))
         saveCategories()
         index = null
-        val all = (0 until BUCKETS).sumOf { loadEntries(it).size }
-        val withDetails = (0 until BUCKETS).sumOf { loadDetails(it).size }
+        var all = 0
+        var withDetails = 0
+        for (b in 0 until BUCKETS) {
+            all += loadEntries(b).size
+            withDetails += loadDetails(b).size
+            yield()
+        }
         saveMeta(m.copy(syncedAt = now, count = all, withDetails = withDetails))
         got
     }
@@ -168,6 +180,8 @@ class SiteCopy(private val store: TextStore, private val rpc: suspend (String, J
             }
             store.put("$PREFIX:s:$b", json.encodeToString(entries, s.values.toList()))
             store.put("$PREFIX:d:$b", json.encodeToString(details, d))
+            // Між частинами — віддати хід інтерфейсу: розбір і запис мегабайт JSON інакше блокує екран (веб — один потік).
+            yield()
         }
     }
 
@@ -178,6 +192,7 @@ class SiteCopy(private val store: TextStore, private val rpc: suspend (String, J
         for (b in 0 until BUCKETS) {
             val s = loadEntries(b)
             val gone = s.keys.filter { it !in keep }
+            yield()
             if (gone.isEmpty()) continue
             gone.forEach { s.remove(it) }
             val d = loadDetails(b)
