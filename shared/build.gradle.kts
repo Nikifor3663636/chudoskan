@@ -46,6 +46,16 @@ kotlin {
         binaries.executable()
     }
 
+    // Те саме для старих браузерів без WebAssembly GC (iPhone з iOS < 18.2): Kotlin/JS.
+    // composeCompatibilityBrowserDistribution збирає обидві версії, chudoscan.js сам обирає потрібну.
+    js {
+        outputModuleName.set("chudoscan")
+        browser {
+            commonWebpackConfig { outputFileName = "chudoscan.js" }
+        }
+        binaries.executable()
+    }
+
     sourceSets {
         commonMain {
             kotlin.srcDir(layout.buildDirectory.dir("generated/firebaseConfig"))
@@ -74,11 +84,11 @@ kotlin {
             // Сирий TCP 9100 до Brother магазину (друк цінників з iPhone).
             implementation(libs.ktor.network)
         }
+        webMain.dependencies {
+            implementation(libs.ktor.client.js)
+        }
         wasmJsMain {
             resources.srcDir(layout.buildDirectory.dir("generated/coreWasm"))
-            dependencies {
-                implementation(libs.ktor.client.js)
-            }
         }
         androidUnitTest.dependencies {
             implementation(libs.junit)

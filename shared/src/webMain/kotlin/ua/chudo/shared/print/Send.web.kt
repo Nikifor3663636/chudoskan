@@ -35,26 +35,8 @@ actual fun openSystemPrint() = jsOpenPrint()
  * Аркуші — у прихований блок сторінки; у режимі друку видно лише їх (A4, без полів браузера).
  * Так друк з Safari на iPhone працює надійніше, ніж з iframe.
  */
-@JsFun(
-    """(joined) => {
-        if (!document.getElementById('chudo-print-style')) {
-            const s = document.createElement('style');
-            s.id = 'chudo-print-style';
-            s.textContent = '#chudo-print{display:none}' +
-                '@media print{@page{size:A4 portrait;margin:0}html,body{margin:0;padding:0;background:#fff}' +
-                'body>*:not(#chudo-print){display:none!important}#chudo-print{display:block!important}' +
-                '#chudo-print img{width:210mm;height:297mm;display:block;break-after:page;page-break-after:always}}';
-            document.head.appendChild(s);
-        }
-        const old = document.getElementById('chudo-print');
-        if (old) old.remove();
-        const box = document.createElement('div');
-        box.id = 'chudo-print';
-        box.innerHTML = joined.split(',').map((p) => '<img alt="" src="data:image/png;base64,' + p + '">').join('');
-        document.body.appendChild(box);
-    }""",
-)
+@JsName("cw_jsPreparePrint")
 private external fun jsPreparePrint(joined: String)
 
-@JsFun("() => { window.print(); }")
+@JsName("cw_jsOpenPrint")
 private external fun jsOpenPrint()

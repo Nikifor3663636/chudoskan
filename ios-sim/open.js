@@ -5,8 +5,8 @@
 //   node open.js --device "iPhone SE"    — інший профіль (список: --list)
 //   node open.js --url http://...        — відкрити адресу замість локальної збірки
 //
-// Без --url роздає shared/build/dist/wasmJs/productionExecutable
-// (зібрати: ./gradlew :shared:wasmJsBrowserDistribution).
+// Без --url роздає shared/build/dist/composeWebCompatibility/productionExecutable
+// (зібрати: ./gradlew :shared:composeCompatibilityBrowserDistribution).
 
 import { createServer } from 'node:http';
 import { readFile, stat, mkdir } from 'node:fs/promises';
@@ -57,7 +57,7 @@ async function serveDist() {
   try {
     await stat(join(distDir, 'index.html'));
   } catch {
-    console.error(`Немає збірки в ${distDir}\nЗбери: ./gradlew :shared:wasmJsBrowserDistribution`);
+    console.error(`Немає збірки в ${distDir}\nЗбери: ./gradlew :shared:composeCompatibilityBrowserDistribution`);
     process.exit(1);
   }
   const server = createServer(async (req, res) => {
