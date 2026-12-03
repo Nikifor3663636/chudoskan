@@ -45,6 +45,9 @@ actual class KeyValueStore actual constructor() {
 /** Сайт сети и UPCitemdb не отдают CORS — в браузере эти запросы идут через посредника (proxy/). */
 private val PROXIED = setOf("chudo-ostriv.com.ua", "api.upcitemdb.com")
 
+/** База Supabase: лише туди йде заголовок сеансу пристрою. */
+private const val SUPABASE_HOST = "wbboztsxzuxfocdqjyzk.supabase.co"
+
 @JsFun("() => globalThis.CHUDO_PROXY || ''")
 private external fun proxyBase(): String
 
@@ -56,6 +59,9 @@ actual fun createHttpClient(): HttpClient = HttpClient(Js).also { client ->
             val target = request.url.buildString().substringAfter("://")
             request.url.takeFrom("$proxy/$target")
         }
+        // Сеанс пристрою (Face ID) — лише до нашої бази, як X-Device-Session на Android.
+        val session = ua.chudo.shared.data.DeviceSession.id
+        if (session != null && host == SUPABASE_HOST) request.headers["X-Device-Session"] = session
         try {
             execute(request)
         } catch (e: kotlin.coroutines.cancellation.CancellationException) {
@@ -424,3 +430,69 @@ actual fun Modifier.nativeTextInput(
         // Саме поле Compose фокуса не бере: інакше воно відкриє свій прихований textarea.
         .focusProperties { canFocus = false }
 }
+
+// ---------- Ключ входу (passkey): Face ID / Touch ID у Safari ----------
+
+/** Домен сторінки, якщо браузер уміє ключі входу; інакше null. */
+@JsFun("() => (globalThis.PublicKeyCredential && globalThis.navigator && navigator.credentials && globalThis.location) ? String(location.hostname || '') : ''")
+private external fun passkeyPageHost(): String
+
+actual fun passkeyHost(): String? = passkeyPageHost().ifEmpty { null }
+
+/** Скасування Face ID (NotAllowedError / AbortError) — «cancel», решта — текст помилки. */
+@JsFun(
+    """(rpId, userId, name, challenge, onDone, onError) => {
+        const b = (s) => { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return Uint8Array.from(atob(s), (c) => c.charCodeAt(0)); };
+        const u = (buf) => { let s = ''; for (const x of new Uint8Array(buf)) s += String.fromCharCode(x); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+        navigator.credentials.create({ publicKey: {
+            rp: { id: rpId, name: 'ЧудоСкан' },
+            user: { id: b(userId), name: name, displayName: name },
+            challenge: b(challenge),
+            pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+            authenticatorSelection: { authenticatorAttachment: 'platform', residentKey: 'preferred', userVerification: 'required' },
+            attestation: 'none',
+            timeout: 120000,
+        } }).then((c) => onDone(u(c.response.clientDataJSON), u(c.response.attestationObject)))
+          .catch((e) => onError(e && (e.name === 'NotAllowedError' || e.name === 'AbortError') ? 'cancel' : String(e && e.message || e)));
+    }""",
+)
+private external fun jsPasskeyCreate(
+    rpId: String, userId: String, name: String, challenge: String,
+    onDone: (String, String) -> Unit, onError: (String) -> Unit,
+)
+
+@JsFun(
+    """(rpId, credentialId, challenge, onDone, onError) => {
+        const b = (s) => { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return Uint8Array.from(atob(s), (c) => c.charCodeAt(0)); };
+        const u = (buf) => { let s = ''; for (const x of new Uint8Array(buf)) s += String.fromCharCode(x); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+        navigator.credentials.get({ publicKey: {
+            rpId: rpId,
+            challenge: b(challenge),
+            allowCredentials: [{ type: 'public-key', id: b(credentialId) }],
+            userVerification: 'required',
+            timeout: 120000,
+        } }).then((c) => onDone(u(c.response.clientDataJSON), u(c.response.authenticatorData), u(c.response.signature)))
+          .catch((e) => onError(e && (e.name === 'NotAllowedError' || e.name === 'AbortError') ? 'cancel' : String(e && e.message || e)));
+    }""",
+)
+private external fun jsPasskeyGet(
+    rpId: String, credentialId: String, challenge: String,
+    onDone: (String, String, String) -> Unit, onError: (String) -> Unit,
+)
+
+private fun passkeyError(message: String): Exception =
+    if (message == "cancel") ua.chudo.shared.data.PasskeyCancelled() else IllegalStateException("Face ID: $message")
+
+actual suspend fun passkeyCreate(rpId: String, userId: String, name: String, challenge: String): ua.chudo.shared.data.PasskeyCreated =
+    kotlinx.coroutines.suspendCancellableCoroutine { c ->
+        jsPasskeyCreate(rpId, userId, name, challenge,
+            { client, attestation -> if (c.isActive) c.resumeWith(Result.success(ua.chudo.shared.data.PasskeyCreated(client, attestation))) },
+            { e -> if (c.isActive) c.resumeWith(Result.failure(passkeyError(e))) })
+    }
+
+actual suspend fun passkeyGet(rpId: String, credentialId: String, challenge: String): ua.chudo.shared.data.PasskeyAsserted =
+    kotlinx.coroutines.suspendCancellableCoroutine { c ->
+        jsPasskeyGet(rpId, credentialId, challenge,
+            { client, auth, sig -> if (c.isActive) c.resumeWith(Result.success(ua.chudo.shared.data.PasskeyAsserted(client, auth, sig))) },
+            { e -> if (c.isActive) c.resumeWith(Result.failure(passkeyError(e))) })
+    }

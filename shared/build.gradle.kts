@@ -82,6 +82,7 @@ kotlin {
         }
         androidUnitTest.dependencies {
             implementation(libs.junit)
+            implementation(libs.ktor.client.mock)
             // JNA с нативной частью для ПК: тест вызывает Rust-ядро (core/target/debug).
             implementation(libs.jna)
         }
