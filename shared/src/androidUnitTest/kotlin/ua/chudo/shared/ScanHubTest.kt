@@ -56,3 +56,11 @@ class ScanHubTest {
         assertNull(scanStorePrice(null, 199.0))
     }
 }
+
+class CameraPlacementTest {
+    @Test fun browserCameraStaysInWindowSoButtonsAreVisible() {
+        org.junit.Assert.assertTrue(ua.chudo.shared.ui.cameraInWindow("Web"))
+        org.junit.Assert.assertFalse(ua.chudo.shared.ui.cameraInWindow("iOS"))
+        org.junit.Assert.assertFalse(ua.chudo.shared.ui.cameraInWindow("Android"))
+    }
+}

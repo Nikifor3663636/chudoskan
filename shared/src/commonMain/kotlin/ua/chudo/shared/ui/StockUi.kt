@@ -238,7 +238,12 @@ fun ScanResultScreen(code: String, employee: Employee, nav: Navigator) {
     // Свайп по картці — сусідній товар зі списку «Залишків» (як на Android).
     val previous = StockBrowse.neighbor(code, -1)?.let { c -> { nav.replace(Screen.ScanResult(c)) } }
     val next = StockBrowse.neighbor(code, 1)?.let { c -> { nav.replace(Screen.ScanResult(c)) } }
-    androidx.compose.foundation.layout.Box(Modifier.swipeProducts(previous, next)) { ScanResultContent(code, summary, employee, nav) }
+    // Товар є на сайті — одразу повна картка (фото, опис, ціна сайту й магазину, залишок), а не коротка довідка.
+    val siteKey = summary?.urlKey
+    androidx.compose.foundation.layout.Box(Modifier.swipeProducts(previous, next)) {
+        if (siteKey != null) androidx.compose.runtime.key(siteKey) { ProductScreen(siteKey, null, nav, scanned = code) }
+        else ScanResultContent(code, summary, employee, nav)
+    }
 }
 
 /**

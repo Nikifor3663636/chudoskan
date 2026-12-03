@@ -233,7 +233,7 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
         // Картка товару — не вище 60% екрана (далі прокрутка): на невисоких екранах інакше вікно камери стискалось у смужку.
         val sheetMax = maxHeight * 0.6f
         // Браузер: відео камери — у вікні між панеллю й кнопками (нижче); телефон — на весь екран.
-        val web = ua.chudo.shared.platformName.startsWith("Web")
+        val web = cameraInWindow(ua.chudo.shared.platformName)
         if (!web) BarcodeScannerView(Modifier.fillMaxSize(), onCode = ::accept, onUnavailable = { error = it })
         // Рамка — лише над живою камерою (iOS); у вебі вікно камери саме є рамкою.
         if (!web) ScanFrame(Modifier.align(Alignment.Center), hit = code != null)
@@ -550,3 +550,9 @@ private fun SheetButton(label: String, modifier: Modifier, primary: Boolean = fa
     }
 }
 
+
+/**
+ * Камера — у вікні між кнопками, а не на весь екран: у браузері відео — окремий шар поверх застосунку,
+ * і на весь екран воно закриває всі кнопки сканера. На телефоні (iOS) камера — під інтерфейсом, на весь екран.
+ */
+internal fun cameraInWindow(platform: String): Boolean = platform.startsWith("Web")
