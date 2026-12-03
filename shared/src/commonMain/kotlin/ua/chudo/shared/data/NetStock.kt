@@ -226,6 +226,21 @@ object StockSearch {
     /** «BOC022446» — код 1С (BOC/BUK/DPK/ODR…). */
     fun isCode(q: String) = CODE.matches(q.trim())
 
+    /**
+     * Фільтр PostgREST «артикул = [article]»: у звіті 1С артикул буває з назвою фото — «71832, BOC274719.png»,
+     * тож шукаємо і точний збіг, і «артикул, …». Лапки — щоб кома в шаблоні не ламала or=(…).
+     */
+    fun articleFilter(article: String, encode: (String) -> String): String {
+        val a = article.trim().replace("\"", "")
+        return "or=" + encode("(article.eq.\"$a\",article.like.\"$a,*\")")
+    }
+
+    /** Товари довідника, яких ще немає серед знайдених у залишках (за кодом 1С). */
+    fun missingFromStock(found: List<NetAvailability>, nomenclature: List<NomenclatureRow>): List<NomenclatureRow> {
+        val codes = found.map { it.item.code.trim().uppercase() }.filter(String::isNotEmpty).toSet()
+        return nomenclature.filter { it.code.trim().uppercase() !in codes }
+    }
+
     /** «лего  поліція» → «*лего*поліція*» для ilike (слова в тому самому порядку; * і , прибираємо). */
     fun namePattern(q: String): String =
         "*" + q.trim().split(Regex("\\s+")).map { it.replace(Regex("[*,()%]"), "") }.filter(String::isNotEmpty).joinToString("*") + "*"
@@ -352,7 +367,7 @@ object NomenclatureSearch {
             t.isEmpty() -> null
             StockSearch.isCode(t) -> "$SELECT&code=eq.${encode(t.uppercase())}&limit=5"
             t.length >= 8 && t.all(Char::isDigit) -> "$SELECT&barcodes=cs.${encode("{$t}")}&limit=10"
-            else -> "$SELECT&article=eq.${encode(t)}&order=code&limit=10"
+            else -> "$SELECT&${StockSearch.articleFilter(t, encode)}&order=code&limit=10"
         }
     }
 

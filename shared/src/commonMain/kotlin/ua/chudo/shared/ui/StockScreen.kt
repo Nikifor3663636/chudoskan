@@ -99,7 +99,8 @@ fun stockBannerDetails(info: StockInfo?, stores: Int): String = listOfNotNull(
 /** Результат пошуку на вкладці «Залишки». */
 private sealed interface StockFind {
     data object Loading : StockFind
-    data class Pick(val items: List<NetAvailability>) : StockFind
+    /** Кілька товарів (той самий артикул у різних кодів 1С); [extra] — з довідника 1С, на складах зараз немає. */
+    data class Pick(val items: List<NetAvailability>, val extra: List<ua.chudo.shared.data.NomenclatureRow> = emptyList()) : StockFind
     data class Offline(val lines: List<StoreLine>) : StockFind
     data class NotFound(val query: String) : StockFind
     /** У залишках мережі немає, але товар є в довіднику 1С (на жодному складі зараз немає). */
@@ -170,9 +171,12 @@ fun StockScreen(employee: Employee, nav: Navigator) {
         find = StockFind.Loading
         scope.launch {
             val found = optional { graph.stock.search(employee.shopId, q) }.orEmpty()
+            // Той самий артикул буває в кількох товарів (різні коди BOC): показуємо всі, а не один із них.
+            val extra = if (found.isEmpty()) emptyList()
+            else ua.chudo.shared.data.StockSearch.missingFromStock(found, optional { graph.stock.nomenclature(q) }.orEmpty())
             find = when {
-                found.size == 1 -> { nav.go(Screen.ScanResult(found.first().barcode)); null }
-                found.isNotEmpty() -> StockFind.Pick(found)
+                found.size == 1 && extra.isEmpty() -> { nav.go(Screen.ScanResult(found.first().barcode)); null }
+                found.isNotEmpty() -> StockFind.Pick(found, extra)
                 // У залишках немає — довідник номенклатури 1С (код, штрихкод, артикул), далі сайт.
                 else -> optional { graph.stock.nomenclature(q) }.orEmpty().takeIf { it.isNotEmpty() }
                     ?.let { StockFind.InNomenclature(q, it) } ?: run { nav.go(Screen.Results(q)); null }
@@ -253,15 +257,7 @@ fun StockScreen(employee: Employee, nav: Navigator) {
                         is StockFind.NotFound -> MessageState(Icons.Rounded.SearchOff, "Не знайшли «${f.query}»", "Ні на сайті, ні у вивантаженні твого магазину.")
                         is StockFind.InNomenclature -> {
                             Text("Є в 1С, але зараз немає на жодному складі мережі", Modifier.padding(horizontal = 4.dp), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = m.textSecondary)
-                            f.items.forEach { r ->
-                                Surface(Modifier.fillMaxWidth().clickable { nav.go(Screen.Results(ua.chudo.shared.data.NomenclatureSearch.siteQuery(r))) }, shape = Mine.cardShape, color = m.card, contentColor = m.text, border = BorderStroke(1.dp, m.line)) {
-                                    Column(Modifier.padding(16.dp)) {
-                                        Text(r.title, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
-                                        Text(ua.chudo.shared.data.NomenclatureSearch.ids(r), fontSize = 14.sp, color = m.textSecondary)
-                                        Text("Шукати на сайті", Modifier.padding(top = 6.dp), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = m.accent)
-                                    }
-                                }
-                            }
+                            f.items.forEach { r -> NomenclatureCard(r) { nav.go(Screen.Results(ua.chudo.shared.data.NomenclatureSearch.siteQuery(r))) } }
                         }
                         is StockFind.Pick -> {
                             Text("Обери товар", Modifier.padding(horizontal = 4.dp), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = m.textSecondary)
@@ -272,6 +268,10 @@ fun StockScreen(employee: Employee, nav: Navigator) {
                                         Text(netIds(av.item.code, cleanArticle(av.item.article), av.barcode), fontSize = 14.sp, color = m.textSecondary)
                                     }
                                 }
+                            }
+                            if (f.extra.isNotEmpty()) {
+                                Text("Є в 1С, але зараз немає на жодному складі мережі", Modifier.padding(start = 4.dp, end = 4.dp, top = 6.dp), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = m.textSecondary)
+                                f.extra.forEach { r -> NomenclatureCard(r) { nav.go(Screen.Results(ua.chudo.shared.data.NomenclatureSearch.siteQuery(r))) } }
                             }
                         }
                         is StockFind.Offline -> if (f.lines.isEmpty()) {
@@ -288,6 +288,19 @@ fun StockScreen(employee: Employee, nav: Navigator) {
             item {
                 StockLinkRow(Res.drawable.ic_redesign_file_spreadsheet, "Завантажити звіт 1С", "«Ведомость по партиям», .xlsx") { openUrl(ADMIN_URL) }
             }
+        }
+    }
+}
+
+/** Товар із довідника 1С (на складах немає): назва, артикул, «Шукати на сайті». */
+@Composable
+private fun NomenclatureCard(r: ua.chudo.shared.data.NomenclatureRow, onClick: () -> Unit) {
+    val m = Mine.colors
+    Surface(Modifier.fillMaxWidth().clickable(onClick = onClick), shape = Mine.cardShape, color = m.card, contentColor = m.text, border = BorderStroke(1.dp, m.line)) {
+        Column(Modifier.padding(16.dp)) {
+            Text(r.title, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
+            Text(ua.chudo.shared.data.NomenclatureSearch.ids(r), fontSize = 14.sp, color = m.textSecondary)
+            Text("Шукати на сайті", Modifier.padding(top = 6.dp), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = m.accent)
         }
     }
 }
