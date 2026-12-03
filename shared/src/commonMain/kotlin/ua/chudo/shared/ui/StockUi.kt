@@ -1,5 +1,7 @@
 package ua.chudo.shared.ui
 
+import kotlinx.coroutines.async
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -222,7 +224,42 @@ internal data class ScanSummary(
     val image: String?,
     val net: NetAvailability?,
     val stamp: String?,
+    /** Попередня картка (з даних на телефоні) — ще догружаємо сайт і залишки. */
+    val loading: Boolean = false,
 )
+
+/** Останні повні картки скану в пам'яті: повторний скан — миттєво. */
+internal object ScanSummaryCache {
+    private const val MAX = 60
+    private val map = LinkedHashMap<String, ScanSummary>()
+    fun get(code: String): ScanSummary? = map[code]
+    fun put(code: String, s: ScanSummary) {
+        map.remove(code)
+        map[code] = s.copy(loading = false)
+        while (map.size > MAX) map.remove(map.keys.first())
+    }
+    fun clear() = map.clear()
+}
+
+/**
+ * Миттєва картка скану, поки йдуть запити: недавня повна картка, інакше рядок збережених залишків свого магазину
+ * (назва, артикул, кількість) і фото з «Останніх». Нічого не знаємо — `null` («Шукаємо товар…»).
+ */
+internal fun quickScanSummary(
+    code: String, cached: ScanSummary?, offline: ua.chudo.shared.data.OfflineItem?, storeCode: String?, recent: ua.chudo.shared.data.RecentScan?,
+): ScanSummary? {
+    if (cached != null) return cached.copy(loading = true)
+    if (offline == null && recent?.name.isNullOrBlank()) return null
+    val net = offline?.let {
+        NetAvailability(code, ua.chudo.shared.data.NetItem(it.name, it.code, it.article, storeCode?.let { c -> mapOf(c to it.qty) }.orEmpty()), storeCode, it.qty, emptyList(), null, null)
+    }
+    return ScanSummary(
+        title = offline?.name?.ifBlank { null } ?: recent?.name?.ifBlank { null } ?: "Товар за кодом $code",
+        urlKey = null, price = null,
+        article = offline?.article?.ifBlank { null } ?: recent?.article?.ifBlank { null },
+        image = recent?.image, net = net, stamp = null, loading = true,
+    )
+}
 
 /**
  * Результат скану: одразу видно залишок свого магазину (велике кольорове число), де ще є в місті,
@@ -233,7 +270,7 @@ fun ScanResultScreen(code: String, employee: Employee, nav: Navigator) {
     val graph = LocalGraph.current
     var summary by remember(code) { mutableStateOf<ScanSummary?>(null) }
     LaunchedEffect(code, employee.shopId) {
-        summary = loadScanSummary(graph, employee, code) ?: run { nav.replace(Screen.Results(code)); return@LaunchedEffect }
+        summary = loadScanSummary(graph, employee, code) { summary = it } ?: run { nav.replace(Screen.Results(code)); return@LaunchedEffect }
     }
     // Свайп по картці — сусідній товар зі списку «Залишків» (як на Android).
     val previous = StockBrowse.neighbor(code, -1)?.let { c -> { nav.replace(Screen.ScanResult(c)) } }
@@ -250,8 +287,16 @@ fun ScanResultScreen(code: String, employee: Employee, nav: Navigator) {
  * Товар за кодом: сайт і залишки 1С. `null` — мережі немає (або Wi-Fi без інтернету):
  * тоді показуємо офлайн-пошук у залишках свого магазину.
  */
-internal suspend fun loadScanSummary(graph: AppGraph, employee: Employee, code: String): ScanSummary? {
+internal suspend fun loadScanSummary(
+    graph: AppGraph, employee: Employee, code: String, onPartial: (ScanSummary) -> Unit = {},
+): ScanSummary? {
     if (!ua.chudo.shared.data.deviceOnline()) return null
+    // Одразу — з того, що вже є на телефоні; далі сайт і залишки паралельно, картка доповнюється.
+    val snap = graph.offlineStock.snapshot.value?.takeIf { it.shopId == employee.shopId }
+    val offline = snap?.byBarcode(code)
+    val recent = graph.recentScans.items.value.firstOrNull { it.barcode == code }
+    var shown = quickScanSummary(code, ScanSummaryCache.get("${employee.shopId}|$code"), offline, snap?.storeCode, recent)
+    shown?.let(onPartial)
     // Wi-Fi є, а інтернету немає: телефон каже «онлайн», але запити не доходять — теж офлайн-пошук.
     var unreachable = false
     suspend fun <T> reach(read: suspend () -> T): T? = try {
@@ -262,22 +307,38 @@ internal suspend fun loadScanSummary(graph: AppGraph, employee: Employee, code: 
         if (e.isNetworkFailure()) unreachable = true
         null
     }
-    val net = if (graph.stock.available) reach { graph.stock.byBarcode(employee.shopId, code) } else null
-    // Артикул із 1С — сайт шукаємо за ним, а не через UPCitemdb (у нього ліміт запитів на всіх).
-    val lookup = reach { graph.repo.lookup(code, articles = listOfNotNull(net?.item?.article), names = listOfNotNull(net?.item?.name)) } as? LookupResult.Single
-    if (net == null && lookup == null && unreachable) return null
-    val product = lookup?.let { optional { graph.repo.details(it.urlKey) } }
-    return ScanSummary(
-        title = product?.name ?: net?.item?.name?.ifBlank { null } ?: "Товар за кодом $code",
-        urlKey = lookup?.urlKey,
-        price = product?.price,
-        article = product?.article ?: net?.item?.article?.ifBlank { null },
-        // Товар лише з 1С (на сайті не знайшли за кодом) — фото шукаємо на сайті за артикулом і назвою, як у «Залишках».
-        image = product?.images?.firstOrNull()
-            ?: net?.let { optional { graph.images.image(it.barcode, it.item.article, it.item.name, it.item.code) } },
-        net = net,
-        stamp = net?.let { graph.stock.stamp(it.updatedAt) },
-    )
+    return kotlinx.coroutines.coroutineScope {
+        val netJob = async { if (graph.stock.available) reach { graph.stock.byBarcode(employee.shopId, code) } else null }
+        // Артикул і назва з 1С відомі з телефону — сайт шукаємо одразу, не чекаючи залишків.
+        val early = offline?.takeIf { it.article.isNotBlank() || it.name.isNotBlank() }
+        val lookupJob = async {
+            val item = early?.let { ua.chudo.shared.data.NetItem(it.name, it.code, it.article, emptyMap()) } ?: netJob.await()?.item
+            // Артикул із 1С — сайт шукаємо за ним, а не через UPCitemdb (у нього ліміт запитів на всіх).
+            reach { graph.repo.lookup(code, articles = listOfNotNull(item?.article), names = listOfNotNull(item?.name)) } as? LookupResult.Single
+        }
+        val net = netJob.await()
+        // Залишки прийшли раніше за сайт — показуємо їх уже.
+        if (net != null && !lookupJob.isCompleted) {
+            val base = shown ?: ScanSummary(net.item.name.ifBlank { "Товар за кодом $code" }, null, null, net.item.article.ifBlank { null }, recent?.image, null, null, loading = true)
+            shown = base.copy(net = net, stamp = graph.stock.stamp(net.updatedAt), loading = true)
+            onPartial(shown!!)
+        }
+        val lookup = lookupJob.await()
+        if (net == null && lookup == null && unreachable) return@coroutineScope null
+        val product = lookup?.let { optional { graph.repo.details(it.urlKey) } }
+        ScanSummary(
+            title = product?.name ?: net?.item?.name?.ifBlank { null } ?: offline?.name?.ifBlank { null } ?: "Товар за кодом $code",
+            urlKey = lookup?.urlKey,
+            price = product?.price,
+            article = product?.article ?: net?.item?.article?.ifBlank { null } ?: offline?.article?.ifBlank { null },
+            // Товар лише з 1С (на сайті не знайшли за кодом) — фото шукаємо на сайті за артикулом і назвою, як у «Залишках».
+            image = product?.images?.firstOrNull()
+                ?: net?.let { optional { graph.images.image(it.barcode, it.item.article, it.item.name, it.item.code) } }
+                ?: recent?.image,
+            net = net ?: shown?.net,
+            stamp = net?.let { graph.stock.stamp(it.updatedAt) },
+        ).also { ScanSummaryCache.put("${employee.shopId}|$code", it) }
+    }
 }
 
 @Composable

@@ -218,7 +218,7 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
     LaunchedEffect(code) {
         val c = code ?: return@LaunchedEffect
         summary = null
-        summary = loadScanSummary(graph, employee, c) ?: run { nav.replace(Screen.Results(c)); return@LaunchedEffect }
+        summary = loadScanSummary(graph, employee, c) { summary = it } ?: run { nav.replace(Screen.Results(c)); return@LaunchedEffect }
         // «Останні»: назва товару для смужки під камерою.
         summary?.let { graph.recentScans.push(c, it.title, it.article.orEmpty(), it.image) }
     }
@@ -560,12 +560,14 @@ private fun ScanSheet(
                 }
                 Text("›", fontSize = 28.sp, color = Color(0xFF9AA0A6))
             }
+            // Картку показали одразу з даних на телефоні — тонка смужка, поки догружаємо сайт.
+            if (s.loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 10.dp))
             // Ціни разом: сайту й актуальний цінник магазину (1С, сьогоднішній файл цін) — одразу після скану.
             if (s.price != null) Box(Modifier.padding(top = 12.dp)) { PriceLine(s.price, big = true) }
             storePrice?.let { StorePrice(it, s.price?.finalPrice) }
-            if (s.price == null && storePrice == null) Text("Ціни немає ні на сайті, ні у файлі цін магазину", Modifier.padding(top = 10.dp), fontSize = 14.sp, color = Color(0xFF6B7280))
+            if (!s.loading && s.price == null && storePrice == null) Text("Ціни немає ні на сайті, ні у файлі цін магазину", Modifier.padding(top = 10.dp), fontSize = 14.sp, color = Color(0xFF6B7280))
             s.net?.own?.let { OwnStockCard(it, Modifier.padding(top = 14.dp)) }
-            Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (!s.loading || key != null) Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (key == null) {
                     SheetButton("Шукати", Modifier.weight(1f), primary = true) {
                         nav.go(Screen.Results(s.article ?: ua.chudo.shared.data.NameMatch.query(s.title) ?: code))

@@ -50,6 +50,7 @@ import ua.chudo.scanner.ui.theme.CodeStyle
 import ua.chudo.scanner.ui.theme.Mine
 import ua.chudo.scanner.ui.theme.PriceStyle
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import ua.chudo.scanner.chudoApp
 import ua.chudo.scanner.data.Backend
@@ -62,7 +63,7 @@ import ua.chudo.scanner.ui.stock.highlightPrice
 import java.text.NumberFormat
 import java.util.Locale
 
-private data class ScanSummary(
+internal data class ScanSummary(
     val title: String,
     val urlKey: String?,
     val price: Double?,
@@ -75,7 +76,36 @@ private data class ScanSummary(
     val otherStore: String?,
     val stockTime: String?,
     val flags: List<String>,
+    /** Попередня картка (з даних на телефоні) — ще догружаємо сайт і залишки. */
+    val loading: Boolean = false,
 )
+
+/** Останні повні картки скану в пам'яті (ключ — «магазин|код»): повторний скан — миттєво. */
+internal object ScanSummaryCache {
+    private const val MAX = 60
+    private val map = LinkedHashMap<String, ScanSummary>()
+    @Synchronized fun get(key: String): ScanSummary? = map[key]
+    @Synchronized fun put(key: String, s: ScanSummary) {
+        map.remove(key)
+        map[key] = s.copy(loading = false)
+        while (map.size > MAX) map.remove(map.keys.first())
+    }
+    @Synchronized fun clear() = map.clear()
+}
+
+/** Миттєва картка: недавня повна, інакше збережені залишки свого магазину й фото з «Останніх»; нічого — `null`. */
+internal fun quickScanSummary(
+    barcode: String, cached: ScanSummary?, offline: ua.chudo.scanner.data.NetAvailability?, recent: ua.chudo.scanner.data.RecentScan?,
+): ScanSummary? {
+    if (cached != null) return cached.copy(loading = true)
+    if (offline == null && recent?.name.isNullOrBlank()) return null
+    return ScanSummary(
+        title = offline?.item?.name?.ifBlank { null } ?: recent?.name?.ifBlank { null } ?: "Товар за кодом $barcode",
+        urlKey = null, price = null, oldPrice = null,
+        article = offline?.item?.article?.ifBlank { null }?.let { ua.chudo.scanner.data.cleanArticle(it) } ?: recent?.article?.ifBlank { null },
+        image = recent?.image, own = offline?.own, otherStore = null, stockTime = null, flags = emptyList(), loading = true,
+    )
+}
 
 /** Режими сканера — перемикаються на місці, камера не перезапускається. */
 enum class ScanTab(val title: String) { PRODUCT("Товар"), CART("Кошик"), PRICE("Цінник") }
@@ -153,37 +183,49 @@ fun ProductScanScreen(
 
     LaunchedEffect(code, employee.shopId) {
         val barcode = code ?: return@LaunchedEffect
-        summary = run {
-            val cached = optional { app.offlineStock.byBarcode(employee, barcode) }
-            val live = if (cached == null) optional { app.networkLookup.byBarcode(employee.shopId, barcode) }?.let { it to true }
-                else optional {
-                    kotlinx.coroutines.withTimeoutOrNull(2500) { app.networkLookup.byBarcode(employee.shopId, barcode) to true }
-                }
+        val cacheKey = "${employee.shopId}|$barcode"
+        // Одразу — з того, що вже є на телефоні (недавня картка, збережені залишки, «Останні»); далі догружаємо.
+        val cached = optional { app.offlineStock.byBarcode(employee, barcode) }
+        val recentItem = app.recentScans.items.value.firstOrNull { it.barcode == barcode }
+        quickScanSummary(barcode, ScanSummaryCache.get(cacheKey), cached, recentItem)?.let { summary = it }
+        summary = kotlinx.coroutines.coroutineScope {
+            val liveJob = async {
+                if (cached == null) optional { app.networkLookup.byBarcode(employee.shopId, barcode) }
+                else optional { kotlinx.coroutines.withTimeoutOrNull(2500) { app.networkLookup.byBarcode(employee.shopId, barcode) } }
+            }
+            // Сайт шукаємо паралельно із залишками: артикул і назва з 1С уже є на телефоні — не чекаємо мережу.
+            val lookupJob = async {
+                val stock = cached ?: liveJob.await()
+                optional { app.repository.lookup(barcode, stock) } as? LookupResult.Single
+            }
+            val live = liveJob.await()
             val offline = cached != null && live == null
-            val net = if (offline) cached else live?.first
-            val lookup = if (offline) null else optional { app.repository.lookup(barcode, net) } as? LookupResult.Single
-            val product = lookup?.let { optional { app.repository.details(it.urlKey) } }
+            val net = if (offline) cached else live
+            val product = lookupJob.await()?.let { l -> optional { app.repository.details(l.urlKey) }?.let { l to it } }
+            val lookup = product?.first ?: lookupJob.await()
+            val details = product?.second
             val flags = if (Backend.isSupabase && !offline) {
-                optional { ProductHighlights.forProduct(barcode, product?.article ?: net?.item?.article) }.orEmpty()
+                optional { ProductHighlights.forProduct(barcode, details?.article ?: net?.item?.article) }.orEmpty()
             } else emptyList()
             ScanSummary(
-                title = product?.name ?: net?.item?.name ?: flags.firstOrNull()?.name ?: "Товар за кодом $barcode",
+                title = details?.name ?: net?.item?.name ?: flags.firstOrNull()?.name ?: "Товар за кодом $barcode",
                 urlKey = lookup?.urlKey,
-                price = flags.firstNotNullOfOrNull { it.promoPrice } ?: product?.price?.finalPrice,
-                oldPrice = product?.price?.regularPrice,
+                price = flags.firstNotNullOfOrNull { it.promoPrice } ?: details?.price?.finalPrice,
+                oldPrice = details?.price?.regularPrice,
                 storePrice = net?.item?.code?.let { c -> optional { app.networkLookup.storePrice(c) } },
-                article = product?.article ?: net?.item?.article?.let { ua.chudo.scanner.data.cleanArticle(it) },
+                article = details?.article ?: net?.item?.article?.let { ua.chudo.scanner.data.cleanArticle(it) },
                 // Фото: з картки сайту, а для товару лише з 1С — пошуком на сайті (як у «Залишках»).
-                image = product?.images?.firstOrNull()
-                    ?: net?.let { optional { app.siteImages.image(it.barcode, it.item.article, it.item.name) } },
+                image = details?.images?.firstOrNull()
+                    ?: net?.let { optional { app.siteImages.image(it.barcode, it.item.article, it.item.name) } }
+                    ?: recentItem?.image,
                 own = net?.own,
                 otherStore = net?.city?.firstOrNull()?.takeIf { employee.seesNetworkStock }?.let { store -> "${store.name} · ${formatQuantity(store.qty)} шт" },
                 stockTime = updatedText(net?.updatedAt)?.let { if (offline) "Офлайн · $it" else it },
                 flags = flags.mapNotNull { flag -> HighlightKind.entries.firstOrNull { it.key == flag.kind }?.badge },
-            )
+            ).also { if (!offline) ScanSummaryCache.put(cacheKey, it) }
         }
         loading = false
-        // «Останні»: назва товару для смужки під камерою.
+        // «Останні»: назва, артикул і фото для смужки під камерою.
         summary?.let { app.recentScans.push(barcode, it.title, it.article.orEmpty(), it.image) }
     }
 
@@ -209,7 +251,7 @@ fun ProductScanScreen(
                         contentAlignment = Alignment.Center,
                     ) { Box(Modifier.size(width = 40.dp, height = 5.dp).background(m.outline, Mine.pillShape)) }
                     Spacer(Modifier.height(4.dp))
-                    if (loading) {
+                    if (loading && summary == null) {
                         Text("Шукаємо товар…", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
                         LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp))
                     } else {
@@ -240,6 +282,8 @@ fun ProductScanScreen(
                             }
                             Icon(painterResource(R.drawable.ic_redesign_chevron_right), null, Modifier.size(22.dp), tint = m.textTertiary)
                         }
+                        // Картку показали одразу з даних на телефоні — тонка смужка, поки догружаємо сайт.
+                        if (found?.loading == true) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 10.dp))
                         // Залишок у своєму магазині — головне на сканері: велике число, колір за кількістю.
                         ScanStock(found, Modifier.padding(top = 14.dp))
                         found?.price?.let { price ->
@@ -260,7 +304,7 @@ fun ProductScanScreen(
                                 Modifier.padding(top = 6.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
                             )
                         }
-                        Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (found?.loading != true || key != null) Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             if (key == null) {
                                 ScanSheetButton("Шукати", R.drawable.ic_redesign_search, Modifier.weight(1f), primary = true) { onSearch(barcode) }
                             } else {
