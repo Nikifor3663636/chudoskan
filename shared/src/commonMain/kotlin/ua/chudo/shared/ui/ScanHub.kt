@@ -239,7 +239,9 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
             ScanModes(tab, ::switchTo, Modifier.padding(horizontal = 12.dp))
             if (tab == ScanTab.CART) CameraPill("У кошику ${Cart.units(lines)} шт", Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp))
             if (web) Box(Modifier.weight(1f).fillMaxWidth().padding(16.dp)) {
-                BarcodeScannerView(Modifier.fillMaxSize(), onCode = ::accept, onUnavailable = { error = it })
+                // У браузері відео камери — окремий шар поверх застосунку: під «Ввести код» і налаштуваннями
+                // його не сховати, тож камеру на цей час вимикаємо (інакше картинка камери закриває екран).
+                if (!manual && !settings) BarcodeScannerView(Modifier.fillMaxSize(), onCode = ::accept, onUnavailable = { error = it })
             } else Spacer(Modifier.weight(1f))
             val c = code
             if (tab == ScanTab.PRODUCT && c != null) {
@@ -471,6 +473,12 @@ private fun ScanSheet(code: String, s: ScanSummary?, employee: Employee, nav: Na
             }
             Text(s.title, fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold, maxLines = 3, overflow = TextOverflow.Ellipsis)
             Text(listOfNotNull(s.article?.let { "арт. $it" }, code).joinToString(" · "), fontSize = 15.sp, maxLines = 1)
+            // Актуальний цінник магазину (1С, сьогоднішній файл цін) — одразу після скану, без введення артикула.
+            val graph = LocalGraph.current
+            val shopPrice by androidx.compose.runtime.produceState<Double?>(null, s.net?.item?.code) {
+                value = s.net?.item?.code?.trim()?.ifEmpty { null }?.let { c -> optional { graph.stock.storePrice(c) } }
+            }
+            shopPrice?.let { StorePrice(it, s.price?.finalPrice) }
             s.net?.own?.let { OwnStockCard(it, Modifier.padding(top = 14.dp)) }
             if (s.price != null) Box(Modifier.padding(top = 12.dp)) { PriceLine(s.price, big = true) }
             Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
