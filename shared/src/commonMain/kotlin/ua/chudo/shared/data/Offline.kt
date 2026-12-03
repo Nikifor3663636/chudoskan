@@ -45,31 +45,56 @@ data class OfflineSnapshot(val shopId: String, val storeCode: String, val update
     /** Список «Залишки по магазинах» для свого магазину: сортуємо один раз (~20 тис. рядків), а не на кожне відкриття. */
     val ownLines: List<StoreLine> by lazy { StockRows.own(rows) }
 
+    /**
+     * Покажчики будуються один раз на знімок (~20 тис. рядків): раніше кожен скан і кожна літера в пошуку
+     * перебирали всі рядки й щоразу нормалізували штрихкод, артикул, код і назву.
+     */
+    private val names: Array<String> by lazy { Array(rows.size) { rows[it].name.lowercase() } }
+    private val exactIndex: Map<String, List<Int>> by lazy {
+        val out = HashMap<String, MutableList<Int>>()
+        rows.forEachIndexed { i, item ->
+            listOf(item.barcode, item.article, item.code).map(::key).filter { it.isNotEmpty() }.distinct()
+                .forEach { out.getOrPut(it) { mutableListOf() } += i }
+        }
+        out
+    }
+    private val barcodeIndex: Map<String, OfflineItem> by lazy {
+        val out = HashMap<String, OfflineItem>(rows.size * 2)
+        for (item in rows) out.getOrPut(item.barcode) { item }
+        out
+    }
+    private val articleIndex: Map<String, OfflineItem> by lazy {
+        val out = HashMap<String, OfflineItem>()
+        for (item in rows) key(item.article).takeIf { it.isNotEmpty() }?.let { out.getOrPut(it) { item } }
+        out
+    }
+
     /** Спершу точний збіг штрихкоду, артикулу чи коду 1С, потім — назва, що містить усі слова запиту. */
     fun search(query: String): List<OfflineItem> {
         val normalized = query.trim().lowercase()
         if (normalized.isEmpty()) return emptyList()
-        val words = normalized.split(Regex("\\s+"))
+        val words = normalized.split(WHITESPACE)
         val queryKey = key(normalized)
-        val exact = mutableListOf<OfflineItem>()
+        val exactAt = (if (queryKey.isEmpty()) null else exactIndex[queryKey]).orEmpty().toHashSet()
         val named = mutableListOf<OfflineItem>()
-        for (item in rows) {
-            if (queryKey.isNotEmpty() && listOf(item.barcode, item.article, item.code).any { key(it) == queryKey }) exact += item
-            else if (item.name.lowercase().let { name -> words.all { it in name } }) named += item
+        val n = names
+        for (i in rows.indices) {
+            if (i !in exactAt && words.all { it in n[i] }) named += rows[i]
         }
-        return exact + named
+        return exactAt.sorted().map { rows[it] } + named
     }
 
-    fun byBarcode(barcode: String): OfflineItem? = rows.firstOrNull { it.barcode == barcode }
+    fun byBarcode(barcode: String): OfflineItem? = barcodeIndex[barcode]
 
     /** Рядок за артикулом сайту (картка товару: «у вашому магазині N шт»). */
     fun byArticle(article: String?): OfflineItem? {
         val k = key(article.orEmpty())
-        return if (k.isEmpty()) null else rows.firstOrNull { key(it.article) == k }
+        return if (k.isEmpty()) null else articleIndex[k]
     }
 
     companion object {
         const val LIFETIME_MS = 3L * 24 * 60 * 60 * 1000
+        private val WHITESPACE = Regex("\\s+")
         private fun key(value: String) = value.filter(Char::isLetterOrDigit).lowercase()
     }
 }

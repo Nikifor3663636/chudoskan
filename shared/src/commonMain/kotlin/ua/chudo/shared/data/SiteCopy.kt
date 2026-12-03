@@ -105,12 +105,20 @@ class SiteCopy(private val store: TextStore, private val rpc: suspend (String, J
     private val lock = Mutex()
     private var index: List<SiteCopyEntry>? = null
     private var photos: Map<String, String>? = null
+    private var byUrl: Map<String, SiteCopyEntry>? = null
 
     private val entries = ListSerializer(SiteCopyEntry.serializer())
     private val details = MapSerializer(String.serializer(), String.serializer())
 
-    private suspend fun meta(): SiteCopyMeta = store.get(META)?.let { runCatching { json.decodeFromString(SiteCopyMeta.serializer(), it) }.getOrNull() } ?: SiteCopyMeta()
-    private suspend fun saveMeta(m: SiteCopyMeta) = store.put(META, json.encodeToString(SiteCopyMeta.serializer(), m))
+    /** Метадані — у пам'яті після першого читання: фото й відповіді без інтернету читали їх зі сховища на кожен запит. */
+    private var cachedMeta: SiteCopyMeta? = null
+    private suspend fun meta(): SiteCopyMeta = cachedMeta
+        ?: (store.get(META)?.let { runCatching { json.decodeFromString(SiteCopyMeta.serializer(), it) }.getOrNull() } ?: SiteCopyMeta())
+            .also { cachedMeta = it }
+    private suspend fun saveMeta(m: SiteCopyMeta) {
+        store.put(META, json.encodeToString(SiteCopyMeta.serializer(), m))
+        cachedMeta = m
+    }
 
     suspend fun status(): Triple<Int, Int, Long> = meta().let { Triple(it.count, it.withDetails, it.syncedAt) }
 
@@ -159,6 +167,7 @@ class SiteCopy(private val store: TextStore, private val rpc: suspend (String, J
         saveCategories()
         index = null
         photos = null
+        byUrl = null
         var all = 0
         var withDetails = 0
         for (b in 0 until BUCKETS) {
@@ -257,7 +266,10 @@ class SiteCopy(private val store: TextStore, private val rpc: suspend (String, J
     }
 
     private suspend fun details(urlKey: String): String {
-        val e = all().firstOrNull { it.u == urlKey } ?: return OfflineGraphql.products(emptyList())
+        // Покажчик url_key → товар — один раз на копію, а не перебір ~26 тис. товарів на кожну картку.
+        val map = byUrl ?: all().let { list -> HashMap<String, SiteCopyEntry>(list.size * 2).also { m -> list.forEach { m.getOrPut(it.u) { it } } } }
+            .also { byUrl = it }
+        val e = map[urlKey] ?: return OfflineGraphql.products(emptyList())
         val d = loadDetails(bucket(e.id))[e.id.toString()]?.let(::obj)
         return OfflineGraphql.products(listOf(OfflineGraphql.merge(obj(e.s), d)))
     }
