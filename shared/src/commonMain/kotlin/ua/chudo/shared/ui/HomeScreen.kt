@@ -273,7 +273,7 @@ private fun RecentProductRow(product: HistoryItem, compact: Boolean = false, onC
     ) {
         Surface(Modifier.size(48.dp), shape = RoundedCornerShape(12.dp), color = m.surface, border = BorderStroke(1.dp, m.line)) {
             if (product.image.isNullOrBlank()) Box(contentAlignment = Alignment.Center) { HomeIcon(Res.drawable.ic_redesign_package, 24, m.textTertiary) }
-            else AsyncImage(product.image, null, Modifier.fillMaxSize().background(Color.White), contentScale = ContentScale.Fit)
+            else AsyncImage(product.image, null, Modifier.fillMaxSize().background(Color.White).padding(4.dp), contentScale = ContentScale.Fit)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(product.name, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium, color = m.text, maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis)

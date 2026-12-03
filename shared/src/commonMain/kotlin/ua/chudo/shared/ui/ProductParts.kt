@@ -18,6 +18,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
@@ -117,7 +121,8 @@ internal fun ProductGallery(images: List<String>, discount: Double, labels: List
             fullScreenPage?.takeIf { it in images.indices }?.let { index -> PhotoViewer(images, index) { fullScreenPage = null } }
             HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
                 Box(Modifier.fillMaxSize().clickable(onClickLabel = "Відкрити фото") { fullScreenPage = page }, contentAlignment = Alignment.Center) {
-                    AsyncImage(images[page], null, Modifier.size(230.dp).background(Color.White), contentScale = ContentScale.Fit)
+                    // Фото цілком на всю висоту блоку (раніше — квадрат 230 dp посередині).
+                    AsyncImage(images[page], null, Modifier.fillMaxSize().background(Color.White).padding(10.dp), contentScale = ContentScale.Fit)
                 }
             }
             if (images.size > 1) Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -140,6 +145,16 @@ private fun ProductBadge(text: String, background: Color, color: Color) {
     }
 }
 
+/** У скільки разів «Збільшити» на фото на весь екран. */
+internal const val ZOOM = 2f
+
+/** Зсув збільшеного у [zoom] разів фото: не далі його країв (видно лише фото, без порожнечі). */
+internal fun photoPan(want: androidx.compose.ui.geometry.Offset, width: Float, height: Float, zoom: Float): androidx.compose.ui.geometry.Offset {
+    val maxX = (width * (zoom - 1) / 2).coerceAtLeast(0f)
+    val maxY = (height * (zoom - 1) / 2).coerceAtLeast(0f)
+    return androidx.compose.ui.geometry.Offset(want.x.coerceIn(-maxX, maxX), want.y.coerceIn(-maxY, maxY))
+}
+
 /** Фото на весь екран: «1 з 8», збільшення, мініатюри внизу. */
 @Composable
 private fun PhotoViewer(images: List<String>, index: Int, onClose: () -> Unit) {
@@ -156,9 +171,26 @@ private fun PhotoViewer(images: List<String>, index: Int, onClose: () -> Unit) {
                 Text("${pager.currentPage + 1} з ${images.size}", color = Color.White, fontSize = 14.sp)
                 GalleryButton(Res.drawable.ic_redesign_zoom_in, if (zoom) "Зменшити" else "Збільшити", { zoom = !zoom }, zoom)
             }
-            HorizontalPager(pager, Modifier.fillMaxWidth().weight(1f)) { page ->
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    AsyncImage(images[page], null, Modifier.size(if (zoom) 380.dp else 300.dp), contentScale = ContentScale.Fit)
+            // Фото цілком на весь вільний простір екрана; «Збільшити» — удвічі, і збільшене фото можна рухати пальцем
+            // (тоді гортання вимкнене, щоб рух не перемикав фото).
+            HorizontalPager(pager, Modifier.fillMaxWidth().weight(1f), userScrollEnabled = !zoom) { page ->
+                var pan by androidx.compose.runtime.remember(page, zoom) { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+                Box(
+                    Modifier.fillMaxSize().clipToBounds()
+                        .then(if (zoom) Modifier.pointerInput(page) {
+                            detectDragGestures { _, d -> pan = photoPan(pan + d, size.width.toFloat(), size.height.toFloat(), ZOOM) }
+                        } else Modifier),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AsyncImage(
+                        images[page], null,
+                        Modifier.fillMaxSize().padding(12.dp).graphicsLayer {
+                            val s = if (zoom) ZOOM else 1f
+                            scaleX = s; scaleY = s
+                            translationX = pan.x; translationY = pan.y
+                        },
+                        contentScale = ContentScale.Fit,
+                    )
                 }
             }
             Row(
@@ -170,7 +202,7 @@ private fun PhotoViewer(images: List<String>, index: Int, onClose: () -> Unit) {
                     Box(
                         Modifier.size(56.dp).clip(shape).clickable(onClickLabel = "Фото ${page + 1}") { scope.launch { pager.animateScrollToPage(page) } }
                             .border(2.dp, if (page == pager.currentPage) Color.White else Color.Transparent, shape),
-                    ) { AsyncImage(url, null, Modifier.fillMaxSize().background(Color.White), contentScale = ContentScale.Fit) }
+                    ) { AsyncImage(url, null, Modifier.fillMaxSize().background(Color.White).padding(4.dp), contentScale = ContentScale.Fit) }
                 }
             }
         }

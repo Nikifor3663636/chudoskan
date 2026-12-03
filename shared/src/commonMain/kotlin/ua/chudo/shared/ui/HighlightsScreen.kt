@@ -185,7 +185,7 @@ private fun HighlightListRow(title: String, detail: String, icon: DrawableResour
     ) {
         val shape = RoundedCornerShape(12.dp)
         Box(Modifier.size(48.dp).background(m.surface, shape).border(1.dp, m.line, shape), contentAlignment = Alignment.Center) {
-            if (image != null) coil3.compose.AsyncImage(image, null, Modifier.fillMaxSize().clip(shape).background(androidx.compose.ui.graphics.Color.White), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+            if (image != null) coil3.compose.AsyncImage(image, null, Modifier.fillMaxSize().clip(shape).background(androidx.compose.ui.graphics.Color.White).padding(4.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
             else Icon(painterResource(icon), null, Modifier.size(22.dp), tint = m.textTertiary)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
