@@ -362,3 +362,19 @@ object NomenclatureSearch {
     /** «Арт. 39217» під назвою; код 1С — лише на цінниках. Без артикула — порожньо. */
     fun ids(r: NomenclatureRow): String = cleanArticle(r.article).ifBlank { null }?.let { "Арт. $it" }.orEmpty()
 }
+
+/** Товари магазину в пам'яті на [TTL_MS]: залишки з 1С оновлюються раз на день, частіше качати немає сенсу. */
+class StoreLinesCache {
+    private val byCode = mutableMapOf<String, Pair<Long, List<StoreLine>>>()
+
+    fun fresh(code: String, now: Long): List<StoreLine>? =
+        byCode[code]?.takeIf { (at, _) -> now - at in 0 until TTL_MS }?.second
+
+    fun put(code: String, lines: List<StoreLine>, now: Long) {
+        byCode[code] = now to lines
+    }
+
+    companion object {
+        const val TTL_MS = 15 * 60_000L
+    }
+}

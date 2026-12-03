@@ -137,7 +137,8 @@ fun StockScreen(employee: Employee, nav: Navigator) {
     val own = code == null || code == ownCode
     // Усі товари магазину — з бази сторінками (онлайн); свій, поки вантажиться або без мережі, — зі знімка на пристрої.
     var loaded by androidx.compose.runtime.remember(code) { mutableStateOf(0) }
-    val fresh by produceState<StoreList>(StoreList.Loading, code, online) {
+    val fresh by produceState<StoreList>(code?.let { graph.stock.cachedStoreLines(it) }?.let { StoreList.Ready(it) } ?: StoreList.Loading, code, online) {
+        code?.let { graph.stock.cachedStoreLines(it) }?.let { value = StoreList.Ready(it); return@produceState }
         value = StoreList.Loading
         loaded = 0
         if (code == null || !online || !graph.stock.available) return@produceState
@@ -151,8 +152,11 @@ fun StockScreen(employee: Employee, nav: Navigator) {
                 ?: StoreList.Failed(e.message?.take(160).orEmpty())
         }
     }
-    val ownSnapshot = if (own) snapshot?.let { s -> StockRows.own(s.rows) } else null
+    // Сортування всього знімка (~20 тис. рядків) — раз на знімок, а не на кожне перемальовування.
+    val ownSorted = androidx.compose.runtime.remember(snapshot) { snapshot?.let { s -> StockRows.own(s.rows) } }
+    val ownSnapshot = if (own) ownSorted else null
     val lines: List<StoreLine>? = (fresh as? StoreList.Ready)?.lines ?: ownSnapshot
+    val lineCodes = androidx.compose.runtime.remember(lines) { lines?.map { it.barcode }.orEmpty() }
 
     fun search() {
         val q = query.trim()
@@ -230,7 +234,7 @@ fun StockScreen(employee: Employee, nav: Navigator) {
                         lines.isEmpty() -> item { StockListMessage("У цьому магазині товарів із залишком немає.") }
                         else -> {
                             if (fresh == StoreList.Loading && online) item { StockListMessage(storeLoadingText(loaded), loading = true) }
-                            val codes = lines.map { it.barcode }
+                            val codes = lineCodes
                             items(lines, key = { "store-$code-${it.barcode}" }) { line -> StoreItemRow(line, online) { open(line.barcode, codes) } }
                         }
                     }
