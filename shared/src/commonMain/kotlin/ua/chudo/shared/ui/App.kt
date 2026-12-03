@@ -26,6 +26,9 @@ import ua.chudo.shared.auth.AuthRepository
 import ua.chudo.shared.auth.AuthState
 import ua.chudo.shared.auth.Employee
 import ua.chudo.shared.createHttpClient
+import ua.chudo.shared.passkeyCreate
+import ua.chudo.shared.passkeyGet
+import ua.chudo.shared.passkeyHost
 import ua.chudo.shared.data.ChudoRepository
 import ua.chudo.shared.data.Prefs
 import ua.chudo.shared.data.SiteClient
@@ -47,6 +50,10 @@ class AppGraph {
         if (ua.chudo.shared.data.bigStorage) ua.chudo.shared.data.SiteCopy(large, auth::restRpc, auth::restGet) else null
     }
     val offlineStock = OfflineStock(auth, large)
+    /** Прив'язка iPhone (веб): ключ входу Face ID через шлюз пристроїв. */
+    val deviceKey = ua.chudo.shared.data.DeviceKeyRepository(
+        http, auth::bearer, ::passkeyHost, ::passkeyCreate, ::passkeyGet,
+    ) { ua.chudo.shared.deviceDescription }
     val promoSheet = ua.chudo.shared.data.PromoSheet(http, large)
     val stock = ua.chudo.shared.data.NetworkStock(auth)
     val shopAdmin = ua.chudo.shared.data.ShopAdmin(auth)
@@ -115,6 +122,8 @@ sealed interface Screen {
     /** Товар із залишків свого магазину (працює без мережі). */
     data class StockItem(val barcode: String) : Screen
     data object Profile : Screen
+    /** «Прив'язка iPhone (Face ID)» — веб-застосунок. */
+    data object DeviceKey : Screen
     /** «Нещодавні» — переглянуті товари (з головної, «Історія»). */
     data object Recent : Screen
     /** «Новинки» / «Акції»: [kind] — new | promo. */
@@ -169,7 +178,7 @@ fun App(onSurfaceColor: (androidx.compose.ui.graphics.Color) -> Unit = {}) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 val state by graph.auth.state.collectAsStateWithLifecycle()
                 when (val s = state) {
-                    is AuthState.Ready -> if (s.employee.mustChangePassword) TemporaryPasswordScreen(s.employee) else MainScreens(s.employee)
+                    is AuthState.Ready -> if (s.employee.mustChangePassword) TemporaryPasswordScreen(s.employee) else DeviceKeyGate(s.employee) { MainScreens(s.employee) }
                     else -> AuthScreen(s)
                 }
             }
@@ -248,6 +257,7 @@ private fun Screens(nav: Navigator, employee: Employee) {
             Screen.Catalog -> CatalogScreen(nav)
             is Screen.CatalogProducts -> CatalogProductsScreen(screen.title, screen.path, nav)
             Screen.Profile -> ProfileScreen(employee, nav)
+            Screen.DeviceKey -> DeviceKeyScreen(employee, onBack = { nav.back() })
             Screen.Recent -> RecentScreen(nav)
             is Screen.Highlights -> HighlightsScreen(nav, screen.kind)
         }

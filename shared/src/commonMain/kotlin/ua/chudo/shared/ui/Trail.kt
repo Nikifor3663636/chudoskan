@@ -35,6 +35,7 @@ fun screenTitle(screen: Screen): String = when (screen) {
     Screen.Catalog -> "Каталог"
     Screen.Profile -> "Профіль"
     Screen.Recent -> "Нещодавні"
+    Screen.DeviceKey -> "Прив'язка iPhone"
     else -> screen::class.simpleName ?: "Екран"
 }
 

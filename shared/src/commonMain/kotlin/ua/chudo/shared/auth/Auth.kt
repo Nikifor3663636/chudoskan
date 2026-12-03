@@ -240,6 +240,7 @@ class AuthRepository(private val http: HttpClient, private val kv: KeyValueStore
     fun signOut() {
         pollJob?.cancel()
         listOf(K_ID, K_REFRESH, K_UID, K_EMAIL, K_EXP, K_PROFILE, K_PROVIDER).forEach { kv.put(it, null) }
+        ua.chudo.shared.data.DeviceSession.clear()
         _offline.value = false
         _state.value = AuthState.SignedOut
     }
@@ -539,6 +540,9 @@ class AuthRepository(private val http: HttpClient, private val kv: KeyValueStore
             approved = f["approved"]?.jsonObject?.get("booleanValue")?.jsonPrimitive?.boolean == true,
         )
     }
+
+    /** Токен входу для шлюзу пристроїв (прив'язка iPhone). */
+    suspend fun bearer(): String = token()
 
     /** Действующий idToken; за минуту до истечения обновляем по refreshToken. */
     private suspend fun token(): String {

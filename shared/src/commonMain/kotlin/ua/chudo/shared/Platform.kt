@@ -130,3 +130,15 @@ expect fun Modifier.nativeTextInput(
     fontSize: Float = 16f,
     monospace: Boolean = false,
 ): Modifier
+
+/**
+ * Ключі входу (passkey, Face ID) — лише веб-застосунок: домен сторінки; null — платформа без них
+ * (Android і iOS-застосунок прив'язуються інакше).
+ */
+expect fun passkeyHost(): String?
+
+/** `navigator.credentials.create` (Face ID): усе — base64url. Скасування — [ua.chudo.shared.data.PasskeyCancelled]. */
+expect suspend fun passkeyCreate(rpId: String, userId: String, name: String, challenge: String): ua.chudo.shared.data.PasskeyCreated
+
+/** `navigator.credentials.get` (Face ID) для ключа [credentialId]. */
+expect suspend fun passkeyGet(rpId: String, credentialId: String, challenge: String): ua.chudo.shared.data.PasskeyAsserted

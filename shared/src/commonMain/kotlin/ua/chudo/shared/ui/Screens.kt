@@ -84,6 +84,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import ua.chudo.shared.data.summary
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -327,6 +328,13 @@ fun ProfileScreen(employee: Employee, nav: Navigator) {
             ProfileDivider()
             ProfileRow(Res.drawable.ic_redesign_lock, "Змінити пароль", null) { changePassword = true }
             ProfileDivider()
+            // Веб-застосунок на iPhone: прив'язка телефону ключем входу (Face ID).
+            if (graph.deviceKey.supported && graph.auth.isSupabase) {
+                val key by graph.deviceKey.state.collectAsStateWithLifecycle()
+                LaunchedEffect(employee.uid) { graph.deviceKey.check(employee.uid) }
+                ProfileRow(Res.drawable.ic_redesign_lock, "Прив'язка iPhone (Face ID)", key.summary()) { nav.go(Screen.DeviceKey) }
+                ProfileDivider()
+            }
             ProfileRow(Res.drawable.ic_redesign_download, "Перевірити оновлення", "Версія $APP_VERSION", chevron = false) {
                 // Веб оновлюється сам: перезавантажуємо сторінку, щоб узяти останню версію.
                 message = "У вас остання версія."

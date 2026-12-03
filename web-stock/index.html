@@ -836,6 +836,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     .bulkbar { background: var(--sys-inverse); color: var(--sys-on-inverse); }
     .toast, .toast.error { border-radius: 8px; }
     .toast { background: var(--sys-inverse); color: var(--sys-on-inverse); }
+    /* Помилка: власні фон і текст (у темній темі --sys-on-inverse темний — текст зливався з червоним). */
+    .toast.error { background: #8C1D18; color: #FFFFFF; }
     .drop { border-color: var(--sys-outline); background: var(--sys-low); border-radius: 24px; }
     .drop .ms { color: var(--link); }
     .drawer { border-radius: 28px 0 0 28px; }

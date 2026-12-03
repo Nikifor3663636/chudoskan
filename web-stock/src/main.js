@@ -548,7 +548,7 @@ function toast(text, kind = 'ok') {
   box.setAttribute('role', kind === 'error' ? 'alert' : 'status');
   box.textContent = text;
   document.body.append(box);
-  setTimeout(() => box.remove(), 4500);
+  setTimeout(() => box.remove(), kind === 'error' ? 9000 : 4500);
 }
 
 async function adminView(key, search = '', offset = 0, status = '') {

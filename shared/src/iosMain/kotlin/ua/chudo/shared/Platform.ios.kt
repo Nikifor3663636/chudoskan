@@ -214,3 +214,11 @@ actual fun androidx.compose.ui.Modifier.nativeTextInput(
     fontSize: Float,
     monospace: Boolean,
 ): androidx.compose.ui.Modifier = this
+
+actual fun passkeyHost(): String? = null
+
+actual suspend fun passkeyCreate(rpId: String, userId: String, name: String, challenge: String): ua.chudo.shared.data.PasskeyCreated =
+    throw UnsupportedOperationException("passkey")
+
+actual suspend fun passkeyGet(rpId: String, credentialId: String, challenge: String): ua.chudo.shared.data.PasskeyAsserted =
+    throw UnsupportedOperationException("passkey")
