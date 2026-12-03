@@ -269,7 +269,7 @@ internal suspend fun loadScanSummary(graph: AppGraph, employee: Employee, code: 
         article = product?.article ?: net?.item?.article?.ifBlank { null },
         // Товар лише з 1С (на сайті не знайшли за кодом) — фото шукаємо на сайті за артикулом і назвою, як у «Залишках».
         image = product?.images?.firstOrNull()
-            ?: net?.let { optional { graph.images.image(it.barcode, it.item.article, it.item.name) } },
+            ?: net?.let { optional { graph.images.image(it.barcode, it.item.article, it.item.name, it.item.code) } },
         net = net,
         stamp = net?.let { graph.stock.stamp(it.updatedAt) },
     )

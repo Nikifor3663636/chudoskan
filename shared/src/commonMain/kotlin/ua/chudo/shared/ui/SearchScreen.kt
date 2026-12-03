@@ -305,7 +305,8 @@ private suspend fun lookupOnline(graph: AppGraph, employee: Employee?, query: St
         }
     } else null
     return try {
-        val result = graph.repo.lookup(query, onStep)
+        // Штрихкод є в 1С — артикул звідти йде на сайт раніше за UPCitemdb (точніше й без ліміту запитів).
+        val result = graph.repo.lookup(query, onStep, articles = listOfNotNull(stock?.item?.article))
         if (result is LookupResult.NotFound && stock != null) ResultsState.Stock(stock) else ResultsState.Done(result)
     } catch (e: CancellationException) {
         throw e

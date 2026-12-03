@@ -480,10 +480,10 @@ private fun ScanSheet(
             }
             Text(s.title, fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold, maxLines = 3, overflow = TextOverflow.Ellipsis)
             Text(listOfNotNull(s.article?.let { "арт. $it" }, code).joinToString(" · "), fontSize = 15.sp, maxLines = 1)
-            // Актуальний цінник магазину (1С, сьогоднішній файл цін) — одразу після скану, без введення артикула.
+            // Ціни разом: сайту й актуальний цінник магазину (1С, сьогоднішній файл цін) — одразу після скану.
+            if (s.price != null) Box(Modifier.padding(top = 12.dp)) { PriceLine(s.price, big = true) }
             StorePriceFor(s.net?.item?.code, s.price?.finalPrice)
             s.net?.own?.let { OwnStockCard(it, Modifier.padding(top = 14.dp)) }
-            if (s.price != null) Box(Modifier.padding(top = 12.dp)) { PriceLine(s.price, big = true) }
             Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 val key = s.urlKey
                 if (key == null) {
