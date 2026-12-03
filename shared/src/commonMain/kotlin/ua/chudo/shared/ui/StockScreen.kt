@@ -135,9 +135,12 @@ fun StockScreen(employee: Employee, nav: Navigator) {
     var picked by rememberSaveable { mutableStateOf<String?>(null) }
     val code = picked?.takeIf { p -> order.any { it.first == p } } ?: ownCode
     val own = code == null || code == ownCode
-    // Усі товари магазину — з бази сторінками (онлайн); свій, поки вантажиться або без мережі, — зі знімка на пристрої.
+    // Свій магазин — одразу зі знімка на телефоні (застосунок сам оновлює його, коли в базі новий звіт 1С): без запитів і очікування.
+    // Інший магазин (або знімка ще немає) — з бази сторінками.
+    val fromSnapshot = own && code != null && snapshot?.storeCode == code
     var loaded by androidx.compose.runtime.remember(code) { mutableStateOf(0) }
-    val fresh by produceState<StoreList>(code?.let { graph.stock.cachedStoreLines(it) }?.let { StoreList.Ready(it) } ?: StoreList.Loading, code, online) {
+    val fresh by produceState<StoreList>(code?.let { graph.stock.cachedStoreLines(it) }?.let { StoreList.Ready(it) } ?: StoreList.Loading, code, online, fromSnapshot) {
+        if (fromSnapshot) return@produceState
         code?.let { graph.stock.cachedStoreLines(it) }?.let { value = StoreList.Ready(it); return@produceState }
         value = StoreList.Loading
         loaded = 0
@@ -152,10 +155,8 @@ fun StockScreen(employee: Employee, nav: Navigator) {
                 ?: StoreList.Failed(e.message?.take(160).orEmpty())
         }
     }
-    // Сортування всього знімка (~20 тис. рядків) — раз на знімок, а не на кожне перемальовування.
-    val ownSorted = androidx.compose.runtime.remember(snapshot) { snapshot?.let { s -> StockRows.own(s.rows) } }
-    val ownSnapshot = if (own) ownSorted else null
-    val lines: List<StoreLine>? = (fresh as? StoreList.Ready)?.lines ?: ownSnapshot
+    val ownSnapshot = if (own) snapshot?.ownLines else null
+    val lines: List<StoreLine>? = if (fromSnapshot) ownSnapshot else (fresh as? StoreList.Ready)?.lines ?: ownSnapshot
     val lineCodes = androidx.compose.runtime.remember(lines) { lines?.map { it.barcode }.orEmpty() }
 
     fun search() {
@@ -233,7 +234,7 @@ fun StockScreen(employee: Employee, nav: Navigator) {
                         }
                         lines.isEmpty() -> item { StockListMessage("У цьому магазині товарів із залишком немає.") }
                         else -> {
-                            if (fresh == StoreList.Loading && online) item { StockListMessage(storeLoadingText(loaded), loading = true) }
+                            if (!fromSnapshot && fresh == StoreList.Loading && online) item { StockListMessage(storeLoadingText(loaded), loading = true) }
                             val codes = lineCodes
                             items(lines, key = { "store-$code-${it.barcode}" }) { line -> StoreItemRow(line, online) { open(line.barcode, codes) } }
                         }
