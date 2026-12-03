@@ -42,6 +42,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -213,7 +215,9 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
     // Новий режим — зум і ліхтарик лишаються, а скан починається з чистого аркуша.
     fun switchTo(t: ScanTab) { tab = t; code = null; summary = null; gate.reset() }
 
-    Box(Modifier.fillMaxSize().background(Color(0xFF0D0F12))) {
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF0D0F12))) {
+        // Картка товару — не вище 60% екрана (далі прокрутка): на невисоких екранах інакше вікно камери стискалось у смужку.
+        val sheetMax = maxHeight * 0.6f
         // Браузер: відео камери — у вікні між панеллю й кнопками (нижче); телефон — на весь екран.
         val web = ua.chudo.shared.platformName.startsWith("Web")
         if (!web) BarcodeScannerView(Modifier.fillMaxSize(), onCode = ::accept, onUnavailable = { error = it })
@@ -245,7 +249,7 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
             } else Spacer(Modifier.weight(1f))
             val c = code
             if (tab == ScanTab.PRODUCT && c != null) {
-                ScanSheet(c, summary, employee, nav, onNext = { code = null; summary = null }, onCart = {
+                ScanSheet(c, summary, employee, nav, Modifier.heightIn(max = sheetMax), onNext = { code = null; summary = null }, onCart = {
                     graph.cart.add(c)
                     nav.replace(Screen.Cart)
                 })
@@ -463,9 +467,12 @@ private fun CameraAction(title: String, modifier: Modifier, light: Boolean = fal
 
 /** Картка товару на сканері: назва, залишок свого магазину, ціна; «Кошик», «Картка», «Сканувати далі». */
 @Composable
-private fun ScanSheet(code: String, s: ScanSummary?, employee: Employee, nav: Navigator, onNext: () -> Unit, onCart: () -> Unit) {
-    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)) {
-        Column(Modifier.padding(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 24.dp)) {
+private fun ScanSheet(
+    code: String, s: ScanSummary?, employee: Employee, nav: Navigator, modifier: Modifier = Modifier,
+    onNext: () -> Unit, onCart: () -> Unit,
+) {
+    Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)) {
+        Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 24.dp)) {
             if (s == null) {
                 Text("Шукаємо товар…", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
                 LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp))
@@ -473,14 +480,10 @@ private fun ScanSheet(code: String, s: ScanSummary?, employee: Employee, nav: Na
             }
             Text(s.title, fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold, maxLines = 3, overflow = TextOverflow.Ellipsis)
             Text(listOfNotNull(s.article?.let { "арт. $it" }, code).joinToString(" · "), fontSize = 15.sp, maxLines = 1)
-            // Актуальний цінник магазину (1С, сьогоднішній файл цін) — одразу після скану, без введення артикула.
-            val graph = LocalGraph.current
-            val shopPrice by androidx.compose.runtime.produceState<Double?>(null, s.net?.item?.code) {
-                value = s.net?.item?.code?.trim()?.ifEmpty { null }?.let { c -> optional { graph.stock.storePrice(c) } }
-            }
-            shopPrice?.let { StorePrice(it, s.price?.finalPrice) }
-            s.net?.own?.let { OwnStockCard(it, Modifier.padding(top = 14.dp)) }
+            // Ціни разом: сайту й актуальний цінник магазину (1С, сьогоднішній файл цін) — одразу після скану.
             if (s.price != null) Box(Modifier.padding(top = 12.dp)) { PriceLine(s.price, big = true) }
+            StorePriceFor(s.net?.item?.code, s.price?.finalPrice)
+            s.net?.own?.let { OwnStockCard(it, Modifier.padding(top = 14.dp)) }
             Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 val key = s.urlKey
                 if (key == null) {

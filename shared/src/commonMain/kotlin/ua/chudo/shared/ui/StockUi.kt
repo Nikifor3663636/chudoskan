@@ -258,7 +258,8 @@ internal suspend fun loadScanSummary(graph: AppGraph, employee: Employee, code: 
         null
     }
     val net = if (graph.stock.available) reach { graph.stock.byBarcode(employee.shopId, code) } else null
-    val lookup = reach { graph.repo.lookup(code) } as? LookupResult.Single
+    // Артикул із 1С — сайт шукаємо за ним, а не через UPCitemdb (у нього ліміт запитів на всіх).
+    val lookup = reach { graph.repo.lookup(code, articles = listOfNotNull(net?.item?.article)) } as? LookupResult.Single
     if (net == null && lookup == null && unreachable) return null
     val product = lookup?.let { optional { graph.repo.details(it.urlKey) } }
     return ScanSummary(
@@ -268,7 +269,7 @@ internal suspend fun loadScanSummary(graph: AppGraph, employee: Employee, code: 
         article = product?.article ?: net?.item?.article?.ifBlank { null },
         // Товар лише з 1С (на сайті не знайшли за кодом) — фото шукаємо на сайті за артикулом і назвою, як у «Залишках».
         image = product?.images?.firstOrNull()
-            ?: net?.let { optional { graph.images.image(it.barcode, it.item.article, it.item.name) } },
+            ?: net?.let { optional { graph.images.image(it.barcode, it.item.article, it.item.name, it.item.code) } },
         net = net,
         stamp = net?.let { graph.stock.stamp(it.updatedAt) },
     )
@@ -305,10 +306,7 @@ private fun ScanResultContent(code: String, summary: ScanSummary?, employee: Emp
                         s.article?.let { Text("Артикул: $it", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         if (s.price != null) PriceLine(s.price, big = true)
                         // Ціна магазину (1С) — одразу, без переходу в картку.
-                        val shopPrice by androidx.compose.runtime.produceState<Double?>(null, s.net?.item?.code) {
-                            value = s.net?.item?.code?.trim()?.ifEmpty { null }?.let { c -> optional { graph.stock.storePrice(c) } }
-                        }
-                        shopPrice?.let { StorePrice(it, s.price?.finalPrice) }
+                        StorePriceFor(s.net?.item?.code, s.price?.finalPrice)
                     }
                 }
             }

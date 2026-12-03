@@ -411,7 +411,8 @@ private fun StoreItemRow(line: StoreLine, online: Boolean, onClick: () -> Unit) 
     val graph = LocalGraph.current
     val m = Mine.colors
     val image by produceState(graph.images.cached(line.barcode), line.barcode, online) {
-        if (online) value = graph.images.image(line.barcode, line.article, line.name)
+        // Копія сайту на пристрої дає фото й без інтернету; пошук на сайті — лише онлайн.
+        graph.images.image(line.barcode, line.article, line.name, line.code, remote = online)?.let { value = it }
     }
     Row(
         Modifier.fillMaxWidth().background(m.card).clickable(onClick = onClick).heightIn(min = 76.dp).padding(horizontal = 16.dp, vertical = 10.dp),

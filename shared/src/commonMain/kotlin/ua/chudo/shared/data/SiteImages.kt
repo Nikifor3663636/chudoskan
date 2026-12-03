@@ -12,7 +12,11 @@ import ua.chudo.shared.core.ProductSummary
  * беремо лише точний збіг; немає — схожу назву ([nameImage]). Відповіді (і «фото немає») тримаємо до кінця сесії,
  * одночасно — не більше трьох запитів, щоб список не засипав сайт.
  */
-class SiteImages(private val search: suspend (String) -> List<ProductSummary>) {
+class SiteImages(
+    /** Фото з копії сайту на пристрої (код 1С, артикул) — миттєво й без запитів; `null` — шукаємо на сайті. */
+    private val local: suspend (code: String, article: String) -> String? = { _, _ -> null },
+    private val search: suspend (String) -> List<ProductSummary>,
+) {
     private val lock = Mutex()
     private val cache = HashMap<String, String?>()
     private val gate = Semaphore(3)
@@ -20,11 +24,25 @@ class SiteImages(private val search: suspend (String) -> List<ProductSummary>) {
     /** [barcode] порожній (новинки з сайту) — ключ кешу з артикулу й назви, як у [image]. */
     fun cached(barcode: String, article: String = "", name: String = ""): String? = cache[imageKey(barcode, article, name)]
 
-    /** [article] — як у звіті 1С, можна з назвою фото: «42233, BOC354839.jpg». */
-    suspend fun image(barcode: String, article: String, name: String = ""): String? {
+    /** [article] — як у звіті 1С, можна з назвою фото: «42233, BOC354839.jpg»; [code] — код 1С (BOC…). */
+    suspend fun image(barcode: String, article: String, name: String = "", code: String = "", remote: Boolean = true): String? {
         val key = imageKey(barcode, article, name)
         lock.withLock { if (key in cache) return cache[key] }
         val oneC = parseOneCArticle(article)
+        // Спершу копія сайту на пристрої: за кодом 1С, назвою фото з 1С, артикулом — без запитів на сайт.
+        val copied = try {
+            listOf(code, oneC.photo.orEmpty()).filter(String::isNotBlank).distinct().firstNotNullOfOrNull { local(it, "") }
+                ?: oneC.article.takeIf(String::isNotEmpty)?.let { local("", it) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        if (copied != null) {
+            lock.withLock { cache[key] = copied }
+            return copied
+        }
+        if (!remote) return null // без інтернету на сайт не йдемо й «фото немає» не запам'ятовуємо
         val found = try {
             gate.withPermit {
                 // Артикул, штрихкод, назва фото з 1С і коди з назви — точний збіг; далі — схожа назва на сайті.

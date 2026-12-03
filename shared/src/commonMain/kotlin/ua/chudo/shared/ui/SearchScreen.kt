@@ -172,6 +172,7 @@ private fun viaNote(via: Via): String? = when (via) {
     Via.Direct, Via.Remembered -> null
     is Via.UpcArticle -> "Штрихкод знайшли у відкритій базі, артикул ${via.article}. Обери свій товар — ми його запам'ятаємо."
     is Via.UpcTitle -> "Шукали за назвою з відкритої бази: «${via.title}». Перевір, що це саме твій товар."
+    is Via.StockArticle -> "Штрихкод є в залишках 1С, артикул ${via.article}. Обери свій товар — ми його запам'ятаємо."
 }
 
 @Composable
@@ -214,7 +215,7 @@ fun ResultsScreen(query: String, nav: Navigator) {
     LaunchedEffect(state) {
         val r = (state as? ResultsState.Done)?.result
         if (r is LookupResult.Single) {
-            val bc = r.barcode.takeIf { r.via is Via.UpcArticle || r.via is Via.UpcTitle }
+            val bc = r.barcode.takeIf { r.via is Via.UpcArticle || r.via is Via.UpcTitle || r.via is Via.StockArticle }
             nav.replace(Screen.Product(r.urlKey, bc, r.barcode))
         }
     }
@@ -304,7 +305,8 @@ private suspend fun lookupOnline(graph: AppGraph, employee: Employee?, query: St
         }
     } else null
     return try {
-        val result = graph.repo.lookup(query, onStep)
+        // Штрихкод є в 1С — артикул звідти йде на сайт раніше за UPCitemdb (точніше й без ліміту запитів).
+        val result = graph.repo.lookup(query, onStep, articles = listOfNotNull(stock?.item?.article))
         if (result is LookupResult.NotFound && stock != null) ResultsState.Stock(stock) else ResultsState.Done(result)
     } catch (e: CancellationException) {
         throw e

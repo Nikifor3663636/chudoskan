@@ -104,6 +104,7 @@ class SiteCopy(private val store: TextStore, private val rpc: suspend (String, J
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
     private val lock = Mutex()
     private var index: List<SiteCopyEntry>? = null
+    private var photos: Map<String, String>? = null
 
     private val entries = ListSerializer(SiteCopyEntry.serializer())
     private val details = MapSerializer(String.serializer(), String.serializer())
@@ -157,6 +158,7 @@ class SiteCopy(private val store: TextStore, private val rpc: suspend (String, J
         removeGone(json.decodeFromString(ListSerializer(Int.serializer()), rpc("site_catalog_ids", JsonObject(emptyMap()))))
         saveCategories()
         index = null
+        photos = null
         var all = 0
         var withDetails = 0
         for (b in 0 until BUCKETS) {
@@ -217,6 +219,18 @@ class SiteCopy(private val store: TextStore, private val rpc: suspend (String, J
 
     private suspend fun all(): List<SiteCopyEntry> = index ?: (0 until BUCKETS).flatMap { loadEntries(it).values }.also { index = it }
 
+    /**
+     * Фото товару з копії сайту — без запиту на сайт: за кодом 1С (BOC… у назві файлу фото сайту) або артикулом.
+     * `null` — копії немає або такого товару на сайті немає.
+     */
+    suspend fun photo(code: String, article: String): String? {
+        if (meta().count == 0) return null
+        val map = photos ?: photoIndex(all()).also { photos = it }
+        val c = code.trim().lowercase()
+        val a = OfflineGraphql.key(article)
+        return (if (c.isNotEmpty()) map["c:$c"] else null) ?: if (a.isNotEmpty()) map["a:$a"] else null
+    }
+
     /** Відповідь сайту на [body] з копії; `null` — копії немає або такий запит без інтернету не відтворити. */
     suspend fun answer(body: String): String? {
         val ask = OfflineGraphql.parse(body) ?: return null
@@ -268,4 +282,23 @@ class SiteCopy(private val store: TextStore, private val rpc: suspend (String, J
         const val FLUSH = 5000
         const val REFRESH_MS = 12L * 60 * 60 * 1000
     }
+}
+
+// summary зберігається як JsonObject.toString() — без пробілів і без екранування «/».
+private val SMALL_IMAGE = Regex(""""small_image":\{"url":"([^"]+)"""")
+private val BOC_FILE = Regex("""/(boc[0-9]+)[_.][^/]*$""", RegexOption.IGNORE_CASE)
+
+/**
+ * Покажчик фото копії сайту: «c:boc335391» (код 1С із назви файлу фото) і «a:21276» (артикул) → адреса фото.
+ * Заглушку сайту (placeholder) не беремо; з кількох товарів з одним кодом — перший.
+ */
+internal fun photoIndex(entries: List<SiteCopyEntry>): Map<String, String> {
+    val out = HashMap<String, String>()
+    for (e in entries) {
+        val url = SMALL_IMAGE.find(e.s)?.groupValues?.get(1) ?: continue
+        if ("placeholder" in url) continue
+        BOC_FILE.find(url)?.groupValues?.get(1)?.lowercase()?.let { out.getOrPut("c:$it") { url } }
+        if (e.k.isNotEmpty()) out.getOrPut("a:${e.k}") { url }
+    }
+    return out
 }

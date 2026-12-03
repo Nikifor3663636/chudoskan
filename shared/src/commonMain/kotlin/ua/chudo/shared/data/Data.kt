@@ -145,6 +145,8 @@ sealed interface Via {
     data object Remembered : Via
     data class UpcArticle(val article: String) : Via
     data class UpcTitle(val title: String) : Via
+    /** Штрихкод є в залишках 1С — шукали на сайті за артикулом звідти (надійніше й без ліміту UPCitemdb). */
+    data class StockArticle(val article: String) : Via
 }
 
 sealed interface LookupResult {
@@ -280,9 +282,11 @@ class ChudoRepository(private val client: SiteClient, private val prefs: Prefs, 
 
     /**
      * 1. штрихкод, который уже привязали; 2. поиск по сайту как есть;
-     * 3. для штрихкода: UPCitemdb → вероятные артикулы; 4. название из UPCitemdb.
+     * 3. для штрихкода: артикулы из залишков 1С ([articles]) — точнее и без лимита;
+     * 4. UPCitemdb → вероятные артикулы; 5. название из UPCitemdb.
+     * UPCitemdb (пробный тариф, ~100 запросов в сутки на всех через один proxy) — только если 1С не помогла.
      */
-    suspend fun lookup(raw: String, onStep: (String) -> Unit = {}): LookupResult {
+    suspend fun lookup(raw: String, onStep: (String) -> Unit = {}, articles: List<String> = emptyList()): LookupResult {
         val q = Core.classifyQuery(raw)
         val code = q.normalized
         val barcode = code.takeIf { Core.isBarcode(q.kind) }
@@ -292,6 +296,11 @@ class ChudoRepository(private val client: SiteClient, private val prefs: Prefs, 
         onStep("Шукаємо «$code» на сайті…")
         pick(code, barcode, search(code), Via.Direct)?.let { return it }
         if (barcode == null) return LookupResult.NotFound(code, null, emptyList())
+
+        for (article in articles.map { it.trim() }.filter { it.isNotEmpty() && !it.equals(code, ignoreCase = true) }.distinct()) {
+            onStep("Шукаємо за артикулом $article з 1С…")
+            pick(code, barcode, search(article), Via.StockArticle(article))?.let { return it }
+        }
 
         onStep("Сайт не знає штрихкодів — шукаємо у відкритій базі…")
         val upc = runCatching { client.getExternal(Core.upcLookupUrl(barcode)) }.getOrNull()

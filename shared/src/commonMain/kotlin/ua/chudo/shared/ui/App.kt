@@ -66,7 +66,7 @@ class AppGraph {
     })
     val cart = ua.chudo.shared.data.CartRepository(kv, repo, stock, trail)
     /** Фото з сайту для рядків 1С (за артикулом, штрихкодом або назвою фото). */
-    val images = ua.chudo.shared.data.SiteImages { q -> repo.search(q, 10) }
+    val images = ua.chudo.shared.data.SiteImages(local = { c, a -> siteCopy?.photo(c, a) }) { q -> repo.search(q, 10) }
     /** Замовлення на самовивіз — як на Android (поки демо-дані). */
     val orders = ua.chudo.shared.data.OrdersRepository()
     /** Історія операцій і сповіщення на пристрої, як на Android. */

@@ -57,6 +57,8 @@ actual fun createHttpClient(): HttpClient = HttpClient(Js).also { client ->
         val proxy = proxyBase()
         if (host in PROXIED && proxy.isNotEmpty()) {
             val target = request.url.buildString().substringAfter("://")
+            // takeFrom дописує параметри до наявних — без очищення запит ішов як ?upc=1&upc=1, ?query=…&query=….
+            request.url.parameters.clear()
             request.url.takeFrom("$proxy/$target")
         }
         // Сеанс пристрою (Face ID) — лише до нашої бази, як X-Device-Session на Android.

@@ -127,3 +127,33 @@ class SiteCopyTest {
         ))
     }
 }
+
+class SiteCopyPhotoTest {
+    private fun entry(id: Int, article: String, url: String?) = ua.chudo.shared.data.SiteCopyEntry(
+        id, "u$id", ua.chudo.shared.data.OfflineGraphql.key(article), article.lowercase(), "n", ",",
+        if (url == null) """{"id":$id}""" else """{"id":$id,"small_image":{"url":"$url"}}""",
+    )
+
+    @Test
+    fun `фото за кодом 1С з назви файлу й за артикулом, без заглушки`() {
+        val idx = ua.chudo.shared.data.photoIndex(listOf(
+            entry(1, "21276", "https://chudo-ostriv.com.ua/media/catalog/product/cache/74c1/b/o/boc335391_1.jpg"),
+            entry(2, "HJT00", "https://chudo-ostriv.com.ua/static/placeholder/small_image.jpg"),
+            entry(3, "X1", null),
+        ))
+        assertEquals("https://chudo-ostriv.com.ua/media/catalog/product/cache/74c1/b/o/boc335391_1.jpg", idx["c:boc335391"])
+        assertEquals(idx["c:boc335391"], idx["a:21276"])
+        assertNull(idx["a:hjt00"])
+        assertNull(idx["a:x1"])
+    }
+
+    @Test
+    fun `копія сайту дає фото без пошуку на сайті`() = runBlocking {
+        var searched = 0
+        val images = ua.chudo.shared.data.SiteImages(local = { c, a -> if (c == "BOC335391" || a == "21276") "photo" else null }) { searched++; emptyList<ua.chudo.shared.core.ProductSummary>() }
+        assertEquals("photo", images.image("5702017815503", "21276", "Кріпер", "BOC335391"))
+        assertEquals(0, searched)
+        assertNull(images.image("1", "nope", "", "BOC1", remote = false))
+        assertEquals(0, searched)
+    }
+}

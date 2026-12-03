@@ -221,7 +221,8 @@ class CartRepository(
             val av = if (stock.available) runCatching { stock.byBarcode(shopId, bc) }.getOrNull() else null
             var siteFailed = false
             val site = try {
-                (repo.lookup(bc) as? LookupResult.Single)?.let { repo.details(it.urlKey) }
+                // Артикул із 1С — раніше за UPCitemdb (у того ліміт запитів на всіх).
+                (repo.lookup(bc, articles = listOfNotNull(av?.item?.article)) as? LookupResult.Single)?.let { repo.details(it.urlKey) }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
