@@ -174,7 +174,7 @@ fun StockScreen(employee: Employee, nav: Navigator) {
         if (q.isEmpty()) return
         keyboard?.hide()
         if (!online || !graph.stock.available) {
-            find = StockFind.Offline(StockRows.filter(snapshot?.let { StockRows.own(it.rows) }.orEmpty(), q))
+            find = StockFind.Offline(StockRows.filter(snapshot?.ownLines.orEmpty(), q))
             return
         }
         find = StockFind.Loading

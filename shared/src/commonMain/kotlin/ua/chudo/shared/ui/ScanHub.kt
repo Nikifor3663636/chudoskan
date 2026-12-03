@@ -344,7 +344,7 @@ private fun CameraPill(text: String, modifier: Modifier) {
     )
 }
 
-/** Режими на всю ширину: чотири однакові кнопки, щоб «Перерахунок» влазив і на вузькому екрані. */
+/** Режими на всю ширину: однакові кнопки «Товар / Кошик / Цінник» — під палець і на вузькому екрані. */
 @Composable
 private fun ScanModes(tab: ScanTab, onPick: (ScanTab) -> Unit, modifier: Modifier) {
     Row(

@@ -66,6 +66,14 @@ class OfflineTest {
         assertEquals(listOf("BOC2"), dup.search("boc2").map { it.code })
     }
 
+    @Test fun offlineStockSearchUsesCachedSortedLines() {
+        val sorted = ua.chudo.shared.data.StockRows.own(rows)
+        assertTrue("список сортуємо один раз на знімок", snapshot.ownLines === snapshot.ownLines)
+        for (q in listOf("lego", "60316", "boc022446", "barbie")) {
+            assertEquals(q, ua.chudo.shared.data.StockRows.filter(sorted, q), ua.chudo.shared.data.StockRows.filter(snapshot.ownLines, q))
+        }
+    }
+
     @Test fun stockPageKeepsOnlyOwnStoreQuantity() {
         val body = """[{"barcode":"1","name":"Лялька","article":"A1","code":"BOC1","q":{"22":4,"9":7}},
             {"barcode":"","name":"без коду"},{"barcode":"2","name":"М'яч","q":{"9":1}}]"""
