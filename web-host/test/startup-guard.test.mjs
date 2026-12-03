@@ -1,0 +1,31 @@
+// node --test web-host/test/startup-guard.test.mjs — пояснення замість білого екрана.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const { iosVersion, needsIosUpdate, fatal, explain } = require("../../shared/src/wasmJsMain/resources/startup-guard.js");
+const ios = (v) => `Mozilla/5.0 (iPhone; CPU iPhone OS ${v} like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1`;
+
+test("версія iOS з userAgent", () => {
+  assert.deepEqual(iosVersion(ios("17_5_1")), [17, 5]);
+  assert.deepEqual(iosVersion(ios("26_1")), [26, 1]);
+  assert.equal(iosVersion("Mozilla/5.0 (Windows NT 10.0) Chrome/130"), null);
+});
+
+test("iOS старіша за 18.2 — просимо оновити", () => {
+  assert.equal(needsIosUpdate(ios("17_5")), true);
+  assert.equal(needsIosUpdate(ios("18_1")), true);
+  assert.equal(needsIosUpdate(ios("18_2")), false);
+  assert.equal(needsIosUpdate(ios("26_0")), false);
+  assert.equal(needsIosUpdate("Mozilla/5.0 (Linux; Android 14) Chrome/130"), false);
+  assert.match(explain(ios("17_5"), "x").join("\n"), /iOS 17\.5.*18\.2/);
+  assert.match(explain(ios("26_0"), "x").join("\n"), /Очистити й перезапустити/);
+});
+
+test("після старту — лише смертельні помилки", () => {
+  assert.equal(fatal(new WebAssembly.RuntimeError("unreachable")), true);
+  assert.equal(fatal(new RangeError("Out of memory")), true);
+  assert.equal(fatal(new Error("Failed to fetch")), false);
+  assert.equal(fatal(null, "TypeError: Load failed"), false);
+});
