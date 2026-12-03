@@ -55,3 +55,28 @@ test("решта файлів застосунку — одразу з кешу,
     assert.equal(strategy(`${origin}/app/${f}`, "cors"), "swr", f);
   }
 });
+
+test("переповнене сховище не ламає відповідь: файл віддаємо, навіть коли кеш не записується", async () => {
+  const sw = require("../../shared/src/wasmJsMain/resources/sw.js");
+  const fail = () => Promise.reject(new TypeError("Failed writing data to the file system"));
+  const brokenCache = { match: async () => undefined, put: fail, keys: async () => [], delete: async () => true };
+  const ok = () => ({ ok: true, status: 200, clone() { return this; }, body: "x" });
+  const saved = { caches: globalThis.caches, fetch: globalThis.fetch };
+  globalThis.fetch = async () => ok();
+  try {
+    globalThis.caches = { open: async () => brokenCache };
+    const req = { url: `${origin}/app/chudoscan.js`, mode: "no-cors" };
+    const waits = [];
+    assert.equal((await sw.staleWhileRevalidate({ request: req, waitUntil: (p) => waits.push(p) })).status, 200);
+    assert.equal((await sw.immutable(req)).status, 200);
+    assert.equal((await sw.cacheFirst({ url: "https://chudo-ostriv.com.ua/media/catalog/product/x.jpg" })).status, 200);
+    assert.equal((await sw.page({ url: `${origin}/app/`, mode: "navigate" })).status, 200);
+    // Сховище взагалі не відкривається — теж працюємо з мережі.
+    globalThis.caches = { open: fail };
+    assert.equal((await sw.immutable(req)).status, 200);
+    assert.equal((await sw.cacheFirst({ url: "https://chudo-ostriv.com.ua/media/catalog/product/x.jpg" })).status, 200);
+    await new Promise((r) => setTimeout(r, 10));
+  } finally {
+    globalThis.caches = saved.caches; globalThis.fetch = saved.fetch;
+  }
+});

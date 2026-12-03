@@ -37,38 +37,56 @@ function strategy(url, mode) {
   return "swr";
 }
 
+/** Покласти копію в кеш, якщо вийде. Повний кеш або збій запису (Safari: «Failed writing data to the file system»)
+ *  не повинні ламати відповідь: без цього на переповненому iPhone не вантажилися шрифти, іконки й фото. */
+function remember(cache, request, response) {
+  try {
+    return Promise.resolve(cache.put(request, response.clone())).catch(() => {});
+  } catch {
+    return Promise.resolve();
+  }
+}
+
+/** Відкрити кеш; якщо сховище недоступне — працюємо без кешу. */
+function openCache(name) {
+  return caches.open(name).catch(() => null);
+}
+
 function withTimeout(promise, ms) {
   return Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), ms))]);
 }
 
 async function page(request) {
-  const cache = await caches.open(SHELL);
-  const fresh = fetch(request).then((r) => { if (r.ok) cache.put(request, r.clone()); return r; });
+  const cache = await openCache(SHELL);
+  if (!cache) return fetch(request);
+  const fresh = fetch(request).then((r) => { if (r.ok) remember(cache, request, r); return r; });
   try {
     return await withTimeout(fresh, PAGE_TIMEOUT_MS);
   } catch (e) {
     fresh.catch(() => {});
-    const cached = await cache.match(request, { ignoreSearch: true })
-      || (request.mode === "navigate" ? await cache.match("index.html") || await cache.match("./") : undefined);
+    const cached = await cache.match(request, { ignoreSearch: true }).catch(() => undefined)
+      || (request.mode === "navigate" ? await cache.match("index.html").catch(() => undefined) || await cache.match("./").catch(() => undefined) : undefined);
     if (cached) return cached;
     return fresh;
   }
 }
 
 async function immutable(request) {
-  const cache = await caches.open(SHELL);
-  const cached = await cache.match(request);
+  const cache = await openCache(SHELL);
+  if (!cache) return fetch(request);
+  const cached = await cache.match(request).catch(() => undefined);
   if (cached) return cached;
   const response = await fetch(request);
-  if (response.ok) cache.put(request, response.clone());
+  if (response.ok) remember(cache, request, response);
   return response;
 }
 
 async function staleWhileRevalidate(event) {
   const request = event.request;
-  const cache = await caches.open(SHELL);
-  const cached = await cache.match(request);
-  const fresh = fetch(request).then((r) => { if (r.ok) return cache.put(request, r.clone()).then(() => r); return r; });
+  const cache = await openCache(SHELL);
+  if (!cache) return fetch(request);
+  const cached = await cache.match(request).catch(() => undefined);
+  const fresh = fetch(request).then((r) => { if (r.ok) remember(cache, request, r); return r; });
   if (cached) {
     event.waitUntil(fresh.catch(() => {}));
     return cached;
@@ -77,14 +95,17 @@ async function staleWhileRevalidate(event) {
 }
 
 async function cacheFirst(request) {
-  const cache = await caches.open(IMAGES);
-  const cached = await cache.match(request);
+  const cache = await openCache(IMAGES);
+  if (!cache) return fetch(request);
+  const cached = await cache.match(request).catch(() => undefined);
   if (cached) return cached;
   const response = await fetch(request);
   if (response.ok) {
-    await cache.put(request, response.clone());
-    const keys = await cache.keys();
-    for (const old of keys.slice(0, Math.max(0, keys.length - IMAGE_LIMIT))) await cache.delete(old);
+    // Прибирання старих фото — у фоні, після відповіді: не тримає показ фото.
+    remember(cache, request, response).then(async () => {
+      const keys = await cache.keys();
+      for (const old of keys.slice(0, Math.max(0, keys.length - IMAGE_LIMIT))) await cache.delete(old);
+    }).catch(() => {});
   }
   return response;
 }
@@ -124,4 +145,4 @@ if (typeof self !== "undefined" && typeof self.addEventListener === "function" &
   });
 }
 
-if (typeof module !== "undefined") module.exports = { route, strategy, SHELL_FILES, SHELL };
+if (typeof module !== "undefined") module.exports = { route, strategy, SHELL_FILES, SHELL, remember, page, immutable, staleWhileRevalidate, cacheFirst };
