@@ -16,7 +16,7 @@ import ua.chudo.shared.KeyValueStore
 
 /** Останній скан для смужки «Останні» на сканері. */
 @Serializable
-data class RecentScan(val barcode: String, val name: String = "")
+data class RecentScan(val barcode: String, val name: String = "", val article: String = "", val image: String? = null)
 
 object RecentScans {
     const val MAX = 10
@@ -24,7 +24,11 @@ object RecentScans {
     /** Новий — на початок; той самий код — переїжджає на початок (назва — свіжіша, якщо є). */
     fun push(list: List<RecentScan>, item: RecentScan): List<RecentScan> {
         val old = list.firstOrNull { it.barcode == item.barcode }
-        val merged = item.copy(name = item.name.ifBlank { old?.name.orEmpty() })
+        val merged = item.copy(
+            name = item.name.ifBlank { old?.name.orEmpty() },
+            article = item.article.ifBlank { old?.article.orEmpty() },
+            image = item.image ?: old?.image,
+        )
         return (listOf(merged) + list.filter { it.barcode != item.barcode }).take(MAX)
     }
 }
@@ -34,8 +38,8 @@ class RecentScansRepository(private val kv: KeyValueStore) {
     private val _items = MutableStateFlow(read())
     val items: StateFlow<List<RecentScan>> = _items.asStateFlow()
 
-    fun push(barcode: String, name: String = "") {
-        _items.update { RecentScans.push(it, RecentScan(barcode, name)) }
+    fun push(barcode: String, name: String = "", article: String = "", image: String? = null) {
+        _items.update { RecentScans.push(it, RecentScan(barcode, name, article, image)) }
         kv.put(KEY, json.encodeToString(ListSerializer(RecentScan.serializer()), _items.value))
     }
 

@@ -16,6 +16,12 @@ class RecentScansTest {
         assertEquals(10, list.size)
     }
 
+    @Test fun rescanKeepsKnownArticleAndPhoto() {
+        var list = RecentScans.push(emptyList(), RecentScan("5", "Лего", "5785", "https://x/1.jpg"))
+        list = RecentScans.push(list, RecentScan("5"))
+        assertEquals(RecentScan("5", "Лего", "5785", "https://x/1.jpg"), list.single())
+    }
+
     @Test fun zoomButton() {
         assertEquals(2f, nextZoom(1f, 8f))
         assertEquals(3f, nextZoom(2f, 8f))

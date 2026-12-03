@@ -39,18 +39,24 @@ class NameMatchTest {
     }
 }
 
-class ScanCollapsedLineTest {
-    @Test fun oneLineWithBothPricesAndStock() {
-        val p: (Double) -> String = { ua.chudo.scanner.ui.stock.highlightPrice(it) }
-        ua.chudo.scanner.data.StockCounts.visible = true
-        assertEquals("${p(1999.0)} · у магазині ${p(1899.0)} · 2 шт", ua.chudo.scanner.ui.scan.scanCollapsedLine(1999.0, 1899.0, 2.0))
-        assertEquals("${p(1999.0)} · 2 шт", ua.chudo.scanner.ui.scan.scanCollapsedLine(1999.0, 1999.0, 2.0))
-        assertNull(ua.chudo.scanner.ui.scan.scanCollapsedLine(null, null, null))
-        ua.chudo.scanner.data.StockCounts.visible = false
-        try {
-            assertEquals("${p(1999.0)} · є", ua.chudo.scanner.ui.scan.scanCollapsedLine(1999.0, null, 2.0))
-        } finally {
-            ua.chudo.scanner.data.StockCounts.visible = true
-        }
+class ScanSheetHideTest {
+    @Test fun pullDownPastThresholdOrFlingHides() {
+        assertEquals(true, ua.chudo.scanner.ui.scan.sheetShouldHide(300f, 0f, 250f))
+        assertEquals(false, ua.chudo.scanner.ui.scan.sheetShouldHide(100f, 0f, 250f))
+        assertEquals(true, ua.chudo.scanner.ui.scan.sheetShouldHide(40f, 2000f, 250f))
+        assertEquals(false, ua.chudo.scanner.ui.scan.sheetShouldHide(0f, 2000f, 250f))
+    }
+
+    @Test fun hiddenCodeIsHeldShortly() {
+        val hold = ua.chudo.scanner.ui.scan.HiddenCodeHold(3000)
+        hold.hide("482", now = 1000)
+        assertEquals(true, hold.blocks("482", 2000))
+        assertEquals(false, hold.blocks("483", 2000))
+        assertEquals(false, hold.blocks("482", 4000))
+    }
+
+    @Test fun recentShowsArticleOrBarcode() {
+        assertEquals("арт. 5785", ua.chudo.scanner.ui.scan.recentSubtitle(RecentScan("482", "Лего", "5785")))
+        assertEquals("482", ua.chudo.scanner.ui.scan.recentSubtitle(RecentScan("482", "Лего")))
     }
 }

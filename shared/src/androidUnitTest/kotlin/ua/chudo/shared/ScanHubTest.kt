@@ -65,22 +65,24 @@ class CameraPlacementTest {
     }
 }
 
-class ScanCollapsedLineTest {
-    @Test fun oneLineWithBothPricesAndStock() {
-        ua.chudo.shared.data.StockCounts.visible = true
-        val p: (Double) -> String = { ua.chudo.shared.ui.productPrice(it) }
-        assertEquals("${p(1999.0)} · у магазині ${p(1899.0)} · 2 шт", ua.chudo.shared.ui.scanCollapsedLine(1999.0, 1899.0, 2.0))
-        assertEquals("однакова ціна — один раз", "${p(1999.0)} · 2 шт", ua.chudo.shared.ui.scanCollapsedLine(1999.0, 1999.0, 2.0))
-        assertEquals("у магазині 189 грн", ua.chudo.shared.ui.scanCollapsedLine(null, 189.0, null))
-        org.junit.Assert.assertNull(ua.chudo.shared.ui.scanCollapsedLine(null, null, null))
+class ScanSheetHideTest {
+    @Test fun pullDownPastThresholdOrFlingHides() {
+        assertEquals(true, ua.chudo.shared.ui.sheetShouldHide(300f, 0f, 250f))
+        assertEquals(false, ua.chudo.shared.ui.sheetShouldHide(100f, 0f, 250f))
+        assertEquals("швидкий змах вниз", true, ua.chudo.shared.ui.sheetShouldHide(40f, 2000f, 250f))
+        assertEquals("без руху вниз — лишається", false, ua.chudo.shared.ui.sheetShouldHide(0f, 2000f, 250f))
     }
 
-    @Test fun hiddenCountsShowOnlyYesNo() {
-        ua.chudo.shared.data.StockCounts.visible = false
-        try {
-            assertEquals("${ua.chudo.shared.ui.productPrice(1999.0)} · є", ua.chudo.shared.ui.scanCollapsedLine(1999.0, null, 2.0))
-        } finally {
-            ua.chudo.shared.data.StockCounts.visible = true
-        }
+    @Test fun hiddenCodeIsHeldShortly() {
+        val hold = ua.chudo.shared.ui.HiddenCodeHold(3000)
+        hold.hide("482", now = 1000)
+        assertEquals(true, hold.blocks("482", 2000))
+        assertEquals("інший код — одразу", false, hold.blocks("483", 2000))
+        assertEquals("минуло 3 с", false, hold.blocks("482", 4000))
+    }
+
+    @Test fun recentShowsArticleOrBarcode() {
+        assertEquals("арт. 5785", ua.chudo.shared.ui.recentSubtitle(ua.chudo.shared.data.RecentScan("482", "Лего", "5785")))
+        assertEquals("482", ua.chudo.shared.ui.recentSubtitle(ua.chudo.shared.data.RecentScan("482", "Лего")))
     }
 }
