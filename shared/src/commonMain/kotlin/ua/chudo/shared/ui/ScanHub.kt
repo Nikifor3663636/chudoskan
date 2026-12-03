@@ -131,6 +131,14 @@ fun tagScanStatus(name: String?, barcode: String, already: Boolean): String = wh
     else -> "До цінників: $name"
 }
 
+/**
+ * Ціна магазину на сканері в режимах «Кошик» і «Цінник»: «У магазині 189 грн»;
+ * якщо сайт продає інакше — з позначкою. `null` — ціни магазину ще (або взагалі) немає.
+ */
+fun scanStorePrice(store: Double?, site: Double?): String? = store?.let {
+    "У магазині ${productPrice(it)}" + if (site != null && kotlin.math.abs(site - it) >= 0.01) " · інша, ніж на сайті" else ""
+}
+
 private val CameraInk = Color(0xFF14161A)
 
 /**
@@ -158,6 +166,7 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
     var zoom by remember { mutableStateOf(1f) }
     var torch by remember { mutableStateOf(false) }
     var tagStatus by remember { mutableStateOf<String?>(null) }
+    var lastTag by remember { mutableStateOf<TagCandidate?>(null) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val gate = remember { ScanGate() }
     val clock = remember { TimeSource.Monotonic.markNow() }
@@ -183,7 +192,11 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
             ScanTab.PRICE -> if (gate.accept(value, clock.elapsedNow().inWholeMilliseconds)) {
                 scanSignal(options.sound, options.vibrate)
                 graph.trail.add("scan", "code" to value, "mode" to "Цінник")
-                if (graph.tags.contains(value)) { tagStatus = tagScanStatus(value, value, already = true); return }
+                if (graph.tags.contains(value)) {
+                    lastTag = graph.tags.items.value.firstOrNull { it.barcode == value }
+                    tagStatus = tagScanStatus(value, value, already = true)
+                    return
+                }
                 tagStatus = "Шукаю $value…"
                 scope.launch {
                     // Дані 1С: збережені на телефоні залишки, далі мережа.
@@ -192,6 +205,7 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
                         ?: employee.let { e -> optional { graph.stock.byBarcode(e.shopId, value) } }
                             ?.let { TagCandidate(it.barcode, it.item.name, it.item.code, it.item.article) }
                     c?.let(graph.tags::add)
+                    lastTag = c
                     tagStatus = tagScanStatus(c?.name?.ifBlank { value }, value, already = false)
                 }
             }
@@ -273,6 +287,9 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
                             modifier = Modifier.padding(bottom = 12.dp),
                         )
                     }
+                    // Цінник: останній відсканований товар із ціною магазину — видно, що піде на цінник.
+                    val tag = lastTag
+                    if (tab == ScanTab.PRICE && tag != null) LastTagCard(tag, Modifier.padding(bottom = 12.dp))
                     if (tab == ScanTab.PRODUCT && recent.isNotEmpty() && error == null) {
                         RecentStrip(recent, onPick = { accept(it) }, modifier = Modifier.padding(bottom = 12.dp))
                     }
@@ -359,11 +376,32 @@ private fun LastCartCard(line: ua.chudo.shared.data.CartLine, onQty: (Int) -> Un
                 Text(if (line.loading) "Шукаю товар…" else line.name.ifBlank { line.barcode }, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 val price = line.priceKop?.let { Cart.money(it * line.qty) }
                 Text(listOfNotNull(price, line.barcode).joinToString(" · "), fontSize = 14.sp, color = Color(0xFF6B7280), maxLines = 1)
+                ScanStorePriceText(line.code1C, line.priceKop?.let { it / 100.0 })
                 Text("Скасувати", Modifier.padding(top = 4.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onUndo).padding(vertical = 4.dp),
                     color = Color(0xFFD93025), fontSize = 15.sp, fontWeight = FontWeight.Medium)
             }
             Stepper(line.qty, onChange = onQty)
         }
+    }
+}
+
+/** Останній скан у режимі «Цінник»: назва, штрихкод і ціна магазину. */
+@Composable
+private fun LastTagCard(tag: TagCandidate, modifier: Modifier) {
+    Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = Color.White, contentColor = Color(0xFF111111)) {
+        Column(Modifier.padding(12.dp)) {
+            Text(tag.name.ifBlank { tag.barcode }, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(listOfNotNull(tag.article.ifBlank { null }?.let { "арт. $it" }, tag.barcode).joinToString(" · "), fontSize = 14.sp, color = Color(0xFF6B7280), maxLines = 1)
+            ScanStorePriceText(tag.code, null)
+        }
+    }
+}
+
+/** «У магазині 189 грн» за кодом 1С — у картках «Кошика» й «Цінника» на сканері. */
+@Composable
+private fun ScanStorePriceText(code1C: String?, site: Double?) {
+    scanStorePrice(rememberStorePrice(code1C), site)?.let {
+        Text(it, Modifier.padding(top = 2.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
