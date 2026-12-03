@@ -503,29 +503,62 @@ private fun CameraAction(title: String, modifier: Modifier, light: Boolean = fal
     }
 }
 
-/** Картка товару на сканері: назва, залишок свого магазину, ціна; «Кошик», «Картка», «Сканувати далі». */
+/**
+ * Картка товару на сканері: фото, назва, ціна сайту й магазину, залишок свого магазину; «Кошик», «Картка», «Сканувати далі».
+ * Дотик до товару — повна картка; ручка зверху — згорнути в один рядок (видно камеру) і розгорнути назад.
+ */
 @Composable
 private fun ScanSheet(
     code: String, s: ScanSummary?, employee: Employee, nav: Navigator, modifier: Modifier = Modifier,
     onNext: () -> Unit, onCart: () -> Unit,
 ) {
+    var collapsed by remember(code) { mutableStateOf(false) }
     Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)) {
-        Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 24.dp)) {
+        Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = if (collapsed) 12.dp else 24.dp)) {
+            // Ручка: згорнути / розгорнути.
+            Box(
+                Modifier.fillMaxWidth().height(44.dp).clickable(onClickLabel = if (collapsed) "Розгорнути" else "Згорнути") { collapsed = !collapsed },
+                contentAlignment = Alignment.Center,
+            ) { Box(Modifier.size(width = 44.dp, height = 5.dp).background(Color(0xFFC4C7CC), RoundedCornerShape(50))) }
             if (s == null) {
                 Text("Шукаємо товар…", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
                 LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp))
                 return@Column
             }
-            Text(s.title, fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold, maxLines = 3, overflow = TextOverflow.Ellipsis)
-            Text(listOfNotNull(s.article?.let { "арт. $it" }, code).joinToString(" · "), fontSize = 15.sp, maxLines = 1)
+            val key = s.urlKey
+            val storePrice = rememberStorePrice(s.net?.item?.code)
+            // Товар: фото, назва, коди; дотик — повна картка (сайту, а без сайту — довідка 1С).
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                    .clickable(onClickLabel = "Відкрити картку") { nav.go(if (key != null) Screen.Product(key, null, code) else Screen.ScanResult(code)) },
+                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val shape = RoundedCornerShape(12.dp)
+                Box(Modifier.size(if (collapsed) 48.dp else 72.dp).clip(shape).background(Color.White).border(1.dp, Color(0xFFE3E5E8), shape), contentAlignment = Alignment.Center) {
+                    if (s.image != null) coil3.compose.AsyncImage(s.image, null, Modifier.fillMaxSize().padding(4.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+                    else Text("Без фото", fontSize = 11.sp, color = Color(0xFF9AA0A6), textAlign = TextAlign.Center)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(s.title, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = if (collapsed) 1 else 3, overflow = TextOverflow.Ellipsis)
+                    if (collapsed) {
+                        scanCollapsedLine(s.price?.finalPrice, storePrice, s.net?.own)?.let { Text(it, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1) }
+                    } else {
+                        Text(listOfNotNull(s.article?.let { "арт. $it" }, code).joinToString(" · "), fontSize = 14.sp, color = Color(0xFF6B7280), maxLines = 1)
+                    }
+                }
+                Text("›", fontSize = 28.sp, color = Color(0xFF9AA0A6))
+            }
+            if (collapsed) return@Column
             // Ціни разом: сайту й актуальний цінник магазину (1С, сьогоднішній файл цін) — одразу після скану.
             if (s.price != null) Box(Modifier.padding(top = 12.dp)) { PriceLine(s.price, big = true) }
-            StorePriceFor(s.net?.item?.code, s.price?.finalPrice)
+            storePrice?.let { StorePrice(it, s.price?.finalPrice) }
+            if (s.price == null && storePrice == null) Text("Ціни немає ні на сайті, ні у файлі цін магазину", Modifier.padding(top = 10.dp), fontSize = 14.sp, color = Color(0xFF6B7280))
             s.net?.own?.let { OwnStockCard(it, Modifier.padding(top = 14.dp)) }
             Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                val key = s.urlKey
                 if (key == null) {
-                    SheetButton("Шукати", Modifier.weight(1f), primary = true) { nav.go(Screen.Results(s.article ?: code)) }
+                    SheetButton("Шукати", Modifier.weight(1f), primary = true) {
+                        nav.go(Screen.Results(s.article ?: ua.chudo.shared.data.NameMatch.query(s.title) ?: code))
+                    }
                 } else {
                     SheetButton("Кошик", Modifier.weight(1f), onClick = onCart)
                     SheetButton("Картка", Modifier.weight(1f), primary = true) { nav.go(Screen.Product(key, null, code)) }
@@ -556,3 +589,10 @@ private fun SheetButton(label: String, modifier: Modifier, primary: Boolean = fa
  * і на весь екран воно закриває всі кнопки сканера. На телефоні (iOS) камера — під інтерфейсом, на весь екран.
  */
 internal fun cameraInWindow(platform: String): Boolean = platform.startsWith("Web")
+
+/** Згорнута картка на сканері — одним рядком: «1 999 грн · у магазині 1 899 грн · 2 шт» (кількість — за правилом видимості). */
+internal fun scanCollapsedLine(site: Double?, store: Double?, own: Double?): String? = listOfNotNull(
+    site?.let(::productPrice),
+    store?.takeIf { site == null || kotlin.math.abs(it - site) >= 0.01 }?.let { "у магазині ${productPrice(it)}" },
+    own?.let { ua.chudo.shared.data.stockLabel(it, ua.chudo.shared.data.StockCounts.visible, ::qtyText) },
+).joinToString(" · ").ifEmpty { null }

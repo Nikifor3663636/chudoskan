@@ -264,7 +264,7 @@ internal suspend fun loadScanSummary(graph: AppGraph, employee: Employee, code: 
     }
     val net = if (graph.stock.available) reach { graph.stock.byBarcode(employee.shopId, code) } else null
     // Артикул із 1С — сайт шукаємо за ним, а не через UPCitemdb (у нього ліміт запитів на всіх).
-    val lookup = reach { graph.repo.lookup(code, articles = listOfNotNull(net?.item?.article)) } as? LookupResult.Single
+    val lookup = reach { graph.repo.lookup(code, articles = listOfNotNull(net?.item?.article), names = listOfNotNull(net?.item?.name)) } as? LookupResult.Single
     if (net == null && lookup == null && unreachable) return null
     val product = lookup?.let { optional { graph.repo.details(it.urlKey) } }
     return ScanSummary(

@@ -38,6 +38,8 @@ sealed interface Via {
     data object Direct : Via
     data object Remembered : Via
     data object StockArticle : Via
+    /** У 1С немає артикула — однозначний товар сайту за назвою з 1С (розмір і колір збігаються). */
+    data object StockName : Via
     data class UpcArticle(val article: String) : Via
     data class UpcTitle(val title: String) : Via
 }
@@ -169,6 +171,14 @@ class ChudoRepository(
             onStep("Шукаємо «$code» на сайті…")
             val exact = search(code).filter { it.exactMatch }.singleOrNull()
             if (exact != null) return LookupResult.Single(code, barcode, exact.urlKey, Via.Direct)
+            // Артикула в 1С немає (або за ним не знайшли) — за назвою з 1С, лише однозначний збіг.
+            NameMatch.query(stock.item.name)?.let { q ->
+                onStep("Шукаємо за назвою з 1С…")
+                val list = search(q)
+                NameMatch.pick(stock.item.name, list.map { it.name to it.article })?.let { i ->
+                    return LookupResult.Single(code, barcode, list[i].urlKey, Via.StockName)
+                }
+            }
             return LookupResult.NotFound(code, barcode, emptyList())
         }
 

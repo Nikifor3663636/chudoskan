@@ -222,7 +222,7 @@ class CartRepository(
             var siteFailed = false
             val site = try {
                 // Артикул із 1С — раніше за UPCitemdb (у того ліміт запитів на всіх).
-                (repo.lookup(bc, articles = listOfNotNull(av?.item?.article)) as? LookupResult.Single)?.let { repo.details(it.urlKey) }
+                (repo.lookup(bc, articles = listOfNotNull(av?.item?.article), names = listOfNotNull(av?.item?.name)) as? LookupResult.Single)?.let { repo.details(it.urlKey) }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
