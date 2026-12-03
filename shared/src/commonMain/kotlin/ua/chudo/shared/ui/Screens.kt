@@ -240,22 +240,24 @@ internal fun HistoryRow(h: HistoryItem, onClick: () -> Unit) {
 fun ScanScreen(nav: Navigator, onCode: ((String) -> Unit)? = null) {
     var error by remember { mutableStateOf<String?>(null) }
     var done by remember { mutableStateOf(false) }
+    val accept: (String) -> Unit = { code ->
+        if (!done) {
+            done = true
+            if (onCode != null) onCode(code) else nav.replace(Screen.ScanResult(code))
+        }
+    }
+    // Браузер: відео камери — окремий шар поверх застосунку. На весь екран воно закривало «Закрити» й «Ввести вручну»,
+    // тож у вебі камера — лише у вікні між кнопкою зверху й підказкою знизу (як на головному сканері).
+    val web = cameraInWindow(ua.chudo.shared.platformName)
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        BarcodeScannerView(
-            Modifier.fillMaxSize(),
-            onCode = { code ->
-                if (!done) {
-                    done = true
-                    if (onCode != null) onCode(code) else nav.replace(Screen.ScanResult(code))
-                }
-            },
-            onUnavailable = { error = it },
-        )
+        if (!web) BarcodeScannerView(Modifier.fillMaxSize(), onCode = accept, onUnavailable = { error = it })
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp)) {
             IconButton(onClick = { nav.back() }, modifier = Modifier.background(Color.Black.copy(alpha = 0.45f), CircleShape)) {
                 Icon(Icons.Rounded.Close, "Закрити", tint = Color.White)
             }
-            Spacer(Modifier.weight(1f))
+            if (web) Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 16.dp)) {
+                BarcodeScannerView(Modifier.fillMaxSize(), onCode = accept, onUnavailable = { error = it })
+            } else Spacer(Modifier.weight(1f))
             Text(error ?: "Наведи рамку на штрихкод", color = Color.White, style = MaterialTheme.typography.titleMedium, modifier = Modifier.align(Alignment.CenterHorizontally))
             Spacer(Modifier.height(12.dp))
             AppButton(onClick = { nav.back() }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("Ввести вручну") }
