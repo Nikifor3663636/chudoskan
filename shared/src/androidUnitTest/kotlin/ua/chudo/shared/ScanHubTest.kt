@@ -64,3 +64,23 @@ class CameraPlacementTest {
         org.junit.Assert.assertFalse(ua.chudo.shared.ui.cameraInWindow("Android"))
     }
 }
+
+class ScanCollapsedLineTest {
+    @Test fun oneLineWithBothPricesAndStock() {
+        ua.chudo.shared.data.StockCounts.visible = true
+        val p: (Double) -> String = { ua.chudo.shared.ui.productPrice(it) }
+        assertEquals("${p(1999.0)} · у магазині ${p(1899.0)} · 2 шт", ua.chudo.shared.ui.scanCollapsedLine(1999.0, 1899.0, 2.0))
+        assertEquals("однакова ціна — один раз", "${p(1999.0)} · 2 шт", ua.chudo.shared.ui.scanCollapsedLine(1999.0, 1999.0, 2.0))
+        assertEquals("у магазині 189 грн", ua.chudo.shared.ui.scanCollapsedLine(null, 189.0, null))
+        org.junit.Assert.assertNull(ua.chudo.shared.ui.scanCollapsedLine(null, null, null))
+    }
+
+    @Test fun hiddenCountsShowOnlyYesNo() {
+        ua.chudo.shared.data.StockCounts.visible = false
+        try {
+            assertEquals("${ua.chudo.shared.ui.productPrice(1999.0)} · є", ua.chudo.shared.ui.scanCollapsedLine(1999.0, null, 2.0))
+        } finally {
+            ua.chudo.shared.data.StockCounts.visible = true
+        }
+    }
+}

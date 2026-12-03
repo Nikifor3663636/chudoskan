@@ -147,6 +147,8 @@ sealed interface Via {
     data class UpcTitle(val title: String) : Via
     /** Штрихкод є в залишках 1С — шукали на сайті за артикулом звідти (надійніше й без ліміту UPCitemdb). */
     data class StockArticle(val article: String) : Via
+    /** У 1С немає артикула — знайшли однозначний товар сайту за назвою з 1С (розмір і колір збігаються). */
+    data class StockName(val name: String) : Via
 }
 
 sealed interface LookupResult {
@@ -286,7 +288,7 @@ class ChudoRepository(private val client: SiteClient, private val prefs: Prefs, 
      * 4. UPCitemdb → вероятные артикулы; 5. название из UPCitemdb.
      * UPCitemdb (пробный тариф, ~100 запросов в сутки на всех через один proxy) — только если 1С не помогла.
      */
-    suspend fun lookup(raw: String, onStep: (String) -> Unit = {}, articles: List<String> = emptyList()): LookupResult {
+    suspend fun lookup(raw: String, onStep: (String) -> Unit = {}, articles: List<String> = emptyList(), names: List<String> = emptyList()): LookupResult {
         val q = Core.classifyQuery(raw)
         val code = q.normalized
         val barcode = code.takeIf { Core.isBarcode(q.kind) }
@@ -300,6 +302,13 @@ class ChudoRepository(private val client: SiteClient, private val prefs: Prefs, 
         for (article in articles.map { it.trim() }.filter { it.isNotEmpty() && !it.equals(code, ignoreCase = true) }.distinct()) {
             onStep("Шукаємо за артикулом $article з 1С…")
             pick(code, barcode, search(article), Via.StockArticle(article))?.let { return it }
+        }
+        // Артикула в 1С немає (або за ним не знайшли) — за назвою з 1С, лише однозначний збіг.
+        for (name in names.map { it.trim() }.filter { it.isNotEmpty() }.distinct()) {
+            val q = NameMatch.query(name) ?: continue
+            onStep("Шукаємо за назвою з 1С…")
+            val list = search(q)
+            NameMatch.pick(name, list.map { it.name to it.article })?.let { return LookupResult.Single(code, barcode, list[it].urlKey, Via.StockName(name)) }
         }
 
         onStep("Сайт не знає штрихкодів — шукаємо у відкритій базі…")

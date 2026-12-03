@@ -793,7 +793,7 @@ private fun ShopQtyPill(qty: Double) {
 }
 
 private fun viaNote(via: Via): String? = when (via) {
-    Via.Direct, Via.Remembered, Via.StockArticle -> null
+    Via.Direct, Via.Remembered, Via.StockArticle, Via.StockName -> null
     is Via.UpcArticle -> "Штрихкод знайшли у відкритій базі, артикул ${via.article}. Обери свій товар — ми його запам'ятаємо."
     is Via.UpcTitle -> "Шукали за назвою з відкритої бази: «${via.title}». Перевір, що це саме твій товар."
 }
