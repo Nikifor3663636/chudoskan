@@ -1,6 +1,8 @@
 package ua.chudo.scanner.ui.scan
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -100,9 +102,19 @@ internal fun RecentStrip(items: List<RecentScan>, onPick: (String) -> Unit) {
                     color = Color(0xFF14161A).copy(alpha = 0.8f), contentColor = Color.White,
                     border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
                 ) {
-                    Column(Modifier.width(150.dp).padding(horizontal = 12.dp, vertical = 8.dp)) {
-                        Text(r.name.ifBlank { r.barcode }, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        if (r.name.isNotBlank()) Text(r.barcode, fontSize = 12.sp, color = Color.White.copy(alpha = 0.6f), maxLines = 1)
+                    // Як картка товару: фото, назва, артикул (чи штрихкод).
+                    Row(Modifier.width(232.dp).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier.size(56.dp).clip(RoundedCornerShape(12.dp)).background(Color.White),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (r.image != null) ua.chudo.scanner.ui.common.ProductImage(r.image, Modifier.fillMaxSize().padding(4.dp))
+                            else Icon(painterResource(R.drawable.ic_redesign_package), null, Modifier.size(24.dp), tint = Color(0xFF9AA0A6))
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(r.name.ifBlank { r.barcode }, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(recentSubtitle(r), fontSize = 12.sp, color = Color.White.copy(alpha = 0.6f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
             }
@@ -139,4 +151,22 @@ private fun OptionSwitch(title: String, note: String, value: Boolean, onChange: 
         }
         Switch(checked = value, onCheckedChange = null)
     }
+}
+
+/** Другий рядок у «Останні»: «арт. X», а без артикула — штрихкод. */
+internal fun recentSubtitle(r: RecentScan): String = r.article.takeIf { it.isNotBlank() }?.let { "арт. $it" } ?: r.barcode
+
+/** Наскільки потягнути картку сканера вниз, щоб вона зникла. */
+internal val SHEET_HIDE_DRAG = 96.dp
+
+/** Відпустили картку: зникає, якщо стягнули нижче порогу або швидко змахнули вниз (px/с). */
+internal fun sheetShouldHide(dragPx: Float, velocity: Float, thresholdPx: Float): Boolean =
+    dragPx >= thresholdPx || (dragPx > 0f && velocity > 1200f)
+
+/** Картку сховали, а товар ще в кадрі — той самий код не відкриває її знову [holdMs] мс; інший код — одразу. */
+internal class HiddenCodeHold(private val holdMs: Long = 3000) {
+    private var code: String? = null
+    private var at = 0L
+    fun hide(code: String, now: Long) { this.code = code; at = now }
+    fun blocks(value: String, now: Long): Boolean = value == code && now - at < holdMs
 }

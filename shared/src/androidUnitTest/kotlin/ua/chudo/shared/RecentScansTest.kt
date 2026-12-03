@@ -26,4 +26,10 @@ class RecentScansTest {
         assertEquals(1f, ScannerCamera.nextZoom(2f, 2f))
         assertEquals(1f, ScannerCamera.nextZoom(1f, 1f))
     }
+
+    @Test fun rescanKeepsKnownArticleAndPhoto() {
+        var list = RecentScans.push(emptyList(), RecentScan("5", "Лего", "5785", "https://x/1.jpg"))
+        list = RecentScans.push(list, RecentScan("5"))
+        assertEquals(RecentScan("5", "Лего", "5785", "https://x/1.jpg"), list.single())
+    }
 }

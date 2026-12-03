@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -169,15 +171,16 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
     var lastTag by remember { mutableStateOf<TagCandidate?>(null) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val gate = remember { ScanGate() }
+    val hold = remember { HiddenCodeHold() }
     val clock = remember { TimeSource.Monotonic.markNow() }
     val currentTab by rememberUpdatedState(tab)
     val currentCode by rememberUpdatedState(code)
 
-    fun accept(raw: String) {
+    fun accept(raw: String, fromCamera: Boolean = true) {
         val value = raw.trim().ifEmpty { return }
         when (currentTab) {
             // «Сканувати підряд» (як на Android): наступний код одразу оновлює картку; вимкнено — чекаємо «Сканувати далі».
-            ScanTab.PRODUCT -> if (currentCode == null || (options.continuous && value != currentCode)) {
+            ScanTab.PRODUCT -> if (!fromCamera || !hold.blocks(value, clock.elapsedNow().inWholeMilliseconds)) if (currentCode == null || (options.continuous && value != currentCode)) {
                 scanSignal(options.sound, options.vibrate)
                 code = value
                 graph.recentScans.push(value)
@@ -217,7 +220,7 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
         summary = null
         summary = loadScanSummary(graph, employee, c) ?: run { nav.replace(Screen.Results(c)); return@LaunchedEffect }
         // «Останні»: назва товару для смужки під камерою.
-        summary?.title?.let { graph.recentScans.push(c, it) }
+        summary?.let { graph.recentScans.push(c, it.title, it.article.orEmpty(), it.image) }
     }
     // «Додано: назва» — щойно кошик дізнався назву товару.
     LaunchedEffect(lines) {
@@ -266,6 +269,9 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
                 ScanSheet(c, summary, employee, nav, Modifier.heightIn(max = sheetMax), onNext = { code = null; summary = null }, onCart = {
                     graph.cart.add(c)
                     nav.replace(Screen.Cart)
+                }, onHide = {
+                    hold.hide(c, clock.elapsedNow().inWholeMilliseconds)
+                    code = null; summary = null
                 })
             } else {
                 Column(
@@ -291,7 +297,7 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
                     val tag = lastTag
                     if (tab == ScanTab.PRICE && tag != null) LastTagCard(tag, Modifier.padding(bottom = 12.dp))
                     if (tab == ScanTab.PRODUCT && recent.isNotEmpty() && error == null) {
-                        RecentStrip(recent, onPick = { accept(it) }, modifier = Modifier.padding(bottom = 12.dp))
+                        RecentStrip(recent, onPick = { accept(it, fromCamera = false) }, modifier = Modifier.padding(bottom = 12.dp))
                     }
                     val hint = error ?: when (tab) {
                         ScanTab.CART -> if (cartLine == null) cartStatus ?: "Скануйте товари підряд" else null
@@ -311,7 +317,7 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
             }
         }
     }
-    if (manual) ManualScanInput(onClose = { manual = false }) { manual = false; accept(it) }
+    if (manual) ManualScanInput(onClose = { manual = false }) { manual = false; accept(it, fromCamera = false) }
     if (settings) ScannerOptionsSheet(
         options,
         vibrationAvailable = !ua.chudo.shared.platformName.startsWith("Web"),
@@ -437,9 +443,13 @@ private fun RecentStrip(items: List<ua.chudo.shared.data.RecentScan>, onPick: (S
                     color = CameraInk.copy(alpha = 0.8f), contentColor = Color.White,
                     border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
                 ) {
-                    Column(Modifier.width(150.dp).padding(horizontal = 12.dp, vertical = 8.dp)) {
-                        Text(r.name.ifBlank { r.barcode }, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        if (r.name.isNotBlank()) Text(r.barcode, fontSize = 12.sp, color = Color.White.copy(alpha = 0.6f), maxLines = 1)
+                    // Як картка товару: фото, назва, артикул (чи штрихкод).
+                    Row(Modifier.width(232.dp).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        ScanThumb(r.image, 56.dp)
+                        Column(Modifier.weight(1f)) {
+                            Text(r.name.ifBlank { r.barcode }, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(recentSubtitle(r), fontSize = 12.sp, color = Color.White.copy(alpha = 0.6f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
             }
@@ -505,19 +515,29 @@ private fun CameraAction(title: String, modifier: Modifier, light: Boolean = fal
 
 /**
  * Картка товару на сканері: фото, назва, ціна сайту й магазину, залишок свого магазину; «Кошик», «Картка», «Сканувати далі».
- * Дотик до товару — повна картка; ручка зверху — згорнути в один рядок (видно камеру) і розгорнути назад.
+ * Дотик до товару — повна картка; потягнути вниз (чи дотик до ручки) — картка зникає, видно камеру.
  */
 @Composable
 private fun ScanSheet(
     code: String, s: ScanSummary?, employee: Employee, nav: Navigator, modifier: Modifier = Modifier,
-    onNext: () -> Unit, onCart: () -> Unit,
+    onNext: () -> Unit, onCart: () -> Unit, onHide: () -> Unit,
 ) {
-    var collapsed by remember(code) { mutableStateOf(false) }
-    Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)) {
-        Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = if (collapsed) 12.dp else 24.dp)) {
-            // Ручка: згорнути / розгорнути.
+    // Жест «вниз»: картка їде за пальцем; відпустили нижче порогу чи швидко змахнули — прибираємо, інакше повертаємо.
+    var drag by remember(code) { mutableStateOf(0f) }
+    val threshold = with(androidx.compose.ui.platform.LocalDensity.current) { SHEET_HIDE_DRAG.toPx() }
+    val dragState = androidx.compose.foundation.gestures.rememberDraggableState { d -> drag = (drag + d).coerceAtLeast(0f) }
+    val swipe = Modifier.draggable(
+        dragState, androidx.compose.foundation.gestures.Orientation.Vertical,
+        onDragStopped = { v -> if (sheetShouldHide(drag, v, threshold)) onHide() else drag = 0f },
+    )
+    Surface(
+        modifier.fillMaxWidth().offset { androidx.compose.ui.unit.IntOffset(0, drag.roundToInt()) },
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+    ) {
+        Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
+            // Ручка: потягнути вниз або торкнутися — сховати картку.
             Box(
-                Modifier.fillMaxWidth().height(44.dp).clickable(onClickLabel = if (collapsed) "Розгорнути" else "Згорнути") { collapsed = !collapsed },
+                Modifier.fillMaxWidth().height(44.dp).then(swipe).clickable(onClickLabel = "Сховати картку", onClick = onHide),
                 contentAlignment = Alignment.Center,
             ) { Box(Modifier.size(width = 44.dp, height = 5.dp).background(Color(0xFFC4C7CC), RoundedCornerShape(50))) }
             if (s == null) {
@@ -527,28 +547,19 @@ private fun ScanSheet(
             }
             val key = s.urlKey
             val storePrice = rememberStorePrice(s.net?.item?.code)
-            // Товар: фото, назва, коди; дотик — повна картка (сайту, а без сайту — довідка 1С).
+            // Товар: фото, назва, коди; дотик — повна картка (сайту, а без сайту — довідка 1С). Тягнеться вниз теж.
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).then(swipe)
                     .clickable(onClickLabel = "Відкрити картку") { nav.go(if (key != null) Screen.Product(key, null, code) else Screen.ScanResult(code)) },
                 horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
             ) {
-                val shape = RoundedCornerShape(12.dp)
-                Box(Modifier.size(if (collapsed) 48.dp else 72.dp).clip(shape).background(Color.White).border(1.dp, Color(0xFFE3E5E8), shape), contentAlignment = Alignment.Center) {
-                    if (s.image != null) coil3.compose.AsyncImage(s.image, null, Modifier.fillMaxSize().padding(4.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
-                    else Text("Без фото", fontSize = 11.sp, color = Color(0xFF9AA0A6), textAlign = TextAlign.Center)
-                }
+                ScanThumb(s.image, 72.dp)
                 Column(Modifier.weight(1f)) {
-                    Text(s.title, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = if (collapsed) 1 else 3, overflow = TextOverflow.Ellipsis)
-                    if (collapsed) {
-                        scanCollapsedLine(s.price?.finalPrice, storePrice, s.net?.own)?.let { Text(it, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1) }
-                    } else {
-                        Text(listOfNotNull(s.article?.let { "арт. $it" }, code).joinToString(" · "), fontSize = 14.sp, color = Color(0xFF6B7280), maxLines = 1)
-                    }
+                    Text(s.title, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    Text(listOfNotNull(s.article?.let { "арт. $it" }, code).joinToString(" · "), fontSize = 14.sp, color = Color(0xFF6B7280), maxLines = 1)
                 }
                 Text("›", fontSize = 28.sp, color = Color(0xFF9AA0A6))
             }
-            if (collapsed) return@Column
             // Ціни разом: сайту й актуальний цінник магазину (1С, сьогоднішній файл цін) — одразу після скану.
             if (s.price != null) Box(Modifier.padding(top = 12.dp)) { PriceLine(s.price, big = true) }
             storePrice?.let { StorePrice(it, s.price?.finalPrice) }
@@ -571,6 +582,16 @@ private fun ScanSheet(
     }
 }
 
+/** Фото товару на білому квадраті (видно повністю); немає — «Без фото». */
+@Composable
+private fun ScanThumb(url: String?, size: androidx.compose.ui.unit.Dp) {
+    val shape = RoundedCornerShape(12.dp)
+    Box(Modifier.size(size).clip(shape).background(Color.White).border(1.dp, Color(0xFFE3E5E8), shape), contentAlignment = Alignment.Center) {
+        if (url != null) coil3.compose.AsyncImage(url, null, Modifier.fillMaxSize().padding(4.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+        else Text("Без фото", fontSize = 11.sp, color = Color(0xFF9AA0A6), textAlign = TextAlign.Center)
+    }
+}
+
 @Composable
 private fun SheetButton(label: String, modifier: Modifier, primary: Boolean = false, onClick: () -> Unit) {
     val c = androidx.compose.material3.MaterialTheme.colorScheme
@@ -590,9 +611,23 @@ private fun SheetButton(label: String, modifier: Modifier, primary: Boolean = fa
  */
 internal fun cameraInWindow(platform: String): Boolean = platform.startsWith("Web")
 
-/** Згорнута картка на сканері — одним рядком: «1 999 грн · у магазині 1 899 грн · 2 шт» (кількість — за правилом видимості). */
-internal fun scanCollapsedLine(site: Double?, store: Double?, own: Double?): String? = listOfNotNull(
-    site?.let(::productPrice),
-    store?.takeIf { site == null || kotlin.math.abs(it - site) >= 0.01 }?.let { "у магазині ${productPrice(it)}" },
-    own?.let { ua.chudo.shared.data.stockLabel(it, ua.chudo.shared.data.StockCounts.visible, ::qtyText) },
-).joinToString(" · ").ifEmpty { null }
+/** Наскільки потягнути картку вниз, щоб вона зникла. */
+internal val SHEET_HIDE_DRAG = 96.dp
+
+/** Відпустили картку: зникає, якщо стягнули нижче порогу або швидко змахнули вниз (px/с). */
+internal fun sheetShouldHide(dragPx: Float, velocity: Float, thresholdPx: Float): Boolean =
+    dragPx >= thresholdPx || (dragPx > 0f && velocity > 1200f)
+
+/**
+ * Картку сховали, а товар ще в кадрі — той самий код не відкриває її знову [holdMs] мс.
+ * Інший код, «Останні» чи «Ввести код» — одразу.
+ */
+class HiddenCodeHold(private val holdMs: Long = 3000) {
+    private var code: String? = null
+    private var at = 0L
+    fun hide(code: String, now: Long) { this.code = code; at = now }
+    fun blocks(value: String, now: Long): Boolean = value == code && now - at < holdMs
+}
+
+/** Другий рядок у «Останні»: «арт. X», а без артикула — штрихкод. */
+internal fun recentSubtitle(r: ua.chudo.shared.data.RecentScan): String = r.article.takeIf { it.isNotBlank() }?.let { "арт. $it" } ?: r.barcode
