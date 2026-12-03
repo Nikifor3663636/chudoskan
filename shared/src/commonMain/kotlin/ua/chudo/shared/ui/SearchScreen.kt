@@ -391,6 +391,11 @@ private fun StockResult(stock: NetAvailability, showNetwork: Boolean) {
                 fontSize = 13.sp, color = m.textTertiary,
             )
             Text("Товару немає на сайті мережі — показуємо залишки з 1С.", Modifier.padding(top = 4.dp), fontSize = 13.sp, color = m.textSecondary)
+            val graph = LocalGraph.current
+            val shopPrice by androidx.compose.runtime.produceState<Double?>(null, stock.item.code) {
+                value = stock.item.code.trim().ifEmpty { null }?.let { c -> optional { graph.stock.storePrice(c) } }
+            }
+            shopPrice?.let { StorePrice(it, null) }
         }
         NetworkStockCard(stock, Modifier.padding(horizontal = 16.dp).fillMaxWidth(), showNetwork = showNetwork)
     }

@@ -224,6 +224,16 @@ internal fun ProductPrice(p: ProductDetails, siteLabel: Boolean = false) {
     }
 }
 
+/** Ціна магазину для рядка списку пошуку за кодом 1С: «149 грн»; поки вантажиться або ціни немає — нічого. */
+@Composable
+internal fun StorePriceTag(code1C: String?, modifier: Modifier = Modifier) {
+    val graph = LocalGraph.current
+    val price by androidx.compose.runtime.produceState<Double?>(null, code1C) {
+        value = code1C?.trim()?.ifEmpty { null }?.let { c -> optional { graph.stock.storePrice(c) } }
+    }
+    price?.let { Text(productPrice(it), modifier, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Mine.colors.text) }
+}
+
 /** Ціна магазину (роздрібна 1С) під ціною сайту; інша, ніж на сайті, — з позначкою. Як на Android. */
 @Composable
 internal fun StorePrice(price: Double, site: Double?) {

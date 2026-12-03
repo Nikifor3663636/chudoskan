@@ -263,9 +263,12 @@ fun StockScreen(employee: Employee, nav: Navigator) {
                             Text("Обери товар", Modifier.padding(horizontal = 4.dp), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = m.textSecondary)
                             f.items.forEach { av ->
                                 Surface(Modifier.fillMaxWidth().clickable { open(av.barcode, f.items.map { it.barcode }) }, shape = Mine.cardShape, color = m.card, contentColor = m.text, border = BorderStroke(1.dp, m.line)) {
-                                    Column(Modifier.padding(16.dp)) {
-                                        Text(av.item.name.ifBlank { av.barcode }, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
-                                        Text(netIds(av.item.code, cleanArticle(av.item.article), av.barcode), fontSize = 14.sp, color = m.textSecondary)
+                                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(av.item.name.ifBlank { av.barcode }, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
+                                            Text(netIds(av.item.code, cleanArticle(av.item.article), av.barcode), fontSize = 14.sp, color = m.textSecondary)
+                                        }
+                                        StorePriceTag(av.item.code, Modifier.padding(start = 12.dp))
                                     }
                                 }
                             }
@@ -297,10 +300,13 @@ fun StockScreen(employee: Employee, nav: Navigator) {
 private fun NomenclatureCard(r: ua.chudo.shared.data.NomenclatureRow, onClick: () -> Unit) {
     val m = Mine.colors
     Surface(Modifier.fillMaxWidth().clickable(onClick = onClick), shape = Mine.cardShape, color = m.card, contentColor = m.text, border = BorderStroke(1.dp, m.line)) {
-        Column(Modifier.padding(16.dp)) {
-            Text(r.title, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
-            Text(ua.chudo.shared.data.NomenclatureSearch.ids(r), fontSize = 14.sp, color = m.textSecondary)
-            Text("Шукати на сайті", Modifier.padding(top = 6.dp), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = m.accent)
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(r.title, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
+                Text(ua.chudo.shared.data.NomenclatureSearch.ids(r), fontSize = 14.sp, color = m.textSecondary)
+                Text("Шукати на сайті", Modifier.padding(top = 6.dp), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = m.accent)
+            }
+            StorePriceTag(r.code, Modifier.padding(start = 12.dp))
         }
     }
 }

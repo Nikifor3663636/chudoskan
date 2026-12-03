@@ -817,6 +817,10 @@ async function adminView(key, search = '', offset = 0, status = '') {
       };
     }
     const reload = () => (result.isConnected ? adminView(key, search, offset, status) : null);
+    // Магазини без адреси — підтягуємо адреси з сайту (раз за сеанс) і перемальовуємо.
+    if (key === 'shops' && me.canImport && page.some(row => !row.address)) {
+      fillShopAddresses().then(n => { if (n) reload(); });
+    }
     result.querySelectorAll('[data-sort]').forEach(button => {
       button.onclick = () => { sortBy[sortKey] = nextSort(sortBy[sortKey], button.dataset.sort); adminView(key, search, 0, status); };
     });
@@ -2625,6 +2629,7 @@ async function startSupabase(file, fresh, startedAt) {
     loadSiteShops((p) => progressView('Звіряю склади 1С з магазинами…', p, 'список магазинів із сайту')),
     sb.from('shops').select('id, address, region').then(must),
   ]);
+  saveShopAddresses(site).catch((e) => console.warn('shops_fill_addresses', e));
   const byId = new Map(site.map((s) => [s.id, s]));
   for (const s of dbShops) if (!byId.has(s.id) && s.address) byId.set(s.id, { id: s.id, address: s.address ?? '', region: s.region ?? '' });
   const shops = [...byId.values()].sort((a, b) => a.region.localeCompare(b.region, 'uk') || a.address.localeCompare(b.address, 'uk'));
@@ -2638,6 +2643,22 @@ async function startSupabase(file, fresh, startedAt) {
   const rest = unknown.filter((s) => !matches.find((m) => m.code === s.code)?.shopId);
   if (!rest.length) confirmView(pending);
   else linkView(pending, rest, shops, new Map(matches.map((m) => [m.code, m.candidates])));
+}
+
+/** Адреси й міста з сайту → shops (лише порожні). Повертає, скільки магазинів оновлено. */
+async function saveShopAddresses(site) {
+  const rows = site.filter((x) => x.address).map(({ id, address, region }) => ({ id, address, region }));
+  if (!rows.length) return 0;
+  return must(await timed(sb.rpc('shops_fill_addresses', { p_rows: rows }), WRITE_TIMEOUT, 'адреси магазинів')) ?? 0;
+}
+
+let shopAddressesFilling = null;
+/** Для «Магазини»: один раз за сеанс тягнемо список магазинів із сайту й дописуємо адреси. */
+function fillShopAddresses() {
+  shopAddressesFilling ??= loadSiteShops()
+    .then(saveShopAddresses)
+    .catch((e) => { console.warn('shops_fill_addresses', e); return 0; });
+  return shopAddressesFilling;
 }
 
 /** «Який це магазин?»: склад 1С ↔ магазин застосунку (stores/{код}.shopId і shops/{id}.code1C). */

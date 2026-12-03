@@ -304,6 +304,11 @@ private fun ScanResultContent(code: String, summary: ScanSummary?, employee: Emp
                         Text(s.title, style = MaterialTheme.typography.titleLarge, maxLines = 4, overflow = TextOverflow.Ellipsis)
                         s.article?.let { Text("Артикул: $it", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         if (s.price != null) PriceLine(s.price, big = true)
+                        // Ціна магазину (1С) — одразу, без переходу в картку.
+                        val shopPrice by androidx.compose.runtime.produceState<Double?>(null, s.net?.item?.code) {
+                            value = s.net?.item?.code?.trim()?.ifEmpty { null }?.let { c -> optional { graph.stock.storePrice(c) } }
+                        }
+                        shopPrice?.let { StorePrice(it, s.price?.finalPrice) }
                     }
                 }
             }
