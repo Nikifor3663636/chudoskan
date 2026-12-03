@@ -98,10 +98,23 @@ class NetworkStock(private val auth: AuthRepository) {
      * Усі товари з кількістю > 0 у магазині «ЧО NN» (rpc stock_offline_page сторінками по 1000),
      * найбільші залишки першими. [onProgress] — скільки товарів уже завантажено.
      */
-    suspend fun allStoreLines(code: String, onProgress: (Int) -> Unit = {}): List<StoreLine> =
-        StockRows.allPages(OfflineStock.PAGE, { after ->
+    @OptIn(ExperimentalTime::class)
+    suspend fun allStoreLines(code: String, onProgress: (Int) -> Unit = {}): List<StoreLine> {
+        val now = Clock.System.now().toEpochMilliseconds()
+        storeLines.fresh(code, now)?.let { return it }
+        val lines = StockRows.allPages(OfflineStock.PAGE, { after ->
             OfflineStock.parseStockPage(auth.supabaseRpc("stock_offline_page", OfflineStock.stockPageParams(code, after)), code)
         }, onProgress)
+        storeLines.put(code, lines, now)
+        return lines
+    }
+
+    /** Товари магазину вже завантажені за останні [StoreLinesCache.TTL_MS] — без запитів до бази. */
+    @OptIn(ExperimentalTime::class)
+    fun cachedStoreLines(code: String): List<StoreLine>? = storeLines.fresh(code, Clock.System.now().toEpochMilliseconds())
+
+    /** Повторне відкриття «Залишків» не качає ~20 тис. товарів магазину заново (раніше — щоразу, і iPhone гальмував). */
+    private val storeLines = StoreLinesCache()
 
     /**
      * Пошук у залишках 1С: штрихкод — один запит; код 1С (BOC…) і артикул — точний збіг;
