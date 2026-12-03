@@ -178,11 +178,50 @@ private fun viaNote(via: Via): String? = when (via) {
 
 @Composable
 fun ResultsScreen(query: String, nav: Navigator) {
-    val graph = LocalGraph.current
-    val employee = LocalEmployee.current
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = remember { FocusRequester() }
     var draft by rememberSaveable(query) { mutableStateOf(query) }
+    // Назву запиту — в історію пошуку.
+    LaunchedEffect(query) { if (query.isNotBlank()) nav.searchHistory = withQuery(nav.searchHistory, query) }
+    // Порожній пошук — курсор у полі й клавіатура одразу.
+    LaunchedEffect(Unit) { if (query.isBlank()) runCatching { focus.requestFocus(); keyboard?.show() } }
+    fun submit() {
+        val clean = draft.trim()
+        if (clean.isNotEmpty()) {
+            keyboard?.hide()
+            if (clean != query) nav.replace(Screen.Results(clean))
+        }
+    }
+
+    val m = Mine.colors
+    Column(Modifier.fillMaxSize().background(m.bg).safeDrawingPadding().imePadding()) {
+        ResultsHeader(draft, { draft = it }, { nav.back() }, ::submit, focus) {
+            if (query.isNotEmpty()) nav.replace(Screen.Results("")) else draft = ""
+        }
+        SearchResultsBody(
+            query, nav, open = { nav.replace(it) },
+            onRetype = { draft = ""; runCatching { focus.requestFocus(); keyboard?.show() } },
+        ) {
+            SearchHistory(nav.searchHistory, onSearch = { nav.replace(Screen.Results(it)) }, onClear = { nav.searchHistory = emptyList() })
+        }
+    }
+}
+
+/**
+ * Результати пошуку за [query]: офлайн-залишки одразу, потім сайт; один товар — [open] його картку.
+ * Той самий пошук — на екрані «Пошук» і просто на сканері (без переходу). [empty] — що показати без запиту.
+ */
+@Composable
+internal fun SearchResultsBody(
+    query: String,
+    nav: Navigator,
+    open: (Screen) -> Unit,
+    onRetype: () -> Unit,
+    modifier: Modifier = Modifier,
+    empty: @Composable () -> Unit = {},
+) {
+    val graph = LocalGraph.current
+    val employee = LocalEmployee.current
     var attempt by remember { mutableStateOf(0) }
     var state by remember(query) { mutableStateOf<ResultsState>(if (query.isBlank()) ResultsState.Empty else ResultsState.Loading("Шукаємо…")) }
     // Кількість у своєму магазині для рядків результатів — за артикулом (залишки 1С).
@@ -194,7 +233,7 @@ fun ResultsScreen(query: String, nav: Navigator) {
         val connected = deviceOnline()
         val snapshot = employee?.let { graph.offlineStock.load(it.shopId) }
         // Штрихкод уже прив'язали й картку бачили — без мережі відкриваємо збережену.
-        if (!connected) graph.prefs.rememberedProduct(query.trim())?.let { nav.replace(Screen.Product(it, null, query.trim())); return@LaunchedEffect }
+        if (!connected) graph.prefs.rememberedProduct(query.trim())?.let { open(Screen.Product(it, null, query.trim())); return@LaunchedEffect }
         val matches = snapshot?.search(query).orEmpty()
         // Офлайн-збіги — одразу, поки звичайний пошук на сайті ще йде; потім — відповідь сайту.
         if (connected && matches.isNotEmpty()) state = ResultsState.Offline(snapshot?.updatedAt, matches, searchingSite = true)
@@ -208,16 +247,12 @@ fun ResultsScreen(query: String, nav: Navigator) {
         val saved = if (siteMissed(online)) graph.repo.savedSearch(query) else emptyList()
         state = searchWithOffline(online, matches, snapshot?.updatedAt, query, saved)
     }
-    // Назву запиту — в історію пошуку.
-    LaunchedEffect(query) { if (query.isNotBlank()) nav.searchHistory = withQuery(nav.searchHistory, query) }
-    // Порожній пошук — курсор у полі й клавіатура одразу.
-    LaunchedEffect(Unit) { if (query.isBlank()) runCatching { focus.requestFocus(); keyboard?.show() } }
     // Один товар — одразу відкриваємо картку замість результатів.
     LaunchedEffect(state) {
         val r = (state as? ResultsState.Done)?.result
         if (r is LookupResult.Single) {
             val bc = r.barcode.takeIf { r.via is Via.UpcArticle || r.via is Via.UpcTitle || r.via is Via.StockArticle || r.via is Via.StockName }
-            nav.replace(Screen.Product(r.urlKey, bc, r.barcode))
+            open(Screen.Product(r.urlKey, bc, r.barcode))
         }
     }
     LaunchedEffect(state) {
@@ -235,56 +270,39 @@ fun ResultsScreen(query: String, nav: Navigator) {
             // Немає зв’язку з базою залишків — лишаємо наявність із сайту.
         }
     }
-    fun submit() {
-        val clean = draft.trim()
-        if (clean.isNotEmpty()) {
-            keyboard?.hide()
-            if (clean != query) nav.replace(Screen.Results(clean))
-        }
-    }
 
     val m = Mine.colors
-    Column(Modifier.fillMaxSize().background(m.bg).safeDrawingPadding().imePadding()) {
-        ResultsHeader(draft, { draft = it }, { nav.back() }, ::submit, focus) {
-            if (query.isNotEmpty()) nav.replace(Screen.Results("")) else draft = ""
-        }
-        Box(Modifier.fillMaxSize()) {
-            AnimatedContent(targetState = state, label = "results", contentKey = { it::class }) { s ->
-                when (s) {
-                    ResultsState.Empty -> SearchHistory(
-                        nav.searchHistory, onSearch = { nav.replace(Screen.Results(it)) }, onClear = { nav.searchHistory = emptyList() },
-                    )
-                    is ResultsState.Loading -> SearchLoading(s.step)
-                    is ResultsState.Failed -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        ErrorState(s.error, Core.siteSearchUrl(query)) { attempt++ }
-                    }
-                    is ResultsState.Stock -> StockResult(s.availability, employee?.let(NetworkAvailability::seesNetwork) == true)
-                    is ResultsState.Offline -> OfflineResults(s, nav) { attempt++ }
-                    is ResultsState.Done -> when (val r = s.result) {
-                        is LookupResult.Single -> SearchLoading("Відкриваємо товар…")
-                        is LookupResult.Many -> ManyList(r, own, nav)
-                        is LookupResult.NotFound -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                            HighlightMatches(r.query, r.barcode)
-                            SearchEmptyState(
-                                Res.drawable.ic_redesign_package_search,
-                                title = "Нічого не знайшли",
-                                message = "Перевірте цифри або шукайте за артикулом. Товар може бути відсутній на сайті мережі.",
-                                top = 48,
-                            ) {
-                                SearchChip("Ввести штрихкод вручну") {
-                                    draft = ""
-                                    runCatching { focus.requestFocus(); keyboard?.show() }
-                                }
-                                Text(
-                                    "Шукати на сайті",
-                                    Modifier.clickable { openUrl(Core.siteSearchUrl(r.query)) }.padding(8.dp),
-                                    fontSize = 14.sp, color = m.link,
-                                )
-                                if (r.triedArticles.isNotEmpty()) Text(
-                                    "Перевірили артикули: ${r.triedArticles.joinToString()}",
-                                    fontSize = 13.sp, color = m.textTertiary,
-                                )
-                            }
+    Box(modifier.fillMaxSize()) {
+        AnimatedContent(targetState = state, label = "results", contentKey = { it::class }) { s ->
+            when (s) {
+                ResultsState.Empty -> empty()
+                is ResultsState.Loading -> SearchLoading(s.step)
+                is ResultsState.Failed -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    ErrorState(s.error, Core.siteSearchUrl(query)) { attempt++ }
+                }
+                is ResultsState.Stock -> StockResult(s.availability, employee?.let(NetworkAvailability::seesNetwork) == true)
+                is ResultsState.Offline -> OfflineResults(s, nav) { attempt++ }
+                is ResultsState.Done -> when (val r = s.result) {
+                    is LookupResult.Single -> SearchLoading("Відкриваємо товар…")
+                    is LookupResult.Many -> ManyList(r, own, nav)
+                    is LookupResult.NotFound -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                        HighlightMatches(r.query, r.barcode)
+                        SearchEmptyState(
+                            Res.drawable.ic_redesign_package_search,
+                            title = "Нічого не знайшли",
+                            message = "Перевірте цифри або шукайте за артикулом. Товар може бути відсутній на сайті мережі.",
+                            top = 48,
+                        ) {
+                            SearchChip("Ввести штрихкод вручну", onClick = onRetype)
+                            Text(
+                                "Шукати на сайті",
+                                Modifier.clickable { openUrl(Core.siteSearchUrl(r.query)) }.padding(8.dp),
+                                fontSize = 14.sp, color = m.link,
+                            )
+                            if (r.triedArticles.isNotEmpty()) Text(
+                                "Перевірили артикули: ${r.triedArticles.joinToString()}",
+                                fontSize = 13.sp, color = m.textTertiary,
+                            )
                         }
                     }
                 }
