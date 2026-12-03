@@ -332,7 +332,7 @@ fun ProfileScreen(employee: Employee, nav: Navigator) {
             if (graph.deviceKey.supported && graph.auth.isSupabase) {
                 val key by graph.deviceKey.state.collectAsStateWithLifecycle()
                 LaunchedEffect(employee.uid) { graph.deviceKey.check(employee.uid) }
-                ProfileRow(Res.drawable.ic_redesign_lock, "Прив'язка iPhone (Face ID)", key.summary()) { nav.go(Screen.DeviceKey) }
+                ProfileRow(Res.drawable.ic_redesign_lock, "Прив'язка телефону (Face ID)", key.summary()) { nav.go(Screen.DeviceKey) }
                 ProfileDivider()
             }
             ProfileRow(Res.drawable.ic_redesign_download, "Перевірити оновлення", "Версія $APP_VERSION", chevron = false) {

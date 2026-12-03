@@ -327,15 +327,15 @@ val AuthButtonHeight = 52.dp
 
 /** Основна кнопка M3 (filled): 52 dp, пігулка. */
 @Composable
-fun AuthPrimaryButton(text: String, busy: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun AuthPrimaryButton(text: String, busy: Boolean, modifier: Modifier = Modifier, large: Boolean = false, onClick: () -> Unit) {
     val m = Mine.colors
     Surface(
-        onClick = onClick, enabled = !busy, modifier = modifier.fillMaxWidth().heightIn(min = AuthButtonHeight),
+        onClick = onClick, enabled = !busy, modifier = modifier.fillMaxWidth().heightIn(min = if (large) 64.dp else AuthButtonHeight),
         shape = Mine.pillShape, color = m.accent, contentColor = m.onAccent,
     ) {
         Box(Modifier.padding(horizontal = 20.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
-            if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = m.onAccent)
-            else Text(text, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+            if (busy) CircularProgressIndicator(Modifier.size(if (large) 26.dp else 20.dp), strokeWidth = 2.dp, color = m.onAccent)
+            else Text(text, style = if (large) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
         }
     }
 }
@@ -399,7 +399,7 @@ fun ColumnScope.LoginMineForm(
                 )
             }
         }
-        AuthPrimaryButton("Увійти", busy, Modifier.padding(top = 24.dp), onSubmit)
+        AuthPrimaryButton("Увійти", busy, Modifier.padding(top = 24.dp), onClick = onSubmit)
         AuthGhostButton("Забули пароль?", Modifier.padding(top = 4.dp), onClick = onForgot)
     }
     Spacer(Modifier.height(24.dp))

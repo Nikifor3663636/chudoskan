@@ -3,6 +3,7 @@ package ua.chudo.shared.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,7 +39,7 @@ fun DeviceKeyGate(employee: Employee, content: @Composable () -> Unit) {
     if (state.blocksApp()) DeviceKeyScreen(employee, onBack = null) else content()
 }
 
-/** «Прив'язка iPhone (Face ID)»: [onBack] null — екран закриває застосунок (прив'язка обов'язкова), тоді «Вийти». */
+/** «Прив'язка телефону (Face ID)»: [onBack] null — екран закриває застосунок (прив'язка обов'язкова), тоді «Вийти». */
 @Composable
 fun DeviceKeyScreen(employee: Employee, onBack: (() -> Unit)?) {
     val graph = LocalGraph.current
@@ -54,7 +55,9 @@ fun DeviceKeyScreen(employee: Employee, onBack: (() -> Unit)?) {
     }
     val check = { act { keys.check(employee.uid, force = true) } }
     AuthPage {
-        Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        // Вміст — по центру екрана; кнопки — великі, на всю ширину.
+        Spacer(Modifier.weight(1f))
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(22.dp)) {
             when (val s = state) {
                 DeviceKeyState.Unknown, DeviceKeyState.Checking -> AuthStateBlock(
                     Res.drawable.ic_redesign_clock, "Перевіряю прив'язку…",
@@ -63,8 +66,8 @@ fun DeviceKeyScreen(employee: Employee, onBack: (() -> Unit)?) {
                 is DeviceKeyState.Unsupported -> AuthStateBlock(Res.drawable.ic_redesign_lock, "Прив'язка недоступна", s.reason)
                 is DeviceKeyState.Enroll -> {
                     AuthStateBlock(
-                        Res.drawable.ic_redesign_lock, "Прив'язати iPhone",
-                        "Face ID створить ключ входу саме для цього iPhone. Адміністратор підтвердить його в «Доступ пристроїв» — " +
+                        Res.drawable.ic_redesign_lock, "Прив'язати телефон",
+                        "Face ID створить ключ входу саме для цього телефону. Адміністратор підтвердить його в «Доступ пристроїв» — " +
                             "після цього вхід лише з цього телефону.",
                     )
                     AuthSteps(
@@ -74,13 +77,13 @@ fun DeviceKeyScreen(employee: Employee, onBack: (() -> Unit)?) {
                             Triple(StepState.TODO, "Вхід з Face ID", null),
                         ),
                     )
-                    AuthPrimaryButton("Прив'язати з Face ID", busy) { act { keys.enroll(employee.name.ifBlank { employee.phone }) } }
+                    AuthPrimaryButton("Прив'язати з Face ID", busy, large = true) { act { keys.enroll(employee.name.ifBlank { employee.phone }) } }
                 }
                 is DeviceKeyState.Pending -> {
                     AuthStateBlock(
                         Res.drawable.ic_redesign_clock, "Чекає підтвердження",
-                        if (s.required) "Ключ цього iPhone надіслано адміністратору. Після підтвердження натисніть «Перевірити»."
-                        else "Ключ цього iPhone надіслано адміністратору. Поки що застосунок працює як раніше.",
+                        if (s.required) "Ключ цього телефону надіслано адміністратору. Після підтвердження натисніть «Перевірити»."
+                        else "Ключ цього телефону надіслано адміністратору. Поки що застосунок працює як раніше.",
                     )
                     AuthSteps(
                         listOf(
@@ -89,26 +92,26 @@ fun DeviceKeyScreen(employee: Employee, onBack: (() -> Unit)?) {
                             Triple(StepState.TODO, "Вхід з Face ID", null),
                         ),
                     )
-                    AuthPrimaryButton("Перевірити", busy, onClick = check)
+                    AuthPrimaryButton("Перевірити", busy, large = true, onClick = check)
                 }
                 is DeviceKeyState.Prove -> {
                     AuthStateBlock(
-                        Res.drawable.ic_redesign_check, "iPhone прив'язано",
+                        Res.drawable.ic_redesign_check, "Телефон прив'язано",
                         "Увійдіть з Face ID, щоб підтвердити, що це ваш телефон.",
                     )
-                    AuthPrimaryButton("Увійти з Face ID", busy) { act { keys.prove(employee.uid) } }
+                    AuthPrimaryButton("Увійти з Face ID", busy, large = true) { act { keys.prove(employee.uid) } }
                 }
                 DeviceKeyState.Approved -> AuthStateBlock(
-                    Res.drawable.ic_redesign_check, "iPhone прив'язано",
+                    Res.drawable.ic_redesign_check, "Телефон прив'язано",
                     "Вхід з цього телефону підтверджено.",
                 )
                 DeviceKeyState.Blocked -> AuthStateBlock(
                     Res.drawable.ic_redesign_x, "Ключ заблоковано",
-                    "Адміністратор заблокував вхід з цього iPhone. Зверніться до адміністратора мережі.",
+                    "Адміністратор заблокував вхід з цього телефону. Зверніться до адміністратора мережі.",
                 )
                 is DeviceKeyState.Failed -> {
                     AuthStateBlock(Res.drawable.ic_redesign_x, "Не вдалося", s.message)
-                    AuthPrimaryButton("Спробувати ще раз", busy, onClick = check)
+                    AuthPrimaryButton("Спробувати ще раз", busy, large = true, onClick = check)
                 }
             }
         }

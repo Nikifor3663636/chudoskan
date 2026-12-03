@@ -68,7 +68,7 @@ fun DeviceKeyState.blocksApp(): Boolean = when (this) {
     else -> false
 }
 
-/** Підпис рядка «Прив'язка iPhone» у профілі. */
+/** Підпис рядка «Прив'язка телефону» у профілі. */
 fun DeviceKeyState.summary(): String = when (this) {
     DeviceKeyState.Unknown, DeviceKeyState.Checking -> "Перевіряю…"
     is DeviceKeyState.Unsupported -> reason
@@ -124,7 +124,7 @@ class DeviceKeyRepository(
 
     /** Один раз на співробітника (або [force]): що робити далі. Face ID тут не запитуємо. */
     suspend fun check(uid: String, force: Boolean = false) {
-        val page = host() ?: run { _state.value = DeviceKeyState.Unsupported("Лише у веб-застосунку на iPhone"); return }
+        val page = host() ?: run { _state.value = DeviceKeyState.Unsupported("Лише у веб-застосунку на телефоні"); return }
         if (!force && checkedFor == uid && _state.value !is DeviceKeyState.Failed) return
         checkedFor = uid
         if (DeviceSession.uid == uid && DeviceSession.id != null) { _state.value = DeviceKeyState.Approved; return }
