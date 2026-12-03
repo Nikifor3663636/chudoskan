@@ -227,11 +227,23 @@ internal fun ProductPrice(p: ProductDetails, siteLabel: Boolean = false) {
 /** Ціна магазину для рядка списку пошуку за кодом 1С: «149 грн»; поки вантажиться або ціни немає — нічого. */
 @Composable
 internal fun StorePriceTag(code1C: String?, modifier: Modifier = Modifier) {
+    rememberStorePrice(code1C)?.let { Text(productPrice(it), modifier, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Mine.colors.text) }
+}
+
+/** Ціна магазину за кодом 1С (BOC…), щойно прочиталась; немає в сьогоднішньому файлі цін — нічого. */
+@Composable
+internal fun rememberStorePrice(code1C: String?): Double? {
     val graph = LocalGraph.current
     val price by androidx.compose.runtime.produceState<Double?>(null, code1C) {
         value = code1C?.trim()?.ifEmpty { null }?.let { c -> optional { graph.stock.storePrice(c) } }
     }
-    price?.let { Text(productPrice(it), modifier, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Mine.colors.text) }
+    return price
+}
+
+/** «У магазині 1 999 грн» за кодом 1С — у картці після скану й у результаті скану. */
+@Composable
+internal fun StorePriceFor(code1C: String?, site: Double?) {
+    rememberStorePrice(code1C)?.let { StorePrice(it, site) }
 }
 
 /** Ціна магазину (роздрібна 1С) під ціною сайту; інша, ніж на сайті, — з позначкою. Як на Android. */

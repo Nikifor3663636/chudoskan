@@ -14,12 +14,41 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" href="apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
-  <!-- Завантажуємо одразу й паралельно: застосунок, його wasm і ядро (а не по черзі). -->
+  <!-- Завантажуємо одразу й паралельно: застосунок, його wasm і шрифти (а не по черзі). -->
   <link rel="preload" href="chudoscan.js" as="script">
-  <link rel="preload" href="composeResources/ua.chudo.shared.res/font/ibm_plex_sans_400.ttf" as="fetch" crossorigin>
-  <link rel="preload" href="composeResources/ua.chudo.shared.res/font/ibm_plex_sans_500.ttf" as="fetch" crossorigin>
-  <link rel="preload" href="composeResources/ua.chudo.shared.res/font/ibm_plex_sans_600.ttf" as="fetch" crossorigin>
-  <!--PRELOAD-->
+  <script>
+    // <link rel="preload"> тут не годиться: Safari не впізнає попередньо завантажений файл у fetch() застосунку
+    // і качає його вдруге (≈8 МБ зайвого на першому запуску), а ще тягнув wasm, якого обрана версія не використовує.
+    // Тому: одразу починаємо fetch лише потрібних обраній версії файлів, а fetch() застосунку отримує вже готову відповідь.
+    (function () {
+      // Список wasm підставляє збірка (.github/workflows/pages.yml): both — обом версіям, wasm — лише WebAssembly.
+      var files = /*PRELOAD*/{ "both": [], "wasm": [] }/*END*/;
+      // Та сама перевірка WebAssembly GC, що в chudoscan.js (за нею він обирає версію).
+      var gc = false;
+      try {
+        gc = WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 8, 2, 95, 1, 120, 0, 96, 0, 0, 3, 3, 2, 1, 1, 10,
+          14, 2, 6, 0, 6, 64, 25, 11, 11, 5, 0, 208, 112, 26, 11, 0, 45, 4, 110, 97, 109, 101, 1, 15, 2, 0, 5, 102, 117, 110,
+          99, 48, 1, 5, 102, 117, 110, 99, 49, 4, 8, 1, 0, 5, 116, 121, 112, 101, 48, 10, 11, 1, 0, 1, 0, 6, 102, 105, 101, 108, 100, 48]));
+      } catch (e) {}
+      var fonts = [400, 500, 600].map(function (w) { return "composeResources/ua.chudo.shared.res/font/ibm_plex_sans_" + w + ".ttf"; });
+      var list = fonts.concat(files.both, gc ? files.wasm : []);
+      var abs = function (u) { return new URL(u, location.href).href; };
+      var original = window.fetch.bind(window);
+      var early = new Map();
+      list.forEach(function (f) { early.set(abs(f), original(f, { credentials: "same-origin" })); });
+      window.fetch = function (input, init) {
+        var url = typeof input === "string" ? input : input instanceof URL ? input.href : input && input.url;
+        var key = url ? abs(url) : null;
+        var get = !init || !init.method || init.method.toUpperCase() === "GET";
+        var ready = key && get ? early.get(key) : null;
+        if (!ready) return original(input, init);
+        // wasm потрібен один раз — віддаємо й забуваємо (не тримаємо мегабайти в пам'яті); шрифти — копією, щоразу.
+        var once = /\.wasm$/.test(key);
+        if (once) early.delete(key);
+        return ready.then(function (r) { return once ? r : r.clone(); }, function () { return original(input, init); });
+      };
+    })();
+  </script>
   <style>
     html, body { margin: 0; height: 100%; background: #fff; overflow: hidden; overscroll-behavior: none;
       -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
