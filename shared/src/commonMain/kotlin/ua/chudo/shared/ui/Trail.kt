@@ -32,8 +32,6 @@ fun screenTitle(screen: Screen): String = when (screen) {
     Screen.ScanStock -> "Сканер залишків"
     Screen.ScanPrice -> "Сканер цінників"
     Screen.Labels -> "Друк цінників"
-    Screen.ScanRecount -> "Сканер перерахунку"
-    Screen.Recount -> "Перерахунок"
     Screen.Catalog -> "Каталог"
     Screen.Profile -> "Профіль"
     Screen.Recent -> "Нещодавні"

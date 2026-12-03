@@ -264,7 +264,7 @@ private fun CartTotals(lines: List<CartLine>) {
 }
 
 @Composable
-internal fun CartButton(label: String, onClick: () -> Unit, modifier: Modifier, icon: DrawableResource? = null, primary: Boolean = false, enabled: Boolean = true) {
+private fun CartButton(label: String, onClick: () -> Unit, modifier: Modifier, icon: DrawableResource? = null, primary: Boolean = false, enabled: Boolean = true) {
     val c = MaterialTheme.colorScheme
     Surface(
         onClick = onClick, enabled = enabled, modifier = modifier.heightIn(min = ButtonHeight), shape = RoundedCornerShape(50),
