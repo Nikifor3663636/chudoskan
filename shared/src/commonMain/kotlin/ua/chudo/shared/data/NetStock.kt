@@ -337,7 +337,29 @@ fun groupThousands(n: Int): String = n.toString().reversed().chunked(3).joinToSt
 
 /** Рядок `public.store_prices`: ціна магазину (роздрібна 1С). */
 @Serializable
-data class StorePriceRow(val price: Double)
+data class StorePriceRow(val price: Double, val code: String = "")
+
+/** Ціни магазину пачкою: список «Залишків» питає видимі товари одним запитом, а не по запиту на рядок. */
+object StorePrices {
+    /** Скільки кодів в одному запиті (довжина адреси). */
+    const val BATCH = 100
+
+    fun key(code: String): String = code.trim().uppercase()
+
+    /** Коди без порожніх і повторів, яких ще немає серед [known]. */
+    fun missing(codes: Collection<String>, known: Map<String, Double?>): List<String> =
+        codes.map(::key).filter { it.isNotEmpty() && it !in known }.distinct()
+
+    /** Запит `store_prices` для [codes] (уже через [key]). */
+    fun path(codes: List<String>, encode: (String) -> String): String =
+        "store_prices?select=code,price&code=in.(" + encode(codes.joinToString(",") { "\"" + it.replace("\"", "\\\"") + "\"" }) + ")"
+
+    /** Відповідь → ціна для кожного запитаного коду; кого немає у відповіді — `null` (ціни немає, більше не питаємо). */
+    fun merge(asked: List<String>, rows: List<StorePriceRow>): Map<String, Double?> {
+        val found = rows.associate { key(it.code) to it.price }
+        return asked.associateWith { found[it] }
+    }
+}
 
 // ---------- Довідник номенклатури 1С (усі товари, зокрема без залишку) ----------
 

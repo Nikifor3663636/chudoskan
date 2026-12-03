@@ -1,6 +1,7 @@
 package ua.chudo.shared.data
 
 import io.ktor.http.encodeURLParameter
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
@@ -162,15 +163,27 @@ class NetworkStock(private val auth: AuthRepository) {
 
     /** Ціна магазину (роздрібна 1С) за кодом BOC…; `null` — ціни немає. */
     suspend fun storePrice(code: String): Double? {
-        val c = code.trim().uppercase().ifEmpty { return null }
-        if (c in prices) return prices[c]
-        val price = json.decodeFromString<List<StorePriceRow>>(auth.supabaseGet("store_prices?select=price&code=eq.${c.encodeURLParameter()}&limit=1")).firstOrNull()?.price
-        prices[c] = price
-        return price
+        val c = StorePrices.key(code).ifEmpty { return null }
+        _prices.value.let { if (c in it) return it[c] }
+        loadPrices(listOf(c))
+        return _prices.value[c]
     }
 
-    /** Ціни магазину, вже прочитані за сесію (у списках пошуку той самий товар не питаємо двічі). */
-    private val prices = HashMap<String, Double?>()
+    /**
+     * Ціни магазину для цілого списку — запитами по [StorePrices.BATCH] кодів; уже відомі не питаємо.
+     * Рядки списку читають їх із [prices], тож прокрутка «Залишків» — кілька запитів, а не запит на рядок.
+     */
+    suspend fun loadPrices(codes: Collection<String>) {
+        for (part in StorePrices.missing(codes, _prices.value).chunked(StorePrices.BATCH)) {
+            val rows = json.decodeFromString<List<StorePriceRow>>(auth.supabaseGet(StorePrices.path(part) { it.encodeURLParameter() }))
+            val got = StorePrices.merge(part, rows)
+            _prices.update { it + got }
+        }
+    }
+
+    /** Ціни магазину, вже прочитані за сесію (код 1С великими → ціна; `null` — ціни немає). */
+    private val _prices = kotlinx.coroutines.flow.MutableStateFlow<Map<String, Double?>>(emptyMap())
+    val prices: kotlinx.coroutines.flow.StateFlow<Map<String, Double?>> = _prices
 
     /** Коли, хто й скільки завантажив востаннє (meta_stock); `null` — ще не завантажували або немає доступу. */
     suspend fun info(): StockInfo? =

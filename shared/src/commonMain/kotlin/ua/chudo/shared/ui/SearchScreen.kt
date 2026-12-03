@@ -760,7 +760,7 @@ private fun ManyRow(item: ProductSummary, selected: Boolean, own: Map<String, Do
 
 /** «4 шт» зеленим, «1 шт» бурштиновим, «немає» сірим — залишок свого магазину з 1С. */
 @Composable
-private fun ShopQtyPill(qty: Double) {
+internal fun ShopQtyPill(qty: Double) {
     val m = Mine.colors
     val (tone, ink) = when {
         qty <= 0 -> m.surface to m.textTertiary

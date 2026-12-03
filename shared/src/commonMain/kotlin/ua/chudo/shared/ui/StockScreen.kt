@@ -159,6 +159,15 @@ fun StockScreen(employee: Employee, nav: Navigator) {
     val ownSnapshot = if (own) snapshot?.ownLines else null
     val lines: List<StoreLine>? = if (fromSnapshot) ownSnapshot else (fresh as? StoreList.Ready)?.lines ?: ownSnapshot
     val lineCodes = androidx.compose.runtime.remember(lines) { lines?.map { it.barcode }.orEmpty() }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    // Ціни магазину для видимої частини списку — пачкою (рядки лише читають готові), далі — по ходу прокрутки.
+    LaunchedEffect(lines, online) {
+        val l = lines ?: return@LaunchedEffect
+        if (!online || !graph.stock.available) return@LaunchedEffect
+        androidx.compose.runtime.snapshotFlow { listState.firstVisibleItemIndex / PRICE_WINDOW }.collect { page ->
+            optional { graph.stock.loadPrices(priceWindow(l, page).map { it.code }) }
+        }
+    }
 
     fun search() {
         val q = query.trim()
@@ -193,7 +202,17 @@ fun StockScreen(employee: Employee, nav: Navigator) {
         nav.stockCode?.let { code -> nav.stockCode = null; query = code; search() }
     }
 
-    LazyColumn(Modifier.fillMaxSize().background(m.bg).safeDrawingPadding(), contentPadding = PaddingValues(bottom = 32.dp)) {
+    // Пошук: ціни всіх знайдених одним запитом.
+    LaunchedEffect(find, online) {
+        val codes = when (val f = find) {
+            is StockFind.Pick -> f.items.map { it.item.code }
+            is StockFind.Offline -> f.lines.take(StockRows.PAGE).map { it.code }
+            else -> return@LaunchedEffect
+        }
+        if (online && graph.stock.available) optional { graph.stock.loadPrices(codes) }
+    }
+
+    LazyColumn(Modifier.fillMaxSize().background(m.bg).safeDrawingPadding(), state = listState, contentPadding = PaddingValues(bottom = 32.dp)) {
         item {
             Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp)) {
                 Text("Залишки", fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.39).sp, color = m.text)
@@ -240,7 +259,9 @@ fun StockScreen(employee: Employee, nav: Navigator) {
                         else -> {
                             if (!fromSnapshot && fresh == StoreList.Loading && online) item { StockListMessage(storeLoadingText(loaded), loading = true) }
                             val codes = lineCodes
-                            items(lines, key = { "store-$code-${it.barcode}" }) { line -> StoreItemRow(line, online) { open(line.barcode, codes) } }
+                            items(lines, key = { "store-$code-${it.barcode}" }) { line ->
+                                StockProductRow(line.barcode, line.name, line.article, line.code, line.qty, online) { open(line.barcode, codes) }
+                            }
                         }
                     }
                 }
@@ -261,16 +282,11 @@ fun StockScreen(employee: Employee, nav: Navigator) {
                         }
                         is StockFind.Pick -> {
                             Text("Обери товар", Modifier.padding(horizontal = 4.dp), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = m.textSecondary)
-                            f.items.forEach { av ->
-                                Surface(Modifier.fillMaxWidth().clickable { open(av.barcode, f.items.map { it.barcode }) }, shape = Mine.cardShape, color = m.card, contentColor = m.text, border = BorderStroke(1.dp, m.line)) {
-                                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Column(Modifier.weight(1f)) {
-                                            Text(av.item.name.ifBlank { av.barcode }, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
-                                            Text(netIds(av.item.code, cleanArticle(av.item.article), av.barcode), fontSize = 14.sp, color = m.textSecondary)
-                                        }
-                                        StorePriceTag(av.item.code, Modifier.padding(start = 12.dp))
-                                    }
-                                }
+                            StockCardList(f.items) { av, last ->
+                                StockProductRow(
+                                    av.barcode, av.item.name, av.item.article, av.item.code, av.own, online, divider = !last,
+                                    ids = netIds(av.item.code, cleanArticle(av.item.article), av.barcode),
+                                ) { open(av.barcode, f.items.map { it.barcode }) }
                             }
                             if (f.extra.isNotEmpty()) {
                                 Text("Є в 1С, але зараз немає на жодному складі мережі", Modifier.padding(start = 4.dp, end = 4.dp, top = 6.dp), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = m.textSecondary)
@@ -279,8 +295,10 @@ fun StockScreen(employee: Employee, nav: Navigator) {
                         }
                         is StockFind.Offline -> if (f.lines.isEmpty()) {
                             MessageState(Icons.Rounded.SearchOff, "Не знайшли «${query.trim()}»", "У залишках магазину на телефоні такого товару немає.")
-                        } else Column {
-                            f.lines.take(StockRows.PAGE).forEach { line -> StoreItemRow(line, online = false) { open(line.barcode, f.lines.map { it.barcode }) } }
+                        } else StockCardList(f.lines.take(StockRows.PAGE)) { line, last ->
+                            StockProductRow(line.barcode, line.name, line.article, line.code, line.qty, online, divider = !last) {
+                                open(line.barcode, f.lines.map { it.barcode })
+                            }
                         }
                     }
                 }
@@ -405,34 +423,63 @@ private fun StoreChips(stores: List<Pair<String, StoreDoc>>, own: String?, selec
     }
 }
 
-/** Товар у вибраному магазині: фото з сайту, назва, артикул і кількість великим праворуч. */
+/** Скільки рядків «Залишків» на одну пачку цін (прокрутка на [PRICE_WINDOW] рядків — наступна пачка). */
+internal const val PRICE_WINDOW = 40
+
+/** Рядки, для яких потрібні ціни, коли перший видимий — у пачці [page]: з запасом назад і вперед. */
+internal fun <T> priceWindow(lines: List<T>, page: Int): List<T> {
+    // Індекс видимого рядка рахує й заголовки над списком — наприкінці не виходимо за останні рядки.
+    val from = (page * PRICE_WINDOW - PRICE_WINDOW / 2).coerceIn(0, (lines.size - PRICE_WINDOW).coerceAtLeast(0))
+    return lines.subList(from, (from + PRICE_WINDOW * 2).coerceAtMost(lines.size))
+}
+
+/** Знайдені товари однією заокругленою карткою з рядками (як список товарів у пошуку сайту). */
 @Composable
-private fun StoreItemRow(line: StoreLine, online: Boolean, onClick: () -> Unit) {
+private fun <T> StockCardList(items: List<T>, row: @Composable (T, Boolean) -> Unit) {
+    val m = Mine.colors
+    Surface(Modifier.fillMaxWidth(), shape = Mine.cardShape, color = m.card, contentColor = m.text, border = BorderStroke(1.dp, m.line)) {
+        Column { items.forEachIndexed { i, item -> row(item, i == items.lastIndex) } }
+    }
+}
+
+/**
+ * Товар у «Залишках» і в пошуку по залишках — як картка товару в пошуку сайту: фото, назва, артикул
+ * (або коди), праворуч ціна магазину й кольорова пігулка залишку свого магазину.
+ */
+@Composable
+private fun StockProductRow(
+    barcode: String, name: String, article: String, code: String, qty: Double?, online: Boolean,
+    divider: Boolean = true, ids: String? = null, onClick: () -> Unit,
+) {
     val graph = LocalGraph.current
     val m = Mine.colors
-    val image by produceState(graph.images.cached(line.barcode), line.barcode, online) {
+    val image by produceState(graph.images.cached(barcode), barcode, online) {
         // Копія сайту на пристрої дає фото й без інтернету; пошук на сайті — лише онлайн.
-        graph.images.image(line.barcode, line.article, line.name, line.code, remote = online)?.let { value = it }
+        graph.images.image(barcode, article, name, code, remote = online)?.let { value = it }
     }
+    // Ціну рядок лише читає: список підвантажує ціни пачками (loadPrices), а не запит на кожен рядок.
+    val prices by graph.stock.prices.collectAsStateWithLifecycle()
+    val price = prices[ua.chudo.shared.data.StorePrices.key(code)]
     Row(
-        Modifier.fillMaxWidth().background(m.card).clickable(onClick = onClick).heightIn(min = 76.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().background(m.card).clickable(onClick = onClick).heightIn(min = 84.dp).padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        val shape = RoundedCornerShape(12.dp)
-        Box(Modifier.size(56.dp).clip(shape).background(m.surface).border(1.dp, m.line, shape), contentAlignment = Alignment.Center) {
-            if (image != null) AsyncImage(image, null, Modifier.fillMaxSize().background(Color.White), contentScale = ContentScale.Fit)
-            else Icon(painterResource(Res.drawable.ic_redesign_package), null, Modifier.size(22.dp), tint = m.textTertiary)
+        val shape = RoundedCornerShape(14.dp)
+        Box(Modifier.size(64.dp).clip(shape).background(Color.White).border(1.dp, m.line, shape), contentAlignment = Alignment.Center) {
+            if (image != null) AsyncImage(image, null, Modifier.fillMaxSize().padding(4.dp), contentScale = ContentScale.Fit)
+            else Icon(painterResource(Res.drawable.ic_redesign_package), null, Modifier.size(24.dp), tint = m.textTertiary)
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(line.name.ifBlank { line.barcode }, fontSize = 15.sp, lineHeight = 19.5.sp, fontWeight = FontWeight.Medium, color = m.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(
-                cleanArticle(line.article).ifBlank { null }?.let { "арт. $it" }.orEmpty(),
-                fontSize = 13.sp, color = m.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(name.ifBlank { barcode }, fontSize = 15.sp, lineHeight = 19.5.sp, fontWeight = FontWeight.Medium, color = m.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val sub = ids ?: cleanArticle(article).ifBlank { null }?.let { "арт. $it" }
+            if (sub != null) Text(sub, fontSize = 13.sp, color = m.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Text(ua.chudo.shared.data.stockLabel(line.qty, ua.chudo.shared.data.StockCounts.visible, ::qtyText), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = m.text)
+        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            price?.let { Text(productPrice(it), style = PriceStyle.copy(fontSize = 16.sp), color = m.text, maxLines = 1) }
+            qty?.let { ShopQtyPill(it) }
+        }
     }
-    HorizontalDivider(color = m.line)
+    if (divider) HorizontalDivider(color = m.line)
 }
 
 @Composable
