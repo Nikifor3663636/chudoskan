@@ -42,6 +42,9 @@ data class OfflineSnapshot(val shopId: String, val storeCode: String, val update
     /** Знімок діє 3 дні (як на Android): далі залишки вже надто старі, щоб їм вірити. */
     fun fresh(now: Long): Boolean = now - savedAt in 0..LIFETIME_MS
 
+    /** Список «Залишки по магазинах» для свого магазину: сортуємо один раз (~20 тис. рядків), а не на кожне відкриття. */
+    val ownLines: List<StoreLine> by lazy { StockRows.own(rows) }
+
     /** Спершу точний збіг штрихкоду, артикулу чи коду 1С, потім — назва, що містить усі слова запиту. */
     fun search(query: String): List<OfflineItem> {
         val normalized = query.trim().lowercase()

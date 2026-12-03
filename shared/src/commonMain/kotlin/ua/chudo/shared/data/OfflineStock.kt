@@ -43,10 +43,16 @@ class OfflineStock(private val auth: AuthRepository, private val store: TextStor
         return saved
     }
 
-    /** Оновити, якщо знімка немає або він старший за [REFRESH_MS]. Помилки мережі — тихо, лишається старий. */
+    /**
+     * Оновити, якщо знімка немає, він старший за [REFRESH_MS] або в базі вже новий звіт 1С
+     * (тоді «Залишки» свого магазину одразу показують свіжі дані з телефону). Помилки мережі — тихо, лишається старий.
+     */
     suspend fun refreshIfStale(shopId: String) {
         val current = load(shopId)
-        if (current != null && now() - current.savedAt < REFRESH_MS) return
+        if (current != null && now() - current.savedAt < REFRESH_MS) {
+            val report = runCatching { reportDate() }.getOrNull()
+            if (!needsNewReport(current, report)) return
+        }
         runCatching { download(shopId) }
     }
 
@@ -66,8 +72,13 @@ class OfflineStock(private val auth: AuthRepository, private val store: TextStor
         check(rows.isNotEmpty()) { "У залишках магазину ЧО $code немає товарів — копію не збережено." }
         check(reportDate() == updatedAt) { "Залишки змінилися під час завантаження. Спробуйте ще раз." }
         val snapshot = OfflineSnapshot(shopId, code, updatedAt, now(), rows)
-        store.put(key(shopId), json.encodeToString(OfflineSnapshot.serializer(), snapshot))
+        // Спершу — у пам'ять: навіть якщо сховище браузера переповнене й запис не вдався, «Залишки» вже є до кінця сесії.
         _snapshot.value = snapshot
+        try {
+            store.put(key(shopId), json.encodeToString(OfflineSnapshot.serializer(), snapshot))
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+        }
         snapshot
     }
 
@@ -114,6 +125,9 @@ class OfflineStock(private val auth: AuthRepository, private val store: TextStor
 
     companion object {
         const val PAGE = 1000
+
+        /** Звіт 1С у базі новіший за знімок на телефоні. Дату звіту не дізналися — не качаємо. */
+        fun needsNewReport(snapshot: OfflineSnapshot, report: Long?): Boolean = report != null && report > snapshot.updatedAt
         const val REFRESH_MS = 6L * 60 * 60 * 1000
 
         /**

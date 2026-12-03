@@ -202,13 +202,15 @@ private fun MainScreens(employee: Employee) {
     // Мережа повернулася після запуску без неї — перечитуємо анкету.
     LaunchedEffect(employee.uid, employee.shopId) {
         graph.cart.attach(employee.shopId)
-        graph.offlineStock.load(employee.shopId)
+        // Сортуємо список свого магазину заздалегідь — кнопка «Залишки» потім відкривається одразу.
+        graph.offlineStock.load(employee.shopId)?.ownLines
         var wasOnline = false
         while (true) {
             val online = deviceOnline()
             if (online && !wasOnline) {
                 graph.auth.refresh()
                 graph.offlineStock.refreshIfStale(employee.shopId)
+                graph.offlineStock.snapshot.value?.ownLines
             }
             wasOnline = online
             kotlinx.coroutines.delay(15_000)
