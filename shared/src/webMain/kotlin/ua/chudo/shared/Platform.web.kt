@@ -48,7 +48,7 @@ private val PROXIED = setOf("chudo-ostriv.com.ua", "api.upcitemdb.com")
 /** База Supabase: лише туди йде заголовок сеансу пристрою. */
 private const val SUPABASE_HOST = "wbboztsxzuxfocdqjyzk.supabase.co"
 
-@JsFun("() => globalThis.CHUDO_PROXY || ''")
+@JsName("cw_proxyBase")
 private external fun proxyBase(): String
 
 actual fun createHttpClient(): HttpClient = HttpClient(Js).also { client ->
@@ -80,23 +80,23 @@ actual fun openUrl(url: String) {
 }
 
 /** Меню «Поділитися» браузера; де його немає — посилання в буфер обміну. */
-@JsFun("(text) => { if (navigator.share) navigator.share({ text: text }).catch(() => {}); else if (navigator.clipboard) navigator.clipboard.writeText(text); }")
+@JsName("cw_browserShare")
 private external fun browserShare(text: String)
 
 actual fun shareText(text: String) = browserShare(text)
 
 actual val platformName: String = "Web"
 
-@JsFun("() => String(globalThis.navigator && navigator.userAgent || '')")
+@JsName("cw_userAgent")
 private external fun userAgent(): String
 
-@JsFun("() => (globalThis.screen && screen.width) | 0")
+@JsName("cw_screenWidth")
 private external fun screenWidth(): Int
 
-@JsFun("() => (globalThis.screen && screen.height) | 0")
+@JsName("cw_screenHeight")
 private external fun screenHeight(): Int
 
-@JsFun("() => Number(globalThis.devicePixelRatio || 1)")
+@JsName("cw_pixelRatio")
 private external fun pixelRatio(): Double
 
 /** Модель iPhone Safari не називає — передаємо розмір екрана, з нього оцінюємо модель. */
@@ -104,11 +104,7 @@ actual val deviceDescription: String
     get() = ua.chudo.shared.data.browserLabel(userAgent(), ua.chudo.shared.data.Screen(screenWidth(), screenHeight(), pixelRatio()))
 
 /** В браузере iPhone нет живого распознавания штрихкодов — фото камерой + ZXing (scanner.js на странице). */
-@JsFun(
-    """(onCode, onError) => globalThis.chudoScan.photo()
-        .then((code) => code ? onCode(code) : onError(''))
-        .catch((e) => onError(String(e && e.message || e)))""",
-)
+@JsName("cw_scanPhoto")
 private external fun scanPhoto(onCode: (String) -> Unit, onError: (String) -> Unit)
 
 @Composable
@@ -162,13 +158,13 @@ actual fun BarcodeScannerView(modifier: Modifier, onCode: (String) -> Unit, onUn
     }
 }
 
-@JsFun("(onCode, onError, onCaps) => globalThis.chudoScan.live.start(onCode, onError, onCaps)")
+@JsName("cw_liveStart")
 private external fun liveStart(onCode: (String) -> Unit, onError: (String) -> Unit, onCaps: (String) -> Unit)
 
-@JsFun("(z) => globalThis.chudoScan.live.setZoom(z)")
+@JsName("cw_liveZoom")
 private external fun liveZoom(z: Float)
 
-@JsFun("(on) => globalThis.chudoScan.live.setTorch(on)")
+@JsName("cw_liveTorch")
 private external fun liveTorch(on: Boolean)
 
 /** {"maxZoom":3,"torch":true} з браузера → [CameraCaps]; щось не так — без зуму й ліхтарика. */
@@ -178,100 +174,57 @@ internal fun parseCameraCaps(json: String): CameraCaps = runCatching {
     CameraCaps(maxZoom = (v("maxZoom")?.toFloatOrNull() ?: 1f).coerceIn(1f, 10f), torch = v("torch") == "true")
 }.getOrDefault(CameraCaps())
 
-@JsFun("(x, y, w, h) => globalThis.chudoScan.live.place(x, y, w, h)")
+@JsName("cw_livePlace")
 private external fun livePlace(x: Float, y: Float, w: Float, h: Float)
 
-@JsFun("() => globalThis.chudoScan.live.stop()")
+@JsName("cw_liveStop")
 private external fun liveStop()
 
-@JsFun(
-    """(ms) => { const d = new Date(ms); const p = (n) => String(n).padStart(2, '0');
-        return p(d.getDate()) + '.' + p(d.getMonth() + 1) + ' о ' + p(d.getHours()) + ':' + p(d.getMinutes()); }""",
-)
+@JsName("cw_jsFormatDateTime")
 private external fun jsFormatDateTime(ms: Double): String
 
 actual fun formatDateTime(epochMs: Long): String = jsFormatDateTime(epochMs.toDouble())
-@JsFun("() => -new Date().getTimezoneOffset()")
+@JsName("cw_jsOffsetMinutes")
 private external fun jsOffsetMinutes(): Int
 
 actual fun localOffsetMinutes(): Int = jsOffsetMinutes()
 
-@JsFun("() => { const d = new Date(); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); }")
+@JsName("cw_jsTodayYmd")
 private external fun jsTodayYmd(): Int
 
 actual fun todayYmd(): Int = jsTodayYmd()
 
-@JsFun(
-    """(sound, vibrate) => {
-        if (vibrate && navigator.vibrate) { try { navigator.vibrate(90); } catch (e) {} }
-        if (!sound) return;
-        try {
-            const Ctx = window.AudioContext || window.webkitAudioContext;
-            if (!Ctx) return;
-            window.__chudoAudio = window.__chudoAudio || new Ctx();
-            const ctx = window.__chudoAudio;
-            if (ctx.state === 'suspended') ctx.resume();
-            const osc = ctx.createOscillator();
-            const gain = ctx.createGain();
-            osc.type = 'sine';
-            osc.frequency.value = 1800;
-            const t = ctx.currentTime;
-            gain.gain.setValueAtTime(0, t);
-            gain.gain.linearRampToValueAtTime(1, t + 0.008);
-            gain.gain.setValueAtTime(1, t + 0.122);
-            gain.gain.linearRampToValueAtTime(0, t + 0.13);
-            osc.connect(gain).connect(ctx.destination);
-            osc.start(t);
-            osc.stop(t + 0.14);
-        } catch (e) {}
-    }""",
-)
+@JsName("cw_jsScanSignal")
 private external fun jsScanSignal(sound: Boolean, vibrate: Boolean)
 
 /** Веб: «пік» 1,8 кГц через Web Audio; вібрація — де браузер її підтримує (Android Chrome). */
 actual fun scanSignal(sound: Boolean, vibrate: Boolean) = jsScanSignal(sound, vibrate)
 
-@JsFun(
-    """(on) => {
-        try {
-            if (!on) { if (window.__chudoWake) window.__chudoWake.release(); window.__chudoWake = null; return; }
-            if (!navigator.wakeLock) return;
-            navigator.wakeLock.request('screen').then((l) => { window.__chudoWake = l; }).catch(() => {});
-        } catch (e) {}
-    }""",
-)
+@JsName("cw_jsKeepAwake")
 private external fun jsKeepAwake(on: Boolean)
 
 /** Яскравість браузер не змінює, але екран не згасне, поки касир дивиться (Screen Wake Lock, Safari 16.4+). */
 actual fun setMaxBrightness(on: Boolean) = jsKeepAwake(on)
 
 /** Файли застосунку service worker віддає з кешу — для «Перевірити оновлення» спершу забуваємо їх. */
-@JsFun(
-    """() => {
-        const go = () => location.reload();
-        if (!globalThis.caches) return go();
-        caches.keys()
-            .then((keys) => Promise.all(keys.filter((k) => k.startsWith('chudoskan-shell')).map((k) => caches.delete(k))))
-            .then(go, go);
-    }""",
-)
+@JsName("cw_jsReloadFresh")
 private external fun jsReloadFresh()
 
 actual fun reloadApp() = jsReloadFresh()
 
-@JsFun("(onPop) => window.addEventListener('popstate', () => onPop())")
+@JsName("cw_jsOnPopState")
 private external fun jsOnPopState(onPop: () -> Unit)
 
-@JsFun("() => history.pushState({ chudo: 1 }, '')")
+@JsName("cw_jsPushGuard")
 private external fun jsPushGuard()
 
-@JsFun("() => history.back()")
+@JsName("cw_jsHistoryBack")
 private external fun jsHistoryBack()
 
-@JsFun("() => Date.now()")
+@JsName("cw_jsNow")
 private external fun jsNow(): Double
 
-@JsFun("(ms, fn) => setTimeout(() => fn(), ms)")
+@JsName("cw_jsLater")
 private external fun jsLater(ms: Int, fn: () -> Unit)
 
 /** Запис в історії браузера, який «з'їдає» «Назад», поки в застосунку є куди повертатися. */
@@ -306,10 +259,10 @@ actual fun SystemBack(depth: Int, canGoBack: () -> Boolean, onBack: () -> Unit) 
     }
 }
 
-@JsFun("() => navigator.standalone === true || (!!window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)")
+@JsName("cw_jsStandalone")
 private external fun jsStandalone(): Boolean
 
-@JsFun("() => !!(globalThis.chudoKeyboard && globalThis.chudoKeyboard.ios)")
+@JsName("cw_jsIos")
 private external fun jsIos(): Boolean
 
 private val standalone: Boolean = runCatching { jsStandalone() }.getOrDefault(false)
@@ -327,10 +280,10 @@ actual fun gestureBack(onBack: () -> Unit) {
     jsLater(600) { if (lastPopAt < since) go() }
 }
 
-@JsFun("(id, x, y, w, h) => { const k = globalThis.chudoKeyboard; if (k) k.targets.set(id, [x, y, w, h]); }")
+@JsName("cw_jsKeyboardTargetSet")
 private external fun jsKeyboardTargetSet(id: Int, x: Float, y: Float, w: Float, h: Float)
 
-@JsFun("(id) => { const k = globalThis.chudoKeyboard; if (k) k.targets.delete(id); }")
+@JsName("cw_jsKeyboardTargetRemove")
 private external fun jsKeyboardTargetRemove(id: Int)
 
 private var nextKeyboardTarget = 0
@@ -349,25 +302,25 @@ actual fun Modifier.keyboardTarget(): Modifier = composed {
 
 // ---------- Справжні HTML-поля на iPhone (keyboard.js → chudoKeyboard.native*) ----------
 
-@JsFun("(id, onValue, onFocus, onEnter) => globalThis.chudoKeyboard.nativeCreate(id, onValue, onFocus, onEnter)")
+@JsName("cw_jsNativeCreate")
 private external fun jsNativeCreate(id: Int, onValue: (String) -> Unit, onFocus: (Boolean) -> Unit, onEnter: () -> Unit)
 
-@JsFun("(id, value, kind, enabled, hint, color, caret) => globalThis.chudoKeyboard.nativeSet(id, value, kind, enabled, hint, color, caret)")
+@JsName("cw_jsNativeSet")
 private external fun jsNativeSet(id: Int, value: String, kind: Int, enabled: Boolean, hint: String, color: String, caret: String)
 
-@JsFun("(id, x, y, w, h) => globalThis.chudoKeyboard.nativePlace(id, x, y, w, h)")
+@JsName("cw_jsNativePlace")
 private external fun jsNativePlace(id: Int, x: Float, y: Float, w: Float, h: Float)
 
-@JsFun("(id, px, mono) => globalThis.chudoKeyboard.nativeFont(id, px, mono)")
+@JsName("cw_jsNativeFont")
 private external fun jsNativeFont(id: Int, px: Float, mono: Boolean)
 
-@JsFun("(id) => globalThis.chudoKeyboard.nativeFocus(id)")
+@JsName("cw_jsNativeFocus")
 private external fun jsNativeFocus(id: Int)
 
-@JsFun("(id) => globalThis.chudoKeyboard.nativeRemove(id)")
+@JsName("cw_jsNativeRemove")
 private external fun jsNativeRemove(id: Int)
 
-@JsFun("() => !!(globalThis.chudoKeyboard && globalThis.chudoKeyboard.nativeCreate)")
+@JsName("cw_jsNativeReady")
 private external fun jsNativeReady(): Boolean
 
 actual val nativeTextInputs: Boolean = ios && runCatching { jsNativeReady() }.getOrDefault(false)
@@ -434,47 +387,19 @@ actual fun Modifier.nativeTextInput(
 // ---------- Ключ входу (passkey): Face ID / Touch ID у Safari ----------
 
 /** Домен сторінки, якщо браузер уміє ключі входу; інакше null. */
-@JsFun("() => (globalThis.PublicKeyCredential && globalThis.navigator && navigator.credentials && globalThis.location) ? String(location.hostname || '') : ''")
+@JsName("cw_passkeyPageHost")
 private external fun passkeyPageHost(): String
 
 actual fun passkeyHost(): String? = passkeyPageHost().ifEmpty { null }
 
 /** Скасування Face ID (NotAllowedError / AbortError) — «cancel», решта — текст помилки. */
-@JsFun(
-    """(rpId, userId, name, challenge, onDone, onError) => {
-        const b = (s) => { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return Uint8Array.from(atob(s), (c) => c.charCodeAt(0)); };
-        const u = (buf) => { let s = ''; for (const x of new Uint8Array(buf)) s += String.fromCharCode(x); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
-        navigator.credentials.create({ publicKey: {
-            rp: { id: rpId, name: 'ЧудоСкан' },
-            user: { id: b(userId), name: name, displayName: name },
-            challenge: b(challenge),
-            pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
-            authenticatorSelection: { authenticatorAttachment: 'platform', residentKey: 'preferred', userVerification: 'required' },
-            attestation: 'none',
-            timeout: 120000,
-        } }).then((c) => onDone(u(c.response.clientDataJSON), u(c.response.attestationObject)))
-          .catch((e) => onError(e && (e.name === 'NotAllowedError' || e.name === 'AbortError') ? 'cancel' : String(e && e.message || e)));
-    }""",
-)
+@JsName("cw_jsPasskeyCreate")
 private external fun jsPasskeyCreate(
     rpId: String, userId: String, name: String, challenge: String,
     onDone: (String, String) -> Unit, onError: (String) -> Unit,
 )
 
-@JsFun(
-    """(rpId, credentialId, challenge, onDone, onError) => {
-        const b = (s) => { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return Uint8Array.from(atob(s), (c) => c.charCodeAt(0)); };
-        const u = (buf) => { let s = ''; for (const x of new Uint8Array(buf)) s += String.fromCharCode(x); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
-        navigator.credentials.get({ publicKey: {
-            rpId: rpId,
-            challenge: b(challenge),
-            allowCredentials: [{ type: 'public-key', id: b(credentialId) }],
-            userVerification: 'required',
-            timeout: 120000,
-        } }).then((c) => onDone(u(c.response.clientDataJSON), u(c.response.authenticatorData), u(c.response.signature)))
-          .catch((e) => onError(e && (e.name === 'NotAllowedError' || e.name === 'AbortError') ? 'cancel' : String(e && e.message || e)));
-    }""",
-)
+@JsName("cw_jsPasskeyGet")
 private external fun jsPasskeyGet(
     rpId: String, credentialId: String, challenge: String,
     onDone: (String, String, String) -> Unit, onError: (String) -> Unit,

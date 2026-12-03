@@ -51,8 +51,10 @@ jobs:
 
       - run: rustup target add wasm32-unknown-unknown
 
-      - name: Web app (Kotlin/Wasm + core.wasm)
-        run: ./gradlew :shared:wasmJsBrowserDistribution --console=plain
+      # Дві версії: WebAssembly (iOS 18.2+) і запасна JavaScript (старіші iPhone); chudoscan.js обирає сам.
+      # Збірці JavaScript-версії Compose мало 3 ГБ (gradle.properties) — дає більше пам'яті лише тут.
+      - name: Web app (Kotlin/Wasm + Kotlin/JS + core.wasm)
+        run: ./gradlew :shared:composeCompatibilityBrowserDistribution --console=plain "-Dorg.gradle.jvmargs=-Xmx6g -Dfile.encoding=UTF-8"
 
       # Сторінка «Залишки мережі» для ПК (/stock/): звіт 1С .xlsx → Firestore, лише для stockAdmin.
       - uses: actions/setup-node@v6
@@ -70,7 +72,7 @@ jobs:
         run: |
           mkdir -p site
           cp -r docs/. site/
-          cp -r shared/build/dist/wasmJs/productionExecutable site/app
+          cp -r shared/build/dist/composeWebCompatibility/productionExecutable site/app
           rm -f site/app/*.map
           # Великі wasm застосунку (назви з хешем) — завантажувати одразу, паралельно з chudoscan.js.
           links=$(cd site/app && for f in *.wasm; do [ "$f" = chudo_core.wasm ] && continue; printf '<link rel="preload" href="%s" as="fetch" type="application/wasm" crossorigin>' "$f"; done)

@@ -47,7 +47,8 @@ class SiteImages(private val search: suspend (String) -> List<ProductSummary>) {
 /** Артикул зі звіту 1С і назва фото товару без розширення (у нижньому регістрі). */
 data class OneCArticle(val article: String, val photo: String?)
 
-private val IMAGE_FILE = Regex("""(?i).+\.(jpe?g|png|webp|gif)""")
+// Без «(?i)» у шаблоні: у JavaScript (запасна версія для старих iPhone) такий прапорець — помилка.
+private val IMAGE_FILE = Regex(""".+\.(jpe?g|png|webp|gif)""", RegexOption.IGNORE_CASE)
 
 /** «42233, BOC354839.jpg» → артикул «42233», фото «boc354839»; «, BOC329894.jpg» → без артикулу. */
 fun parseOneCArticle(raw: String): OneCArticle {

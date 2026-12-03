@@ -105,6 +105,7 @@
       });
     }
   </script>
+  <script src="bridge.js"></script>
   <script>
     const loadingFail = (html) => {
       const box = document.getElementById("loading");
@@ -112,10 +113,10 @@
       box.classList.add("error");
       document.getElementById("loading-text").innerHTML = html;
     };
-    // Kotlin/Wasm потребує WebAssembly GC: Safari 18.2+ (iOS 18.2+), Chrome 119+.
-    const gcOk = (() => { try { return WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,0,0,1,5,1,95,1,120,0])); } catch { return false; } })();
-    if (!gcOk) {
-      loadingFail("Цей браузер застарий для ЧудоСкан.<br>Оновіть iOS до 18.2 або новішої (Параметри → Загальні → Оновлення ПЗ).");
+    // chudoscan.js сам обирає версію: WebAssembly (iOS 18.2+, сучасні браузери) або запасну JavaScript (старіші iPhone).
+    // Без WebAssembly взагалі (дуже старі браузери) ЧудоСкан не працює.
+    if (typeof WebAssembly !== "object") {
+      loadingFail("Цей браузер застарий для ЧудоСкан.<br>Оновіть iOS (Параметри → Загальні → Оновлення ПЗ) або відкрийте в Safari.");
     } else {
       const s = document.createElement("script");
       s.src = "chudoscan.js";
