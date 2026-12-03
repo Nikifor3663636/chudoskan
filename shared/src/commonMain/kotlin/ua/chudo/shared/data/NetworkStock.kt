@@ -127,7 +127,7 @@ class NetworkStock(private val auth: AuthRepository) {
         val select = "stock?select=barcode,name,code,article,q"
         val rows = when {
             StockSearch.isCode(q) -> rows("$select&code=eq.${q.uppercase().encodeURLParameter()}&limit=10")
-            else -> rows("$select&article=eq.${q.encodeURLParameter()}&limit=10").ifEmpty {
+            else -> rows("$select&${StockSearch.articleFilter(q) { it.encodeURLParameter() }}&limit=10").ifEmpty {
                 rows("$select&name=ilike.${StockSearch.namePattern(q).encodeURLParameter()}&order=name&limit=30")
             }
         }
