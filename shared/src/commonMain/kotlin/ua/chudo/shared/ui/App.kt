@@ -75,6 +75,8 @@ class AppGraph {
     val tags = TagQueue()
     /** Смужка «Останні» на сканері. */
     val recentScans = ua.chudo.shared.data.RecentScansRepository(kv)
+    /** «Перерахунок» полиці свого магазину. */
+    val recount = ua.chudo.shared.data.RecountRepository(kv)
 }
 
 val LocalGraph = staticCompositionLocalOf<AppGraph> { error("AppGraph не задано") }
@@ -113,6 +115,9 @@ sealed interface Screen {
     data object ScanPrice : Screen
     /** «Друк цінників» — пакет вибраних і відсканованих товарів. */
     data object Labels : Screen
+    /** Сканер одразу в режимі «Перерахунок» і «Підсумок перерахунку». */
+    data object ScanRecount : Screen
+    data object Recount : Screen
 
     /** Каталог за меню сайту й товари пункту меню. */
     data object Catalog : Screen
@@ -202,6 +207,7 @@ private fun MainScreens(employee: Employee) {
     // Мережа повернулася після запуску без неї — перечитуємо анкету.
     LaunchedEffect(employee.uid, employee.shopId) {
         graph.cart.attach(employee.shopId)
+        graph.recount.attach(employee.shopId)
         // Сортуємо список свого магазину заздалегідь — кнопка «Залишки» потім відкривається одразу.
         graph.offlineStock.load(employee.shopId)?.ownLines
         var wasOnline = false
@@ -258,6 +264,8 @@ private fun Screens(nav: Navigator, employee: Employee) {
             Screen.ScanStock -> ScanScreen(nav) { code -> nav.stockCode = code; nav.back() }
             Screen.ScanPrice -> ScanHubScreen(employee, nav, ScanTab.PRICE)
             Screen.Labels -> LabelBatchScreen(nav)
+            Screen.ScanRecount -> ScanHubScreen(employee, nav, ScanTab.RECOUNT)
+            Screen.Recount -> RecountScreen(employee, nav)
             Screen.Catalog -> CatalogScreen(nav)
             is Screen.CatalogProducts -> CatalogProductsScreen(screen.title, screen.path, nav)
             Screen.Profile -> ProfileScreen(employee, nav)

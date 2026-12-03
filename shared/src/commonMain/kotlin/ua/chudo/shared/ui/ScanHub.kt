@@ -122,7 +122,28 @@ class ScanGate(private val gapMs: Long = 800) {
 }
 
 /** Режими сканера — перемикаються на місці, без нового екрана (як на Android). */
-enum class ScanTab(val title: String) { PRODUCT("Товар"), CART("Кошик"), PRICE("Цінник") }
+enum class ScanTab(val title: String) { PRODUCT("Товар"), CART("Кошик"), PRICE("Цінник"), RECOUNT("Перерахунок") }
+
+/**
+ * Що каже 1С про відсканований у «Перерахунку» товар: спершу знімок свого магазину на пристрої (миттєво, і без мережі),
+ * далі база. Немає мережі — лишаємо «Перевіряємо…», перевіримо в «Підсумку».
+ */
+internal suspend fun resolveRecount(graph: AppGraph, employee: Employee, barcode: String) {
+    graph.offlineStock.snapshot.value?.takeIf { it.shopId == employee.shopId }?.byBarcode(barcode)?.let {
+        graph.recount.resolve(barcode, found = true, name = it.name, article = it.article, expected = it.qty)
+        return
+    }
+    if (!graph.stock.available) return
+    val net = try {
+        graph.stock.byBarcode(employee.shopId, barcode)
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (_: Throwable) {
+        return
+    }
+    if (net == null) graph.recount.resolve(barcode, found = false)
+    else graph.recount.resolve(barcode, found = true, name = net.item.name, article = net.item.article, expected = net.own ?: 0.0)
+}
 
 /** Що сказати після скану в режимі «Цінник» — як на Android. */
 fun tagScanStatus(name: String?, barcode: String, already: Boolean): String = when {
@@ -167,6 +188,8 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
     var torch by remember { mutableStateOf(false) }
     var tagStatus by remember { mutableStateOf<String?>(null) }
     var lastTag by remember { mutableStateOf<TagCandidate?>(null) }
+    val recount by graph.recount.lines.collectAsState()
+    var lastRecount by remember { mutableStateOf<String?>(null) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val gate = remember { ScanGate() }
     val clock = remember { TimeSource.Monotonic.markNow() }
@@ -208,6 +231,15 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
                     lastTag = c
                     tagStatus = tagScanStatus(c?.name?.ifBlank { value }, value, already = false)
                 }
+            }
+            // Перерахунок: кожен скан — +1; той самий код, поки в кадрі, — один раз (як у кошику).
+            ScanTab.RECOUNT -> if (gate.accept(value, clock.elapsedNow().inWholeMilliseconds)) {
+                scanSignal(options.sound, options.vibrate)
+                graph.trail.add("scan", "code" to value, "mode" to "Перерахунок")
+                val known = graph.recount.lines.value.firstOrNull { it.barcode == value }
+                graph.recount.add(value)
+                lastRecount = value
+                if (known == null || known.expected == null && known.inStock == null) scope.launch { resolveRecount(graph, employee, value) }
             }
         }
     }
@@ -255,6 +287,10 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
                 CameraRound("Налаштування сканера", onClick = { settings = true }) { Icon(Icons.Rounded.Settings, null, tint = it) }
             }
             ScanModes(tab, ::switchTo, Modifier.padding(horizontal = 12.dp))
+            if (tab == ScanTab.RECOUNT && recount.isNotEmpty()) CameraPill(
+                "Порахували ${ua.chudo.shared.data.Recount.units(recount)} шт · ${recount.size} товарів",
+                Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp),
+            )
             if (tab == ScanTab.CART) CameraPill("У кошику ${Cart.units(lines)} шт", Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp))
             if (web) Box(Modifier.weight(1f).fillMaxWidth().padding(16.dp)) {
                 // У браузері відео камери — окремий шар поверх застосунку: під «Ввести код» і налаштуваннями
@@ -293,10 +329,25 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
                     if (tab == ScanTab.PRODUCT && recent.isNotEmpty() && error == null) {
                         RecentStrip(recent, onPick = { accept(it) }, modifier = Modifier.padding(bottom = 12.dp))
                     }
+                    // Перерахунок: останній відсканований — скільки нарахували, стан і −/+ без переходу.
+                    val recountLine = lastRecount?.let { b -> recount.firstOrNull { it.barcode == b } }
+                    if (tab == ScanTab.RECOUNT && recountLine != null) {
+                        LastRecountCard(
+                            recountLine,
+                            onQty = { graph.recount.setQty(recountLine.barcode, it) },
+                            onUndo = {
+                                graph.recount.setQty(recountLine.barcode, recountLine.counted - 1)
+                                if (recountLine.counted <= 1) lastRecount = null
+                                gate.reset()
+                            },
+                            modifier = Modifier.padding(bottom = 12.dp),
+                        )
+                    }
                     val hint = error ?: when (tab) {
                         ScanTab.CART -> if (cartLine == null) cartStatus ?: "Скануйте товари підряд" else null
                         ScanTab.PRICE -> tagStatus ?: "Скануйте товари підряд — потім «Цінники»"
                         ScanTab.PRODUCT -> "Наведіть на штрихкод — скан спрацює сам"
+                        ScanTab.RECOUNT -> if (recountLine == null) "Скануйте полицю підряд — кожен скан +1" else null
                     }
                     if (hint != null) Text(hint, Modifier.padding(bottom = 12.dp), color = Color.White, fontSize = 16.sp, textAlign = TextAlign.Center, maxLines = 2)
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -305,6 +356,7 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
                             ScanTab.CART -> CameraAction("Кошик · ${Cart.units(lines)}", Modifier.weight(1f), light = true) { nav.replace(Screen.Cart) }
                             ScanTab.PRICE -> CameraAction("Цінники · ${tags.size}", Modifier.weight(1f), light = true) { nav.replace(Screen.Labels) }
                             ScanTab.PRODUCT -> CameraAction("Пошук", Modifier.weight(1f)) { nav.replace(Screen.Results("")) }
+                            ScanTab.RECOUNT -> CameraAction("Підсумок · ${recount.size}", Modifier.weight(1f), light = true) { nav.replace(Screen.Recount) }
                         }
                     }
                 }
@@ -360,7 +412,7 @@ private fun ScanModes(tab: ScanTab, onPick: (ScanTab) -> Unit, modifier: Modifie
             ) {
                 Text(
                     t.title, color = if (active) Color(0xFF111111) else Color.White.copy(alpha = 0.8f),
-                    fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false,
+                    fontSize = if (ScanTab.entries.size > 3) 13.sp else 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false,
                 )
             }
         }
@@ -382,6 +434,42 @@ private fun LastCartCard(line: ua.chudo.shared.data.CartLine, onQty: (Int) -> Un
             }
             Stepper(line.qty, onChange = onQty)
         }
+    }
+}
+
+/** Останній скан у «Перерахунку»: назва, «порахували N · у 1С M», стан кольором, −/+ і «Скасувати». */
+@Composable
+private fun LastRecountCard(line: ua.chudo.shared.data.RecountLine, onQty: (Int) -> Unit, onUndo: () -> Unit, modifier: Modifier) {
+    Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = Color.White, contentColor = Color(0xFF111111)) {
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text(line.name.ifBlank { line.barcode }, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    ua.chudo.shared.data.Recount.detail(line, ua.chudo.shared.data.StockCounts.visible, ::qtyText),
+                    fontSize = 14.sp, color = Color(0xFF6B7280), maxLines = 1,
+                )
+                Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    RecountStatusPill(ua.chudo.shared.data.Recount.status(line))
+                    Text("Скасувати", Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onUndo).padding(vertical = 4.dp),
+                        color = Color(0xFFD93025), fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+            Stepper(line.counted, onChange = onQty)
+        }
+    }
+}
+
+/** Стан рядка перерахунку пігулкою: зелена — збігається, червона — недостача, бурштинова — надлишок, сіра — решта. */
+@Composable
+internal fun RecountStatusPill(status: ua.chudo.shared.data.RecountStatus) {
+    val (bg, ink) = when (status) {
+        ua.chudo.shared.data.RecountStatus.MATCH -> Color(0xFFE6F4EA) to Color(0xFF1E7B34)
+        ua.chudo.shared.data.RecountStatus.SHORTAGE -> Color(0xFFFCE8E6) to Color(0xFFC5221F)
+        ua.chudo.shared.data.RecountStatus.SURPLUS -> Color(0xFFFEF3E0) to Color(0xFFB06000)
+        else -> Color(0xFFF1F3F5) to Color(0xFF5F6368)
+    }
+    Box(Modifier.height(24.dp).background(bg, RoundedCornerShape(50)).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
+        Text(status.title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = ink, maxLines = 1)
     }
 }
 
