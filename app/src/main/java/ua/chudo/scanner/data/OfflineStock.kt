@@ -16,24 +16,53 @@ import java.util.concurrent.TimeUnit
 internal data class OfflineStockItem(val barcode: String, val name: String, val article: String, val code: String, val quantity: Double)
 
 @Serializable
-internal data class OfflineStockSnapshot(val shopCode: String, val updatedAt: Long, val savedAt: Long, val rows: List<OfflineStockItem>)
+internal data class OfflineStockSnapshot(val shopCode: String, val updatedAt: Long, val savedAt: Long, val rows: List<OfflineStockItem>) {
+    /** Назви малими — один раз на копію, а не на кожен пошук для всіх ~20 тис. рядків. */
+    internal val searchNames: Array<String> by lazy { Array(rows.size) { rows[it].name.lowercase(Locale.ROOT) } }
+
+    /** Штрихкод, артикул і код 1С без розділових знаків → номери рядків (у порядку рядків). */
+    internal val exactIndex: Map<String, List<Int>> by lazy {
+        val out = HashMap<String, MutableList<Int>>()
+        rows.forEachIndexed { i, item ->
+            listOf(item.barcode, item.article, item.code).map(::offlineKey).filter { it.isNotEmpty() }.distinct()
+                .forEach { out.getOrPut(it) { mutableListOf() } += i }
+        }
+        out
+    }
+}
+
+private fun offlineKey(value: String) = value.filter(Char::isLetterOrDigit).lowercase(Locale.ROOT)
+private val WHITESPACE = Regex("\\s+")
 
 internal fun OfflineStockSnapshot.search(query: String): List<OfflineStockItem> {
     val normalized = query.trim().lowercase(Locale.ROOT)
     if (normalized.isEmpty()) return emptyList()
-    val words = normalized.split(Regex("\\s+"))
-    fun key(value: String) = value.filter(Char::isLetterOrDigit).lowercase(Locale.ROOT)
-    val queryKey = key(normalized)
-    val exact = mutableListOf<OfflineStockItem>()
+    val words = normalized.split(WHITESPACE)
+    val queryKey = offlineKey(normalized)
+    val exactAt = (if (queryKey.isEmpty()) null else exactIndex[queryKey]).orEmpty().toHashSet()
+    val names = searchNames
     val named = mutableListOf<OfflineStockItem>()
-    for (item in rows) {
-        if (queryKey.isNotEmpty() && listOf(item.barcode, item.article, item.code).any { key(it) == queryKey }) {
-            exact += item
-        } else if (item.name.lowercase(Locale.ROOT).let { name -> words.all { it in name } }) {
-            named += item
-        }
+    for (i in rows.indices) {
+        if (i !in exactAt && words.all { it in names[i] }) named += rows[i]
     }
-    return exact + named
+    return exactAt.sorted().map { rows[it] } + named
+}
+
+/**
+ * Розібрана копія в пам'яті: той самий файл (шлях, час зміни, розмір) — не читаємо й не розбираємо його знову.
+ * Раніше кожен скан і кожен пошук читав і розбирав мегабайти JSON.
+ */
+internal class FileMemo<T : Any> {
+    private class Entry<T>(val path: String, val stamp: Long, val size: Long, val value: T)
+
+    @Volatile private var entry: Entry<T>? = null
+
+    fun get(path: String, stamp: Long, size: Long): T? =
+        entry?.takeIf { it.path == path && it.stamp == stamp && it.size == size }?.value
+
+    fun put(path: String, stamp: Long, size: Long, value: T) { entry = Entry(path, stamp, size, value) }
+
+    fun clear() { entry = null }
 }
 
 /** Копію оновлюємо тихо, коли вона старша за 12 год (живе 3 дні) — щоб офлайн не «зникав» сам. */
@@ -47,6 +76,7 @@ internal fun List<OfflineStockItem>.findBarcode(barcode: String): OfflineStockIt
 
 class OfflineStock(private val context: Context) {
     private val lifetime = TimeUnit.DAYS.toMillis(3)
+    private val memo = FileMemo<OfflineStockSnapshot>()
 
     private fun file(employee: Employee): AtomicFile {
         val scope = "${employee.uid}\u0000${employee.shopId}"
@@ -60,7 +90,11 @@ class OfflineStock(private val context: Context) {
     /** Копія як є, навіть застаріла: її наявність = офлайн увімкнено. */
     private suspend fun stored(employee: Employee): OfflineStockSnapshot? = withContext(Dispatchers.IO) {
         try {
-            Supabase.json.decodeFromString<OfflineStockSnapshot>(file(employee).readFully().decodeToString())
+            val target = file(employee)
+            val base = target.baseFile
+            memo.get(base.path, base.lastModified(), base.length())
+                ?: Supabase.json.decodeFromString<OfflineStockSnapshot>(target.readFully().decodeToString())
+                    .also { memo.put(base.path, base.lastModified(), base.length(), it) }
         } catch (_: IOException) {
             null
         } catch (_: IllegalArgumentException) {
@@ -108,6 +142,7 @@ class OfflineStock(private val context: Context) {
             try {
                 stream.write(Supabase.json.encodeToString(OfflineStockSnapshot.serializer(), snapshot).encodeToByteArray())
                 target.finishWrite(stream)
+                target.baseFile.let { memo.put(it.path, it.lastModified(), it.length(), snapshot) }
             } catch (e: Exception) {
                 target.failWrite(stream)
                 throw e
@@ -116,7 +151,10 @@ class OfflineStock(private val context: Context) {
         return snapshot
     }
 
-    internal suspend fun remove(employee: Employee) = withContext(Dispatchers.IO) { file(employee).delete() }
+    internal suspend fun remove(employee: Employee) = withContext(Dispatchers.IO) {
+        memo.clear()
+        file(employee).delete()
+    }
 
     internal suspend fun byBarcode(employee: Employee, barcode: String): NetAvailability? {
         val snapshot = load(employee) ?: return null

@@ -50,6 +50,30 @@ class OfflineTest {
         assertNull(snapshot.byArticle(""))
     }
 
+    @Test fun indexesKeepFirstRowAndRowOrder() {
+        val dup = OfflineSnapshot("odesa_1", "22", 1_000, 10_000, listOf(
+            OfflineItem("111", "Машинка синя", "A-1", "BOC1", 1.0),
+            OfflineItem("222", "Машинка червона", "a1", "BOC2", 2.0),
+            OfflineItem("111", "Машинка дубль", "Z9", "BOC3", 3.0),
+            OfflineItem("333", "М'яч a1", "X5", "BOC4", 4.0),
+        ))
+        assertEquals("Машинка синя", dup.byBarcode("111")?.name)
+        assertNull(dup.byBarcode("999"))
+        assertEquals("111", dup.byArticle("A1")?.barcode)
+        // Точні збіги — у порядку рядків, далі назви; рядок не повторюється.
+        assertEquals(listOf("111", "222", "333"), dup.search("a1").map { it.barcode })
+        assertEquals(listOf("BOC1", "BOC2", "BOC3"), dup.search("машинка").map { it.code })
+        assertEquals(listOf("BOC2"), dup.search("boc2").map { it.code })
+    }
+
+    @Test fun offlineStockSearchUsesCachedSortedLines() {
+        val sorted = ua.chudo.shared.data.StockRows.own(rows)
+        assertTrue("список сортуємо один раз на знімок", snapshot.ownLines === snapshot.ownLines)
+        for (q in listOf("lego", "60316", "boc022446", "barbie")) {
+            assertEquals(q, ua.chudo.shared.data.StockRows.filter(sorted, q), ua.chudo.shared.data.StockRows.filter(snapshot.ownLines, q))
+        }
+    }
+
     @Test fun stockPageKeepsOnlyOwnStoreQuantity() {
         val body = """[{"barcode":"1","name":"Лялька","article":"A1","code":"BOC1","q":{"22":4,"9":7}},
             {"barcode":"","name":"без коду"},{"barcode":"2","name":"М'яч","q":{"9":1}}]"""

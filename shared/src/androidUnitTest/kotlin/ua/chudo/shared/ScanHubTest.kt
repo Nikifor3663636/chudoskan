@@ -9,6 +9,8 @@ import ua.chudo.shared.ui.BEEP_RATE
 import ua.chudo.shared.ui.ScanGate
 import ua.chudo.shared.ui.scanBeepSamples
 import ua.chudo.shared.ui.scanBeepWav
+import ua.chudo.shared.ui.scanStorePrice
+import org.junit.Assert.assertNull
 import kotlin.math.abs
 
 /** Сканер iPhone / вебу — як на Android: скан підряд без дублів і той самий «пік». */
@@ -45,5 +47,12 @@ class ScanHubTest {
         assertEquals("WAVE", wav.copyOfRange(8, 12).decodeToString())
         assertEquals("data", wav.copyOfRange(36, 40).decodeToString())
         assertEquals(44 + scanBeepSamples().size * 2, wav.size)
+    }
+
+    @Test fun storePriceInCartAndTagModes() {
+        assertEquals("У магазині 189 грн", scanStorePrice(189.0, null))
+        assertEquals("У магазині 189 грн", scanStorePrice(189.0, 189.0))
+        assertEquals("У магазині 189,50 грн · інша, ніж на сайті", scanStorePrice(189.5, 199.0))
+        assertNull(scanStorePrice(null, 199.0))
     }
 }

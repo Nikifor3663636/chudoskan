@@ -180,7 +180,7 @@ private fun CartProductRow(line: CartLine, onQty: (String, Int) -> Unit, onRemov
     val c = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().background(c.surface).padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
         Surface(Modifier.size(48.dp), shape = RoundedCornerShape(12.dp), color = c.surfaceVariant, border = BorderStroke(1.dp, c.outlineVariant)) {
-            if (!line.image.isNullOrBlank()) AsyncImage(line.image, null, Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)).background(Color.White), contentScale = ContentScale.Fit)
+            if (!line.image.isNullOrBlank()) AsyncImage(line.image, null, Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)).background(Color.White).padding(4.dp), contentScale = ContentScale.Fit)
             else Box(contentAlignment = Alignment.Center) { Icon(painterResource(Res.drawable.ic_redesign_package), null, Modifier.size(22.dp), tint = c.onSurfaceVariant) }
         }
         Box(Modifier.weight(1f)) {

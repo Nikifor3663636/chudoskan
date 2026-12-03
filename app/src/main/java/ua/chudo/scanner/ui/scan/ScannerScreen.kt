@@ -109,7 +109,7 @@ class ScanAction(val title: String, @DrawableRes val icon: Int?, val light: Bool
 /**
  * [continuous] — сканувати підряд (кошик): камера не закривається, кожен код віддаємо в [onBarcode];
  * [status] — що вже додано («LEGO · 2 шт»). Той самий код, поки він у кадрі, — один раз.
- * [tab]/[onTab] — режими «Товар / Кошик / Цінник / Перерахунок» (без них — простий сканер для «Залишків»).
+ * [tab]/[onTab] — режими «Товар / Кошик / Цінник» (без них — простий сканер для «Залишків»).
  * [extra] — над кнопками: картка останнього в кошику чи «Останні».
  */
 @Composable
@@ -430,7 +430,7 @@ internal fun ScannerChrome(
 
 private val CameraInk = Color(0xFF14161A)
 
-/** Режими на всю ширину: чотири однакові кнопки, щоб «Перерахунок» влазив і на вузькому екрані. */
+/** Режими на всю ширину: однакові кнопки «Товар / Кошик / Цінник» — під палець і на вузькому екрані. */
 @Composable
 private fun ScanModes(tab: ScanTab, onTab: (ScanTab) -> Unit, modifier: Modifier) {
     Row(

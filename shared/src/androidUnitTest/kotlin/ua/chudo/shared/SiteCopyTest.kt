@@ -90,6 +90,10 @@ class SiteCopyTest {
         assertEquals(1, copy.sync(2000))
         assertEquals(3, copy.status().first)
         assertEquals(0, items(copy.answer(search.format("біговел"))).size)
+        // Покажчик карток перебудовано після синхронізації: новий товар є, знятого немає.
+        val byKey = """{"query":"query(${'$'}k:String!){products(filter:{url_key:{eq:${'$'}k}}){items{id}}}","variables":{"k":"%s"}}"""
+        assertEquals("Пупс", items(copy.answer(byKey.format("doll"))).single().jsonObject["name"]!!.jsonPrimitive.content)
+        assertEquals(0, items(copy.answer(byKey.format("bike"))).size)
     }
 
     @Test fun suspiciousIdListRemovesNothing() = runBlocking {

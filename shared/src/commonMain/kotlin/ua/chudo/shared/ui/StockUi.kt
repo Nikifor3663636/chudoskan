@@ -293,7 +293,7 @@ private fun ScanResultContent(code: String, summary: ScanSummary?, employee: Emp
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     if (s.image != null) AsyncImage(
                         s.image, s.title,
-                        Modifier.size(104.dp).aspectRatio(1f).clip(RoundedCornerShape(14.dp)).background(Color.White),
+                        Modifier.size(104.dp).aspectRatio(1f).clip(RoundedCornerShape(14.dp)).background(Color.White).padding(6.dp),
                         contentScale = ContentScale.Fit,
                     ) else Box(
                         Modifier.size(104.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceVariant),

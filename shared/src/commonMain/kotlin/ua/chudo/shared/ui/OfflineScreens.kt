@@ -189,7 +189,7 @@ internal fun StockItemScreen(barcode: String, nav: Navigator) {
                 if (p.images.isNotEmpty()) item {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(p.images) { img ->
-                            AsyncImage(img, p.name, Modifier.height(180.dp).aspectRatio(1f).clip(MaterialTheme.shapes.large).background(Color.White), contentScale = ContentScale.Fit)
+                            AsyncImage(img, p.name, Modifier.height(180.dp).aspectRatio(1f).clip(MaterialTheme.shapes.large).background(Color.White).padding(8.dp), contentScale = ContentScale.Fit)
                         }
                     }
                 }

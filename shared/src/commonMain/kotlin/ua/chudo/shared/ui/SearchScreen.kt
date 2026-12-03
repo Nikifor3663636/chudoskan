@@ -726,7 +726,7 @@ private fun ManyRow(item: ProductSummary, selected: Boolean, own: Map<String, Do
         val shape = RoundedCornerShape(12.dp)
         Box(Modifier.size(48.dp).clip(shape).background(m.surface).border(1.dp, m.line, shape), contentAlignment = Alignment.Center) {
             if (item.image.isNullOrBlank()) SearchIcon(Res.drawable.ic_redesign_package, 22)
-            else AsyncImage(item.image, null, Modifier.fillMaxSize().background(Color.White), contentScale = ContentScale.Fit)
+            else AsyncImage(item.image, null, Modifier.fillMaxSize().background(Color.White).padding(4.dp), contentScale = ContentScale.Fit)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(item.name, fontSize = 15.sp, lineHeight = 19.5.sp, fontWeight = FontWeight.Medium, color = m.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -760,7 +760,7 @@ private fun ManyRow(item: ProductSummary, selected: Boolean, own: Map<String, Do
 
 /** «4 шт» зеленим, «1 шт» бурштиновим, «немає» сірим — залишок свого магазину з 1С. */
 @Composable
-private fun ShopQtyPill(qty: Double) {
+internal fun ShopQtyPill(qty: Double) {
     val m = Mine.colors
     val (tone, ink) = when {
         qty <= 0 -> m.surface to m.textTertiary
