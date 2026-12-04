@@ -3,16 +3,15 @@ package ua.chudo.scanner.ui.scan
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** Картка на сканері: замість кількості — лише «Є» / «Ні». */
+/** Картка на сканері: кому кількість дозволено — число, іншим — «Є» / «Ні». */
 class ScanStockMarkTest {
-    @Test fun inStock() {
-        assertEquals("Є", scanStockMark(4.0))
-        assertEquals("Є", scanStockMark(1.0))
-        assertEquals("Є", scanStockMark(584.0))
+    @Test fun withCounts() {
+        assertEquals("4", scanStockMark(4.0, counts = true))
+        assertEquals("0", scanStockMark(0.0, counts = true))
     }
 
-    @Test fun none() {
-        assertEquals("Ні", scanStockMark(0.0))
-        assertEquals("Ні", scanStockMark(-1.0))
+    @Test fun withoutCounts() {
+        assertEquals("Є", scanStockMark(4.0, counts = false))
+        assertEquals("Ні", scanStockMark(0.0, counts = false))
     }
 }

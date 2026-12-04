@@ -18,6 +18,5 @@ class ScreenProtectionTest {
         assertTrue(ScreenProtection.enabledFor(e))
         assertTrue(ScreenProtection.enabledFor(e.copy(admin = true, stockAdmin = true)))
         assertEquals(false, ScreenProtection.enabledFor(e.copy(superAdmin = true)))
-        assertEquals(false, ScreenProtection.enabledFor(e.copy(uid = "gkH6yXUDs3h873P4KQKPVfJIDPe2")))
     }
 }

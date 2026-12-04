@@ -436,10 +436,11 @@ fun ProductScanScreen(
 private fun ScanStock(found: ScanSummary?, modifier: Modifier = Modifier) {
     val m = Mine.colors
     val own = found?.own
+    val counts = ua.chudo.scanner.data.StockCounts.visible
     val tone = scanStockTone(own)
     val (bg, fg) = when (tone) {
-        // На сканері — лише «Є» / «Ні» без кількості: «Є» завжди зелене.
-        ScanStockTone.PLENTY, ScanStockTone.FEW -> m.success.copy(alpha = 0.12f) to m.success
+        ScanStockTone.PLENTY -> m.success.copy(alpha = 0.12f) to m.success
+        ScanStockTone.FEW -> if (counts) m.warning.copy(alpha = 0.16f) to m.warningText else m.success.copy(alpha = 0.12f) to m.success
         ScanStockTone.NONE, ScanStockTone.UNKNOWN -> m.surface to m.textSecondary
     }
     Row(
@@ -451,13 +452,16 @@ private fun ScanStock(found: ScanSummary?, modifier: Modifier = Modifier) {
             if (own == 0.0) found.otherStore?.let { Text("Є: $it", fontSize = 15.sp, color = m.textSecondary, maxLines = 2) }
             if (own == null) Text("Залишок невідомий", fontSize = 15.sp, color = m.textTertiary)
         }
-        // Кількість на сканері не показуємо (рішення власника 04.12): лише «Є» / «Ні»; число — у картці товару.
-        if (own != null) Text(scanStockMark(own), fontSize = 40.sp, lineHeight = 42.sp, fontWeight = FontWeight.Bold, color = fg)
+        // Кому кількість дозволено — число й «шт»; іншим — «Є» / «Ні».
+        if (own != null) Row(verticalAlignment = Alignment.Bottom) {
+            Text(scanStockMark(own, counts), fontSize = 40.sp, lineHeight = 42.sp, fontWeight = FontWeight.Bold, color = fg)
+            if (counts) Text(" шт", Modifier.padding(bottom = 5.dp), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = fg)
+        }
     }
 }
 
-/** Залишок на картці сканера: «Є» / «Ні». */
-internal fun scanStockMark(own: Double): String = ua.chudo.scanner.data.stockBig(own, counts = false) { "" }
+/** Залишок на картці сканера: кількість (кому дозволено, [counts]) або «Є» / «Ні». */
+internal fun scanStockMark(own: Double, counts: Boolean): String = ua.chudo.scanner.data.stockBig(own, counts, ::formatQuantity)
 
 internal enum class ScanStockTone { PLENTY, FEW, NONE, UNKNOWN }
 
