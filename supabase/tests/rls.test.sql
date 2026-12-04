@@ -1512,5 +1512,43 @@ select ok(not has_function_privilege('authenticated', 'app.passkey_status(text)'
 reset role;
 select set_config('request.headers', '{}', true);
 
+-- ---------- «Переслати касиру»: кошик касирам свого магазину, «прочитано» на сервері ----------
+reset role;
+insert into users (uid, name, approved, shop_id, job_title) values
+  ('hsell', 'Продавець 77', true, '77', 'seller'), ('hcash', 'Касир 77', true, '77', 'cashier'),
+  ('hcash78', 'Касир 78', true, '78', 'cashier'), ('hsell78', 'Продавець 78', true, '78', 'seller');
+select ok(not has_table_privilege('authenticated', 'public.cart_handoffs', 'select')
+  and not has_table_privilege('authenticated', 'public.cart_handoff_reads', 'insert'), 'таблиці кошиків закриті — лише функції');
+select tests.login('hsell78');
+-- у магазині 78 немає іншого касира, крім hcash78 — він отримає
+select is(send_cart_to_cashier('[{"barcode":"1","name":"Т","qty":1,"priceKop":100}]', 100), 1, 'касир 78 отримає кошик');
+select tests.login('hsell');
+select ok(tests.no($$select send_cart_to_cashier('[]', 0)$$), 'порожній кошик — ні');
+select ok(tests.no($$select send_cart_to_cashier('[{}]', -1)$$), 'від''ємна сума — ні');
+select is(send_cart_to_cashier('[{"barcode":"4820","name":"LEGO","qty":2,"priceKop":258900}]', 517800), 1, 'кошик одному касиру магазину');
+select is((select count(*)::int from my_cart_handoffs()), 0, 'продавець сам свій кошик у сповіщеннях не бачить');
+select tests.login('hcash');
+select is((select count(*)::int from my_cart_handoffs()), 1, 'касир бачить кошик свого магазину, чужого — ні');
+select is((select from_name || ' ' || total_kop from my_cart_handoffs()), 'Продавець 77 517800', 'від кого й сума');
+select is((select read from my_cart_handoffs()), false, 'новий — непрочитаний');
+select read_cart_handoffs((select array_agg(id) from my_cart_handoffs()));
+select is((select read from my_cart_handoffs()), true, 'прочитано — лишається прочитаним');
+select tests.login('hcash78');
+select is((select count(*)::int from my_cart_handoffs()), 1, 'касир 78 — лише свій кошик');
+select is((select read from my_cart_handoffs()), false, 'прочитане іншим касиром для мене — ні');
+select tests.login('hsell');
+select is((select count(*)::int from my_cart_handoffs()), 0, 'продавець чужі кошики не бачить');
+reset role;
+create temp table handoff_ids as select array_agg(id) as ids from cart_handoffs;
+grant select on handoff_ids to authenticated;
+select tests.login('hsell');
+select read_cart_handoffs((select ids from handoff_ids));
+reset role;
+select is((select count(*)::int from cart_handoff_reads where uid = 'hsell'), 0, 'продавець не позначає прочитаним чужі кошики');
+select tests.anon();
+select ok(not has_function_privilege('anon', 'public.send_cart_to_cashier(jsonb, bigint)', 'execute'), 'анонім не надсилає кошик');
+select ok(not has_function_privilege('anon', 'public.my_cart_handoffs()', 'execute'), 'анонім не читає кошики');
+reset role;
+
 select * from finish();
 rollback;

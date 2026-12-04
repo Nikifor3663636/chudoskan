@@ -299,7 +299,7 @@ private fun AppNavHost(
             ua.chudo.scanner.ui.profile.ActivityScreen(employee, { nav.popBackStack() })
         }
         composable(Routes.NOTIFICATIONS) {
-            ua.chudo.scanner.ui.profile.ActivityScreen(employee, { nav.popBackStack() }, notifications = true)
+            ua.chudo.scanner.ui.profile.ActivityScreen(employee, { nav.popBackStack() }, notifications = true, onOpenCart = { nav.navigate(Routes.CART) })
         }
         composable(Routes.SCANNER_SETTINGS) {
             ua.chudo.scanner.ui.profile.ScannerSettingsScreen(employee) { nav.popBackStack() }

@@ -99,6 +99,23 @@ fun orderDetail(count: Int, demo: Boolean): String {
 /** Що шукати з поля на головній: без пробілів по краях; порожнє — нічого. */
 fun homeQuery(raw: String): String? = raw.trim().takeIf { it.isNotEmpty() }
 
+/** Як часто касир перевіряє, чи не переслали йому кошик (поки відкрита головна чи «Сповіщення»). */
+const val HANDOFF_POLL_MS = 30_000L
+
+/** Касиру — кошики від продавців з сервера, одразу й далі раз на [HANDOFF_POLL_MS]. Іншим нічого не запитуємо. */
+@Composable
+fun PollHandoffs(employee: ua.chudo.shared.auth.Employee?) {
+    val graph = LocalGraph.current
+    val cashier = employee?.jobTitle == ua.chudo.shared.auth.JobTitle.CASHIER && graph.auth.isSupabase
+    LaunchedEffect(employee?.uid, cashier) {
+        if (!cashier) { graph.handoffs.clear(); return@LaunchedEffect }
+        while (true) {
+            graph.handoffs.refresh()
+            kotlinx.coroutines.delay(HANDOFF_POLL_MS)
+        }
+    }
+}
+
 /** Плитка «Кошик»: «Порожній» або «3 шт · 1 299 грн». */
 fun cartDetail(units: Int, total: Long?): String =
     if (units == 0) "Порожній" else "$units шт" + (total?.let { " · ${Cart.money(it)}" } ?: "")
@@ -144,8 +161,12 @@ fun HomeScreen(nav: Navigator) {
                 fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold, color = m.text, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
             val activityRevision by graph.activity.revision.collectAsState()
-            val unread = remember(employee?.uid, activityRevision) {
-                employee?.let { e -> ua.chudo.shared.data.hasUnreadNotifications(graph.activity.list(e.uid, e.shopId), graph.activity.readAt(e.uid, e.shopId)) } ?: false
+            // Кошики від продавців (касиру) — з сервера, раз на 30 с, поки відкрита головна.
+            val handoffs by graph.handoffs.list.collectAsState()
+            PollHandoffs(employee)
+            val unread = remember(employee?.uid, activityRevision, handoffs) {
+                handoffs.any { !it.read } ||
+                    employee?.let { e -> ua.chudo.shared.data.hasUnreadNotifications(graph.activity.list(e.uid, e.shopId), graph.activity.readAt(e.uid, e.shopId)) } ?: false
             }
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(

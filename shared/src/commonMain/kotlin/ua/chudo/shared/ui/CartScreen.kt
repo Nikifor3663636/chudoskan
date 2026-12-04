@@ -1,5 +1,7 @@
 package ua.chudo.shared.ui
 
+import kotlinx.coroutines.launch
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -91,6 +93,9 @@ fun CartScreen(nav: Navigator) {
     var confirmClear by remember { mutableStateOf(false) }
     var cashier by remember { mutableStateOf(false) }
     var terminal by remember { mutableStateOf<Long?>(null) }
+    var sending by remember { mutableStateOf(false) }
+    var sent by remember { mutableStateOf<String?>(null) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val c = MaterialTheme.colorScheme
     Column(Modifier.fillMaxSize().background(c.background).safeDrawingPadding()) {
         CartHeader(Cart.units(lines), onBack = { nav.back() }, onClear = if (lines.isNotEmpty()) ({ confirmClear = true }) else null)
@@ -116,7 +121,26 @@ fun CartScreen(nav: Navigator) {
                         }, Modifier.weight(1f), primary = true, enabled = lines.any { !it.loading })
                     }
                     val total = Cart.total(lines)
-                    CartButton("Сума для термінала", { terminal = total }, Modifier.fillMaxWidth(), enabled = total > 0 && lines.none { it.loading })
+                    // «Переслати касиру»: кошик з'являється в «Сповіщеннях» у касирів магазину (самому касиру — не треба).
+                    val canSend = graph.auth.isSupabase && employee != null && employee.jobTitle != ua.chudo.shared.auth.JobTitle.CASHIER
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CartButton("Сума для термінала", { terminal = total }, Modifier.weight(1f), enabled = total > 0 && lines.none { it.loading })
+                        if (canSend) CartButton(if (sending) "Надсилаю…" else "Переслати касиру", {
+                            sending = true
+                            scope.launch {
+                                sent = try {
+                                    val n = graph.handoffs.send(lines)
+                                    if (n > 0) graph.logActivity(employee, ua.chudo.shared.data.ActivityKind.CART, "Кошик переслано касиру", "${Cart.units(lines)} шт · ${Cart.money(Cart.total(lines))}")
+                                    handoffResult(n)
+                                } catch (e: kotlinx.coroutines.CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    "Не вдалося переслати: ${e.message ?: "немає зв'язку"}. Перевірте інтернет."
+                                }
+                                sending = false
+                            }
+                        }, Modifier.weight(1f), enabled = !sending && lines.any { !it.loading && !it.failed })
+                    }
                 }
             }
         }
@@ -136,7 +160,22 @@ fun CartScreen(nav: Navigator) {
             confirmButton = { TextButton(onClick = { terminal = null }) { Text("Закрити") } },
         )
     }
+    sent?.let { text ->
+        AlertDialog(
+            onDismissRequest = { sent = null },
+            title = { Text("Переслати касиру") },
+            text = { Text(text) },
+            confirmButton = { TextButton(onClick = { sent = null }) { Text("Добре") } },
+        )
+    }
     if (cashier && lines.isNotEmpty()) CashierView(lines.filter { !it.loading }, onClose = { cashier = false })
+}
+
+/** Що сказати продавцю після «Переслати касиру»: [n] — скільки касирів отримали кошик. */
+fun handoffResult(n: Int): String = when {
+    n <= 0 -> "У магазині немає касира в застосунку. Покажіть кошик касиру з екрана («Показати касиру»)."
+    n == 1 -> "Кошик надіслано касиру. Він побачить його в «Сповіщеннях»."
+    else -> "Кошик надіслано касирам магазину ($n). Вони побачать його в «Сповіщеннях»."
 }
 
 @Composable

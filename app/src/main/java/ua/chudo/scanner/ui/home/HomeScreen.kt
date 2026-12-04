@@ -125,8 +125,12 @@ fun HomeScreen(
     }
 
     val activityRevision by app.prefs.activityRevision.collectAsStateWithLifecycle()
-    val unread = remember(employee, activityRevision, stockAt) {
-        ua.chudo.scanner.ui.profile.hasUnreadNotifications(app.prefs.activities(employee), app.prefs.notificationsReadAt(employee))
+    // Кошики від продавців (касиру) — з сервера, раз на 30 с, поки відкрита головна.
+    val handoffs by app.handoffs.list.collectAsStateWithLifecycle()
+    ua.chudo.scanner.ui.profile.PollHandoffs(employee)
+    val unread = remember(employee, activityRevision, stockAt, handoffs) {
+        handoffs.any { !it.read } ||
+            ua.chudo.scanner.ui.profile.hasUnreadNotifications(app.prefs.activities(employee), app.prefs.notificationsReadAt(employee))
     }
     HomeContent(
         HomeUi(

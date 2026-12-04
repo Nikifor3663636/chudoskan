@@ -28,7 +28,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import ua.chudo.scanner.data.CartHandoff
+import ua.chudo.scanner.data.CartHandoffs
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -56,12 +61,44 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 @Composable
-fun ActivityScreen(employee: Employee, onBack: () -> Unit, notifications: Boolean = false) {
-    val prefs = LocalContext.current.chudoApp.prefs
+fun ActivityScreen(employee: Employee, onBack: () -> Unit, notifications: Boolean = false, onOpenCart: () -> Unit = {}) {
+    val app = LocalContext.current.chudoApp
+    val prefs = app.prefs
     val revision by prefs.activityRevision.collectAsStateWithLifecycle()
     val events = remember(employee, revision) { prefs.activities(employee) }
     val readAt = remember(employee, revision) { prefs.notificationsReadAt(employee) }
-    ActivityContent(events, readAt, notifications, onBack, onReadAll = { prefs.readNotifications(employee, System.currentTimeMillis()) })
+    // Кошики, переслані касиру: «прочитано» — на сервері, однаково на всіх пристроях.
+    val handoffs by app.handoffs.list.collectAsStateWithLifecycle()
+    if (notifications) PollHandoffs(employee)
+    val scope = rememberCoroutineScope()
+    ActivityContent(
+        events, readAt, notifications, onBack,
+        onReadAll = {
+            prefs.readNotifications(employee, System.currentTimeMillis())
+            scope.launch { app.handoffs.markRead(handoffs.filter { !it.read }.map { it.id }) }
+        },
+        handoffs = if (notifications) handoffs else emptyList(),
+        onOpenHandoff = { h ->
+            // Тап — кошик продавця відкривається в мене (замість поточного) і стає прочитаним.
+            app.cart.load(h.lines)
+            scope.launch { app.handoffs.markRead(listOf(h.id)) }
+            onOpenCart()
+        },
+    )
+}
+
+/** Касиру — кошики від продавців з сервера, одразу й далі раз на [CartHandoffs.POLL_MS]. Іншим нічого не запитуємо. */
+@Composable
+fun PollHandoffs(employee: Employee) {
+    val app = LocalContext.current.chudoApp
+    val cashier = employee.jobTitle == ua.chudo.scanner.data.JobTitle.CASHIER && ua.chudo.scanner.data.Backend.isSupabase
+    LaunchedEffect(employee.uid, cashier) {
+        if (!cashier) { app.handoffs.clear(); return@LaunchedEffect }
+        while (true) {
+            app.handoffs.refresh()
+            kotlinx.coroutines.delay(CartHandoffs.POLL_MS)
+        }
+    }
 }
 
 /** Червона точка на дзвіночку: є сповіщення, новіші за «Прочитати всі». */
@@ -90,11 +127,13 @@ fun ActivityContent(
     onReadAll: () -> Unit,
     zone: ZoneId = ZoneId.systemDefault(),
     today: LocalDate = LocalDate.now(zone),
+    handoffs: List<CartHandoff> = emptyList(),
+    onOpenHandoff: (CartHandoff) -> Unit = {},
 ) {
     var filter by rememberSaveable { mutableStateOf<ActivityKind?>(null) }
     val m = Mine.colors
     val visible = if (notifications) notificationEvents(events) else events.filter { filter == null || it.kind == filter }
-    val unread = notifications && visible.any { it.time > readAt }
+    val unread = notifications && (visible.any { it.time > readAt } || handoffs.any { !it.read })
     LazyColumn(Modifier.fillMaxSize().background(m.bg).statusBarsPadding()) {
         item {
             Row(
@@ -122,6 +161,34 @@ fun ActivityContent(
                 listOf(null, ActivityKind.PRINT, ActivityKind.ORDER, ActivityKind.SCAN).forEach { option ->
                     FilterChip(option?.title ?: "Усе", filter == option) { filter = option }
                 }
+            }
+        }
+        if (handoffs.isNotEmpty()) {
+            item {
+                Text(
+                    "Кошики для каси", Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp),
+                    color = m.textSecondary, fontWeight = FontWeight.SemiBold, fontSize = 16.sp,
+                )
+                HorizontalDivider(color = m.line)
+            }
+            items(handoffs, key = { "h-" + it.id }) { h ->
+                Row(
+                    Modifier.fillMaxWidth().background(if (!h.read) m.info.copy(alpha = 0.05f).compositeOver(m.card) else m.card)
+                        .clickable(onClickLabel = "Відкрити кошик") { onOpenHandoff(h) }
+                        .heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top,
+                ) {
+                    Icon(painterResource(R.drawable.ic_redesign_shopping_cart), null, Modifier.size(26.dp), tint = m.text)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(h.title, fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.Medium, color = m.text)
+                        Text(h.detail, fontSize = 15.sp, lineHeight = 20.sp, color = m.textTertiary)
+                    }
+                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        if (h.at > 0) Text(Instant.ofEpochMilli(h.at).atZone(zone).format(DateTimeFormatter.ofPattern("HH:mm")), color = m.textTertiary, fontSize = 15.sp)
+                        if (!h.read) Box(Modifier.size(10.dp).background(m.info, CircleShape))
+                    }
+                }
+                HorizontalDivider(color = m.line)
             }
         }
         visible.groupBy { Instant.ofEpochMilli(it.time).atZone(zone).toLocalDate() }.forEach { (day, rows) ->
@@ -158,7 +225,7 @@ fun ActivityContent(
                 HorizontalDivider(color = m.line)
             }
         }
-        if (visible.isEmpty()) item {
+        if (visible.isEmpty() && handoffs.isEmpty()) item {
             Column(
                 Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 32.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp),

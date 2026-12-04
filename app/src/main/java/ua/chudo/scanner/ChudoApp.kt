@@ -99,6 +99,8 @@ class ChudoApp : Application(), coil.ImageLoaderFactory {
     val updater by lazy { ua.chudo.scanner.data.AppUpdater(this, okHttp) }
     /** Кошик продавця: скан товарів покупця → сума (далі — оплата через ПРРО). */
     val cart by lazy { ua.chudo.scanner.data.CartRepository(this, repository, networkLookup, trail) }
+    /** «Переслати касиру»: кошики продавців для касирів, «прочитано» — на сервері. */
+    val handoffs by lazy { ua.chudo.scanner.data.CartHandoffs() }
     /** Смужка «Останні» на сканері. */
     val recentScans by lazy { ua.chudo.scanner.data.RecentScansRepository(this) }
 }
