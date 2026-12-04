@@ -206,7 +206,7 @@ export const AUDIT_TITLES = {
   pairPc: 'Підключено комп’ютер', devicePair: 'Підключено комп’ютер', unpairPc: 'Відключено комп’ютер',
   linkStore: 'Прив’язано склад 1С', printerRename: 'Перейменовано принтер', printerDelete: 'Видалено принтер', actAs: 'Адмін мережі працював у магазині', jobTitle: 'Змінено посаду',
   stockImport: 'Завантажено залишки', 'staff.permission': 'Змінено право', 'staff.access': 'Змінено доступ',
-  'device.oneAccount': 'Один телефон — один обліковий запис', 'device.required': 'Лише з прив’язаного телефону', 'device.policy': 'Прив’язка телефонів для мережі', 'stock.counts': 'Кількість у залишках для співробітників', 'stock.storePrices': 'Ціна магазину для співробітників', 'staff.stockCounts': 'Кількість у залишках співробітнику', 'device.exempt': 'Виняток для браузера',
+  'device.oneAccount': 'Один телефон — один обліковий запис', 'device.required': 'Лише з прив’язаного телефону', 'device.policy': 'Прив’язка телефонів для мережі', 'stock.counts': 'Кількість у залишках для співробітників', 'stock.storePrices': 'Ціна магазину для співробітників', 'staff.stockCounts': 'Кількість у залишках співробітнику', 'staff.highlightCounts': 'Кількість новинок і акцій співробітнику', 'device.exempt': 'Виняток для браузера',
   'staff.name': 'Змінено ПІБ',
 };
 

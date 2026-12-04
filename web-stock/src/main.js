@@ -1040,7 +1040,9 @@ async function openStaffCard(row, onChange, changedBefore = false) {
           <label class="switch-row"><input type="checkbox" role="switch" id="card-audit" ${access.audit_access ? 'checked' : ''} ${editable ? '' : 'disabled'}>
             <span>Журнал дій свого магазину<small>Діє для керуючого й старшого продавця</small></span></label>${'stock_counts' in access ? `
           <label class="switch-row"><input type="checkbox" role="switch" id="card-counts" ${access.stock_counts ? 'checked' : ''} ${editable ? '' : 'disabled'}>
-            <span>Бачить кількість у залишках<small>Скільки штук у магазинах, навіть якщо для всієї мережі кількість прихована</small></span></label>` : ''}`}
+            <span>Бачить кількість у залишках<small>Скільки штук у магазинах, навіть якщо для всієї мережі кількість прихована</small></span></label>` : ''}${'highlight_counts' in access ? `
+          <label class="switch-row"><input type="checkbox" role="switch" id="card-highlight-counts" ${access.highlight_counts ? 'checked' : ''} ${editable ? '' : 'disabled'}>
+            <span>Бачить кількість новинок і акцій<small>На головній: «625 товарів», «31 акцій». За замовчуванням приховано</small></span></label>` : ''}`}
       </section>` : ''}
 
       <section class="card-section">
@@ -1146,6 +1148,14 @@ async function openStaffCard(row, onChange, changedBefore = false) {
       must(await timed(sb.rpc('set_staff_stock_counts', { p_uid: person.uid, p_on: counts.checked }), WRITE_TIMEOUT, 'кількість'));
       await refresh(counts.checked ? 'Кількість показується' : 'Кількість приховано');
     } catch (error) { counts.disabled = false; counts.checked = !counts.checked; fail(error); }
+  };
+  const highlightCounts = drawer.querySelector('#card-highlight-counts');
+  if (highlightCounts) highlightCounts.onchange = async () => {
+    highlightCounts.disabled = true;
+    try {
+      must(await timed(sb.rpc('set_staff_highlight_counts', { p_uid: person.uid, p_on: highlightCounts.checked }), WRITE_TIMEOUT, 'кількість'));
+      await refresh(highlightCounts.checked ? 'Кількість новинок і акцій показується' : 'Кількість новинок і акцій приховано');
+    } catch (error) { highlightCounts.disabled = false; highlightCounts.checked = !highlightCounts.checked; fail(error); }
   };
   [leadership, audit].filter(Boolean).forEach(box => {
     box.onchange = async () => {

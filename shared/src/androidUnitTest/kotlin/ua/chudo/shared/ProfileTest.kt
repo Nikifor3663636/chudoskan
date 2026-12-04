@@ -23,6 +23,14 @@ class ProfileTest {
         assertEquals("Адмін мережі", roleLine(e(superAdmin = true)))
     }
 
+    /** Кількість на плитках «Новинки» / «Акції»: типово прихована; вмикає адмін мережі; сам адмін мережі бачить завжди. */
+    @Test fun highlightCounts() {
+        assertEquals(false, e().seesHighlightCounts)
+        assertEquals(false, e(admin = true, stockAdmin = true).seesHighlightCounts)
+        assertEquals(true, e().copy(highlightCounts = true).seesHighlightCounts)
+        assertEquals(true, e(superAdmin = true).seesHighlightCounts)
+    }
+
     @Test fun phoneAndInitials() {
         assertEquals("+380 67 ••• •• 67", maskPhone(formatPhone("+380671234567")))
         assertEquals("ОК", initials("Олена Коваль"))
