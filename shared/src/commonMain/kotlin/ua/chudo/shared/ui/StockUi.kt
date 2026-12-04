@@ -93,8 +93,8 @@ internal suspend fun <T> optional(read: suspend () -> T): T? = try {
 
 /** «У вашому магазині»: велике число з кольором за рівнем і підказка. */
 @Composable
-internal fun OwnStockCard(quantity: Double, modifier: Modifier = Modifier) {
-    val counts = ua.chudo.shared.data.StockCounts.visible
+/** [counts] = false — без кількості, лише «Є» / «Ні» (так на сканері: рішення власника 04.12). */
+internal fun OwnStockCard(quantity: Double, modifier: Modifier = Modifier, counts: Boolean = ua.chudo.shared.data.StockCounts.visible) {
     val level = stockLevel(quantity).let { if (!counts && it == StockLevel.LOW) StockLevel.OK else it }
     val (tone, ink) = stockTone(level)
     Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)) {

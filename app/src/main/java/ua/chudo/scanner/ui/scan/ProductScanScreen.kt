@@ -355,8 +355,8 @@ fun ProductScanScreen(
                             if (key == null) {
                                 ScanSheetButton("Шукати", null, Modifier.weight(1f), primary = true) { onSearch(barcode) }
                             } else {
-                                ScanSheetButton("Цінник", null, Modifier.weight(1f), marked = true) { onPrint(key, barcode) }
-                                ScanSheetButton("Картка", null, Modifier.weight(1f), primary = true) { onProduct(key, barcode) }
+                                // «Картки» тут немає: картку відкриває дотик до товару вгорі.
+                                ScanSheetButton("Цінник", null, Modifier.weight(1f), primary = true) { onPrint(key, barcode) }
                             }
                         }
                         // Список цінників: набрати кілька товарів і надрукувати разом («Цінники · N» — до друку).
@@ -438,8 +438,8 @@ private fun ScanStock(found: ScanSummary?, modifier: Modifier = Modifier) {
     val own = found?.own
     val tone = scanStockTone(own)
     val (bg, fg) = when (tone) {
-        ScanStockTone.PLENTY -> m.success.copy(alpha = 0.12f) to m.success
-        ScanStockTone.FEW -> m.warning.copy(alpha = 0.16f) to m.warningText
+        // На сканері — лише «Є» / «Ні» без кількості: «Є» завжди зелене.
+        ScanStockTone.PLENTY, ScanStockTone.FEW -> m.success.copy(alpha = 0.12f) to m.success
         ScanStockTone.NONE, ScanStockTone.UNKNOWN -> m.surface to m.textSecondary
     }
     Row(
@@ -451,13 +451,13 @@ private fun ScanStock(found: ScanSummary?, modifier: Modifier = Modifier) {
             if (own == 0.0) found.otherStore?.let { Text("Є: $it", fontSize = 15.sp, color = m.textSecondary, maxLines = 2) }
             if (own == null) Text("Залишок невідомий", fontSize = 15.sp, color = m.textTertiary)
         }
-        if (own != null) Row(verticalAlignment = Alignment.Bottom) {
-            val counts = ua.chudo.scanner.data.StockCounts.visible
-            Text(ua.chudo.scanner.data.stockBig(own, counts, ::formatQuantity), fontSize = 40.sp, lineHeight = 42.sp, fontWeight = FontWeight.Bold, color = fg)
-            if (counts) Text(" шт", Modifier.padding(bottom = 5.dp), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = fg)
-        }
+        // Кількість на сканері не показуємо (рішення власника 04.12): лише «Є» / «Ні»; число — у картці товару.
+        if (own != null) Text(scanStockMark(own), fontSize = 40.sp, lineHeight = 42.sp, fontWeight = FontWeight.Bold, color = fg)
     }
 }
+
+/** Залишок на картці сканера: «Є» / «Ні». */
+internal fun scanStockMark(own: Double): String = ua.chudo.scanner.data.stockBig(own, counts = false) { "" }
 
 internal enum class ScanStockTone { PLENTY, FEW, NONE, UNKNOWN }
 

@@ -700,8 +700,9 @@ private fun ScanSheet(
             if (s.price != null) Box(Modifier.padding(top = 12.dp)) { PriceLine(s.price, big = true) }
             storePrice?.let { StorePrice(it, s.price?.finalPrice) }
             if (!s.loading && s.price == null && storePrice == null) Text("Ціни немає ні на сайті, ні у файлі цін магазину", Modifier.padding(top = 10.dp), fontSize = 14.sp, color = Color(0xFF6B7280))
-            s.net?.own?.let { OwnStockCard(it, Modifier.padding(top = 14.dp)) }
-            // Кошик, Цінник і Картка — в одній картці: додали — кнопка помаранчева, з кількістю чи «✓».
+            // На сканері — лише «Є» / «Ні», без кількості; число — у картці товару.
+            s.net?.own?.let { OwnStockCard(it, Modifier.padding(top = 14.dp), counts = false) }
+            // Кошик і Цінник у картці: додали — кнопка помаранчева, з кількістю чи галочкою. «Картки» немає — її відкриває дотик до товару.
             if (!s.loading || key != null) Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SheetButton(if (inCart > 0) "Кошик · $inCart" else "Кошик", Modifier.weight(1f), marked = inCart > 0, onClick = onCart)
                 SheetButton("Цінник", Modifier.weight(1f), marked = tagged, check = tagged, enabled = canTag, onClick = onTag)
@@ -709,8 +710,6 @@ private fun ScanSheet(
                     SheetButton("Шукати", Modifier.weight(1f), primary = true) {
                         nav.go(Screen.Results(s.article ?: ua.chudo.shared.data.NameMatch.query(s.title) ?: code))
                     }
-                } else {
-                    SheetButton("Картка", Modifier.weight(1f), primary = true) { nav.go(Screen.Product(key, null, code)) }
                 }
             }
             Spacer(Modifier.height(10.dp))
