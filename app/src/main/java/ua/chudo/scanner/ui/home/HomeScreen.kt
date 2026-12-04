@@ -272,6 +272,8 @@ fun HomeContent(
     // Вміст займає всю висоту над пошуком: вільне місце дістається плиткам, на малому екрані — прокрутка.
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
     val viewport = maxHeight
+    // Невисокий екран — компактні плитки (іконка ліворуч), щоб над ними вмістились «Нещодавні».
+    val compact = viewport < HOME_COMPACT_BELOW
     androidx.compose.ui.layout.Layout(
         modifier = Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()),
         content = {
@@ -326,7 +328,10 @@ fun HomeContent(
                 }
                 banner()
             }
+        }
+        // «Нещодавні»: заголовок і кожен рядок — окремо, щоб Layout узяв лише ті, що вміщаються над плитками.
         if (ui.history.isNotEmpty()) {
+            Column {
                 Row(
                     Modifier.fillMaxWidth().padding(start = Mine.spacing16, end = Mine.spacing4, top = Mine.spacing12),
                     verticalAlignment = Alignment.CenterVertically,
@@ -337,13 +342,15 @@ fun HomeContent(
                     }
                 }
                 HorizontalDivider(color = m.line)
+            }
             ui.history.take(3).forEach { product ->
                 androidx.compose.runtime.key(product.urlKey) {
-                    RecentProductRow(product, onOpenProduct, compact = true)
-                    HorizontalDivider(color = m.line)
+                    Column {
+                        RecentProductRow(product, onOpenProduct, compact = true)
+                        HorizontalDivider(color = m.line)
+                    }
                 }
             }
-        }
         }
             val cartDetail = if (ui.cartUnits == 0) "Порожній" else buildString {
                 append("${ui.cartUnits} шт")
@@ -358,38 +365,44 @@ fun HomeContent(
                 Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Mine.spacing12)) {
                     QuickAction(
                         R.drawable.ic_redesign_clipboard_list, "Замовлення", orderDetail(ui), onOrders,
-                        Modifier.weight(1f), accent = ui.newOrders > 0, badge = ui.newOrders,
+                        Modifier.weight(1f), accent = ui.newOrders > 0, badge = ui.newOrders, compact = compact,
                     )
-                    QuickAction(R.drawable.ic_redesign_shopping_cart, "Кошик", cartDetail, onCart, Modifier.weight(1f))
+                    QuickAction(R.drawable.ic_redesign_shopping_cart, "Кошик", cartDetail, onCart, Modifier.weight(1f), compact = compact)
                 }
                 onHighlights?.let { open ->
                     Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Mine.spacing12)) {
                         QuickAction(
                             R.drawable.ic_redesign_sparkles, "Новинки", ui.newCount?.let { "$it товарів" },
-                            { open(HighlightKind.NEW) }, Modifier.weight(1f),
+                            { open(HighlightKind.NEW) }, Modifier.weight(1f), compact = compact,
                         )
                         QuickAction(
                             R.drawable.ic_redesign_badge_percent, "Акції", ui.promoCount?.let { "$it акцій" },
-                            { open(HighlightKind.PROMO) }, Modifier.weight(1f),
+                            { open(HighlightKind.PROMO) }, Modifier.weight(1f), compact = compact,
                         )
                     }
                 }
             }
         },
     ) { measurables, constraints ->
-        // Шапка й «Нещодавні» — своєї висоти; плитки — решта екрана, але не менші за свій мінімум
-        // (тоді з'являється прокрутка, а підписи не обрізаються).
-        val header = measurables[0].measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
+        // Плитки завжди видно повністю, без прокрутки: спершу шапка й мінімум плиток,
+        // а «Нещодавні» — стільки рядків, скільки вміщається між ними (жодного — і заголовка немає).
+        val loose = constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
+        val tilesM = measurables.last()
+        val header = measurables[0].measure(loose)
         // Мінімум — за вмістом плиток (крупний системний шрифт робить їх вищими), але не менше макетного.
         val minTiles = maxOf(
-            (if (onHighlights != null) HOME_TILES_MIN_TWO_ROWS else HOME_TILES_MIN_ONE_ROW).roundToPx(),
-            measurables[1].minIntrinsicHeight(constraints.maxWidth),
+            homeTilesMin(onHighlights != null, compact).roundToPx(),
+            tilesM.minIntrinsicHeight(constraints.maxWidth),
         )
-        val tilesHeight = maxOf(minTiles, viewport.roundToPx() - header.height)
-        val tiles = measurables[1].measure(Constraints.fixed(constraints.maxWidth, tilesHeight))
-        layout(constraints.maxWidth, header.height + tilesHeight) {
+        val history = fitHistory(measurables.subList(1, measurables.size - 1).map { it.measure(loose) }, viewport.roundToPx() - header.height - minTiles)
+        val top = header.height + history.sumOf { it.height }
+        val tilesHeight = maxOf(minTiles, viewport.roundToPx() - top)
+        val tiles = tilesM.measure(Constraints.fixed(constraints.maxWidth, tilesHeight))
+        layout(constraints.maxWidth, top + tilesHeight) {
             header.place(0, 0)
-            tiles.place(0, header.height)
+            var y = header.height
+            history.forEach { it.place(0, y); y += it.height }
+            tiles.place(0, y)
         }
     }
     }
@@ -402,9 +415,27 @@ fun HomeContent(
     }
 }
 
-/** Мінімум блоку плиток: відступи 16 + 12, плитки по 132 dp, між рядами 12. */
-private val HOME_TILES_MIN_TWO_ROWS = 304.dp
-private val HOME_TILES_MIN_ONE_ROW = 160.dp
+/**
+ * «Нещодавні» над плитками: [parts] — заголовок і рядки; беремо заголовок і стільки рядків,
+ * скільки вміщається в [budget]. Не вміщається жоден рядок — блоку немає зовсім.
+ */
+internal fun <T> fitHeights(parts: List<T>, height: (T) -> Int, budget: Int): List<T> {
+    if (parts.size < 2) return emptyList()
+    var used = height(parts[0])
+    val rows = parts.drop(1).takeWhile { used += height(it); used <= budget }
+    return if (rows.isEmpty()) emptyList() else listOf(parts[0]) + rows
+}
+
+private fun fitHistory(parts: List<androidx.compose.ui.layout.Placeable>, budget: Int) = fitHeights(parts, { it.height }, budget)
+
+/** Плитка: звичайна 132 dp, компактна 76 dp; висота над пошуком менша за [HOME_COMPACT_BELOW] — компактні. */
+private val HOME_TILE = 132.dp
+private val HOME_TILE_COMPACT = 76.dp
+private val HOME_COMPACT_BELOW = 720.dp
+
+/** Мінімум блоку плиток: відступи 16 + 12, плитки, між рядами 12. */
+private fun homeTilesMin(twoRows: Boolean, compact: Boolean) =
+    (if (compact) HOME_TILE_COMPACT else HOME_TILE) * (if (twoRows) 2 else 1) + (if (twoRows) 40.dp else 28.dp)
 
 private fun orderDetail(ui: HomeUi): String {
     if (ui.ordersDemo) return "Демо · ${ui.newOrders}"
@@ -434,13 +465,26 @@ private fun QuickAction(
     modifier: Modifier,
     accent: Boolean = false,
     badge: Int = 0,
+    compact: Boolean = false,
 ) {
     val m = Mine.colors
     Surface(
-        onClick = onClick, modifier = modifier.fillMaxHeight().heightIn(min = 132.dp),
+        onClick = onClick, modifier = modifier.fillMaxHeight().heightIn(min = if (compact) HOME_TILE_COMPACT else HOME_TILE),
         shape = RoundedCornerShape(20.dp), color = m.card, contentColor = m.text,
     ) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // Компактна: іконка ліворуч, назва й підпис праворуч — плитка вдвічі нижча.
+        if (compact) Row(Modifier.padding(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box {
+                Box(Modifier.size(44.dp).background(m.accentTone, CircleShape), contentAlignment = Alignment.Center) {
+                    HomeIcon(icon, 24, m.link)
+                }
+                if (badge > 0) androidx.compose.material3.Badge(Modifier.align(Alignment.TopEnd)) { Text("$badge") }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (detail != null) Text(detail, fontSize = 13.sp, lineHeight = 17.sp, color = if (accent) m.link else m.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        } else Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Box {
                 Box(Modifier.size(56.dp).background(m.accentTone, CircleShape), contentAlignment = Alignment.Center) {
                     HomeIcon(icon, 30, m.link)
