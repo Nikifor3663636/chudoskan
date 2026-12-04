@@ -148,12 +148,13 @@ private fun androidx.compose.foundation.layout.ColumnScope.FaceIdLogin(
     employee: Employee, busy: Boolean, onLogin: () -> Unit, onOther: () -> Unit, other: String,
 ) {
     val m = Mine.colors
-    AuthLogo(132.dp, Modifier.padding(top = 4.dp))
-    Spacer(Modifier.height(24.dp))
+    Spacer(Modifier.height(16.dp))
     Spacer(Modifier.weight(0.5f))
+    AuthLogo(LOGIN_LOGO_WIDTH, Modifier.align(androidx.compose.ui.Alignment.CenterHorizontally))
+    Spacer(Modifier.height(28.dp))
     Column(Modifier.fillMaxWidth()) {
-        androidx.compose.material3.Text("Вхід для співробітників", fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.39).sp, color = m.text)
-        androidx.compose.material3.Text("Телефон прив'язано до вашого акаунта. Підтвердіть вхід з Face ID.", Modifier.padding(top = 6.dp), fontSize = 15.sp, lineHeight = 22.sp, color = m.textSecondary)
+        androidx.compose.material3.Text("Вхід для співробітників", Modifier.fillMaxWidth(), textAlign = TextAlign.Center, fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.39).sp, color = m.text)
+        androidx.compose.material3.Text("Телефон прив'язано до вашого акаунта. Підтвердіть вхід з Face ID.", Modifier.fillMaxWidth().padding(top = 6.dp), textAlign = TextAlign.Center, fontSize = 15.sp, lineHeight = 22.sp, color = m.textSecondary)
         val who = faceIdWho(employee)
         if (who.isNotEmpty()) Column(
             Modifier.padding(top = 24.dp).fillMaxWidth().background(m.surface, RoundedCornerShape(16.dp)).border(1.dp, m.line, RoundedCornerShape(16.dp)).padding(16.dp),

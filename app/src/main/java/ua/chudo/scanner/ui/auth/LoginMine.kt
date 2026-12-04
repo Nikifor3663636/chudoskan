@@ -322,6 +322,9 @@ fun AuthSecondarySmall(text: String, modifier: Modifier = Modifier, fill: Boolea
 }
 
 
+/** Ширина логотипа на екрані входу (по центру, над формою). */
+val LOGIN_LOGO_WIDTH = 200.dp
+
 /** Форма входу як у дизайні: телефон, пароль, «Увійти», «Забули пароль?», анкета внизу. */
 @Composable
 fun ColumnScope.LoginMineForm(
@@ -337,13 +340,14 @@ fun ColumnScope.LoginMineForm(
 ) {
     val m = Mine.colors
     val passwordFocus = remember { FocusRequester() }
-    AuthLogo(132.dp, Modifier.padding(top = 4.dp))
-    // Високий екран: форма нижче, ближче до великого пальця; низький (чи з клавіатурою) — одразу під логотипом.
-    Spacer(Modifier.height(24.dp))
+    // Логотип «Чудо Острів» — по центру, великий і одразу над формою (рішення власника 04.12).
+    Spacer(Modifier.height(16.dp))
     Spacer(Modifier.weight(0.5f))
+    AuthLogo(LOGIN_LOGO_WIDTH, Modifier.align(Alignment.CenterHorizontally))
+    Spacer(Modifier.height(28.dp))
     Column(Modifier.fillMaxWidth()) {
-        Text("Вхід для співробітників", fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.39).sp, color = m.text)
-        Text("Номер телефону й пароль, які ви вказали в анкеті.", Modifier.padding(top = 6.dp), fontSize = 15.sp, lineHeight = 22.sp, color = m.textSecondary)
+        Text("Вхід для співробітників", Modifier.fillMaxWidth(), fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.39).sp, color = m.text, textAlign = TextAlign.Center)
+        Text("Номер телефону й пароль, які ви вказали в анкеті.", Modifier.fillMaxWidth().padding(top = 6.dp), fontSize = 15.sp, lineHeight = 22.sp, color = m.textSecondary, textAlign = TextAlign.Center)
         Column(Modifier.padding(top = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             // «Далі» на клавіатурі — у поле пароля, «Готово» — увійти.
             AuthField("Телефон") {
