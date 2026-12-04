@@ -106,6 +106,9 @@ object TagLayout {
     /**
      * Ліва межа штрихів етикетки 40×24: символ разом з першою цифрою (~13 px макету ліворуч від штрихів) — по центру.
      */
+    /** Модуль штрихкоду етикетки 40×24: ~2,9 точки при 203 dpi, як у 1С (Godex — 3, 300 dpi — 4). */
+    internal fun labelModule(s: Float): Int = max(1, (2.9f * s).roundToInt())
+
     internal fun labelBarsX(w: Float, module: Int, s: Float): Int = ((w - Ean13.MODULES * module + 13f * s) / 2).roundToInt()
 
     /** Верх рамки вертикального штрихкоду довжиною [len] — по центру висоти цінника [h]. */
@@ -134,17 +137,19 @@ object TagLayout {
     /** Макет 40×24 (px, 8 на мм): колонки тексту й ціна — як у 1С. */
     internal const val LABEL_LINES = 3
     internal const val LABEL_LEFT_X = 12f
-    internal const val LABEL_LEFT_W = 90f
-    internal const val LABEL_RIGHT_X = 108f
-    internal const val LABEL_RIGHT_W = 204f
+    internal const val LABEL_LEFT_W = 96f
+    internal const val LABEL_RIGHT_X = 112f
+    internal const val LABEL_RIGHT_W = 196f
 
-    private fun label40x24(c: TagCanvas, item: LabelItem, k: Scale) {
+    private fun label40x24(c: TagCanvas, item: LabelItem, scale: Scale) {
+        // Штрихкод на всю ширину, як у 1С: модуль ~2,9 точки при 203 dpi (3 точки на Godex).
+        val k = Scale(scale.s, labelModule(scale.s))
         val w = k.d(320f)
-        Ean13.normalize(item.barcode)?.let { code -> labelEan(c, code, k, barsX = labelBarsX(w, k.module, k.s), top = k.i(12f), barH = k.i(50f)) }
+        Ean13.normalize(item.barcode)?.let { code -> labelEan(c, code, k, barsX = labelBarsX(w, k.module, k.s), top = k.i(3f), barH = k.i(64f)) }
         // Середина: бренд і артикул ліворуч, «ТМ бренд, назва» праворуч, рядки через 16 px, від одного верху.
         val small = k.d(14f)
         val line = k.d(16f)
-        val top = k.d(80f)
+        val top = k.d(95f)
         val leftW = k.d(LABEL_LEFT_W)
         // Немає ні бренду, ні артикула — назва на всю ширину від лівого краю.
         val alone = labelLeft(item).isEmpty()
@@ -160,12 +165,12 @@ object TagLayout {
         // Низ: «145,00» жирним і «грн» — по центру, спільна базова лінія.
         val v = item.price ?: return
         val s = PriceFormat.label(v)
-        val ps = k.d(26f)
-        val us = k.d(20f)
-        val gap = k.d(12f)
+        val ps = k.d(22f)
+        val us = k.d(22f)
+        val gap = k.d(14f)
         val total = c.measure(s, TagFont.MONT_700, ps) + gap + c.measure("грн", TagFont.GOLOS_500, us)
         val x = (w - total) / 2
-        val base = k.d(170f)
+        val base = k.d(183f)
         c.text(s, x, base, TagFont.MONT_700, ps)
         c.text("грн", x + c.measure(s, TagFont.MONT_700, ps) + gap, base, TagFont.GOLOS_500, us)
     }
