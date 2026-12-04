@@ -677,7 +677,11 @@ fun StockScreen(
                             val image by androidx.compose.runtime.produceState(app.siteImages.cached(row.barcode), row.barcode) {
                                 value = app.siteImages.image(row.barcode, row.item.article, row.item.name)
                             }
-                            StoreItemRow(row, image) {
+                            // Ціна магазину, а немає у файлі цін — на сайті.
+                            val price by androidx.compose.runtime.produceState<RowPrice?>(null, row.barcode) {
+                                value = rowPrice(app, row.item.code, row.item.article)
+                            }
+                            StoreItemRow(row, image, price) {
                                 savedScroll = listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
                                 vm.openStoreItem(row)
                             }

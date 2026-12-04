@@ -157,9 +157,9 @@ fun StoreChips(stores: List<Pair<String, StoreDoc>>, own: String?, selected: Str
     }
 }
 
-/** Товар у вибраному магазині: назва, артикул і кількість великим праворуч. */
+/** Товар у вибраному магазині: назва, артикул; праворуч ціна (магазину, а без неї — на сайті) і кількість. */
 @Composable
-fun StoreItemRow(item: StoreItem, image: String? = null, onClick: () -> Unit) {
+fun StoreItemRow(item: StoreItem, image: String? = null, price: RowPrice? = null, onClick: () -> Unit) {
     val m = Mine.colors
     Row(
         Modifier.fillMaxWidth().background(m.card).clickable(onClick = onClick).heightIn(min = 76.dp)
@@ -181,9 +181,41 @@ fun StoreItemRow(item: StoreItem, image: String? = null, onClick: () -> Unit) {
                 fontSize = 13.sp, color = m.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
-        Text(ua.chudo.scanner.data.stockLabel(item.qty, ua.chudo.scanner.data.StockCounts.visible, ::qtyText), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = m.text)
+        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            price?.let { RowPriceText(it) }
+            Text(ua.chudo.scanner.data.stockLabel(item.qty, ua.chudo.scanner.data.StockCounts.visible, ::qtyText), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = m.text)
+        }
     }
     HorizontalDivider(color = m.line)
+}
+
+/** Ціна в рядку товару: магазину (1С) або, якщо її немає, — на сайті ([fromSite]). */
+data class RowPrice(val value: Double, val fromSite: Boolean)
+
+/** «1 999 грн», для ціни з сайту — з підписом «на сайті». */
+@Composable
+fun RowPriceText(price: RowPrice) {
+    val m = Mine.colors
+    Column(horizontalAlignment = Alignment.End) {
+        Text(highlightPrice(price.value), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = m.text, maxLines = 1)
+        if (price.fromSite) Text("на сайті", fontSize = 11.sp, color = m.textTertiary, maxLines = 1)
+    }
+}
+
+/**
+ * Ціна для рядка залишків: магазину (файл цін 1С); немає — на сайті: з копії сайту на телефоні
+ * (артикул, код 1С, назва фото з 1С), далі пошуком на сайті за артикулом (точний збіг). `null` — ніде немає.
+ */
+internal suspend fun rowPrice(app: ua.chudo.scanner.ChudoApp, code: String, article: String): RowPrice? {
+    suspend fun <T> opt(read: suspend () -> T): T? = try { read() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+    if (code.isNotBlank()) opt { app.networkLookup.storePrice(code) }?.let { return RowPrice(it, fromSite = false) }
+    val one = ua.chudo.scanner.data.parseOneCArticle(article)
+    opt { app.siteCatalog.price(listOfNotNull(code, one.photo), one.article) }?.let { return RowPrice(it, fromSite = true) }
+    if (one.article.isEmpty() || !app.hasInternet()) return null
+    val key = ua.chudo.scanner.data.OfflineGraphql.key(one.article)
+    return opt { app.repository.search(one.article, 10) }.orEmpty()
+        .firstOrNull { ua.chudo.scanner.data.OfflineGraphql.key(it.article.orEmpty()) == key }
+        ?.price?.finalPrice?.takeIf { it > 0 }?.let { RowPrice(it, fromSite = true) }
 }
 
 @Composable
