@@ -5,6 +5,7 @@ enum class JobTitle(val code: String, val title: String, val group: String) {
     MANAGER("manager", "Керуючий", "Керуючий магазином"),
     SENIOR("senior", "Старший продавець", "Старші продавці"),
     SELLER("seller", "Продавець", "Продавці"),
+    CASHIER("cashier", "Касир", "Касири"),
     ;
 
     companion object {

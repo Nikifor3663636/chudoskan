@@ -23,8 +23,9 @@ class TeamTest {
             p("3", "Олена", JobTitle.MANAGER, admin = true),
             p("4", "Євген", JobTitle.SELLER),
             p("5", "Дмитро", JobTitle.SENIOR),
+            p("6", "Ганна", JobTitle.of("cashier")),
         ))
-        assertEquals(listOf("Керуючий магазином", "Старші продавці", "Продавці", "Посаду не вказано"), groups.map { it.title })
+        assertEquals(listOf("Керуючий магазином", "Старші продавці", "Продавці", "Касири", "Посаду не вказано"), groups.map { it.title })
         assertEquals(listOf("Євген", "Яна"), groups[2].members.map { it.name })
     }
 
