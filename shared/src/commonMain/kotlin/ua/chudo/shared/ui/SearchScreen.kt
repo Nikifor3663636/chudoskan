@@ -1,5 +1,7 @@
 package ua.chudo.shared.ui
 
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import ua.chudo.shared.keyboardTarget
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.BorderStroke
@@ -187,6 +189,8 @@ fun ResultsScreen(query: String, nav: Navigator) {
     var state by remember(query) { mutableStateOf<ResultsState>(if (query.isBlank()) ResultsState.Empty else ResultsState.Loading("Шукаємо…")) }
     // Кількість у своєму магазині для рядків результатів — за артикулом (залишки 1С).
     val own = remember(query) { mutableStateMapOf<String, Double>() }
+    // Скільки всього знайшов сайт, поки догружаємо решту сторінок («Перші N з M»).
+    var total by remember(query) { mutableStateOf<Int?>(null) }
 
     LaunchedEffect(query, attempt) {
         if (query.isBlank()) return@LaunchedEffect
@@ -207,6 +211,29 @@ fun ResultsScreen(query: String, nav: Navigator) {
         // Сайт недоступний або нічого не знайшов — товари сайту, які вже відкривали з інтернетом.
         val saved = if (siteMissed(online)) graph.repo.savedSearch(query) else emptyList()
         state = searchWithOffline(online, matches, snapshot?.updatedAt, query, saved)
+        // Сайт знайшов більше, ніж прийшло першою відповіддю: догружаємо всі товари сторінками.
+        val first = (state as? ResultsState.Done)?.result as? LookupResult.Many ?: return@LaunchedEffect
+        if (first.via !is Via.Direct || !ua.chudo.shared.data.SearchPages.hasMore(first.items.size)) return@LaunchedEffect
+        var items = first.items
+        try {
+            val (page1, found) = graph.repo.searchPage(query, 1)
+            total = found
+            items = ua.chudo.shared.data.SearchPages.merge(items, page1) { it.id }
+            state = ResultsState.Done(first.copy(items = items))
+            for (chunk in (2..ua.chudo.shared.data.SearchPages.pages(found ?: 0)).chunked(ua.chudo.shared.data.SearchPages.PARALLEL)) {
+                val more = kotlinx.coroutines.coroutineScope {
+                    chunk.map { p -> async { optional { graph.repo.searchPage(query, p).first }.orEmpty() } }.awaitAll()
+                }
+                items = ua.chudo.shared.data.SearchPages.merge(items, more.flatten()) { it.id }
+                state = ResultsState.Done(first.copy(items = items))
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Не догрузили — лишаємо те, що вже є.
+        } finally {
+            total = null
+        }
     }
     // Назву запиту — в історію пошуку.
     LaunchedEffect(query) { if (query.isNotBlank()) nav.searchHistory = withQuery(nav.searchHistory, query) }
@@ -262,7 +289,7 @@ fun ResultsScreen(query: String, nav: Navigator) {
                     is ResultsState.Offline -> OfflineResults(s, nav) { attempt++ }
                     is ResultsState.Done -> when (val r = s.result) {
                         is LookupResult.Single -> SearchLoading("Відкриваємо товар…")
-                        is LookupResult.Many -> ManyList(r, own, nav)
+                        is LookupResult.Many -> ManyList(r, own, nav, total)
                         is LookupResult.NotFound -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                             HighlightMatches(r.query, r.barcode)
                             SearchEmptyState(
@@ -684,7 +711,7 @@ internal fun ErrorState(error: UiError, siteUrl: String?, onRetry: () -> Unit) {
 }
 
 @Composable
-private fun ManyList(r: LookupResult.Many, own: Map<String, Double>, nav: Navigator) {
+private fun ManyList(r: LookupResult.Many, own: Map<String, Double>, nav: Navigator, total: Int? = null) {
     val m = Mine.colors
     var selected by rememberSaveable(r.query) { mutableStateOf<String?>(null) }
     val barcode = r.barcode.takeIf { r.via !is Via.Direct }
@@ -694,7 +721,8 @@ private fun ManyList(r: LookupResult.Many, own: Map<String, Double>, nav: Naviga
         Row(Modifier.fillMaxSize()) {
             LazyColumn(if (split) Modifier.weight(0.42f) else Modifier.fillMaxSize()) {
                 item {
-                    SearchSection("${r.items.size} ${goodsWord(r.items.size)}")
+                    // Поки догружаємо — «Перші 120 з 1 162», потім — «1162 товари».
+                    SearchSection(total?.takeIf { it > r.items.size }?.let { "Перші ${r.items.size} з ${ua.chudo.shared.data.groupThousands(it)}" } ?: "${r.items.size} ${goodsWord(r.items.size)}")
                     viaNote(r.via)?.let { ViaNote(it) }
                     if (r.items.isNotEmpty()) HorizontalDivider(color = m.line)
                 }
