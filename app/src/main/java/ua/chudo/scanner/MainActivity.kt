@@ -172,7 +172,7 @@ private fun AppNav(home: Employee) {
     var acting by remember(home.uid) { mutableStateOf<Employee?>(null) }
     val employee = acting ?: home
     // Знімки екрана — лише адміну мережі (для інструкцій); вийшов з акаунта — знову заборонено.
-    val window = (androidx.compose.ui.platform.LocalContext.current as? android.app.Activity)?.window
+    val window = androidx.activity.compose.LocalActivity.current?.window
     androidx.compose.runtime.DisposableEffect(window, home.superAdmin) {
         window?.let { ScreenProtection.apply(it, ScreenProtection.enabledFor(home)) }
         onDispose { window?.let { ScreenProtection.apply(it, true) } }
