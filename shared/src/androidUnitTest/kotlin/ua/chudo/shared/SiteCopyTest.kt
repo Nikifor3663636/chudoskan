@@ -139,6 +139,19 @@ class SiteCopyPhotoTest {
     )
 
     @Test
+    fun `ціна на сайті з копії — за кодом 1С з фото й за артикулом`() {
+        val img = "https://chudo-ostriv.com.ua/media/catalog/product/cache/74c1/b/o/boc335391_1.jpg"
+        val idx = ua.chudo.shared.data.priceIndex(listOf(
+            ua.chudo.shared.data.SiteCopyEntry(1, "u1", "5785", "5785", "n", ",",
+                """{"id":1,"small_image":{"url":"$img"},"price_range":{"minimum_price":{"regular_price":{"value":2599,"currency":"UAH"},"final_price":{"value":1999.5,"currency":"UAH"}}}}"""),
+            ua.chudo.shared.data.SiteCopyEntry(2, "u2", "x1", "x1", "n", ",", """{"id":2}"""),
+        ))
+        assertEquals(1999.5, idx["c:boc335391"]!!, 0.001)
+        assertEquals(1999.5, idx["a:5785"]!!, 0.001)
+        assertNull(idx["a:x1"])
+    }
+
+    @Test
     fun `фото за кодом 1С з назви файлу й за артикулом, без заглушки`() {
         val idx = ua.chudo.shared.data.photoIndex(listOf(
             entry(1, "21276", "https://chudo-ostriv.com.ua/media/catalog/product/cache/74c1/b/o/boc335391_1.jpg"),

@@ -459,7 +459,13 @@ internal fun StockProductRow(
     }
     // Ціну рядок лише читає: список підвантажує ціни пачками (loadPrices), а не запит на кожен рядок.
     val prices by graph.stock.prices.collectAsStateWithLifecycle()
-    val price = prices[ua.chudo.shared.data.StorePrices.key(code)]
+    val priceKey = ua.chudo.shared.data.StorePrices.key(code)
+    val price = prices[priceKey]
+    // У файлі цін магазину товару немає (чи ціни магазину не дізнатись) — ціна на сайті.
+    val noStorePrice = price == null && (priceKey in prices || !online || !graph.stock.available)
+    val sitePrice by produceState<Double?>(null, code, article, noStorePrice) {
+        value = if (noStorePrice) sitePriceFor(graph, code, article, online) else null
+    }
     Row(
         Modifier.fillMaxWidth().background(m.card).clickable(onClick = onClick).heightIn(min = 84.dp).padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
@@ -476,10 +482,32 @@ internal fun StockProductRow(
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             price?.let { Text(productPrice(it), style = PriceStyle.copy(fontSize = 16.sp), color = m.text, maxLines = 1) }
+                ?: sitePrice?.let {
+                    Text(productPrice(it), style = PriceStyle.copy(fontSize = 16.sp), color = m.text, maxLines = 1)
+                    Text("на сайті", fontSize = 11.sp, color = m.textTertiary, maxLines = 1)
+                }
             qty?.let { ShopQtyPill(it) }
         }
     }
     if (divider) HorizontalDivider(color = m.line)
+}
+
+/**
+ * Ціна на сайті для товару без ціни магазину: з копії сайту на пристрої (код 1С, назва фото з 1С, артикул),
+ * а без копії — пошуком на сайті за артикулом (точний збіг). `null` — на сайті товару немає.
+ */
+internal suspend fun sitePriceFor(graph: AppGraph, code: String, article: String, online: Boolean): Double? {
+    val one = ua.chudo.shared.data.parseOneCArticle(article)
+    graph.siteCopy?.let { copy ->
+        return optional {
+            listOf(code, one.photo.orEmpty()).filter(String::isNotBlank).distinct().firstNotNullOfOrNull { copy.price(it, "") }
+                ?: one.article.takeIf(String::isNotEmpty)?.let { copy.price("", it) }
+        }
+    }
+    if (!online || one.article.isEmpty()) return null
+    val key = ua.chudo.shared.data.OfflineGraphql.key(one.article)
+    return optional { graph.repo.search(one.article, 10) }.orEmpty()
+        .firstOrNull { ua.chudo.shared.data.OfflineGraphql.key(it.article.orEmpty()) == key }?.price?.finalPrice
 }
 
 @Composable

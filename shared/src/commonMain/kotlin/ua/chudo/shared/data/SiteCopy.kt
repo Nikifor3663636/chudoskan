@@ -167,6 +167,7 @@ class SiteCopy(private val store: TextStore, private val rpc: suspend (String, J
         saveCategories()
         index = null
         photos = null
+        prices = null
         byUrl = null
         var all = 0
         var withDetails = 0
@@ -240,6 +241,19 @@ class SiteCopy(private val store: TextStore, private val rpc: suspend (String, J
         return (if (c.isNotEmpty()) map["c:$c"] else null) ?: if (a.isNotEmpty()) map["a:$a"] else null
     }
 
+    /**
+     * Ціна на сайті з копії — без запиту: за кодом 1С (з назви файлу фото) або артикулом.
+     * Для товарів, яких немає у файлі цін магазину. `null` — копії немає або товару на сайті немає.
+     */
+    suspend fun price(code: String, article: String): Double? {
+        if (meta().count == 0) return null
+        val map = prices ?: priceIndex(all()).also { prices = it }
+        val c = code.trim().lowercase()
+        val a = OfflineGraphql.key(article)
+        return (if (c.isNotEmpty()) map["c:$c"] else null) ?: if (a.isNotEmpty()) map["a:$a"] else null
+    }
+    private var prices: Map<String, Double>? = null
+
     /** Відповідь сайту на [body] з копії; `null` — копії немає або такий запит без інтернету не відтворити. */
     suspend fun answer(body: String): String? {
         val ask = OfflineGraphql.parse(body) ?: return null
@@ -311,6 +325,20 @@ internal fun photoIndex(entries: List<SiteCopyEntry>): Map<String, String> {
         if ("placeholder" in url) continue
         BOC_FILE.find(url)?.groupValues?.get(1)?.lowercase()?.let { out.getOrPut("c:$it") { url } }
         if (e.k.isNotEmpty()) out.getOrPut("a:${e.k}") { url }
+    }
+    return out
+}
+
+private val FINAL_PRICE = Regex(""""final_price":\{"value":([0-9]+(?:\.[0-9]+)?)""")
+
+/** Покажчик цін копії сайту: «c:boc335391» (код 1С з назви файлу фото) і «a:21276» (артикул) → ціна на сайті. */
+internal fun priceIndex(entries: List<SiteCopyEntry>): Map<String, Double> {
+    val out = HashMap<String, Double>()
+    for (e in entries) {
+        val price = FINAL_PRICE.find(e.s)?.groupValues?.get(1)?.toDoubleOrNull()?.takeIf { it > 0 } ?: continue
+        SMALL_IMAGE.find(e.s)?.groupValues?.get(1)?.let { BOC_FILE.find(it) }?.groupValues?.get(1)?.lowercase()
+            ?.let { out.getOrPut("c:$it") { price } }
+        if (e.k.isNotEmpty()) out.getOrPut("a:${e.k}") { price }
     }
     return out
 }
