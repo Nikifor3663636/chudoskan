@@ -34,6 +34,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -703,7 +704,7 @@ private fun ScanSheet(
             // Кошик, Цінник і Картка — в одній картці: додали — кнопка помаранчева, з кількістю чи «✓».
             if (!s.loading || key != null) Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SheetButton(if (inCart > 0) "Кошик · $inCart" else "Кошик", Modifier.weight(1f), marked = inCart > 0, onClick = onCart)
-                SheetButton(if (tagged) "✓ Цінник" else "Цінник", Modifier.weight(1f), marked = tagged, enabled = canTag, onClick = onTag)
+                SheetButton("Цінник", Modifier.weight(1f), marked = tagged, check = tagged, enabled = canTag, onClick = onTag)
                 if (key == null) {
                     SheetButton("Шукати", Modifier.weight(1f), primary = true) {
                         nav.go(Screen.Results(s.article ?: ua.chudo.shared.data.NameMatch.query(s.title) ?: code))
@@ -731,7 +732,10 @@ private fun ScanThumb(url: String?, size: androidx.compose.ui.unit.Dp) {
 
 @Composable
 private fun SheetButton(
-    label: String, modifier: Modifier, primary: Boolean = false, marked: Boolean = false, enabled: Boolean = true, onClick: () -> Unit,
+    label: String, modifier: Modifier, primary: Boolean = false, marked: Boolean = false, enabled: Boolean = true,
+    /** Галочка перед назвою (значком: у шрифті застосунку немає символу «✓» — у браузері був квадратик). */
+    check: Boolean = false,
+    onClick: () -> Unit,
 ) {
     val c = androidx.compose.material3.MaterialTheme.colorScheme
     Surface(
@@ -749,7 +753,8 @@ private fun SheetButton(
             else -> BorderStroke(1.dp, c.outline)
         },
     ) {
-        Box(Modifier.padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
+        Row(Modifier.padding(horizontal = 6.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            if (check) Icon(Icons.Rounded.Check, null, Modifier.padding(end = 4.dp).size(20.dp))
             Text(label, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
         }
     }
