@@ -71,14 +71,28 @@
     #loading .bar i { display: block; width: 40%; height: 100%; border-radius: 2px; background: #FF7500; animation: run 1.1s ease-in-out infinite; }
     @keyframes run { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
     #loading.error .bar { display: none; }
-    /* Підказка «На екран „Додому“» — раз, лише в Safari, поки застосунок не додано. */
-    #a2hs { position: fixed; left: 12px; right: 12px; bottom: calc(env(safe-area-inset-bottom) + 12px); z-index: 30;
-      display: flex; gap: 12px; align-items: center; padding: 14px 16px; border-radius: 16px;
-      font: 15px/1.4 -apple-system, system-ui, sans-serif; color: #15171C; background: #FFF0E3;
-      box-shadow: 0 6px 24px rgba(0,0,0,.18); }
-    #a2hs[hidden] { display: none; }
-    #a2hs button { flex: none; min-height: 44px; padding: 0 16px; border: 0; border-radius: 22px;
-      font: 600 15px -apple-system, system-ui, sans-serif; color: #1C0D00; background: #FF7500; }
+    /* Меню «Встановіть ЧудоСкан» (install-hint.js) — один раз, при першому відкритті посилання в браузері iPhone. */
+    #install { position: fixed; inset: 0; z-index: 30; display: flex; align-items: flex-end; justify-content: center;
+      background: rgba(0,0,0,.45); font: 15px/1.4 -apple-system, system-ui, sans-serif; }
+    #install .sheet { box-sizing: border-box; width: 100%; max-width: 480px; margin: 0 8px calc(env(safe-area-inset-bottom) + 8px);
+      padding: 20px; border-radius: 24px; color: #15171C; background: #fff; box-shadow: 0 8px 32px rgba(0,0,0,.25); }
+    #install .head { display: flex; gap: 14px; align-items: center; }
+    #install .head img { width: 56px; height: 56px; border-radius: 13px; flex: none; }
+    #install .head b { font-size: 18px; }
+    #install .head p { margin: 4px 0 0; color: #5B6068; }
+    #install ol { list-style: none; margin: 18px 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+    #install li { display: flex; gap: 12px; align-items: center; }
+    #install .ic { flex: none; width: 40px; height: 40px; border-radius: 12px; display: flex; align-items: center; justify-content: center;
+      color: #FF7500; background: #FFF0E3; font-size: 18px; }
+    #install .actions { display: flex; flex-direction: column; gap: 8px; }
+    #install button { min-height: 48px; border: 0; border-radius: 24px; font: 600 16px -apple-system, system-ui, sans-serif;
+      color: #1C0D00; background: #FF7500; }
+    #install button.copy { color: #FF7500; background: #FFF0E3; }
+    @media (prefers-color-scheme: dark) {
+      #install .sheet { color: #ECEEF1; background: #22262B; }
+      #install .head p { color: #A3A9B1; }
+      #install .ic, #install button.copy { background: #3A2A1C; }
+    }
   </style>
   <script>
     // Посредник для сайта сети (proxy/): браузер не ходит туда напрямую из-за CORS.
@@ -94,35 +108,15 @@
   <script src="startup-guard.js"></script>
   <script src="keyboard.js"></script>
   <script src="core-loader.js"></script>
+  <script src="install-hint.js" defer></script>
 </head>
 <body>
   <div id="app"></div>
-  <div id="a2hs" hidden>
-    <div>Щоб відкривати як застосунок: кнопка «Поділитися» <b>⎙</b> → «На екран „Додому“».</div>
-    <button type="button">Зрозуміло</button>
-  </div>
   <div id="loading">
     <img src="apple-touch-icon.png" alt="">
     <div id="loading-text">Завантаження ЧудоСкан…</div>
     <div class="bar"><i></i></div>
   </div>
-  <script>
-    // Safari на iPhone, застосунок ще не на екрані «Додому» — один раз підказуємо, як додати.
-    (() => {
-      const ua = navigator.userAgent;
-      const ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-      const standalone = navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
-      let seen = false;
-      try { seen = localStorage.getItem("a2hs_seen") === "1"; } catch (e) {}
-      if (!ios || standalone || seen) return;
-      const box = document.getElementById("a2hs");
-      box.hidden = false;
-      box.querySelector("button").addEventListener("click", () => {
-        box.remove();
-        try { localStorage.setItem("a2hs_seen", "1"); } catch (e) {}
-      });
-    })();
-  </script>
   <script>
     // Робота без мережі: service worker зберігає файли застосунку й фото товарів.
     // Файли, завантажені до його появи (wasm, шрифти), передаємо йому, щоб і вони були в кеші.
