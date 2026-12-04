@@ -317,9 +317,10 @@ private fun AppNavHost(
                 onOperations = { nav.navigate(Routes.OPERATIONS) },
                 onTeam = { nav.navigate(Routes.TEAM) },
                 onPrinters = { nav.navigate(Routes.PRINTERS) },
-                // Адмін мережі — «Адміністрування мережі»; адмін магазину — лише «Мій магазин».
+                // Анкети, паролі й колектив — лише адмін мережі (з 04.12). Адмін магазину працює як усі
+                // й підключає «ЧудоСкан Друк» («Принтери»); «Мій магазин» йому більше не показуємо.
                 onNetworkAdmin = if (home.superAdmin) ({ nav.navigate(Routes.ADMIN) }) else null,
-                onMyShop = if (home.admin && !home.superAdmin) ({ nav.navigate(Routes.MY_SHOP) }) else null,
+                onMyShop = null,
             )
         }
         composable(Routes.ADMIN) {
@@ -343,7 +344,7 @@ private fun AppNavHost(
         }
         composable(Routes.ADMIN_HISTORY) { if (home.superAdmin) AdminHistoryScreen(home, onBack = { nav.popBackStack() }) else nav.popBackStack() }
         composable(Routes.MY_SHOP) {
-            if (home.admin) StaffAdminScreen(home, onBack = { nav.popBackStack() }, ownShopOnly = true) else nav.popBackStack()
+            if (home.superAdmin) StaffAdminScreen(home, onBack = { nav.popBackStack() }, ownShopOnly = true) else nav.popBackStack()
         }
         // «Залишки мережі» — лише stockAdmin / superAdmin (те саме перевіряють правила).
         composable(Routes.NETWORK_STOCK) {

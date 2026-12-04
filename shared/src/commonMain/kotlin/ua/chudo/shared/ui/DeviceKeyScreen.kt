@@ -1,9 +1,13 @@
 package ua.chudo.shared.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -13,7 +17,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import ua.chudo.shared.auth.Employee
@@ -54,7 +61,15 @@ fun DeviceKeyScreen(employee: Employee, onBack: (() -> Unit)?) {
         scope.launch { try { block() } finally { busy = false } }
     }
     val check = { act { keys.check(employee.uid, force = true) } }
+    // Вхід з Face ID — як вхід у застосунку на телефоні: логотип, заголовок, хто входить, велика кнопка.
+    if (state is DeviceKeyState.Prove) {
+        AuthPage {
+            FaceIdLogin(employee, busy, onLogin = { act { keys.prove(employee.uid) } }, onOther = onBack ?: { keys.reset(); graph.auth.signOut() }, other = if (onBack != null) "Назад" else "Увійти іншим акаунтом")
+        }
+        return
+    }
     AuthPage {
+        AuthLogo(132.dp, Modifier.padding(top = 4.dp))
         // Вміст — по центру екрана; кнопки — великі, на всю ширину.
         Spacer(Modifier.weight(1f))
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(22.dp)) {
@@ -118,5 +133,42 @@ fun DeviceKeyScreen(employee: Employee, onBack: (() -> Unit)?) {
         Spacer(Modifier.weight(1f))
         if (onBack != null) AuthGhostButton("Назад", Modifier.padding(top = 18.dp), onClick = onBack)
         else AuthGhostButton("Вийти", Modifier.padding(top = 18.dp)) { keys.reset(); graph.auth.signOut() }
+    }
+}
+
+/** «Хто входить»: ім'я, телефон, магазин — щоб співробітник бачив, що це його акаунт. */
+internal fun faceIdWho(e: Employee): List<String> = listOfNotNull(
+    e.name.ifBlank { null },
+    e.phone.ifBlank { null }?.let { formatPhone(it) },
+    e.shop.ifBlank { null },
+)
+
+@Composable
+private fun androidx.compose.foundation.layout.ColumnScope.FaceIdLogin(
+    employee: Employee, busy: Boolean, onLogin: () -> Unit, onOther: () -> Unit, other: String,
+) {
+    val m = Mine.colors
+    AuthLogo(132.dp, Modifier.padding(top = 4.dp))
+    Spacer(Modifier.height(24.dp))
+    Spacer(Modifier.weight(0.5f))
+    Column(Modifier.fillMaxWidth()) {
+        androidx.compose.material3.Text("Вхід для співробітників", fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.39).sp, color = m.text)
+        androidx.compose.material3.Text("Телефон прив'язано до вашого акаунта. Підтвердіть вхід з Face ID.", Modifier.padding(top = 6.dp), fontSize = 15.sp, lineHeight = 22.sp, color = m.textSecondary)
+        val who = faceIdWho(employee)
+        if (who.isNotEmpty()) Column(
+            Modifier.padding(top = 24.dp).fillMaxWidth().background(m.surface, RoundedCornerShape(16.dp)).border(1.dp, m.line, RoundedCornerShape(16.dp)).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            androidx.compose.material3.Text(who.first(), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = m.text)
+            who.drop(1).forEach { androidx.compose.material3.Text(it, fontSize = 15.sp, lineHeight = 20.sp, color = m.textSecondary) }
+        }
+        AuthPrimaryButton("Увійти з Face ID", busy, Modifier.padding(top = 24.dp), large = true, onClick = onLogin)
+    }
+    Spacer(Modifier.height(24.dp))
+    Spacer(Modifier.weight(1f))
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        androidx.compose.material3.HorizontalDivider(color = m.line)
+        androidx.compose.material3.Text("Не ваш акаунт?", Modifier.fillMaxWidth().padding(top = 8.dp), fontSize = 15.sp, color = m.textSecondary, textAlign = TextAlign.Center)
+        AuthSecondarySmall(other, fill = true, onClick = onOther)
     }
 }

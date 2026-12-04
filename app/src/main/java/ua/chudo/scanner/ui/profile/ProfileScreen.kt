@@ -253,7 +253,7 @@ fun ProfileContent(
                 add { ProfileRow(R.drawable.ic_redesign_printer, "Принтери", "Підключити й налаштувати", onClick = onPrinters) }
                 if (ui.networkAdmin) add { ProfileRow(R.drawable.ic_redesign_users, "Адміністрування мережі", "Магазини, співробітники", onClick = onNetworkAdmin) }
                 if (ui.myShop) add { ProfileRow(R.drawable.ic_redesign_users, "Мій магазин", "Співробітники, запити", onClick = onMyShop) }
-                add { ProfileRow(R.drawable.ic_redesign_users, "Колектив магазину", "Хто є хто в магазині", onClick = onTeam) }
+                add { ProfileRow(R.drawable.ic_redesign_users, "Колектив магазину", "Хто працює в магазині й на якій посаді", onClick = onTeam) }
                 add { ProfileRow(R.drawable.ic_redesign_history, "Історія операцій", "Друк, замовлення, скани", onClick = onOperations) }
             }
             rows.forEachIndexed { i, row ->

@@ -433,7 +433,7 @@ internal fun PendingPage(shop: String, onSignOut: () -> Unit) {
             AuthSteps(
                 listOf(
                     Triple(StepState.DONE, "Анкету отримано", shop.ifBlank { null }),
-                    Triple(StepState.ACTIVE, "Чекаємо на адміна магазину", "Зазвичай до 1 години в робочий час"),
+                    Triple(StepState.ACTIVE, "Чекаємо на адміна застосунку", "Зазвичай до 1 години в робочий час"),
                     Triple(StepState.TODO, "Вхід у застосунок", null),
                 ),
             )
@@ -540,7 +540,7 @@ fun ForgotForm(ui: ForgotUi, onDigits: (String) -> Unit, onPickShop: () -> Unit,
             Column(Modifier.padding(horizontal = 16.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 AuthStateBlock(
                     R.drawable.ic_redesign_circle_check, "Запит надіслано",
-                    "Адмін магазину побачить його в «Мій магазин» і передасть тимчасовий пароль особисто.",
+                    "Адмін застосунку побачить запит і передасть тимчасовий пароль особисто.",
                 )
                 AuthPrimaryButton("Повернутися до входу", busy = false, onClick = onBack)
             }
@@ -548,7 +548,7 @@ fun ForgotForm(ui: ForgotUi, onDigits: (String) -> Unit, onPickShop: () -> Unit,
         }
         Column(Modifier.padding(horizontal = 16.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(
-                "Пароль скидає адмін вашого магазину — SMS не потрібні. Надішліть запит, і адмін побачить його в «Мій магазин».",
+                "Пароль скидає адмін застосунку — SMS не потрібні. Надішліть запит, і адмін його побачить.",
                 fontSize = 15.sp, lineHeight = 22.sp, color = m.text,
             )
             AuthField("Телефон") { MinePhoneField(ui.digits, !ui.busy, imeAction = ImeAction.Done, onIme = onSend, onChange = onDigits) }
@@ -569,7 +569,7 @@ private fun ForgotInfoPage(onBack: () -> Unit) {
     AuthNavPage("Відновлення пароля", onBack) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(
-                "Пароль скидає адмін вашого магазину — SMS не потрібні. Зверніться до адміна, і він задасть тимчасовий пароль у «Мій магазин».",
+                "Пароль скидає адмін застосунку — SMS не потрібні. Зверніться до адміна, і він задасть тимчасовий пароль.",
                 fontSize = 15.sp, lineHeight = 22.sp, color = m.text,
             )
             AuthPrimaryButton("Зрозуміло", busy = false, onClick = onBack)

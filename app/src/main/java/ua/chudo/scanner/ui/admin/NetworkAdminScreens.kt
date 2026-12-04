@@ -133,9 +133,15 @@ class NetworkAdminViewModel(
                     val agents = async { runCatching { repo.agents() }.getOrDefault(emptyList()) }
                     val history = async { runCatching { repo.history() }.getOrDefault(emptyList()) }
                     val info = async { runCatching { stock.info() }.getOrNull() }
+                    // Запити «Забули пароль?» з усіх магазинів: їх обробляє лише адмін мережі (з 04.12).
+                    val resets = async {
+                        if (!ua.chudo.scanner.data.Backend.isSupabase) emptyList()
+                        else shops.await().map { s -> async { runCatching { ua.chudo.scanner.data.PasswordRequests.pending(s.id) }.getOrDefault(emptyList()) } }
+                            .flatMap { it.await() }.sortedByDescending { it.createdAt }
+                    }
                     val entries = NetworkAdmin.directory(shops.await(), stores.await(), staff.await(), agents.await(), regionName)
                     val codeOf = entries.filter { it.shopId != null }.associate { it.shopId!! to it.code }
-                    AdminData(entries, shops.await(), stores.await(), staff.await().map { it.copy(code = codeOf[it.shopId]) }, history.await(), info.await())
+                    AdminData(entries, shops.await(), stores.await(), staff.await().map { it.copy(code = codeOf[it.shopId]) }, history.await(), info.await(), resets = resets.await())
                 }
             }
         } catch (e: CancellationException) {
@@ -474,6 +480,12 @@ fun StaffAdminScreen(employee: Employee, onBack: () -> Unit, shopFilter: String?
         error?.let { item { Text(it, fontSize = 15.sp, color = m.warningText) } }
         if (d == null) item { CircularProgressIndicator(color = m.accent) }
         else {
+            if (d.resets.isNotEmpty()) {
+                item { Text("Запити на пароль · ${d.resets.size}", Modifier.padding(horizontal = 4.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = m.text) }
+                items(d.resets, key = { "r-" + it.id }) { r ->
+                    ResetRow(r, busy, onReset = { vm.resetPassword(it, onPassword = { p -> tempPassword = it to p }) { msg -> message = msg } }, onDismiss = { vm.dismissReset(it) { msg -> message = msg } })
+                }
+            }
             val list = NetworkAdmin.filterStaff(d.staff, pendingOnly, shop, city, ::cityOf, query)
             if (list.isEmpty()) item { Text("Нікого не знайдено.", fontSize = 15.sp, color = m.textSecondary) }
             items(list, key = { it.uid }) { s ->

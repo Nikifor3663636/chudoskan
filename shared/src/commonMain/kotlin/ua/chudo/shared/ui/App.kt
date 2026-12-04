@@ -247,7 +247,7 @@ private fun Screens(nav: Navigator, employee: Employee) {
             is Screen.Product -> ProductScreen(screen.urlKey, screen.barcode, nav, screen.scanned)
             is Screen.StockItem -> StockItemScreen(screen.barcode, nav)
             Screen.Stock -> StockScreen(employee, nav)
-            Screen.MyShop -> MyShopScreen(employee, nav)
+            Screen.MyShop -> if (managesStaff(employee)) MyShopScreen(employee, nav) else androidx.compose.runtime.LaunchedEffect(Unit) { nav.back() }
             Screen.Cart -> CartScreen(nav)
             Screen.ScanCart -> ScanHubScreen(employee, nav, ScanTab.CART)
             Screen.Orders -> OrdersScreen(employee, nav)
