@@ -131,16 +131,18 @@ object NetworkAvailability {
         return if (local == today) "Залишки з 1С на сьогодні, $time" else "Залишки з 1С на $day, $time"
     }
 
-    /** «Оновлено сьогодні» / «Оновлено 25.11» (без часу) / «Залишки ще не завантажено» — як на Android. */
+    /** «Оновлено» — без дати й часу (рішення власника 04.12) / «Залишки ще не завантажено» — як на Android. */
+    @Suppress("UNUSED_PARAMETER")
     fun updatedTitle(updatedAt: String?, today: String?, offsetMinutes: Int): String {
-        val (local, day, _) = localParts(updatedAt, offsetMinutes) ?: return "Залишки ще не завантажено"
-        return if (local == today) "Оновлено сьогодні" else "Оновлено $day"
+        localParts(updatedAt, offsetMinutes) ?: return "Залишки ще не завантажено"
+        return "Оновлено"
     }
 
-    /** Головна: «Залишки з 1С оновлено о 09:30» сьогодні, інакше «Залишки з 1С оновлено 25.11»; невідомо — `null`. */
+    /** Головна й сканер: «Залишки з 1С оновлено» — без дати й часу (рішення власника 04.12); невідомо — `null`. */
+    @Suppress("UNUSED_PARAMETER")
     fun homeStamp(updatedAt: String?, today: String?, offsetMinutes: Int): String? {
-        val (local, day, time) = localParts(updatedAt, offsetMinutes) ?: return null
-        return if (local == today) "Залишки з 1С оновлено о $time" else "Залишки з 1С оновлено $day"
+        localParts(updatedAt, offsetMinutes) ?: return null
+        return "Залишки з 1С оновлено"
     }
 
     /** UTC-час з бази → (рррр-мм-дд, дд.мм, гг:хв) у місцевому часі; невідомий формат — `null`. */

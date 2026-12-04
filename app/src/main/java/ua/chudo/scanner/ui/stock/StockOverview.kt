@@ -83,13 +83,10 @@ val ua.chudo.scanner.data.Employee.seesAllStores: Boolean get() = superAdmin || 
  */
 val ua.chudo.scanner.data.Employee.seesNetworkStock: Boolean get() = seesAllStores
 
-/** «Оновлено сьогодні» / «Оновлено 25.11» — без часу. */
+/** «Оновлено» — без дати й часу (рішення власника 04.12). */
 fun updatedTitle(at: Date?): String {
     at ?: return "Залишки ще не завантажено"
-    val day = Calendar.getInstance().apply { time = at }
-    val now = Calendar.getInstance()
-    val today = day.get(Calendar.YEAR) == now.get(Calendar.YEAR) && day.get(Calendar.DAY_OF_YEAR) == now.get(Calendar.DAY_OF_YEAR)
-    return if (today) "Оновлено сьогодні" else "Оновлено ${SimpleDateFormat("dd.MM", Locale.forLanguageTag("uk")).format(at)}"
+    return "Оновлено"
 }
 
 /** «21 870» з нерозривним пробілом. */

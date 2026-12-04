@@ -239,15 +239,8 @@ private suspend fun highlightCount(kind: HighlightKind): Long? = try {
 
 private data class Quad(val a: String, val b: String, val c: String?, val d: Float?)
 
-/** «оновлено о 12:20» сегодня, иначе «оновлено 14.11». */
-fun updatedText(at: Date?): String? {
-    at ?: return null
-    val day = Calendar.getInstance().apply { time = at }
-    val now = Calendar.getInstance()
-    val today = day.get(Calendar.YEAR) == now.get(Calendar.YEAR) && day.get(Calendar.DAY_OF_YEAR) == now.get(Calendar.DAY_OF_YEAR)
-    return if (today) "Залишки з 1С оновлено о ${SimpleDateFormat("HH:mm", Locale.forLanguageTag("uk")).format(at)}"
-    else "Залишки з 1С оновлено ${SimpleDateFormat("dd.MM", Locale.forLanguageTag("uk")).format(at)}"
-}
+/** «Залишки з 1С оновлено» — без дати й часу (рішення власника 04.12); не завантажували — null. */
+fun updatedText(at: Date?): String? = at?.let { "Залишки з 1С оновлено" }
 
 @Composable
 fun HomeContent(

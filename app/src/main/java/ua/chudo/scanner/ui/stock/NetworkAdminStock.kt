@@ -119,7 +119,7 @@ fun NetworkUploadCard(onUpload: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ua.chudo.scanner.ui.common.StatusDot(if (info == null) m.warning else m.success)
                 Text(
-                    info?.let { i -> "  Залишки мережі оновлено " + (i.updatedAt?.let { java.text.SimpleDateFormat("dd.MM", java.util.Locale.forLanguageTag("uk")).format(it) } ?: "—") }
+                    info?.let { "  Залишки мережі оновлено" }
                         ?: "  Залишки мережі ще не завантажено",
                     fontSize = 16.sp, fontWeight = FontWeight.Bold,
                 )
