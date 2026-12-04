@@ -447,7 +447,7 @@ private fun <T> StockCardList(items: List<T>, row: @Composable (T, Boolean) -> U
  * (або коди), праворуч ціна магазину й кольорова пігулка залишку свого магазину.
  */
 @Composable
-private fun StockProductRow(
+internal fun StockProductRow(
     barcode: String, name: String, article: String, code: String, qty: Double?, online: Boolean,
     divider: Boolean = true, ids: String? = null, onClick: () -> Unit,
 ) {
