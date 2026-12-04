@@ -53,6 +53,7 @@ import ua.chudo.shared.res.ic_redesign_history
 import ua.chudo.shared.res.ic_redesign_printer
 import ua.chudo.shared.res.ic_redesign_scan_barcode
 import ua.chudo.shared.res.ic_redesign_shopping_cart
+import kotlinx.coroutines.launch
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
@@ -99,7 +100,12 @@ fun ActivityScreen(employee: Employee, nav: Navigator, notifications: Boolean) {
     val readAt = remember(employee, revision) { graph.activity.readAt(employee.uid, employee.shopId) }
     var filter by remember { mutableStateOf<ActivityKind?>(null) }
     val visible = if (notifications) notificationEvents(events) else events.filter { filter == null || it.kind == filter }
-    val unread = notifications && visible.any { it.time > readAt }
+    // Кошики, переслані касиру: «прочитано» — на сервері, однаково на всіх пристроях.
+    val handoffs by graph.handoffs.list.collectAsState()
+    if (notifications) PollHandoffs(employee)
+    val shownHandoffs = if (notifications) handoffs else emptyList()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val unread = notifications && (visible.any { it.time > readAt } || shownHandoffs.any { !it.read })
     val now = Clock.System.now().toEpochMilliseconds()
     val offset = ua.chudo.shared.localOffsetMinutes()
     LazyColumn(Modifier.fillMaxSize().background(m.bg).safeDrawingPadding()) {
@@ -110,7 +116,10 @@ fun ActivityScreen(employee: Employee, nav: Navigator, notifications: Boolean) {
                 }
                 Text(if (notifications) "Сповіщення" else "Історія операцій", Modifier.weight(1f).padding(start = 4.dp), fontSize = 21.sp, fontWeight = FontWeight.SemiBold, color = m.text, maxLines = 1)
                 if (notifications) Box(
-                    Modifier.height(48.dp).clickable(enabled = unread) { graph.activity.readAll(employee.uid, employee.shopId, now) }.padding(horizontal = 12.dp),
+                    Modifier.height(48.dp).clickable(enabled = unread) {
+                        graph.activity.readAll(employee.uid, employee.shopId, now)
+                        scope.launch { graph.handoffs.markRead(shownHandoffs.filter { !it.read }.map { it.id }) }
+                    }.padding(horizontal = 12.dp),
                     contentAlignment = Alignment.Center,
                 ) { Text("Прочитати всі", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = if (unread) m.text else m.textTertiary) }
             }
@@ -121,6 +130,36 @@ fun ActivityScreen(employee: Employee, nav: Navigator, notifications: Boolean) {
                 listOf(null, ActivityKind.PRINT, ActivityKind.ORDER, ActivityKind.SCAN).forEach { option ->
                     ActivityChip(option?.title ?: "Усе", filter == option) { filter = option }
                 }
+            }
+        }
+        if (shownHandoffs.isNotEmpty()) {
+            item {
+                Text("Кошики для каси", Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp), color = m.textSecondary, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                HorizontalDivider(color = m.line)
+            }
+            items(shownHandoffs, key = { "h-" + it.id }) { h ->
+                // Тап — кошик продавця відкривається в мене (замість поточного) і стає прочитаним.
+                Row(
+                    Modifier.fillMaxWidth().background(if (!h.read) m.info.copy(alpha = 0.05f).compositeOver(m.card) else m.card)
+                        .clickable(onClickLabel = "Відкрити кошик") {
+                            graph.cart.load(h.lines)
+                            scope.launch { graph.handoffs.markRead(listOf(h.id)) }
+                            nav.go(Screen.Cart)
+                        }
+                        .heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top,
+                ) {
+                    Icon(painterResource(Res.drawable.ic_redesign_shopping_cart), null, Modifier.size(26.dp), tint = m.text)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(h.title, fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.Medium, color = m.text)
+                        Text(h.detail, fontSize = 15.sp, lineHeight = 20.sp, color = m.textTertiary)
+                    }
+                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(if (h.at > 0) activityTime(h.at, offset) else "", color = m.textTertiary, fontSize = 15.sp)
+                        if (!h.read) Box(Modifier.size(10.dp).background(m.info, CircleShape))
+                    }
+                }
+                HorizontalDivider(color = m.line)
             }
         }
         visible.groupBy { activityDay(it.time, now, offset) }.forEach { (day, rows) ->
@@ -149,7 +188,7 @@ fun ActivityScreen(employee: Employee, nav: Navigator, notifications: Boolean) {
                 HorizontalDivider(color = m.line)
             }
         }
-        if (visible.isEmpty()) item {
+        if (visible.isEmpty() && shownHandoffs.isEmpty()) item {
             Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(Modifier.size(64.dp).background(m.surface, CircleShape).border(1.dp, m.line, CircleShape), contentAlignment = Alignment.Center) {
                     Icon(painterResource(if (notifications) Res.drawable.ic_redesign_bell else Res.drawable.ic_redesign_history), null, Modifier.size(28.dp), tint = m.textSecondary)

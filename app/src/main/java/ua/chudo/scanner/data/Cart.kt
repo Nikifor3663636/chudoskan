@@ -218,6 +218,14 @@ class CartRepository(
         if (count > 0) trail?.add("cart_clear", "count" to count)
     }
 
+    /** Касир відкрив пересланий кошик: його товари замінюють поточний кошик. */
+    fun load(lines: List<CartLine>) {
+        _lines.value = lines.map { it.copy(loading = false, failed = false) }
+        _last.value = null; _lastBarcode.value = null
+        save()
+        trail?.add("cart_handoff_open", "count" to lines.size)
+    }
+
     fun retry(barcode: String) {
         _lines.update { cur -> cur.map { if (it.barcode == barcode) it.copy(loading = true, failed = false) else it } }
         resolve(barcode)

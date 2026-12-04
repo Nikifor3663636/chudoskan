@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import kotlinx.coroutines.launch
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -81,6 +82,11 @@ fun CartScreen(employee: ua.chudo.scanner.data.Employee, onBack: () -> Unit, onS
     val lines by cart.lines.collectAsStateWithLifecycle()
     var payment by remember { mutableStateOf<TerminalPaymentDraft?>(null) }
     val available = remember(lines) { TerminalPaymentDraft.fromCart(lines) }
+    var sending by remember { mutableStateOf(false) }
+    var sent by remember { mutableStateOf<String?>(null) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    // «Переслати касиру»: кошик з'являється в «Сповіщеннях» у касирів магазину (самому касиру — не треба).
+    val canSend = ua.chudo.scanner.data.Backend.isSupabase && employee.jobTitle != ua.chudo.scanner.data.JobTitle.CASHIER
     CartContent(
         lines, onBack = onBack, onScan = onScan,
         onQty = cart::setQty, onRemove = cart::remove, onRetry = cart::retry, onClear = cart::clear,
@@ -89,7 +95,32 @@ fun CartScreen(employee: ua.chudo.scanner.data.Employee, onBack: () -> Unit, onS
             app.prefs.addActivity(employee, ua.chudo.scanner.data.ActivityKind.CART, "Кошик показано касиру",
                 "${Cart.units(lines)} шт · ${Cart.money(Cart.total(lines))}")
         },
+        onSend = if (!canSend) null else ({
+            sending = true
+            scope.launch {
+                sent = try {
+                    val n = app.handoffs.send(lines)
+                    if (n > 0) app.prefs.addActivity(employee, ua.chudo.scanner.data.ActivityKind.CART, "Кошик переслано касиру",
+                        "${Cart.units(lines)} шт · ${Cart.money(Cart.total(lines))}")
+                    handoffResult(n)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    "Не вдалося переслати. Перевірте інтернет і спробуйте ще раз."
+                }
+                sending = false
+            }
+        }),
+        sending = sending,
     )
+    sent?.let { text ->
+        AlertDialog(
+            onDismissRequest = { sent = null },
+            title = { Text("Переслати касиру") },
+            text = { Text(text) },
+            confirmButton = { TextButton(onClick = { sent = null }) { Text("Добре") } },
+        )
+    }
     payment?.let { draft ->
         AlertDialog(
             onDismissRequest = { payment = null },
@@ -112,6 +143,9 @@ fun CartContent(
     onTerminal: (() -> Unit)? = null,
     terminalReady: Boolean = false,
     onShowCashier: () -> Unit = {},
+    /** «Переслати касиру»; `null` — кнопки немає (сам касир, або не Supabase). */
+    onSend: (() -> Unit)? = null,
+    sending: Boolean = false,
 ) {
     val m = Mine.colors
     var confirmClear by rememberSaveable { mutableStateOf(false) }
@@ -136,6 +170,7 @@ fun CartContent(
             CartActionBar(
                 onScan, onCashier = { onShowCashier(); cashier = true },
                 cashierReady = lines.any { !it.loading }, onTerminal = onTerminal, terminalReady = terminalReady,
+                onSend = onSend, sendReady = !sending && lines.any { !it.loading && !it.failed }, sending = sending,
             )
         }
     }
@@ -338,6 +373,9 @@ private fun CartActionBar(
     cashierReady: Boolean,
     onTerminal: (() -> Unit)?,
     terminalReady: Boolean,
+    onSend: (() -> Unit)? = null,
+    sendReady: Boolean = false,
+    sending: Boolean = false,
 ) {
     val m = Mine.colors
     Column(Modifier.fillMaxWidth().background(m.card).navigationBarsPadding()) {
@@ -350,9 +388,19 @@ private fun CartActionBar(
                 CartButton("Сканувати ще", onScan, Modifier.weight(1f), icon = R.drawable.ic_redesign_scan_barcode)
                 CartButton("Показати касиру", onCashier, Modifier.weight(1f), primary = true, enabled = cashierReady)
             }
-            if (onTerminal != null) CartButton("Сума для термінала", onTerminal, Modifier.fillMaxWidth(), enabled = terminalReady)
+            if (onTerminal != null || onSend != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (onTerminal != null) CartButton("Сума для термінала", onTerminal, Modifier.weight(1f), enabled = terminalReady)
+                if (onSend != null) CartButton(if (sending) "Надсилаю…" else "Переслати касиру", onSend, Modifier.weight(1f), enabled = sendReady)
+            }
         }
     }
+}
+
+/** Що сказати продавцю після «Переслати касиру»: [n] — скільки касирів отримали кошик. Як у вебі. */
+fun handoffResult(n: Int): String = when {
+    n <= 0 -> "У магазині немає касира в застосунку. Покажіть кошик касиру з екрана («Показати касиру»)."
+    n == 1 -> "Кошик надіслано касиру. Він побачить його в «Сповіщеннях»."
+    else -> "Кошик надіслано касирам магазину ($n). Вони побачать його в «Сповіщеннях»."
 }
 
 @Composable
