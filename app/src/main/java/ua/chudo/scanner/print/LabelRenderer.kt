@@ -194,30 +194,35 @@ class LabelRenderer(context: Context) {
     /**
      * A) Етикетка 40×24 — як справжня липка етикетка магазину (рулон Godex):
      * зверху EAN-13 по центру, цифри за стандартом (перша — ліворуч від штрихів, далі 6 + 6),
-     * під ним по центру «ТМ бренд, назва» до 2 рядків і «арт.…», унизу «1 259,00 грн».
+     * під ним, як у 1С: ліворуч бренд і «арт.…», праворуч «ТМ бренд, назва» до 3 рядків; унизу «1 259,00 грн».
      */
     private fun label40x24(c: Canvas, item: LabelItem, k: Scale) {
         val w = k.d(320f)
-        Ean13.normalize(item.barcode)?.let { code -> labelEan(c, code, k, barsX = labelBarsX(w, k.module, k.s), top = k.i(14f), barH = k.i(62f)) }
+        Ean13.normalize(item.barcode)?.let { code -> labelEan(c, code, k, barsX = labelBarsX(w, k.module, k.s), top = k.i(12f), barH = k.i(50f)) }
 
-        // Середина: назва й «арт.…» по центру, рядки через 16 точок; група — посередині між штрихкодом і ціною.
-        val small = k.d(11.5f)
+        // Середина: бренд і артикул ліворуч, «ТМ бренд, назва» праворуч, рядки через 16 точок від одного верху.
+        val small = k.d(14f)
         val line = k.d(16f)
-        val maxW = w - k.d(16f)
-        val body = text(golos500, small).apply { textAlign = Paint.Align.CENTER }
-        val lines = labelLines(item) { body.measureText(it) <= maxW }
-        val top = k.d(103f) + (3 - lines.size) * line / 2
-        lines.forEachIndexed { i, s -> c.drawText(fit(s, body, maxW), w / 2, baseline(body, top + i * line, line), body) }
+        val top = k.d(80f)
+        val body = text(golos500, small)
+        val leftW = k.d(LABEL_LEFT_W)
+        // Немає ні бренду, ні артикула — назва на всю ширину від лівого краю.
+        val alone = labelLeft(item).isEmpty()
+        val rightX = if (alone) k.d(LABEL_LEFT_X) else k.d(LABEL_RIGHT_X)
+        val rightW = if (alone) w - k.d(LABEL_LEFT_X + 8f) else k.d(LABEL_RIGHT_W)
+        val (left, right) = labelColumns(item) { body.measureText(it) <= rightW }
+        left.forEachIndexed { i, s -> c.drawText(fit(s, body, leftW), k.d(LABEL_LEFT_X), baseline(body, top + i * line, line), body) }
+        right.forEachIndexed { i, s -> c.drawText(fit(s, body, rightW), rightX, baseline(body, top + i * line, line), body) }
 
-        // Низ: «1 259,00» Montserrat 700 + «грн» Golos 500, по центру, спільна базова лінія.
+        // Низ: «145,00» Montserrat 700 + «грн» Golos 500, по центру, спільна базова лінія.
         val v = item.price ?: return
         val price = text(mont700, k.d(26f))
         val unit = text(golos500, k.d(20f))
         val s = PriceFormat.label(v)
-        val gap = k.d(16f)
+        val gap = k.d(12f)
         val total = price.measureText(s) + gap + unit.measureText("грн")
         val x = (w - total) / 2
-        val base = k.d(179f)
+        val base = k.d(170f)
         c.drawText(s, x, base, price)
         c.drawText("грн", x + price.measureText(s) + gap, base, unit)
     }
@@ -466,13 +471,28 @@ class LabelRenderer(context: Context) {
         /** Верх рамки вертикального штрихкоду довжиною [len] — по центру висоти цінника [h]. */
         internal fun centeredTop(h: Float, len: Int): Int = ((h - len) / 2).roundToInt()
 
-        /** Середина етикетки 40×24: назва до 2 рядків (без артикула — до 3), під нею «арт.…»; усе по центру. */
-        internal fun labelLines(item: LabelItem, fits: (String) -> Boolean): List<String> {
-            val art = item.article.trim().takeIf { it.isNotEmpty() }?.let { "арт.$it" }
+        /** Макет 40×24 (px, 8 на мм): колонки тексту — як у «Принтері етикеток» 1С. */
+        internal const val LABEL_LINES = 3
+        internal const val LABEL_LEFT_X = 12f
+        internal const val LABEL_LEFT_W = 90f
+        internal const val LABEL_RIGHT_X = 108f
+        internal const val LABEL_RIGHT_W = 204f
+
+        /** Середина етикетки 40×24: ліворуч бренд і «арт.…», праворуч «ТМ бренд, назва» до 3 рядків. */
+        internal fun labelColumns(item: LabelItem, fitsRight: (String) -> Boolean): Pair<List<String>, List<String>> {
             val title = item.title().trim()
-            val titleLines = if (title.isEmpty()) emptyList() else wrap(title, if (art == null) 3 else 2, fits)
-            return titleLines + listOfNotNull(art)
+            return labelLeft(item) to if (title.isEmpty()) emptyList() else wrap(title, LABEL_LINES, fitsRight)
         }
+
+        /** Ліва колонка: бренд і «арт.…» (порожні — пропускаємо). Без окремого бренду — з назви 1С «ТМ #Sbabam, …». */
+        internal fun labelLeft(item: LabelItem): List<String> = listOfNotNull(
+            item.brand.trim().ifEmpty { brandFromName(item.name) }.takeIf { it.isNotEmpty() },
+            item.article.trim().takeIf { it.isNotEmpty() }?.let { "арт.$it" },
+        )
+
+        /** «ТМ #Sbabam, Колекційна фігурка…» → «#Sbabam»; інакше порожньо. */
+        internal fun brandFromName(name: String): String =
+            Regex("""^\s*ТМ\s+([^,]{1,40}),""").find(name)?.groupValues?.get(1)?.trim().orEmpty()
 
         /** Перенесення по словах; що не влізло в [maxLines] — «…» в останньому рядку. */
         internal fun wrap(s: String, maxLines: Int, fits: (String) -> Boolean): List<String> {

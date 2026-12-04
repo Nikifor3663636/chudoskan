@@ -66,14 +66,22 @@ class TagLayoutTest {
         assertEquals(282, TagLayout.centeredTop(800f, 236))
     }
 
-    @Test fun label40x24TitleThenArticle() {
-        val item = LabelItem(article = "40812", name = "Конструктор LEGO Seasons and Occasions Прикраси зі сніговиком (40812)")
-        val lines = TagLayout.labelLines(item) { it.length <= 40 }
-        assertEquals(3, lines.size)
-        assertEquals("арт.40812", lines.last())
+    /** Як «Принтер етикеток» у 1С: ліворуч бренд і «арт.…», праворуч «ТМ бренд, назва» до 3 рядків, унизу «145,00 грн». */
+    @Test fun label40x24LikeOneC() {
+        val item = LabelItem(article = "18-FB26", brand = "#Sbabam", name = "Колекційна фігурка-сюрприз YOU YOU – КРИЖАНА КОМАНДА іу")
+        val (left, right) = TagLayout.labelColumns(item) { it.length <= 26 }
+        assertEquals(listOf("#Sbabam", "арт.18-FB26"), left)
+        assertEquals(3, right.size)
+        assertTrue(right.first().startsWith("ТМ #Sbabam,"))
         val c = RecordingCanvas()
-        TagLayout.draw(c, item.copy(barcode = "5702017831008", price = 503.0), LabelFormat.Label40x24, TagLayout.DESIGN_DPI)
-        assertTrue("арт.40812" in c.texts && "грн" in c.texts)
+        TagLayout.draw(c, item.copy(barcode = "8055035565231", price = 145.0), LabelFormat.Label40x24, TagLayout.DESIGN_DPI)
+        assertTrue("#Sbabam" in c.texts && c.texts.any { it.startsWith("арт.18-FB") } && "145,00" in c.texts && "грн" in c.texts)
+    }
+
+    @Test fun label40x24WithoutBrandOrArticle() {
+        assertEquals(listOf("арт.40812"), TagLayout.labelLeft(LabelItem(article = "40812", name = "LEGO")))
+        assertTrue(TagLayout.labelLeft(LabelItem(name = "LEGO")).isEmpty())
+        assertEquals(listOf("#Sbabam", "арт.18-FB26"), TagLayout.labelLeft(LabelItem(article = "18-FB26", name = "ТМ #Sbabam, Колекційна фігурка")))
     }
 
     @Test fun nameWrapsToThreeLinesWithEllipsis() {

@@ -100,6 +100,9 @@ fun printButtonText(t: Template, n: Int): String {
     return "Друкувати $n $w"
 }
 
+/** Розмір цінника за принтером магазину: принтер етикеток — етикетка 40×24 (як у 1С), інакше цінник 68×38 на A4. */
+fun autoFormat(hasLabelPrinter: Boolean): Template = if (hasLabelPrinter) Template.LABEL_40x24 else Template.TAG_68x38
+
 fun formatTitle(t: Template) = when (t) {
     Template.LABEL_40x24 -> "Етикетка 40×24"
     Template.TAG_68x38 -> "Цінник 68×38"
@@ -155,7 +158,6 @@ fun PrintSheet(
     val tag = tags.first()
     val svc = LocalContext.current.chudoApp.printing
     val scope = rememberCoroutineScope()
-    var format by rememberSaveable { mutableStateOf(Template.TAG_68x38) }
     var promo by rememberSaveable { mutableStateOf(true) }
     var qty by rememberSaveable { mutableIntStateOf(1) }
     var line by remember { mutableStateOf(PrinterLine(null, null)) }
@@ -164,11 +166,12 @@ fun PrintSheet(
     var choosing by remember { mutableStateOf(false) }
     var statusRevision by remember { mutableIntStateOf(0) }
     var alternative by remember { mutableStateOf<PrinterRecord?>(null) }
-    val preferred by remember(format.kind) { svc.store.preferred(format.kind) }.collectAsStateWithLifecycle("auto")
     val records by svc.records.collectAsStateWithLifecycle()
+    // Розмір не вибираємо: є в магазині принтер етикеток — етикетка 40×24, як у 1С; немає — цінник 68×38 на A4.
+    val format = autoFormat(records.orEmpty().any { it.kind == LabelKind.STICKY })
+    val preferred by remember(format.kind) { svc.store.preferred(format.kind) }.collectAsStateWithLifecycle("auto")
     val landscape by remember(format) { svc.store.landscape(format) }.collectAsStateWithLifecycle(format.defaultLandscape)
 
-    LaunchedEffect(Unit) { svc.store.lastTemplate.collect { t -> if (t != null) format = t } }
     LaunchedEffect(format.kind, preferred, records, statusRevision) {
         line = PrinterLine(null, null)
         try {
@@ -228,7 +231,6 @@ fun PrintSheet(
             scroll = !inline,
             preview = { PrintPreview(items, format, qty, promo && canPromo, landscape, openSheetPreview) },
             onLandscape = { v -> if (!busy) scope.launch { svc.store.setLandscape(format, v) } },
-            onFormat = { if (!busy) { format = it; error = null; alternative = null; scope.launch { svc.store.setLastTemplate(it) } } },
             onPromo = { promo = it },
             onQty = { qty = it },
             onPrint = { print() },
@@ -281,16 +283,8 @@ fun PrintSheetContent(
                 color = m.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                .padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Template.entries.forEach { template ->
-                PrintChip(formatTitle(template), ui.format == template, enabled = !ui.busy) { onFormat(template) }
-            }
-        }
-        Column(Modifier.padding(horizontal = 16.dp)) {
+        // Розмір цінника не вибираємо — його задає принтер магазину ([autoFormat]).
+        Column(Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp)) {
             preview?.invoke()
             if (ui.format.kind == LabelKind.PLAIN) {
                 Column(Modifier.padding(top = 8.dp)) { OrientationPicker(ui.format, ui.landscape, onLandscape) }

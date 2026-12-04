@@ -129,6 +129,9 @@ fun labelButtonText(n: Int): String {
     return "Друкувати $n $w"
 }
 
+/** Розмір цінника за принтером магазину: принтер етикеток — етикетка 40×24 (як у 1С), інакше цінник 68×38 на A4. */
+fun autoFormat(hasLabelPrinter: Boolean): Template = if (hasLabelPrinter) Template.LABEL_40x24 else Template.TAG_68x38
+
 /** «Альбомна: 20 на аркуш». */
 fun orientationNote(t: Template, landscape: Boolean): String =
     t.layout(landscape)?.let { "${if (landscape) "Альбомна" else "Книжна"}: ${it.perPage} на аркуш" }.orEmpty()
@@ -161,11 +164,12 @@ fun PrintSheet(tags: List<PriceTag>, onDismiss: () -> Unit, onDone: (String) -> 
     val employee = LocalEmployee.current
     val scope = rememberCoroutineScope()
     val m = Mine.colors
-    var format by remember { mutableStateOf(Template.TAG_68x38) }
-    var landscape by remember(format) { mutableStateOf(format.defaultLandscape) }
     var promo by remember { mutableStateOf(true) }
     var qty by remember { mutableIntStateOf(1) }
     var all by remember { mutableStateOf<List<ShopPrinter>?>(null) }
+    // Розмір не вибираємо: є в магазині принтер етикеток (Godex через ПК) — етикетка 40×24, як у 1С; немає — цінник 68×38 на A4.
+    val format = autoFormat(all?.let(Printers::forLabels) != null)
+    var landscape by remember(format) { mutableStateOf(format.defaultLandscape) }
     var printersFailed by remember { mutableStateOf(false) }
     var preferred by remember { mutableStateOf(graph.kv.get(PREFERRED_PRINTER)) }
     var choosing by remember { mutableStateOf(false) }
@@ -269,13 +273,7 @@ fun PrintSheet(tags: List<PriceTag>, onDismiss: () -> Unit, onDone: (String) -> 
                     Modifier.padding(top = 2.dp), fontSize = 14.sp, lineHeight = 21.sp, color = m.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Template.entries.forEach { t -> PrintChip(formatTitle(t), format == t, enabled = !busy) { format = t; error = null } }
-            }
-            Column(Modifier.padding(horizontal = 16.dp)) {
+            Column(Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp)) {
                 PrintPreview(items, format, qty, promo && canPromo && !labels, landscape)
                 if (!labels) Column(Modifier.padding(top = 8.dp)) { OrientationPicker(format, landscape) { if (!busy) landscape = it } }
                 val oldPrice = when {

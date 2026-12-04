@@ -25,21 +25,28 @@ class LabelGeometryTest {
         assertEquals(282, LabelRenderer.centeredTop(800f, 236)) // 140×100
     }
 
-    @Test fun labelLinesTitleThenArticle() {
-        val item = LabelItem(article = "40812", name = "Конструктор LEGO Seasons and Occasions Прикраси зі сніговиком (40812)")
-        val lines = LabelRenderer.labelLines(item) { it.length <= 30 }
-        assertEquals(3, lines.size)
-        assertEquals("арт.40812", lines.last())
-        assertTrue("назва в 2 рядки з «…»", lines[1].endsWith("…"))
+    /** Як «Принтер етикеток» у 1С: ліворуч бренд і «арт.…», праворуч «ТМ бренд, назва» до 3 рядків. */
+    @Test fun labelColumnsLikeOneC() {
+        val item = LabelItem(article = "18-FB26", brand = "#Sbabam", name = "Колекційна фігурка-сюрприз YOU YOU – КРИЖАНА КОМАНДА іу")
+        val (left, right) = LabelRenderer.labelColumns(item) { it.length <= 26 }
+        assertEquals(listOf("#Sbabam", "арт.18-FB26"), left)
+        assertEquals(3, right.size)
+        assertTrue(right.first().startsWith("ТМ #Sbabam,"))
     }
 
-    @Test fun labelLinesWithoutArticleUseThreeLines() {
-        val lines = LabelRenderer.labelLines(LabelItem(name = "один два три чотири пʼять шість сім")) { it.length <= 9 }
-        assertEquals(3, lines.size)
-        assertTrue(lines.none { it.startsWith("арт.") })
+    @Test fun longNameEndsWithEllipsisOnThirdLine() {
+        val (_, right) = LabelRenderer.labelColumns(LabelItem(name = "один два три чотири пʼять шість сім")) { it.length <= 9 }
+        assertEquals(3, right.size)
+        assertTrue(right.last().endsWith("…"))
     }
 
-    @Test fun shortTitleOneLinePlusArticle() {
-        assertEquals(listOf("Мʼяч", "арт.91042"), LabelRenderer.labelLines(LabelItem(article = "91042", name = "Мʼяч")) { true })
+    @Test fun brandFromOneCName() {
+        assertEquals(listOf("#Sbabam", "арт.18-FB26"), LabelRenderer.labelLeft(LabelItem(article = "18-FB26", name = "ТМ #Sbabam, Колекційна фігурка")))
+        assertEquals("", LabelRenderer.brandFromName("Конструктор LEGO, 500 деталей"))
+    }
+
+    @Test fun leftColumnSkipsEmpty() {
+        assertEquals(listOf("арт.91042"), LabelRenderer.labelLeft(LabelItem(article = "91042", name = "Мʼяч")))
+        assertTrue(LabelRenderer.labelLeft(LabelItem(name = "Мʼяч")).isEmpty())
     }
 }
