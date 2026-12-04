@@ -121,6 +121,16 @@ internal fun tagScanStatus(name: String?, barcode: String, already: Boolean): St
     else -> "До цінників: $name"
 }
 
+/** Кнопка «До цінників» на картці сканера. */
+internal data class TagButton(val label: String, val added: Boolean, val enabled: Boolean)
+
+internal fun tagButtonState(barcode: String, tagCodes: Set<String>, adding: Boolean, missing: Boolean): TagButton = when {
+    barcode in tagCodes -> TagButton("✓ У цінниках", added = true, enabled = false)
+    adding -> TagButton("Додаю…", added = false, enabled = false)
+    missing -> TagButton("Немає в 1С", added = false, enabled = true)
+    else -> TagButton("+ До цінників", added = false, enabled = true)
+}
+
 @Composable
 fun ProductScanScreen(
     employee: Employee,
@@ -162,6 +172,23 @@ fun ProductScanScreen(
         code?.let { hold.hide(it, android.os.SystemClock.elapsedRealtime()) }
         code = null
     }
+    // Список цінників («Друк»): товар з 1С — з копії на телефоні, інакше з мережі.
+    var tagAdding by remember { mutableStateOf<String?>(null) }
+    var tagMissing by remember { mutableStateOf<Set<String>>(emptySet()) }
+    fun addTag(barcode: String) {
+        if (barcode in currentTags) { tagStatus = tagScanStatus(barcode, barcode, already = true); return }
+        if (tagAdding == barcode) return
+        tagStatus = "Шукаю $barcode…"
+        tagAdding = barcode
+        scope.launch {
+            val net = optional { app.offlineStock.byBarcode(employee, barcode) }
+                ?: optional { app.networkLookup.byBarcode(employee.shopId, barcode) }
+            net?.let(onTagScanned)
+            if (net == null) tagMissing = tagMissing + barcode
+            tagStatus = tagScanStatus(net?.item?.name?.ifBlank { barcode }, barcode, already = false)
+            if (tagAdding == barcode) tagAdding = null
+        }
+    }
     fun accept(barcode: String, fromCamera: Boolean = true) {
         when (tab) {
             ScanTab.PRODUCT -> {
@@ -170,16 +197,7 @@ fun ProductScanScreen(
                 code = barcode; app.recentScans.push(barcode)
             }
             ScanTab.CART -> app.cart.add(barcode)
-            ScanTab.PRICE -> {
-                if (barcode in currentTags) { tagStatus = tagScanStatus(barcode, barcode, already = true); return }
-                tagStatus = "Шукаю $barcode…"
-                scope.launch {
-                    val net = optional { app.offlineStock.byBarcode(employee, barcode) }
-                        ?: optional { app.networkLookup.byBarcode(employee.shopId, barcode) }
-                    net?.let(onTagScanned)
-                    tagStatus = tagScanStatus(net?.item?.name?.ifBlank { barcode }, barcode, already = false)
-                }
-            }
+            ScanTab.PRICE -> addTag(barcode)
         }
     }
     // Пошук у полі: копія залишків магазину на телефоні; пауза 200 мс між літерами.
@@ -340,6 +358,12 @@ fun ProductScanScreen(
                                 ScanSheetButton("Цінник", null, Modifier.weight(1f), marked = true) { onPrint(key, barcode) }
                                 ScanSheetButton("Картка", null, Modifier.weight(1f), primary = true) { onProduct(key, barcode) }
                             }
+                        }
+                        // Список цінників: набрати кілька товарів і надрукувати разом («Цінники · N» — до друку).
+                        if (found?.loading != true || key != null) Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val state = tagButtonState(barcode, tagCodes, adding = tagAdding == barcode, missing = barcode in tagMissing)
+                            ScanSheetButton(state.label, null, Modifier.weight(1f), marked = state.added) { if (state.enabled) addTag(barcode) }
+                            if (tagCodes.isNotEmpty()) ScanSheetButton("Цінники · ${tagCodes.size}", R.drawable.ic_redesign_printer, Modifier.weight(1f), primary = true, onClick = onOpenTags)
                         }
                         // «Сканувати далі» — завжди внизу на всю ширину, під великий палець.
                         Spacer(Modifier.height(10.dp))
