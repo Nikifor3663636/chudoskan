@@ -160,7 +160,11 @@ private fun FoundRow(item: OfflineStockItem, divider: Boolean, onClick: () -> Un
     // Без застосунку (знімки дизайну) — без фото й ціни.
     val app = LocalContext.current.applicationContext as? ua.chudo.scanner.ChudoApp
     val image by produceState<String?>(null, item.barcode) { value = app?.let { a -> optionalFind { a.siteImages.image(item.barcode, item.article, item.name) } } }
-    val price by produceState<Double?>(null, item.code) { value = item.code.ifBlank { null }?.let { c -> app?.let { a -> optionalFind { a.networkLookup.storePrice(c) } } } }
+    // Ціна магазину, а немає у файлі цін — на сайті («· на сайті»).
+    val rowPrice by produceState<ua.chudo.scanner.ui.stock.RowPrice?>(null, item.barcode) {
+        value = app?.let { a -> ua.chudo.scanner.ui.stock.rowPrice(a, item.code, item.article) }
+    }
+    val price = rowPrice?.let { highlightPrice(it.value) + if (it.fromSite) " на сайті" else "" }
     Row(
         Modifier.fillMaxWidth().background(m.card).clickable(onClick = onClick).heightIn(min = 76.dp).padding(horizontal = 16.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
@@ -174,7 +178,7 @@ private fun FoundRow(item: OfflineStockItem, divider: Boolean, onClick: () -> Un
             Text(item.name.ifBlank { item.barcode }, fontSize = 15.sp, lineHeight = 19.5.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val sub = listOfNotNull(
                 ua.chudo.scanner.data.cleanArticle(item.article).ifBlank { null }?.let { "арт. $it" },
-                price?.let(::highlightPrice),
+                price,
             ).joinToString(" · ")
             if (sub.isNotEmpty()) Text(sub, fontSize = 13.sp, color = m.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

@@ -111,6 +111,12 @@ internal object OfflineGraphql {
     const val NO_FILTERS = """{"data":{"products":{"aggregations":[]}}}"""
 }
 
+private val FINAL_PRICE = Regex(""""final_price":\{"value":([0-9]+(?:\.[0-9]+)?)""")
+
+/** Ціна на сайті з товару копії (summary): `price_range.minimum_price.final_price.value`; немає чи 0 — `null`. */
+internal fun siteFinalPrice(summary: String): Double? =
+    FINAL_PRICE.find(summary)?.groupValues?.get(1)?.toDoubleOrNull()?.takeIf { it > 0 }
+
 /**
  * Повна копія каталогу сайту на телефоні (~26 тис. товарів з картками): без інтернету пошук, каталог
  * і картки працюють по всіх товарах, а не лише по відкритих раніше. Фото — лише ті, що вже бачили.
@@ -226,6 +232,22 @@ class SiteCatalog(context: Context, val online: () -> Boolean, private val unmet
             is OfflineGraphql.Route -> route(ask.path)
             OfflineGraphql.FilterOptions -> OfflineGraphql.NO_FILTERS
         }
+    }
+
+    /**
+     * Ціна на сайті з копії — без запиту: за артикулом або кодом 1С / назвою фото з 1С (у назві файлу фото сайту).
+     * Для товарів, яких немає у файлі цін магазину. `null` — копії немає або товару на сайті немає.
+     */
+    suspend fun price(codes: List<String>, article: String): Double? = withContext(Dispatchers.IO) {
+        val r = db.readableDatabase
+        fun first(sql: String, vararg args: String): String? = r.rawQuery(sql, args).use { if (it.moveToFirst()) it.getString(0) else null }
+        val key = OfflineGraphql.key(article)
+        val byArticle = if (key.isEmpty()) null else first("select summary from p where art_key = ? limit 1", key)
+        val summary = byArticle ?: codes.map { it.trim().lowercase(Locale.ROOT) }.filter { it.isNotEmpty() }.distinct().firstNotNullOfOrNull { c ->
+            val esc = c.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            first("select summary from p where summary like ? escape '\\' or summary like ? escape '\\' limit 1", "%/$esc\\_%", "%/$esc.%")
+        }
+        summary?.let(::siteFinalPrice)
     }
 
     /** Як пошук сайту: спершу точний артикул, далі — усі слова запиту в назві чи артикулі (коротші назви вище). */
