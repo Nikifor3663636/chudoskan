@@ -167,8 +167,9 @@ fun PrintSheet(
     var statusRevision by remember { mutableIntStateOf(0) }
     var alternative by remember { mutableStateOf<PrinterRecord?>(null) }
     val records by svc.records.collectAsStateWithLifecycle()
-    // Розмір не вибираємо: є в магазині принтер етикеток — етикетка 40×24, як у 1С; немає — цінник 68×38 на A4.
-    val format = autoFormat(records.orEmpty().any { it.kind == LabelKind.STICKY })
+    // Типово — за принтером магазину (етикеток — 40×24, як у 1С; інакше — цінник 68×38); у ряду можна вибрати інший.
+    var picked by rememberSaveable { mutableStateOf<Template?>(null) }
+    val format = picked ?: autoFormat(records.orEmpty().any { it.kind == LabelKind.STICKY })
     val preferred by remember(format.kind) { svc.store.preferred(format.kind) }.collectAsStateWithLifecycle("auto")
     val landscape by remember(format) { svc.store.landscape(format) }.collectAsStateWithLifecycle(format.defaultLandscape)
 
@@ -231,6 +232,7 @@ fun PrintSheet(
             scroll = !inline,
             preview = { PrintPreview(items, format, qty, promo && canPromo, landscape, openSheetPreview) },
             onLandscape = { v -> if (!busy) scope.launch { svc.store.setLandscape(format, v) } },
+            onFormat = { if (!busy) { picked = it; error = null; alternative = null } },
             onPromo = { promo = it },
             onQty = { qty = it },
             onPrint = { print() },
@@ -283,8 +285,17 @@ fun PrintSheetContent(
                 color = m.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
-        // Розмір цінника не вибираємо — його задає принтер магазину ([autoFormat]).
-        Column(Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp)) {
+        // Розміри: етикетка, цінник і крупногабарит; типово вибраний за принтером магазину ([autoFormat]).
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                .padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Template.entries.forEach { template ->
+                PrintChip(formatTitle(template), ui.format == template, enabled = !ui.busy) { onFormat(template) }
+            }
+        }
+        Column(Modifier.padding(horizontal = 16.dp)) {
             preview?.invoke()
             if (ui.format.kind == LabelKind.PLAIN) {
                 Column(Modifier.padding(top = 8.dp)) { OrientationPicker(ui.format, ui.landscape, onLandscape) }

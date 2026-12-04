@@ -167,8 +167,9 @@ fun PrintSheet(tags: List<PriceTag>, onDismiss: () -> Unit, onDone: (String) -> 
     var promo by remember { mutableStateOf(true) }
     var qty by remember { mutableIntStateOf(1) }
     var all by remember { mutableStateOf<List<ShopPrinter>?>(null) }
-    // Розмір не вибираємо: є в магазині принтер етикеток (Godex через ПК) — етикетка 40×24, як у 1С; немає — цінник 68×38 на A4.
-    val format = autoFormat(all?.let(Printers::forLabels) != null)
+    // Типово — за принтером магазину (Godex через ПК — етикетка 40×24, як у 1С; інакше — цінник 68×38); у ряду можна вибрати інший.
+    var picked by remember { mutableStateOf<Template?>(null) }
+    val format = picked ?: autoFormat(all?.let(Printers::forLabels) != null)
     var landscape by remember(format) { mutableStateOf(format.defaultLandscape) }
     var printersFailed by remember { mutableStateOf(false) }
     var preferred by remember { mutableStateOf(graph.kv.get(PREFERRED_PRINTER)) }
@@ -273,7 +274,14 @@ fun PrintSheet(tags: List<PriceTag>, onDismiss: () -> Unit, onDone: (String) -> 
                     Modifier.padding(top = 2.dp), fontSize = 14.sp, lineHeight = 21.sp, color = m.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
-            Column(Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp)) {
+            // Розміри: етикетка, цінник і крупногабарит; типово вибраний за принтером магазину ([autoFormat]).
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Template.entries.forEach { t -> PrintChip(formatTitle(t), format == t, enabled = !busy) { picked = t; error = null } }
+            }
+            Column(Modifier.padding(horizontal = 16.dp)) {
                 PrintPreview(items, format, qty, promo && canPromo && !labels, landscape)
                 if (!labels) Column(Modifier.padding(top = 8.dp)) { OrientationPicker(format, landscape) { if (!busy) landscape = it } }
                 val oldPrice = when {

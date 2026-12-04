@@ -196,14 +196,16 @@ class LabelRenderer(context: Context) {
      * зверху EAN-13 по центру, цифри за стандартом (перша — ліворуч від штрихів, далі 6 + 6),
      * під ним, як у 1С: ліворуч бренд і «арт.…», праворуч «ТМ бренд, назва» до 3 рядків; унизу «1 259,00 грн».
      */
-    private fun label40x24(c: Canvas, item: LabelItem, k: Scale) {
+    private fun label40x24(c: Canvas, item: LabelItem, scale: Scale) {
+        // Штрихкод на всю ширину, як у 1С: модуль ~2,9 точки при 203 dpi (3 точки на Godex).
+        val k = Scale(scale.s, labelModule(scale.s))
         val w = k.d(320f)
-        Ean13.normalize(item.barcode)?.let { code -> labelEan(c, code, k, barsX = labelBarsX(w, k.module, k.s), top = k.i(12f), barH = k.i(50f)) }
+        Ean13.normalize(item.barcode)?.let { code -> labelEan(c, code, k, barsX = labelBarsX(w, k.module, k.s), top = k.i(3f), barH = k.i(64f)) }
 
         // Середина: бренд і артикул ліворуч, «ТМ бренд, назва» праворуч, рядки через 16 точок від одного верху.
         val small = k.d(14f)
         val line = k.d(16f)
-        val top = k.d(80f)
+        val top = k.d(95f)
         val body = text(golos500, small)
         val leftW = k.d(LABEL_LEFT_W)
         // Немає ні бренду, ні артикула — назва на всю ширину від лівого краю.
@@ -216,13 +218,13 @@ class LabelRenderer(context: Context) {
 
         // Низ: «145,00» Montserrat 700 + «грн» Golos 500, по центру, спільна базова лінія.
         val v = item.price ?: return
-        val price = text(mont700, k.d(26f))
-        val unit = text(golos500, k.d(20f))
+        val price = text(mont700, k.d(22f))
+        val unit = text(golos500, k.d(22f))
         val s = PriceFormat.label(v)
-        val gap = k.d(12f)
+        val gap = k.d(14f)
         val total = price.measureText(s) + gap + unit.measureText("грн")
         val x = (w - total) / 2
-        val base = k.d(170f)
+        val base = k.d(183f)
         c.drawText(s, x, base, price)
         c.drawText("грн", x + price.measureText(s) + gap, base, unit)
     }
@@ -466,7 +468,10 @@ class LabelRenderer(context: Context) {
         }
 
         /** Ліва межа штрихів етикетки 40×24: символ разом з першою цифрою (~13 px макету ліворуч від штрихів) — по центру. */
-        internal fun labelBarsX(w: Float, module: Int, s: Float): Int = ((w - Ean13.MODULES * module + 13f * s) / 2).roundToInt()
+        /** Модуль штрихкоду етикетки 40×24: ~2,9 точки при 203 dpi, як у 1С (Godex — 3, 300 dpi — 4). */
+    internal fun labelModule(s: Float): Int = max(1, (2.9f * s).roundToInt())
+
+    internal fun labelBarsX(w: Float, module: Int, s: Float): Int = ((w - Ean13.MODULES * module + 13f * s) / 2).roundToInt()
 
         /** Верх рамки вертикального штрихкоду довжиною [len] — по центру висоти цінника [h]. */
         internal fun centeredTop(h: Float, len: Int): Int = ((h - len) / 2).roundToInt()
@@ -474,9 +479,9 @@ class LabelRenderer(context: Context) {
         /** Макет 40×24 (px, 8 на мм): колонки тексту — як у «Принтері етикеток» 1С. */
         internal const val LABEL_LINES = 3
         internal const val LABEL_LEFT_X = 12f
-        internal const val LABEL_LEFT_W = 90f
-        internal const val LABEL_RIGHT_X = 108f
-        internal const val LABEL_RIGHT_W = 204f
+        internal const val LABEL_LEFT_W = 96f
+        internal const val LABEL_RIGHT_X = 112f
+        internal const val LABEL_RIGHT_W = 196f
 
         /** Середина етикетки 40×24: ліворуч бренд і «арт.…», праворуч «ТМ бренд, назва» до 3 рядків. */
         internal fun labelColumns(item: LabelItem, fitsRight: (String) -> Boolean): Pair<List<String>, List<String>> {
