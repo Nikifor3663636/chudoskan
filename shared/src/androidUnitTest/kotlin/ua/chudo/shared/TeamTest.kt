@@ -22,6 +22,14 @@ class TeamTest {
         listOf("Керуючий магазином", "Продавці", "Посаду не вказано"),
         teamGroups(parseTeam(body)).map { it.first },
     )
+
+    /** Посада «Касир» з адмінки — не «Посаду не вказано». */
+    @Test fun cashierFromAdmin() {
+        val m = parseTeam("""[{"uid":"g","name":"Ганна","job_title":"cashier","admin":false}]""")
+        assertEquals(JobTitle.CASHIER, m.single().job)
+        assertEquals(listOf("Касири"), teamGroups(m).map { it.first })
+        assertEquals("Касир", ua.chudo.shared.ui.teamSubtitle(m.single().job, false))
+    }
 }
 
 class TeamLabelsTest {

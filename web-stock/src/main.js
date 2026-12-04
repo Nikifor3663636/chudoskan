@@ -412,7 +412,7 @@ function importWorkspace(active, heading, content, actions = '', sub = '') {
       </div>
       <div class="account">
         <span class="initials" aria-hidden="true">${esc(initials)}</span>
-        <span class="account-name">${esc(me.name)}<small>${role}</small></span>
+        <span class="account-name" title="${esc(me.name)}">Адмін<small>${role}</small></span>
         <button type="button" class="link icon-only" id="theme" aria-label="${themeLabel}" title="${themeLabel}">${navIcon(themeIcon)}</button>
         <button type="button" class="link icon-only" id="keys" aria-label="Гарячі клавіші" title="Гарячі клавіші">${navIcon('keyboard')}</button>
         <button type="button" class="link icon-only" id="out" aria-label="Вийти" title="Вийти">${navIcon('out')}</button>
