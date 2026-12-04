@@ -80,6 +80,7 @@ fun CartScreen(employee: ua.chudo.scanner.data.Employee, onBack: () -> Unit, onS
     val app = LocalContext.current.chudoApp
     val cart = app.cart
     val lines by cart.lines.collectAsStateWithLifecycle()
+    val history by cart.history.collectAsStateWithLifecycle()
     var payment by remember { mutableStateOf<TerminalPaymentDraft?>(null) }
     val available = remember(lines) { TerminalPaymentDraft.fromCart(lines) }
     var sending by remember { mutableStateOf(false) }
@@ -112,6 +113,7 @@ fun CartScreen(employee: ua.chudo.scanner.data.Employee, onBack: () -> Unit, onS
             }
         }),
         sending = sending,
+        history = history, onAddFromHistory = cart::addFromHistory,
     )
     sent?.let { text ->
         AlertDialog(
@@ -146,13 +148,20 @@ fun CartContent(
     /** «Переслати касиру»; `null` — кнопки немає (сам касир, або не Supabase). */
     onSend: (() -> Unit)? = null,
     sending: Boolean = false,
+    /** «Історія»: усе, що додавали в кошик, по днях. */
+    history: List<ua.chudo.scanner.data.CartHistoryItem> = emptyList(),
+    onAddFromHistory: (CartLine) -> Unit = {},
 ) {
     val m = Mine.colors
     var confirmClear by rememberSaveable { mutableStateOf(false) }
     var cashier by rememberSaveable { mutableStateOf(false) }
+    var showHistory by rememberSaveable { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().background(m.bg).statusBarsPadding()) {
-        CartHeader(Cart.units(lines), onBack, if (lines.isNotEmpty()) ({ confirmClear = true }) else null)
+        CartHeader(
+            Cart.units(lines), onBack, if (lines.isNotEmpty()) ({ confirmClear = true }) else null,
+            onHistory = if (history.isNotEmpty()) ({ showHistory = true }) else null,
+        )
         if (lines.isEmpty()) {
             EmptyCart(onScan, Modifier.weight(1f))
         } else {
@@ -183,10 +192,11 @@ fun CartContent(
         dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Скасувати") } },
     )
     if (cashier && lines.isNotEmpty()) CashierView(lines.filter { !it.loading }, onClose = { cashier = false })
+    if (showHistory) CartHistoryView(history, lines, onAdd = onAddFromHistory, onClose = { showHistory = false })
 }
 
 @Composable
-private fun CartHeader(units: Int, onBack: () -> Unit, onClear: (() -> Unit)?) {
+private fun CartHeader(units: Int, onBack: () -> Unit, onClear: (() -> Unit)?, onHistory: (() -> Unit)? = null) {
     val m = Mine.colors
     Row(
         Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 4.dp),
@@ -199,6 +209,11 @@ private fun CartHeader(units: Int, onBack: () -> Unit, onClear: (() -> Unit)?) {
         Column(Modifier.weight(1f).padding(start = 4.dp)) {
             Text("Кошик покупця", fontSize = 17.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = m.text)
             if (units > 0) Text("$units шт", fontSize = 12.sp, lineHeight = 14.4.sp, color = m.textTertiary)
+        }
+        if (onHistory != null) {
+            Box(Modifier.height(ua.chudo.scanner.ui.theme.ChipHeight).clickable(onClick = onHistory).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                Text("Історія", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = m.link)
+            }
         }
         if (onClear != null) {
             Box(Modifier.height(ua.chudo.scanner.ui.theme.ChipHeight).clickable(onClick = onClear).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
@@ -543,5 +558,91 @@ private fun BigBarcode(raw: String, modifier: Modifier) {
     Canvas(modifier) {
         val k = size.width / total
         for (r in bars) drawRect(Color.Black, Offset(r.first * k, 0f), Size((r.last + 1 - r.first) * k, size.height))
+    }
+}
+
+/**
+ * «Історія» кошика: усе, що додавали, згруповано по днях («Сьогодні», «Учора», «03.12»), новіші вгорі.
+ * «+ У кошик» повертає товар (якщо вже є — +1).
+ */
+@Composable
+private fun CartHistoryView(
+    history: List<ua.chudo.scanner.data.CartHistoryItem>,
+    lines: List<CartLine>,
+    onAdd: (CartLine) -> Unit,
+    onClose: () -> Unit,
+) {
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        CartHistoryContent(history, lines, System.currentTimeMillis(), onAdd, onClose)
+    }
+}
+
+@Composable
+internal fun CartHistoryContent(
+    history: List<ua.chudo.scanner.data.CartHistoryItem>,
+    lines: List<CartLine>,
+    now: Long,
+    onAdd: (CartLine) -> Unit = {},
+    onClose: () -> Unit = {},
+) {
+    val m = Mine.colors
+    Column(Modifier.fillMaxSize().background(m.bg).statusBarsPadding().navigationBarsPadding()) {
+        Row(
+            Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
+                Icon(painterResource(R.drawable.ic_redesign_chevron_left), "Назад", Modifier.size(24.dp), tint = m.textSecondary)
+            }
+            Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                Text("Історія кошика", fontSize = 17.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = m.text)
+                Text("Що додавали за ${ua.chudo.scanner.data.CartHistory.DAYS} днів", fontSize = 12.sp, lineHeight = 14.4.sp, color = m.textTertiary)
+            }
+        }
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 16.dp)) {
+            ua.chudo.scanner.data.CartHistory.byDay(history, now).forEach { (day, items) ->
+                item(key = "day-$day") {
+                    Text(
+                        day, Modifier.fillMaxWidth().background(m.surface).padding(horizontal = 16.dp, vertical = 8.dp),
+                        fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = m.textSecondary,
+                    )
+                }
+                items(items, key = { "h-${it.line.barcode}" }) { h ->
+                    val inCart = lines.firstOrNull { it.barcode == h.line.barcode }?.qty ?: 0
+                    Row(
+                        Modifier.fillMaxWidth().background(m.card).padding(horizontal = 16.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Surface(Modifier.size(52.dp), shape = RoundedCornerShape(12.dp), color = m.surface, border = BorderStroke(1.dp, m.line)) {
+                            if (h.line.image != null) ProductImage(h.line.image, Modifier.fillMaxWidth())
+                            else Box(contentAlignment = Alignment.Center) {
+                                Icon(painterResource(R.drawable.ic_redesign_package), null, Modifier.size(22.dp), tint = m.textTertiary)
+                            }
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(h.line.name, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, color = m.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                listOfNotNull(
+                                    ua.chudo.scanner.data.CartHistory.time(h.at),
+                                    h.line.priceKop?.let(Cart::money),
+                                    h.line.article.takeIf(String::isNotBlank)?.let { "арт. $it" },
+                                ).joinToString(" · "),
+                                fontSize = 13.sp, color = m.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Surface(
+                            onClick = { onAdd(h.line) }, modifier = Modifier.heightIn(min = 44.dp), shape = RoundedCornerShape(50),
+                            color = m.card, contentColor = if (inCart > 0) m.link else m.text,
+                            border = BorderStroke(if (inCart > 0) 2.dp else 1.dp, if (inCart > 0) m.accent else m.outline),
+                        ) {
+                            Box(Modifier.heightIn(min = 44.dp).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+                                Text(if (inCart > 0) "У кошику · $inCart" else "+ У кошик", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            }
+                        }
+                    }
+                    HorizontalDivider(color = m.line)
+                }
+            }
+        }
     }
 }
