@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { strategy, route } = require("../../shared/src/wasmJsMain/resources/sw.js");
+const { strategy, route, isGlue, wasmRefs, commitGlue } = require("../../shared/src/wasmJsMain/resources/sw.js");
 const host = "https://chudoskan.pages.dev";
 
 test("код застосунку без хешу — одразу з кешу, нова версія докачується у фоні (запуск не чекає мережі)", () => {
@@ -27,4 +27,51 @@ test("решта файлів — з кешу з оновленням у фон�
 test("Supabase і POST не кешуємо", () => {
   assert.equal(route("https://x.supabase.co/rest/v1/rpc/stock_offline_page", "POST", host), "pass");
   assert.equal(route("https://x.supabase.co/rest/v1/stores", "GET", host), "pass");
+});
+
+/** Кеш і мережа в пам'яті — як Cache API і fetch у service worker. */
+function fakeCache(entries = {}) {
+  const map = new Map(Object.entries(entries).map(([u, body]) => [u, body]));
+  return {
+    map,
+    async match(req) { const u = typeof req === "string" ? req : req.url; return map.has(u) ? new Response(map.get(u)) : undefined; },
+    async put(req, res) { map.set(typeof req === "string" ? req : req.url, await res.text()); },
+    async keys() { return [...map.keys()].map((url) => ({ url })); },
+    async delete(req) { return map.delete(req.url ?? req); },
+  };
+}
+
+test("код застосунку — у кеш лише разом зі своїми wasm; старі wasm прибираємо", async () => {
+  const app = `${host}/app/`;
+  const cache = fakeCache({
+    [`${app}originWasmChudoscan.js`]: "load('aaaaaaaaaaaaaaaaaaaa.wasm')",
+    [`${app}aaaaaaaaaaaaaaaaaaaa.wasm`]: "old",
+    [`${app}chudo_core.wasm`]: "core",
+  });
+  const fetched = [];
+  globalThis.fetch = async (u) => { fetched.push(u); return new Response("new-wasm"); };
+  const ok = await commitGlue(cache, { url: `${app}originWasmChudoscan.js` }, new Response("load('bbbbbbbbbbbbbbbbbbbb.wasm')"));
+  assert.equal(ok, true);
+  assert.deepEqual(fetched, [`${app}bbbbbbbbbbbbbbbbbbbb.wasm`]);
+  assert.equal(cache.map.get(`${app}originWasmChudoscan.js`), "load('bbbbbbbbbbbbbbbbbbbb.wasm')");
+  assert.equal(cache.map.has(`${app}bbbbbbbbbbbbbbbbbbbb.wasm`), true);
+  assert.equal(cache.map.has(`${app}aaaaaaaaaaaaaaaaaaaa.wasm`), false, "старий wasm прибрано");
+  assert.equal(cache.map.has(`${app}chudo_core.wasm`), true, "без хешу — не чіпаємо");
+});
+
+test("wasm нової версії не завантажився — старий код лишається в кеші", async () => {
+  const app = `${host}/app/`;
+  const cache = fakeCache({ [`${app}originJsChudoscan.js`]: "aaaaaaaaaaaaaaaaaaaa.wasm", [`${app}aaaaaaaaaaaaaaaaaaaa.wasm`]: "old" });
+  globalThis.fetch = async () => new Response("", { status: 404 });
+  assert.equal(await commitGlue(cache, { url: `${app}originJsChudoscan.js` }, new Response("bbbbbbbbbbbbbbbbbbbb.wasm")), false);
+  assert.equal(cache.map.get(`${app}originJsChudoscan.js`), "aaaaaaaaaaaaaaaaaaaa.wasm");
+  assert.equal(cache.map.has(`${app}aaaaaaaaaaaaaaaaaaaa.wasm`), true);
+});
+
+test("код застосунку зі збірки й назви wasm у ньому", () => {
+  assert.equal(isGlue(`${host}/app/originWasmChudoscan.js`), true);
+  assert.equal(isGlue(`${host}/app/originJsChudoscan.js`), true);
+  assert.equal(isGlue(`${host}/app/chudoscan.js`), false);
+  assert.deepEqual(wasmRefs('a("5477cc7e3705e6c5dc4b.wasm");b("bccfa839aa4b38489c76.wasm");c("5477cc7e3705e6c5dc4b.wasm")'),
+    ["5477cc7e3705e6c5dc4b.wasm", "bccfa839aa4b38489c76.wasm"]);
 });
