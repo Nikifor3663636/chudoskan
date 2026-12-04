@@ -316,11 +316,12 @@ fun ProfileScreen(employee: Employee, nav: Navigator) {
                 ProfileRow(Res.drawable.ic_redesign_users, "Адміністрування мережі", "Магазини, співробітники") { openUrl(ADMIN_URL) }
                 ProfileDivider()
             }
-            if ((employee.admin || employee.superAdmin) && graph.auth.isSupabase) {
+            // Анкети й паролі — лише адмін мережі (з 04.12); адмін магазину працює як усі.
+            if (managesStaff(employee) && graph.auth.isSupabase) {
                 ProfileRow(Res.drawable.ic_redesign_users, "Мій магазин", "Співробітники, запити") { nav.go(Screen.MyShop) }
                 ProfileDivider()
             }
-            ProfileRow(Res.drawable.ic_redesign_users, "Колектив магазину", "Хто є хто в магазині") { nav.go(Screen.Team) }
+            ProfileRow(Res.drawable.ic_redesign_users, "Колектив магазину", "Хто працює в магазині й на якій посаді") { nav.go(Screen.Team) }
             ProfileDivider()
             ProfileRow(Res.drawable.ic_redesign_history, "Історія операцій", "Друк, замовлення, скани") { nav.go(Screen.History) }
         }
@@ -500,3 +501,9 @@ private fun ProfileRow(icon: org.jetbrains.compose.resources.DrawableResource, l
 
 /** Вебадмінка (залишки мережі, співробітники, журнал) — той самий вхід, що й у застосунку. */
 const val ADMIN_URL = "https://nikifor3663636.github.io/chudoskan/stock/"
+
+/**
+ * Анкети, тимчасові паролі й колектив веде лише адмін мережі (рішення власника 04.12).
+ * Адмін магазину працює як усі співробітники й лише підключає «ЧудоСкан Друк».
+ */
+fun managesStaff(e: ua.chudo.shared.auth.Employee): Boolean = e.superAdmin

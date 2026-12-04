@@ -152,7 +152,7 @@ fun MyShopContent(
 
 /** Запит із «Відновлення пароля»: хто, коли; «Скинути» — лише якщо номер є серед співробітників магазину. */
 @Composable
-private fun ResetRow(r: PasswordRequest, busy: Boolean, onReset: (PasswordRequest) -> Unit, onDismiss: (PasswordRequest) -> Unit) {
+internal fun ResetRow(r: PasswordRequest, busy: Boolean, onReset: (PasswordRequest) -> Unit, onDismiss: (PasswordRequest) -> Unit) {
     val m = Mine.colors
     val phone = maskPhone(formatPhone(r.phone))
     Row(
