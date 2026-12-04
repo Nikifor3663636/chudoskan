@@ -1550,5 +1550,17 @@ select ok(not has_function_privilege('anon', 'public.send_cart_to_cashier(jsonb,
 select ok(not has_function_privilege('anon', 'public.my_cart_handoffs()', 'execute'), 'анонім не читає кошики');
 reset role;
 
+-- ---------- Нові співробітники — одразу з обов'язковою прив'язкою телефону ----------
+reset role;
+select tests.login('newbie');
+insert into users (uid, name, shop_id, region, shop) values ('newbie', 'Новенька', '22', 'Київ', 'ЧО 22');
+reset role;
+select ok(exists (select 1 from app.device_required where uid = 'newbie'), 'сам зареєструвався — прив''язка телефону обов''язкова');
+insert into users (uid, name, shop_id) values ('byadmin', 'Додано вручну', '22');
+select ok(not exists (select 1 from app.device_required where uid = 'byadmin'), 'додано не через анкету — без змін');
+update users set approved = true where uid = 'newbie';
+select is(app.device_required_for('newbie'), true, 'підтвердили анкету — без прив''язаного телефону не пускає');
+delete from app.device_required;
+
 select * from finish();
 rollback;
