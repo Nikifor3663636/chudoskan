@@ -89,13 +89,6 @@ import ua.chudo.shared.res.ic_redesign_x
 
 // «Залишки» — 1:1 з Android 3.3.28 (ui/stock/StockScreen.kt, StockOverview.kt).
 
-/** Друга лінія плашки: «21 944 товарів · 46 магазинів · завантажив(ла) …». */
-fun stockBannerDetails(info: StockInfo?, stores: Int): String = listOfNotNull(
-    info?.items?.takeIf { it > 0 }?.let { "${groupThousands(it)} товарів" },
-    (info?.stores?.takeIf { it > 0 } ?: stores.takeIf { it > 0 })?.let { "$it магазинів" },
-    info?.updatedBy?.takeIf { it.isNotBlank() }?.let { "завантажив(ла) $it" },
-).joinToString(" · ")
-
 /** Результат пошуку на вкладці «Залишки». */
 private sealed interface StockFind {
     data object Loading : StockFind
@@ -349,7 +342,7 @@ fun storeLoadingText(loaded: Int): String =
 private fun netIds(code: String, article: String, barcode: String) =
     article.ifBlank { null }?.let { "Арт. $it" } ?: ""
 
-/** `.banner.neutral`: коли оновлено, скільки товарів, хто завантажив. */
+/** `.banner.neutral`: лише «Оновлено 01.12» — без часу, кількості товарів і магазинів (рішення власника 04.12). */
 @Composable
 private fun StockBanner(info: StockInfo?, stores: Int, modifier: Modifier = Modifier) {
     val graph = LocalGraph.current
@@ -360,14 +353,7 @@ private fun StockBanner(info: StockInfo?, stores: Int, modifier: Modifier = Modi
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Icon(painterResource(Res.drawable.ic_redesign_database), null, Modifier.padding(top = 1.dp).size(18.dp), tint = m.textSecondary)
-        val details = stockBannerDetails(info, stores)
-        Text(
-            buildAnnotatedString {
-                withStyle(SpanStyle(color = m.text, fontWeight = FontWeight.SemiBold)) { append(graph.stock.updatedTitle(info?.updatedAt)) }
-                if (details.isNotEmpty()) append("\n$details")
-            },
-            fontSize = 14.sp, lineHeight = 19.6.sp, color = m.textSecondary,
-        )
+        Text(graph.stock.updatedTitle(info?.updatedAt), fontSize = 14.sp, lineHeight = 19.6.sp, fontWeight = FontWeight.SemiBold, color = m.text)
     }
 }
 

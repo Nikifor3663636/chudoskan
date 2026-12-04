@@ -83,14 +83,13 @@ val ua.chudo.scanner.data.Employee.seesAllStores: Boolean get() = superAdmin || 
  */
 val ua.chudo.scanner.data.Employee.seesNetworkStock: Boolean get() = seesAllStores
 
-/** «Оновлено сьогодні о 09:30» / «Оновлено 25.11 о 09:30». */
+/** «Оновлено сьогодні» / «Оновлено 25.11» — без часу. */
 fun updatedTitle(at: Date?): String {
     at ?: return "Залишки ще не завантажено"
     val day = Calendar.getInstance().apply { time = at }
     val now = Calendar.getInstance()
     val today = day.get(Calendar.YEAR) == now.get(Calendar.YEAR) && day.get(Calendar.DAY_OF_YEAR) == now.get(Calendar.DAY_OF_YEAR)
-    val time = SimpleDateFormat("HH:mm", Locale.forLanguageTag("uk")).format(at)
-    return if (today) "Оновлено сьогодні о $time" else "Оновлено ${SimpleDateFormat("dd.MM", Locale.forLanguageTag("uk")).format(at)} о $time"
+    return if (today) "Оновлено сьогодні" else "Оновлено ${SimpleDateFormat("dd.MM", Locale.forLanguageTag("uk")).format(at)}"
 }
 
 /** «21 870» з нерозривним пробілом. */
@@ -105,7 +104,7 @@ fun StockTitle(shop: String) {
     }
 }
 
-/** `.banner.neutral`: коли оновлено, скільки товарів, хто завантажив. */
+/** `.banner.neutral`: лише «Оновлено 01.12» — без часу, кількості товарів і магазинів (рішення власника 04.12). */
 @Composable
 fun StockBanner(info: ShopStockInfo?, stores: Int, modifier: Modifier = Modifier) {
     val m = Mine.colors
@@ -115,18 +114,7 @@ fun StockBanner(info: ShopStockInfo?, stores: Int, modifier: Modifier = Modifier
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Icon(painterResource(R.drawable.ic_redesign_database), null, Modifier.padding(top = 1.dp).size(18.dp), tint = m.textSecondary)
-        val details = listOfNotNull(
-            info?.rows?.takeIf { it > 0 }?.let { "${groupThousands(it)} товарів" },
-            stores.takeIf { it > 0 }?.let { "$it магазинів" },
-            info?.updatedBy?.takeIf { it.isNotBlank() }?.let { "завантажив(ла) $it" },
-        ).joinToString(" · ")
-        Text(
-            buildAnnotatedString {
-                withStyle(SpanStyle(color = m.text, fontWeight = FontWeight.SemiBold)) { append(updatedTitle(info?.updatedAt)) }
-                if (details.isNotEmpty()) append("\n$details")
-            },
-            fontSize = 14.sp, lineHeight = 19.6.sp, color = m.textSecondary,
-        )
+        Text(updatedTitle(info?.updatedAt), fontSize = 14.sp, lineHeight = 19.6.sp, fontWeight = FontWeight.SemiBold, color = m.text)
     }
 }
 
