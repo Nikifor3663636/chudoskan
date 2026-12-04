@@ -153,6 +153,10 @@ class CartRepository(
     private val _lastBarcode = MutableStateFlow<String?>(null)
     val lastBarcode: StateFlow<String?> = _lastBarcode.asStateFlow()
 
+    /** «Історія» кошика (по днях): усе, що додавали, — і після «Очистити». */
+    private val _history = MutableStateFlow(readHistory())
+    val history: StateFlow<List<CartHistoryItem>> = _history.asStateFlow()
+
     private var shopId: String = ""
 
     /** Рядки, які шукали, коли застосунок закрили, — шукаємо знову. */
@@ -186,6 +190,7 @@ class CartRepository(
         )
         _lines.update { Cart.addKnown(it, line) }
         save()
+        remember(line)
         describeLast(key)
         if (Cart.isSiteKey(key)) findEan(key, line.code1C, line.article)
         trail?.add("cart_add", "code" to line.ean.ifBlank { barcode ?: p.urlKey }, "name" to p.name)
@@ -225,6 +230,27 @@ class CartRepository(
         save()
         trail?.add("cart_handoff_open", "count" to lines.size)
     }
+
+    /** Повернути товар з «Історії» в кошик (+1, якщо вже є). */
+    fun addFromHistory(line: CartLine) {
+        _lines.update { Cart.addKnown(it, line) }
+        save()
+        remember(line)
+        _lastBarcode.value = line.barcode
+        trail?.add("cart_add", "code" to line.barcode, "name" to line.name, "from" to "history")
+    }
+
+    private fun remember(line: CartLine) {
+        _history.update { CartHistory.record(it, line, System.currentTimeMillis()) }
+        val arr = JSONArray()
+        for (h in _history.value) arr.put(lineJson(h.line).put("at", h.at))
+        sp.edit { putString(HISTORY, arr.toString()) }
+    }
+
+    private fun readHistory(): List<CartHistoryItem> = runCatching {
+        val arr = JSONArray(sp.getString(HISTORY, "[]"))
+        List(arr.length()) { i -> arr.getJSONObject(i).let { CartHistoryItem(lineFrom(it), it.optLong("at")) } }
+    }.getOrDefault(emptyList())
 
     fun retry(barcode: String) {
         _lines.update { cur -> cur.map { if (it.barcode == barcode) it.copy(loading = true, failed = false) else it } }
@@ -271,35 +297,37 @@ class CartRepository(
                 }
             }
             save()
+            _lines.value.firstOrNull { it.barcode == bc }?.let(::remember)
             describeLast(bc)
         }
     }
 
+    private fun lineJson(l: CartLine) = JSONObject().apply {
+        put("bc", l.barcode); put("n", l.name); put("a", l.article); put("c", l.code1C)
+        put("img", l.image ?: ""); put("u", l.urlKey ?: "")
+        l.priceKop?.let { put("p", it) }; l.regularKop?.let { put("r", it) }
+        put("q", l.qty); l.inShop?.let { put("s", it) }
+        put("ld", l.loading); put("f", l.failed); put("e", l.ean)
+    }
+
+    private fun lineFrom(o: JSONObject) = CartLine(
+        barcode = o.getString("bc"), name = o.optString("n"), article = o.optString("a"), code1C = o.optString("c"),
+        image = o.optString("img").ifEmpty { null }, urlKey = o.optString("u").ifEmpty { null },
+        priceKop = if (o.has("p")) o.getLong("p") else null, regularKop = if (o.has("r")) o.getLong("r") else null,
+        qty = o.optInt("q", 1).coerceIn(1, Cart.MAX_QTY), inShop = if (o.has("s")) o.getDouble("s") else null,
+        loading = o.optBoolean("ld"), failed = o.optBoolean("f"), ean = o.optString("e"),
+    )
+
     private fun save() {
         val arr = JSONArray()
-        for (l in _lines.value) arr.put(JSONObject().apply {
-            put("bc", l.barcode); put("n", l.name); put("a", l.article); put("c", l.code1C)
-            put("img", l.image ?: ""); put("u", l.urlKey ?: "")
-            l.priceKop?.let { put("p", it) }; l.regularKop?.let { put("r", it) }
-            put("q", l.qty); l.inShop?.let { put("s", it) }
-            put("ld", l.loading); put("f", l.failed); put("e", l.ean)
-        })
+        for (l in _lines.value) arr.put(lineJson(l))
         sp.edit { putString(KEY, arr.toString()) }
     }
 
     private fun read(): List<CartLine> = runCatching {
         val arr = JSONArray(sp.getString(KEY, "[]"))
-        List(arr.length()) { i ->
-            val o = arr.getJSONObject(i)
-            CartLine(
-                barcode = o.getString("bc"), name = o.optString("n"), article = o.optString("a"), code1C = o.optString("c"),
-                image = o.optString("img").ifEmpty { null }, urlKey = o.optString("u").ifEmpty { null },
-                priceKop = if (o.has("p")) o.getLong("p") else null, regularKop = if (o.has("r")) o.getLong("r") else null,
-                qty = o.optInt("q", 1).coerceIn(1, Cart.MAX_QTY), inShop = if (o.has("s")) o.getDouble("s") else null,
-                loading = o.optBoolean("ld"), failed = o.optBoolean("f"), ean = o.optString("e"),
-            )
-        }
+        List(arr.length()) { i -> lineFrom(arr.getJSONObject(i)) }
     }.getOrDefault(emptyList())
 
-    private companion object { const val KEY = "lines" }
+    private companion object { const val KEY = "lines"; const val HISTORY = "history" }
 }
