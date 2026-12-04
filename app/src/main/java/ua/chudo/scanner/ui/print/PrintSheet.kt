@@ -103,11 +103,17 @@ fun printButtonText(t: Template, n: Int): String {
 /** Розмір цінника за принтером магазину: принтер етикеток — етикетка 40×24 (як у 1С), інакше цінник 68×38 на A4. */
 fun autoFormat(hasLabelPrinter: Boolean): Template = if (hasLabelPrinter) Template.LABEL_40x24 else Template.TAG_68x38
 
+/** Розміри на вибір: крупногабарит 148×105 прибрано (лишився 140×100, як у 1С). */
+val ShownTemplates = listOf(Template.LABEL_40x24, Template.TAG_68x38, Template.BIG_140x100)
+
+/** Збережений раніше 148×105 → 140×100. */
+fun shownTemplate(t: Template?): Template? = if (t == Template.BIG) Template.BIG_140x100 else t
+
 fun formatTitle(t: Template) = when (t) {
-    Template.LABEL_40x24 -> "Етикетка 40×24"
-    Template.TAG_68x38 -> "Цінник 68×38"
-    Template.BIG -> "Крупногабарит 148×105"
-    Template.BIG_140x100 -> "Крупногабарит 140×100"
+    // Без розмірів у назві (рішення власника 04.12).
+    Template.LABEL_40x24 -> "Етикетка"
+    Template.TAG_68x38 -> "Цінник"
+    Template.BIG, Template.BIG_140x100 -> "Крупногабарит"
 }
 
 /** «Альбомна: 20 на аркуш». */
@@ -291,7 +297,7 @@ fun PrintSheetContent(
                 .padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Template.entries.forEach { template ->
+            ShownTemplates.forEach { template ->
                 PrintChip(formatTitle(template), ui.format == template, enabled = !ui.busy) { onFormat(template) }
             }
         }

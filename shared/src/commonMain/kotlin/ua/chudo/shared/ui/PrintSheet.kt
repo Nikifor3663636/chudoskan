@@ -95,16 +95,19 @@ import ua.chudo.shared.res.ic_redesign_printer
 const val PREFERRED_PRINTER = "printer.a4"
 
 /** Аркуші A4 на Brother; етикетки 40×24 друкує ПК магазину на Godex. */
-val PhoneTemplates = listOf(Template.TAG_68x38, Template.BIG, Template.BIG_140x100)
+val PhoneTemplates = listOf(Template.TAG_68x38, Template.BIG_140x100)
+
+/** Розміри на вибір: крупногабарит 148×105 прибрано (лишився 140×100, як у 1С). */
+val ShownTemplates = listOf(Template.LABEL_40x24, Template.TAG_68x38, Template.BIG_140x100)
 
 /** Жовтий папір акційного цінника, як на Android. */
 private val PromoPaper = Color(0xFFEEF26B)
 
 fun formatTitle(t: Template): String = when (t) {
-    Template.LABEL_40x24 -> "Етикетка 40×24"
-    Template.TAG_68x38 -> "Цінник 68×38"
-    Template.BIG -> "Крупногабарит 148×105"
-    Template.BIG_140x100 -> "Крупногабарит 140×100"
+    // Без розмірів у назві (рішення власника 04.12).
+    Template.LABEL_40x24 -> "Етикетка"
+    Template.TAG_68x38 -> "Цінник"
+    Template.BIG, Template.BIG_140x100 -> "Крупногабарит"
 }
 
 /** «Друкувати 2 цінники» — як на Android. */
@@ -217,7 +220,7 @@ fun PrintSheet(tags: List<PriceTag>, onDismiss: () -> Unit, onDone: (String) -> 
         val withPromo = promo && canPromo && !labels
         when {
             labels -> {
-                val lp = labelPrinter ?: run { error = "Етикетки 40×24 друкує ПК магазину з Godex — його ще не підключено."; return }
+                val lp = labelPrinter ?: run { error = "Етикетки друкує ПК магазину з Godex — його ще не підключено."; return }
                 val shop = employee?.shopId ?: return
                 busy = true; error = null
                 scope.launch {
@@ -279,7 +282,7 @@ fun PrintSheet(tags: List<PriceTag>, onDismiss: () -> Unit, onDone: (String) -> 
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Template.entries.forEach { t -> PrintChip(formatTitle(t), format == t, enabled = !busy) { picked = t; error = null } }
+                ShownTemplates.forEach { t -> PrintChip(formatTitle(t), format == t, enabled = !busy) { picked = t; error = null } }
             }
             Column(Modifier.padding(horizontal = 16.dp)) {
                 PrintPreview(items, format, qty, promo && canPromo && !labels, landscape)

@@ -25,7 +25,7 @@ class PrinterStore internal constructor(private val ds: DataStore<Preferences>) 
     suspend fun setPreferred(kind: LabelKind, printerId: String) = ds.edit { it[preferredKey(kind)] = printerId }
     private fun preferredKey(kind: LabelKind) = stringPreferencesKey("preferred_${kind.wire}")
 
-    val lastTemplate: Flow<Template?> = ds.data.map { p -> Template.entries.firstOrNull { it.name == p[TEMPLATE] } }
+    val lastTemplate: Flow<Template?> = ds.data.map { p -> ua.chudo.scanner.ui.print.shownTemplate(Template.entries.firstOrNull { it.name == p[TEMPLATE] }) }
 
     suspend fun setLastTemplate(t: Template) = ds.edit { it[TEMPLATE] = t.name }
 

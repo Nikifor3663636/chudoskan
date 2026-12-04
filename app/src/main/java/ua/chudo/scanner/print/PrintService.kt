@@ -172,7 +172,7 @@ class PrintService(context: Context) {
 
     /** Печать на конкретный принтер (и тест администратора). Удалось — upsert в реестр: ip, lastSeen, lastOkBy. */
     suspend fun printOn(r: PrinterRecord, items: List<QueueItem>, t: Template, promo: Boolean) {
-        if (r.kind != t.kind) throw PrintException("«${r.model}» друкує ${if (r.kind == LabelKind.STICKY) "етикетки 40×24" else "аркуші A4"}.")
+        if (r.kind != t.kind) throw PrintException("«${r.model}» друкує ${if (r.kind == LabelKind.STICKY) "етикетки" else "аркуші A4"}.")
         requirePrices(items.map { it.tag.toItem() })
         val p = printer(r)
         p.transport.send(render(p, items, t, promo))

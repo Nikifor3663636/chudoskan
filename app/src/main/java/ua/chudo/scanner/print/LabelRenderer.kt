@@ -26,15 +26,15 @@ import kotlin.math.roundToInt
  */
 enum class LabelFormat(val title: String, val wPx: Int, val hPx: Int, val promo: Boolean) {
     /** Godex магазина: 40×24 мм = 320×192 точек; макет Label40x25.png ужат по высоте. */
-    Label40x24("Етикетка 40×24", 320, 192, false),
-    Tag68x38("Цінник 68×38", 544, 304, false),
-    Tag68x38Promo("Цінник 68×38, акційний", 544, 304, true),
+    Label40x24("Етикетка", 320, 192, false),
+    Tag68x38("Цінник", 544, 304, false),
+    Tag68x38Promo("Цінник, акційний", 544, 304, true),
     TagBig("Крупногабарит", 1184, 840, false),
     TagBigPromo("Крупногабарит, акційний", 1184, 840, true),
 
     /** 140×100 мм, як у 1С: та сама верстка, що й 148×105, від країв. */
-    TagBig140("Крупногабарит 140×100", 1120, 800, false),
-    TagBig140Promo("Крупногабарит 140×100, акційний", 1120, 800, true),
+    TagBig140("Крупногабарит", 1120, 800, false),
+    TagBig140Promo("Крупногабарит, акційний", 1120, 800, true),
     ;
 
     companion object {
