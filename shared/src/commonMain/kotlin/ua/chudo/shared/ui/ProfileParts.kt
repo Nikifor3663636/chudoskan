@@ -3,7 +3,7 @@ package ua.chudo.shared.ui
 import ua.chudo.shared.auth.Employee
 
 /** Версія застосунку, з якою збігається веб (та сама, що versionName в app/build.gradle.kts). */
-const val APP_VERSION = "3.3.65"
+const val APP_VERSION = "3.3.66"
 
 /** Підпис під ім'ям, як на Android: «Адмін мережі», «Адмін залишків», «Старший продавець · Адмін магазину», «Співробітник». */
 fun roleLine(e: Employee): String = when {
