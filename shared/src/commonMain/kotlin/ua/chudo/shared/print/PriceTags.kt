@@ -29,14 +29,14 @@ data class LabelItem(
  * Книжна чи альбомна — налаштування для кожного A4-шаблону ([PrinterStore.landscape]), за замовчуванням альбомна.
  */
 enum class Template(val title: String, val kind: LabelKind, val cellWmm: Float, val cellHmm: Float) {
-    LABEL_40x24("Етикетка 40×24", LabelKind.STICKY, 40f, 24f),
-    TAG_68x38("Цінник 68×38", LabelKind.PLAIN, 68f, 38f),
+    LABEL_40x24("Етикетка", LabelKind.STICKY, 40f, 24f),
+    TAG_68x38("Цінник", LabelKind.PLAIN, 68f, 38f),
 
     /** 148×105 мм (A6). */
-    BIG("Крупногабарит 148×105", LabelKind.PLAIN, BIG_CELL_W_MM, BIG_CELL_H_MM),
+    BIG("Крупногабарит", LabelKind.PLAIN, BIG_CELL_W_MM, BIG_CELL_H_MM),
 
     /** 140×100 мм — як у 1С: альбомно 2×2 на аркуш. */
-    BIG_140x100("Крупногабарит 140×100", LabelKind.PLAIN, 140f, 100f),
+    BIG_140x100("Крупногабарит", LabelKind.PLAIN, 140f, 100f),
     ;
 
     /**
