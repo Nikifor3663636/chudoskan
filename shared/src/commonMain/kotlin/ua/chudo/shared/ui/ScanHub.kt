@@ -6,7 +6,9 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.rounded.FlashlightOn
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -123,8 +125,22 @@ class ScanGate(private val gapMs: Long = 800) {
     fun reset() { blocked = null }
 }
 
-/** Режими сканера — перемикаються на місці, без нового екрана (як на Android). */
+/**
+ * Як відкрили сканер: з головної — «Товар» (картка з «Кошик / Цінник / Картка»),
+ * з кошика чи цінників — скан підряд саме туди. Вкладок на сканері немає.
+ */
 enum class ScanTab(val title: String) { PRODUCT("Товар"), CART("Кошик"), PRICE("Цінник") }
+
+/** Набрали в полі сканера штрихкод (лише цифри, від 8) — відкриваємо як скан, без списку. */
+internal fun typedBarcode(q: String): Boolean = q.length >= 8 && q.all { it.isDigit() }
+
+/** Скільки знайдених товарів показувати під полем сканера. */
+internal const val SCAN_FIND_LIMIT = 100
+
+/** Знайдене під полем сканера; [items] = null — ще шукаємо. */
+private data class ScanFind(val query: String, val total: Int, val items: List<FoundItem>?)
+
+private data class FoundItem(val barcode: String, val name: String, val article: String, val code: String, val qty: Double?)
 
 /** Що сказати після скану в режимі «Цінник» — як на Android. */
 fun tagScanStatus(name: String?, barcode: String, already: Boolean): String = when {
@@ -152,13 +168,17 @@ private val CameraInk = Color(0xFF14161A)
 @Composable
 fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab.PRODUCT) {
     val graph = LocalGraph.current
-    var tab by remember { mutableStateOf(initial) }
+    val tab = initial
     var code by remember { mutableStateOf<String?>(null) }
     var summary by remember { mutableStateOf<ScanSummary?>(null) }
     var cartStatus by remember { mutableStateOf<String?>(null) }
     var lastCart by remember { mutableStateOf<String?>(null) }
-    var manual by remember { mutableStateOf(false) }
     var settings by remember { mutableStateOf(false) }
+    // Поле внизу: штрихкод, артикул або назва; знайдене — замість камери.
+    var query by remember { mutableStateOf("") }
+    val online = rememberOnline()
+    val snapshot by graph.offlineStock.snapshot.collectAsState()
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     var error by remember { mutableStateOf<String?>(null) }
     val lines by graph.cart.lines.collectAsState()
     val options by graph.prefs.scanner.collectAsState()
@@ -173,14 +193,17 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
     val gate = remember { ScanGate() }
     val hold = remember { HiddenCodeHold() }
     val clock = remember { TimeSource.Monotonic.markNow() }
-    val currentTab by rememberUpdatedState(tab)
     val currentCode by rememberUpdatedState(code)
+    val currentQuery by rememberUpdatedState(query)
 
     fun accept(raw: String, fromCamera: Boolean = true) {
         val value = raw.trim().ifEmpty { return }
-        when (currentTab) {
+        // Набирають у полі — камера не перебиває список знайденого.
+        if (fromCamera && currentQuery.isNotBlank()) return
+        when (tab) {
             // «Сканувати підряд» (як на Android): наступний код одразу оновлює картку; вимкнено — чекаємо «Сканувати далі».
-            ScanTab.PRODUCT -> if (!fromCamera || !hold.blocks(value, clock.elapsedNow().inWholeMilliseconds)) if (currentCode == null || (options.continuous && value != currentCode)) {
+            // Вибір у полі чи в «Останніх» — завжди відкриває картку.
+            ScanTab.PRODUCT -> if (!fromCamera || (!hold.blocks(value, clock.elapsedNow().inWholeMilliseconds) && (currentCode == null || (options.continuous && value != currentCode)))) {
                 scanSignal(options.sound, options.vibrate)
                 code = value
                 graph.recentScans.push(value)
@@ -229,8 +252,37 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
             cartStatus = "Додано: ${it.name}" + if (it.qty > 1) " · ${it.qty} шт" else ""
         }
     }
-    // Новий режим — зум і ліхтарик лишаються, а скан починається з чистого аркуша.
-    fun switchTo(t: ScanTab) { tab = t; code = null; summary = null; gate.reset() }
+    // Пошук у полі: залишки свого магазину на телефоні — одразу; знімка немає — база. Пауза 200 мс між літерами.
+    val find by androidx.compose.runtime.produceState<ScanFind?>(null, query, snapshot, online) {
+        val q = query.trim()
+        if (q.length < 2 || typedBarcode(q)) { value = null; return@produceState }
+        kotlinx.coroutines.delay(200)
+        val snap = snapshot
+        value = if (snap != null) {
+            val all = ua.chudo.shared.data.StockRows.filter(snap.ownLines, q)
+            ScanFind(q, all.size, all.take(SCAN_FIND_LIMIT).map { FoundItem(it.barcode, it.name, it.article, it.code, it.qty) })
+        } else if (online && graph.stock.available) {
+            value = ScanFind(q, 0, null)
+            val all = optional { graph.stock.search(employee.shopId, q) }.orEmpty()
+            ScanFind(q, all.size, all.take(SCAN_FIND_LIMIT).map { FoundItem(it.barcode, it.item.name, it.item.article, it.item.code, it.own) })
+        } else ScanFind(q, 0, emptyList())
+        // Ціни магазину для всього списку — одним запитом.
+        val codes = value?.items?.map { it.code }.orEmpty()
+        if (codes.isNotEmpty() && online && graph.stock.available) optional { graph.stock.loadPrices(codes) }
+    }
+    fun pick(barcode: String) { query = ""; keyboard?.hide(); accept(barcode, fromCamera = false) }
+    /** «Пошук» на клавіатурі: штрихкод — як скан; один товар — його картка; нічого — пошук на сайті. */
+    fun submit() {
+        val q = query.trim().ifEmpty { return }
+        val f = find?.takeIf { it.query == q }?.items
+        when {
+            typedBarcode(q) -> pick(q)
+            f != null && f.size == 1 -> pick(f.first().barcode)
+            f != null && f.isEmpty() -> { keyboard?.hide(); nav.go(Screen.Results(q)) }
+            else -> keyboard?.hide()
+        }
+    }
+    val searching = query.isNotBlank()
 
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF0D0F12))) {
         // Картка товару — не вище 60% екрана (далі прокрутка): на невисоких екранах інакше вікно камери стискалось у смужку.
@@ -257,22 +309,31 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
                 }) { Icon(Icons.Rounded.FlashlightOn, null, tint = it) }
                 CameraRound("Налаштування сканера", onClick = { settings = true }) { Icon(Icons.Rounded.Settings, null, tint = it) }
             }
-            ScanModes(tab, ::switchTo, Modifier.padding(horizontal = 12.dp))
             if (tab == ScanTab.CART) CameraPill("У кошику ${Cart.units(lines)} шт", Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp))
-            if (web) Box(Modifier.weight(1f).fillMaxWidth().padding(16.dp)) {
-                // У браузері відео камери — окремий шар поверх застосунку: під «Ввести код» і налаштуваннями
-                // його не сховати, тож камеру на цей час вимикаємо (інакше картинка камери закриває екран).
-                if (!manual && !settings) BarcodeScannerView(Modifier.fillMaxSize(), onCode = ::accept, onUnavailable = { error = it })
-            } else Spacer(Modifier.weight(1f))
             val c = code
+            if (searching && c == null) {
+                // Набирають назву — знайдене замість камери.
+                ScanFindPanel(find, query.trim(), online, onPick = ::pick, onSite = { keyboard?.hide(); nav.go(Screen.Results(it)) },
+                    modifier = Modifier.weight(1f).fillMaxWidth().padding(16.dp))
+            } else if (web) Box(Modifier.weight(1f).fillMaxWidth().padding(16.dp)) {
+                // У браузері відео камери — окремий шар поверх застосунку: під налаштуваннями
+                // його не сховати, тож камеру на цей час вимикаємо (інакше картинка камери закриває екран).
+                if (!settings) BarcodeScannerView(Modifier.fillMaxSize(), onCode = ::accept, onUnavailable = { error = it })
+            } else Spacer(Modifier.weight(1f))
             if (tab == ScanTab.PRODUCT && c != null) {
-                ScanSheet(c, summary, employee, nav, Modifier.heightIn(max = sheetMax), onNext = { code = null; summary = null }, onCart = {
-                    graph.cart.add(c)
-                    nav.replace(Screen.Cart)
-                }, onHide = {
-                    hold.hide(c, clock.elapsedNow().inWholeMilliseconds)
-                    code = null; summary = null
-                })
+                val inCart = lines.firstOrNull { it.barcode == c }?.qty ?: 0
+                val tag = tagFor(graph, c, summary)
+                ScanSheet(
+                    c, summary, nav, Modifier.heightIn(max = sheetMax),
+                    inCart = inCart, tagged = tags.any { it.barcode == c }, canTag = tag != null,
+                    onNext = { code = null; summary = null },
+                    onCart = { graph.cart.add(c) },
+                    onTag = { tag?.let(graph.tags::add) },
+                    onHide = {
+                        hold.hide(c, clock.elapsedNow().inWholeMilliseconds)
+                        code = null; summary = null
+                    },
+                )
             } else {
                 Column(
                     Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
@@ -280,7 +341,7 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
                 ) {
                     // Кошик: останній доданий товар із −/+ і «Скасувати» — без переходу в кошик.
                     val cartLine = lastCart?.let { b -> lines.firstOrNull { it.barcode == b } }
-                    if (tab == ScanTab.CART && cartLine != null) {
+                    if (!searching && tab == ScanTab.CART && cartLine != null) {
                         LastCartCard(
                             cartLine,
                             onQty = { graph.cart.setQty(cartLine.barcode, it) },
@@ -295,29 +356,35 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
                     }
                     // Цінник: останній відсканований товар із ціною магазину — видно, що піде на цінник.
                     val tag = lastTag
-                    if (tab == ScanTab.PRICE && tag != null) LastTagCard(tag, Modifier.padding(bottom = 12.dp))
-                    if (tab == ScanTab.PRODUCT && recent.isNotEmpty() && error == null) {
-                        RecentStrip(recent, onPick = { accept(it, fromCamera = false) }, modifier = Modifier.padding(bottom = 12.dp))
-                    }
-                    val hint = error ?: when (tab) {
-                        ScanTab.CART -> if (cartLine == null) cartStatus ?: "Скануйте товари підряд" else null
-                        ScanTab.PRICE -> tagStatus ?: "Скануйте товари підряд — потім «Цінники»"
-                        ScanTab.PRODUCT -> "Наведіть на штрихкод — скан спрацює сам"
-                    }
-                    if (hint != null) Text(hint, Modifier.padding(bottom = 12.dp), color = Color.White, fontSize = 16.sp, textAlign = TextAlign.Center, maxLines = 2)
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        CameraAction("Ввести код", Modifier.weight(1f)) { manual = true }
+                    if (!searching) {
+                        if (tab == ScanTab.PRICE && tag != null) LastTagCard(tag, Modifier.padding(bottom = 12.dp))
+                        if (tab == ScanTab.PRODUCT && recent.isNotEmpty() && error == null) {
+                            RecentStrip(recent, onPick = { accept(it, fromCamera = false) }, modifier = Modifier.padding(bottom = 12.dp))
+                        }
+                        // Додали з картки в кошик чи цінники — звідси туди й перейти.
+                        if (tab == ScanTab.PRODUCT && (lines.isNotEmpty() || tags.isNotEmpty())) Row(
+                            Modifier.padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            if (lines.isNotEmpty()) CameraChip("Кошик · ${Cart.units(lines)}") { nav.go(Screen.Cart) }
+                            if (tags.isNotEmpty()) CameraChip("Цінники · ${tags.size}") { nav.go(Screen.Labels) }
+                        }
+                        val hint = error ?: when (tab) {
+                            ScanTab.CART -> if (cartLine == null) cartStatus ?: "Скануйте товари підряд" else null
+                            ScanTab.PRICE -> tagStatus ?: "Скануйте товари підряд — потім «Цінники»"
+                            ScanTab.PRODUCT -> "Наведіть на штрихкод — скан спрацює сам"
+                        }
+                        if (hint != null) Text(hint, Modifier.padding(bottom = 12.dp), color = Color.White, fontSize = 16.sp, textAlign = TextAlign.Center, maxLines = 2)
                         when (tab) {
-                            ScanTab.CART -> CameraAction("Кошик · ${Cart.units(lines)}", Modifier.weight(1f), light = true) { nav.replace(Screen.Cart) }
-                            ScanTab.PRICE -> CameraAction("Цінники · ${tags.size}", Modifier.weight(1f), light = true) { nav.replace(Screen.Labels) }
-                            ScanTab.PRODUCT -> CameraAction("Пошук", Modifier.weight(1f)) { nav.replace(Screen.Results("")) }
+                            ScanTab.CART -> CameraAction("Кошик · ${Cart.units(lines)}", Modifier.fillMaxWidth().padding(bottom = 10.dp), light = true) { nav.replace(Screen.Cart) }
+                            ScanTab.PRICE -> CameraAction("Цінники · ${tags.size}", Modifier.fillMaxWidth().padding(bottom = 10.dp), light = true) { nav.replace(Screen.Labels) }
+                            ScanTab.PRODUCT -> Unit
                         }
                     }
+                    ScanSearchField(query, { query = it }, ::submit)
                 }
             }
         }
     }
-    if (manual) ManualScanInput(onClose = { manual = false }) { manual = false; accept(it, fromCamera = false) }
     if (settings) ScannerOptionsSheet(
         options,
         vibrationAvailable = !ua.chudo.shared.platformName.startsWith("Web"),
@@ -350,28 +417,92 @@ private fun CameraPill(text: String, modifier: Modifier) {
     )
 }
 
-/** Режими на всю ширину: однакові кнопки «Товар / Кошик / Цінник» — під палець і на вузькому екрані. */
+/** Невелика пігулка-перехід над полем: «Кошик · 3», «Цінники · 2». */
 @Composable
-private fun ScanModes(tab: ScanTab, onPick: (ScanTab) -> Unit, modifier: Modifier) {
-    Row(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(CameraInk.copy(alpha = 0.6f))
-            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp)).selectableGroup().padding(3.dp),
+private fun CameraChip(text: String, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick, modifier = Modifier.heightIn(min = 40.dp), shape = RoundedCornerShape(50),
+        color = CameraInk.copy(alpha = 0.8f), contentColor = Color.White, border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
     ) {
-        ScanTab.entries.forEach { t ->
-            val active = t == tab
-            Box(
-                Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (active) Color.White else Color.Transparent)
-                    .selectable(active, role = Role.Tab) { onPick(t) }.padding(vertical = 10.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    t.title, color = if (active) Color(0xFF111111) else Color.White.copy(alpha = 0.8f),
-                    fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false,
-                )
+        Box(Modifier.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) { Text(text, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1) }
+    }
+}
+
+/** Одне поле внизу сканера: штрихкод, артикул або назва. Набрали щось — рамка помаранчева, є «×». */
+@Composable
+private fun ScanSearchField(value: String, onChange: (String) -> Unit, onSubmit: () -> Unit) {
+    val accent = Mine.colors.accent
+    val shape = RoundedCornerShape(50)
+    val hint = "Штрихкод, артикул або назва"
+    Row(
+        Modifier.fillMaxWidth().height(56.dp).clip(shape).background(CameraInk.copy(alpha = 0.85f))
+            .border(1.5.dp, if (value.isNotEmpty()) accent else Color.White.copy(alpha = 0.18f), shape)
+            .padding(start = 16.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Rounded.Search, null, tint = Color.White.copy(alpha = 0.7f))
+        Spacer(Modifier.width(12.dp))
+        androidx.compose.foundation.text.BasicTextField(
+            value = value, onValueChange = onChange, singleLine = true,
+            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 17.sp, color = typedColor(Color.White)),
+            cursorBrush = androidx.compose.ui.graphics.SolidColor(accent),
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { onSubmit() }),
+            modifier = Modifier.weight(1f).typing(value, onChange, ImeAction.Search, onSubmit, Color.White, accent, fontSize = 17f)
+                .semantics { contentDescription = hint },
+            decorationBox = { inner ->
+                if (value.isEmpty()) Text(hint, fontSize = 17.sp, color = Color.White.copy(alpha = 0.55f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                inner()
+            },
+        )
+        if (value.isNotEmpty()) IconButton(onClick = { onChange("") }) { Icon(Icons.Rounded.Close, "Очистити", tint = Color.White) }
+    }
+}
+
+/** Знайдене за назвою чи артикулом — на місці камери: «4 товари», фото, назва, артикул, ціна, залишок. */
+@Composable
+private fun ScanFindPanel(find: ScanFind?, query: String, online: Boolean, onPick: (String) -> Unit, onSite: (String) -> Unit, modifier: Modifier) {
+    val m = Mine.colors
+    Surface(modifier, shape = RoundedCornerShape(24.dp), color = m.card, contentColor = m.text) {
+        val items = find?.takeIf { it.query == query }?.items
+        when {
+            typedBarcode(query) -> FindNote("Штрихкод — натисніть «Пошук» на клавіатурі")
+            query.length < 2 -> FindNote("Ще кілька літер…")
+            items == null -> Row(Modifier.padding(20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = m.accent)
+                Text("Шукаю…", fontSize = 15.sp, color = m.textSecondary)
+            }
+            items.isEmpty() -> Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text("У залишках магазину «$query» немає", fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                SheetButton("Шукати на сайті", Modifier.fillMaxWidth(), primary = true) { onSite(query) }
+            }
+            else -> androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize()) {
+                item {
+                    val total = find.total
+                    Text(
+                        goodsCount(total) + if (total > items.size) " · показано ${items.size}" else "",
+                        Modifier.fillMaxWidth().background(m.bg).padding(horizontal = 16.dp, vertical = 12.dp),
+                        fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = m.textSecondary,
+                    )
+                }
+                items(items.size, key = { items[it].barcode }) { i ->
+                    val f = items[i]
+                    StockProductRow(f.barcode, f.name, f.article, f.code, f.qty, online, divider = i < items.lastIndex) { onPick(f.barcode) }
+                }
             }
         }
     }
 }
+
+@Composable
+private fun FindNote(text: String) {
+    Text(text, Modifier.padding(20.dp), fontSize = 15.sp, color = Mine.colors.textSecondary)
+}
+
+/** Товар для цінника з картки скану: дані 1С (залишки в мережі чи на телефоні). Без 1С цінник не зробити. */
+private fun tagFor(graph: AppGraph, code: String, s: ScanSummary?): TagCandidate? =
+    s?.net?.item?.let { TagCandidate(code, it.name, it.code, it.article) }
+        ?: graph.offlineStock.snapshot.value?.byBarcode(code)?.let { TagCandidate(it.barcode, it.name, it.code, it.article) }
 
 /** Останній доданий у кошик: назва, ціна, −/+ і «Скасувати» (прибрати цей скан). */
 @Composable
@@ -514,13 +645,15 @@ private fun CameraAction(title: String, modifier: Modifier, light: Boolean = fal
 }
 
 /**
- * Картка товару на сканері: фото, назва, ціна сайту й магазину, залишок свого магазину; «Кошик», «Картка», «Сканувати далі».
+ * Картка товару на сканері: фото, назва, ціна сайту й магазину, залишок свого магазину;
+ * «Кошик» (+1, лишаємось на сканері), «Цінник» (у пакет цінників), «Картка», «Сканувати далі».
  * Дотик до товару — повна картка; потягнути вниз (чи дотик до ручки) — картка зникає, видно камеру.
  */
 @Composable
 private fun ScanSheet(
-    code: String, s: ScanSummary?, employee: Employee, nav: Navigator, modifier: Modifier = Modifier,
-    onNext: () -> Unit, onCart: () -> Unit, onHide: () -> Unit,
+    code: String, s: ScanSummary?, nav: Navigator, modifier: Modifier = Modifier,
+    inCart: Int, tagged: Boolean, canTag: Boolean,
+    onNext: () -> Unit, onCart: () -> Unit, onTag: () -> Unit, onHide: () -> Unit,
 ) {
     // Жест «вниз»: картка їде за пальцем; відпустили нижче порогу чи швидко змахнули — прибираємо, інакше повертаємо.
     var drag by remember(code) { mutableStateOf(0f) }
@@ -567,13 +700,15 @@ private fun ScanSheet(
             storePrice?.let { StorePrice(it, s.price?.finalPrice) }
             if (!s.loading && s.price == null && storePrice == null) Text("Ціни немає ні на сайті, ні у файлі цін магазину", Modifier.padding(top = 10.dp), fontSize = 14.sp, color = Color(0xFF6B7280))
             s.net?.own?.let { OwnStockCard(it, Modifier.padding(top = 14.dp)) }
-            if (!s.loading || key != null) Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            // Кошик, Цінник і Картка — в одній картці: додали — кнопка помаранчева, з кількістю чи «✓».
+            if (!s.loading || key != null) Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SheetButton(if (inCart > 0) "Кошик · $inCart" else "Кошик", Modifier.weight(1f), marked = inCart > 0, onClick = onCart)
+                SheetButton(if (tagged) "✓ Цінник" else "Цінник", Modifier.weight(1f), marked = tagged, enabled = canTag, onClick = onTag)
                 if (key == null) {
                     SheetButton("Шукати", Modifier.weight(1f), primary = true) {
                         nav.go(Screen.Results(s.article ?: ua.chudo.shared.data.NameMatch.query(s.title) ?: code))
                     }
                 } else {
-                    SheetButton("Кошик", Modifier.weight(1f), onClick = onCart)
                     SheetButton("Картка", Modifier.weight(1f), primary = true) { nav.go(Screen.Product(key, null, code)) }
                 }
             }
@@ -595,14 +730,28 @@ private fun ScanThumb(url: String?, size: androidx.compose.ui.unit.Dp) {
 }
 
 @Composable
-private fun SheetButton(label: String, modifier: Modifier, primary: Boolean = false, onClick: () -> Unit) {
+private fun SheetButton(
+    label: String, modifier: Modifier, primary: Boolean = false, marked: Boolean = false, enabled: Boolean = true, onClick: () -> Unit,
+) {
     val c = androidx.compose.material3.MaterialTheme.colorScheme
     Surface(
-        onClick = onClick, modifier = modifier.height(56.dp), shape = RoundedCornerShape(50),
-        color = if (primary) c.primary else c.surface, contentColor = if (primary) c.onPrimary else c.onSurface,
-        border = if (primary) null else BorderStroke(1.dp, c.outline),
+        onClick = onClick, enabled = enabled, modifier = modifier.height(56.dp), shape = RoundedCornerShape(50),
+        color = if (primary) c.primary else c.surface,
+        contentColor = when {
+            primary -> c.onPrimary
+            !enabled -> c.onSurface.copy(alpha = 0.38f)
+            marked -> c.primary
+            else -> c.onSurface
+        },
+        border = when {
+            primary -> null
+            marked -> BorderStroke(2.dp, c.primary)
+            else -> BorderStroke(1.dp, c.outline)
+        },
     ) {
-        Box(contentAlignment = Alignment.Center) { Text(label, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1) }
+        Box(Modifier.padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
+            Text(label, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 

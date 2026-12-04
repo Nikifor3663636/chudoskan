@@ -57,6 +57,25 @@ class ScanHubTest {
     }
 }
 
+class ScanFieldTest {
+    @Test fun goodsCountUkrainian() {
+        assertEquals("1 товар", ua.chudo.shared.ui.goodsCount(1))
+        assertEquals("4 товари", ua.chudo.shared.ui.goodsCount(4))
+        assertEquals("5 товарів", ua.chudo.shared.ui.goodsCount(5))
+        assertEquals("11 товарів", ua.chudo.shared.ui.goodsCount(11))
+        assertEquals("21 товар", ua.chudo.shared.ui.goodsCount(21))
+        assertEquals("112 товарів", ua.chudo.shared.ui.goodsCount(112))
+    }
+
+    @Test fun typedDigitsAreBarcodeNamesAreSearch() {
+        assertTrue(ua.chudo.shared.ui.typedBarcode("2000999177385"))
+        assertTrue(ua.chudo.shared.ui.typedBarcode("48231159"))
+        assertFalse("короткий — артикул", ua.chudo.shared.ui.typedBarcode("39217"))
+        assertFalse(ua.chudo.shared.ui.typedBarcode("ролики lumi"))
+        assertFalse(ua.chudo.shared.ui.typedBarcode("LSW-HA33-GREEN"))
+    }
+}
+
 class CameraPlacementTest {
     @Test fun browserCameraStaysInWindowSoButtonsAreVisible() {
         org.junit.Assert.assertTrue(ua.chudo.shared.ui.cameraInWindow("Web"))
