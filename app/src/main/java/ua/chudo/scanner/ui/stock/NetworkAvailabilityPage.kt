@@ -86,15 +86,8 @@ fun networkCities(item: NetItem, stores: Map<String, StoreDoc>, ownCode: String?
 
 private fun qty(v: Double): String = if (v % 1.0 == 0.0) v.toLong().toString() else String.format(Locale.forLanguageTag("uk"), "%.1f", v)
 
-/** «Дані 1С на сьогодні, 09:30» / «Дані 1С на 25.11, 09:30». */
-fun stockStamp(at: Date?): String {
-    at ?: return "Дані 1С"
-    val day = Calendar.getInstance().apply { time = at }
-    val now = Calendar.getInstance()
-    val today = day.get(Calendar.YEAR) == now.get(Calendar.YEAR) && day.get(Calendar.DAY_OF_YEAR) == now.get(Calendar.DAY_OF_YEAR)
-    val time = SimpleDateFormat("HH:mm", Locale.forLanguageTag("uk")).format(at)
-    return if (today) "Дані 1С на сьогодні, $time" else "Дані 1С на ${SimpleDateFormat("dd.MM", Locale.forLanguageTag("uk")).format(at)}, $time"
-}
+/** «Дані 1С оновлено» — без дати й часу (рішення власника 04.12). */
+fun stockStamp(at: Date?): String = if (at == null) "Дані 1С" else "Дані 1С оновлено"
 
 /** «Наявність у мережі»: чипи міст і магазини вибраного міста. Відкривається на весь екран. */
 @Composable
