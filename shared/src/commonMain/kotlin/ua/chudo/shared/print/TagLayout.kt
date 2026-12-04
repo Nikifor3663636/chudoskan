@@ -111,34 +111,61 @@ object TagLayout {
     /** Верх рамки вертикального штрихкоду довжиною [len] — по центру висоти цінника [h]. */
     internal fun centeredTop(h: Float, len: Int): Int = ((h - len) / 2).roundToInt()
 
-    /** Середина етикетки 40×24: назва до 2 рядків (без артикула — до 3), під нею «арт.…»; усе по центру. */
-    internal fun labelLines(item: LabelItem, fits: (String) -> Boolean): List<String> {
-        val art = item.article.trim().takeIf { it.isNotEmpty() }?.let { "арт.$it" }
+    /**
+     * Середина етикетки 40×24, як «Принтер етикеток» у 1С: ліва колонка — бренд і «арт.…»,
+     * права — «ТМ бренд, назва» до 3 рядків. [fitsRight] — чи влазить рядок у праву колонку.
+     */
+    internal fun labelColumns(item: LabelItem, fitsRight: (String) -> Boolean): Pair<List<String>, List<String>> {
+        val left = labelLeft(item)
         val title = item.title().trim()
-        val titleLines = if (title.isEmpty()) emptyList() else wrap(title, if (art == null) 3 else 2, fits)
-        return titleLines + listOfNotNull(art)
+        return left to if (title.isEmpty()) emptyList() else wrap(title, LABEL_LINES, fitsRight)
     }
+
+    /** Ліва колонка: бренд і «арт.…» (порожні — пропускаємо). Без окремого бренду — з назви 1С «ТМ #Sbabam, …». */
+    internal fun labelLeft(item: LabelItem): List<String> = listOfNotNull(
+        item.brand.trim().ifEmpty { brandFromName(item.name) }.takeIf { it.isNotEmpty() },
+        item.article.trim().takeIf { it.isNotEmpty() }?.let { "арт.$it" },
+    )
+
+    /** «ТМ #Sbabam, Колекційна фігурка…» → «#Sbabam»; інакше порожньо. */
+    internal fun brandFromName(name: String): String =
+        Regex("""^\s*ТМ\s+([^,]{1,40}),""").find(name)?.groupValues?.get(1)?.trim().orEmpty()
+
+    /** Макет 40×24 (px, 8 на мм): колонки тексту й ціна — як у 1С. */
+    internal const val LABEL_LINES = 3
+    internal const val LABEL_LEFT_X = 12f
+    internal const val LABEL_LEFT_W = 90f
+    internal const val LABEL_RIGHT_X = 108f
+    internal const val LABEL_RIGHT_W = 204f
 
     private fun label40x24(c: TagCanvas, item: LabelItem, k: Scale) {
         val w = k.d(320f)
-        Ean13.normalize(item.barcode)?.let { code -> labelEan(c, code, k, barsX = labelBarsX(w, k.module, k.s), top = k.i(14f), barH = k.i(62f)) }
-        val small = k.d(11.5f)
+        Ean13.normalize(item.barcode)?.let { code -> labelEan(c, code, k, barsX = labelBarsX(w, k.module, k.s), top = k.i(12f), barH = k.i(50f)) }
+        // Середина: бренд і артикул ліворуч, «ТМ бренд, назва» праворуч, рядки через 16 px, від одного верху.
+        val small = k.d(14f)
         val line = k.d(16f)
-        val maxW = w - k.d(16f)
-        val lines = labelLines(item) { c.measure(it, TagFont.GOLOS_500, small) <= maxW }
-        val top = k.d(103f) + (3 - lines.size) * line / 2
-        lines.forEachIndexed { i, raw ->
-            val s = fit(c, raw, TagFont.GOLOS_500, small, maxW)
-            centered(c, s, w / 2, baseline(c, TagFont.GOLOS_500, small, top + i * line, line), TagFont.GOLOS_500, small)
+        val top = k.d(80f)
+        val leftW = k.d(LABEL_LEFT_W)
+        // Немає ні бренду, ні артикула — назва на всю ширину від лівого краю.
+        val alone = labelLeft(item).isEmpty()
+        val rightX = if (alone) k.d(LABEL_LEFT_X) else k.d(LABEL_RIGHT_X)
+        val rightW = if (alone) w - k.d(LABEL_LEFT_X + 8f) else k.d(LABEL_RIGHT_W)
+        val (left, right) = labelColumns(item) { c.measure(it, TagFont.GOLOS_500, small) <= rightW }
+        left.forEachIndexed { i, raw ->
+            c.text(fit(c, raw, TagFont.GOLOS_500, small, leftW), k.d(LABEL_LEFT_X), baseline(c, TagFont.GOLOS_500, small, top + i * line, line), TagFont.GOLOS_500, small)
         }
+        right.forEachIndexed { i, raw ->
+            c.text(fit(c, raw, TagFont.GOLOS_500, small, rightW), rightX, baseline(c, TagFont.GOLOS_500, small, top + i * line, line), TagFont.GOLOS_500, small)
+        }
+        // Низ: «145,00» жирним і «грн» — по центру, спільна базова лінія.
         val v = item.price ?: return
         val s = PriceFormat.label(v)
         val ps = k.d(26f)
         val us = k.d(20f)
-        val gap = k.d(16f)
+        val gap = k.d(12f)
         val total = c.measure(s, TagFont.MONT_700, ps) + gap + c.measure("грн", TagFont.GOLOS_500, us)
         val x = (w - total) / 2
-        val base = k.d(179f)
+        val base = k.d(170f)
         c.text(s, x, base, TagFont.MONT_700, ps)
         c.text("грн", x + c.measure(s, TagFont.MONT_700, ps) + gap, base, TagFont.GOLOS_500, us)
     }

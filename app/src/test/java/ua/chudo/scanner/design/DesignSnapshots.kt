@@ -782,6 +782,12 @@ class DesignSnapshots {
 
     @Test fun label40x24() = tag(lego, LabelFormat.Label40x24)
 
+    /** Той самий товар, що на етикетці з «Принтера етикеток» 1С: бренд з назви «ТМ #Sbabam, …». */
+    @Test fun label40x24OneC() = tag(
+        LabelItem(barcode = "8055035565231", article = "18-FB26", name = "ТМ #Sbabam, Колекційна фігурка-сюрприз YOU YOU – КРИЖАНА КОМАНДА іу", price = 145.0),
+        LabelFormat.Label40x24,
+    )
+
     @Test fun tag68x38() = tag(crayola, LabelFormat.Tag68x38)
 
     @Test fun tag68x38Promo() = tag(eggs, LabelFormat.Tag68x38Promo)
