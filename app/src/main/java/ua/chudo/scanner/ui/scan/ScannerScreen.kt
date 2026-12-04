@@ -47,6 +47,11 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material3.Icon
@@ -109,8 +114,8 @@ class ScanAction(val title: String, @DrawableRes val icon: Int?, val light: Bool
 /**
  * [continuous] — сканувати підряд (кошик): камера не закривається, кожен код віддаємо в [onBarcode];
  * [status] — що вже додано («LEGO · 2 шт»). Той самий код, поки він у кадрі, — один раз.
- * [tab]/[onTab] — режими «Товар / Кошик / Цінник» (без них — простий сканер для «Залишків»).
  * [extra] — над кнопками: картка останнього в кошику чи «Останні».
+ * [field] — поле внизу («Штрихкод, артикул або назва»); [panel] — знайдене за ним, замість камери.
  */
 @Composable
 fun ScannerScreen(
@@ -121,12 +126,12 @@ fun ScannerScreen(
     result: (@Composable () -> Unit)? = null,
     onManual: (() -> Unit)? = null,
     acceptingScans: Boolean = true,
-    tab: ScanTab? = null,
-    onTab: ((ScanTab) -> Unit)? = null,
     topPill: String? = null,
     extra: (@Composable () -> Unit)? = null,
     action: ScanAction? = null,
     onSettings: (() -> Unit)? = null,
+    field: (@Composable () -> Unit)? = null,
+    panel: (@Composable () -> Unit)? = null,
 ) {
     val ctx = LocalContext.current
     var granted by remember {
@@ -142,7 +147,7 @@ fun ScannerScreen(
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (granted) {
             CameraSystemBars()
-            CameraScreen(onBarcode, onClose, continuous, status, result, onManual, acceptingScans, tab, onTab, topPill, extra, action, onSettings)
+            CameraScreen(onBarcode, onClose, continuous, status, result, onManual, acceptingScans, topPill, extra, action, onSettings, field, panel)
         } else if (askedOnce) {
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.Center) {
                 MessageState(
@@ -187,12 +192,12 @@ private fun CameraScreen(
     result: (@Composable () -> Unit)?,
     onManual: (() -> Unit)?,
     acceptingScans: Boolean,
-    tab: ScanTab?,
-    onTab: ((ScanTab) -> Unit)?,
     topPill: String?,
     extra: (@Composable () -> Unit)?,
     action: ScanAction?,
     onSettings: (() -> Unit)?,
+    field: (@Composable () -> Unit)?,
+    panel: (@Composable () -> Unit)?,
 ) {
     val ctx = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -329,11 +334,11 @@ private fun CameraScreen(
             status = status,
             result = result,
             onManual = onManual,
-            tab = tab,
-            onTab = onTab,
             topPill = topPill,
             extra = extra,
             action = action,
+            field = field,
+            panel = panel,
         )
     }
 }
@@ -359,15 +364,27 @@ internal fun ScannerChrome(
     status: String? = null,
     result: (@Composable () -> Unit)? = null,
     onManual: (() -> Unit)? = null,
-    tab: ScanTab? = null,
-    onTab: ((ScanTab) -> Unit)? = null,
     topPill: String? = null,
     extra: (@Composable () -> Unit)? = null,
     action: ScanAction? = null,
+    field: (@Composable () -> Unit)? = null,
+    panel: (@Composable () -> Unit)? = null,
 ) {
+    // Внизу — над клавіатурою, коли набирають у полі.
+    val bottomInsets = WindowInsets.navigationBars.union(WindowInsets.ime)
     Box(Modifier.fillMaxSize()) {
         ScanOverlay(Modifier.fillMaxSize(), hit)
-        if (!hit && extra == null) {
+        // Набирають назву — знайдене замість камери; поле — те саме, внизу (не губить фокус і клавіатуру).
+        if (panel != null && result == null) Column(
+            Modifier.fillMaxSize().background(Color(0xFF0D0F12)).statusBarsPadding()
+                .windowInsetsPadding(bottomInsets),
+        ) {
+            Spacer(Modifier.height(60.dp))
+            Box(Modifier.weight(1f).fillMaxWidth().padding(16.dp)) { panel() }
+            // Місце під полем: 56 dp + відступ знизу 30 dp.
+            Spacer(Modifier.height(86.dp))
+        }
+        if (!hit && extra == null && field == null) {
             Layout(content = {
                 Text(
                     "Наведіть на штрихкод — скан спрацює сам",
@@ -394,8 +411,7 @@ internal fun ScannerChrome(
                 if (onTorch != null) CameraButton(R.drawable.ic_redesign_flashlight, "Ліхтарик", onTorch, torch)
                 if (onSettings != null) CameraButton(R.drawable.ic_redesign_settings, "Налаштування сканера", onSettings)
             }
-            if (tab != null && onTab != null) ScanModes(tab, onTab, Modifier.padding(horizontal = 12.dp))
-            if (topPill != null) {
+            if (topPill != null && panel == null) {
                 val shape = RoundedCornerShape(16.dp)
                 Text(
                     topPill,
@@ -408,21 +424,25 @@ internal fun ScannerChrome(
 
         if (result != null) {
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) { result() }
-        } else if (onManual != null || action != null || extra != null) {
+        } else if (onManual != null || action != null || extra != null || field != null) {
             Column(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding()
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().windowInsetsPadding(bottomInsets)
                     .padding(start = 16.dp, end = 16.dp, bottom = 30.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                if (extra != null) Box(Modifier.fillMaxWidth().padding(bottom = 12.dp)) { extra() }
-                if (status != null) Text(
-                    status, Modifier.padding(bottom = 10.dp),
-                    color = Color.White, fontSize = 14.sp, maxLines = 2, textAlign = TextAlign.Center,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (onManual != null) CameraAction("Ввести код", R.drawable.ic_redesign_keyboard, Modifier.weight(1f), onClick = onManual)
-                    if (action != null) CameraAction(action.title, action.icon, Modifier.weight(1f), action.onClick, light = action.light)
+                // Поки показано знайдене — над полем нічого, лише воно саме.
+                if (panel == null) {
+                    if (extra != null) Box(Modifier.fillMaxWidth().padding(bottom = 12.dp)) { extra() }
+                    if (status != null) Text(
+                        status, Modifier.padding(bottom = 10.dp),
+                        color = Color.White, fontSize = if (field != null) 16.sp else 14.sp, maxLines = 2, textAlign = TextAlign.Center,
+                    )
+                    if (onManual != null || action != null) Row(Modifier.padding(bottom = if (field != null) 10.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (onManual != null) CameraAction("Ввести код", R.drawable.ic_redesign_keyboard, Modifier.weight(1f), onClick = onManual)
+                        if (action != null) CameraAction(action.title, action.icon, Modifier.weight(1f), action.onClick, light = action.light)
+                    }
                 }
+                if (field != null) Box(Modifier.fillMaxWidth()) { field() }
             }
         }
     }
@@ -430,30 +450,6 @@ internal fun ScannerChrome(
 
 private val CameraInk = Color(0xFF14161A)
 
-/** Режими на всю ширину: однакові кнопки «Товар / Кошик / Цінник» — під палець і на вузькому екрані. */
-@Composable
-private fun ScanModes(tab: ScanTab, onTab: (ScanTab) -> Unit, modifier: Modifier) {
-    Row(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(CameraInk.copy(alpha = 0.6f))
-            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
-            .selectableGroup().padding(3.dp),
-    ) {
-        ScanTab.entries.forEach { t ->
-            val active = t == tab
-            val shape = RoundedCornerShape(12.dp)
-            Box(
-                Modifier.weight(1f).clip(shape).background(if (active) Color.White else Color.Transparent)
-                    .selectable(active, role = Role.Tab) { onTab(t) }.padding(vertical = 9.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    t.title, color = if (active) Color(0xFF111111) else Color.White.copy(alpha = 0.8f),
-                    fontSize = 13.sp, lineHeight = 19.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false,
-                )
-            }
-        }
-    }
-}
 
 @Composable
 private fun CameraButton(@DrawableRes icon: Int, label: String, onClick: () -> Unit, active: Boolean? = null) {

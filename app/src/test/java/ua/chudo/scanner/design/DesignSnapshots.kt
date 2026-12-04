@@ -434,15 +434,33 @@ class DesignSnapshots {
 
     @Test fun scannerRecognized() = scanChrome(hit = true)
 
-    /** «Цінник»: сканування підряд, внизу «Цінники · 3». */
+    /** «Цінник» (сканер відкрили з цінників): сканування підряд, внизу «Цінники · 3» і поле. */
     @Test fun scannerPriceBatch() = paparazzi.snapshot {
         ChudoTheme(dark = true) {
             Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF49453D))) {
                 ua.chudo.scanner.ui.scan.ScannerChrome(
-                    hit = false, onClose = {}, onTorch = {}, onManual = {}, onSettings = {},
-                    tab = ua.chudo.scanner.ui.scan.ScanTab.PRICE, onTab = {},
+                    hit = false, onClose = {}, onTorch = {}, onSettings = {},
                     status = "До цінників: Автомобіль базовий",
                     action = ua.chudo.scanner.ui.scan.ScanAction("Цінники · 3", ua.chudo.scanner.R.drawable.ic_redesign_printer, light = true) {},
+                    field = { ua.chudo.scanner.ui.scan.ScanSearchField("", {}, {}) },
+                )
+            }
+        }
+    }
+
+    /** Набирають назву: знайдене в залишках магазину замість камери, поле внизу. */
+    @Test fun scannerTypedSearch() = paparazzi.snapshot {
+        val items = listOf(
+            ua.chudo.scanner.data.OfflineStockItem("2000999177385", "Роликові ковзани 2E Lumi (33-36)", "LSW-HA33-GREEN", "BOC1", 2.0),
+            ua.chudo.scanner.data.OfflineStockItem("2000999177392", "Роликові ковзани 2E Lumi (37-40)", "LSW-HA37-GREEN", "BOC2", 5.0),
+            ua.chudo.scanner.data.OfflineStockItem("2000999177408", "Роликові ковзани 2E Lumi рожеві", "LSW-HA33-PINK", "BOC3", 0.0),
+        )
+        ChudoTheme(dark = true) {
+            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF49453D))) {
+                ua.chudo.scanner.ui.scan.ScannerChrome(
+                    hit = false, onClose = {}, onTorch = {}, onSettings = {},
+                    field = { ua.chudo.scanner.ui.scan.ScanSearchField("ролики lumi", {}, {}) },
+                    panel = { ua.chudo.scanner.ui.scan.ScanFindPanel(ua.chudo.scanner.ui.scan.ScanFind("ролики lumi", items), "ролики lumi", {}, {}) },
                 )
             }
         }
@@ -455,11 +473,10 @@ class DesignSnapshots {
                     hit = hit,
                     onClose = {},
                     onTorch = {},
-                    onManual = {},
                     onSettings = {},
-                    tab = ua.chudo.scanner.ui.scan.ScanTab.PRODUCT,
-                    onTab = {},
-                    action = ua.chudo.scanner.ui.scan.ScanAction("Пошук", ua.chudo.scanner.R.drawable.ic_redesign_search) {},
+                    status = "Наведіть на штрихкод — скан спрацює сам",
+                    extra = { ua.chudo.scanner.ui.scan.CameraChip("Кошик · 2") {} },
+                    field = { ua.chudo.scanner.ui.scan.ScanSearchField("", {}, {}) },
                 )
             }
         }

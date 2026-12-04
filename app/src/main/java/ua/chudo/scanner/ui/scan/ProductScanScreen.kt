@@ -58,6 +58,7 @@ import ua.chudo.scanner.data.Employee
 import ua.chudo.scanner.data.HighlightKind
 import ua.chudo.scanner.data.LookupResult
 import ua.chudo.scanner.data.ProductHighlights
+import ua.chudo.scanner.data.search
 import ua.chudo.scanner.ui.home.updatedText
 import ua.chudo.scanner.ui.stock.highlightPrice
 import java.text.NumberFormat
@@ -107,7 +108,10 @@ internal fun quickScanSummary(
     )
 }
 
-/** Режими сканера — перемикаються на місці, камера не перезапускається. */
+/**
+ * Як відкрили сканер: з головної — «Товар» (картка з «Кошик / Цінник / Картка»),
+ * з кошика чи цінників — скан підряд саме туди. Вкладок на сканері немає.
+ */
 enum class ScanTab(val title: String) { PRODUCT("Товар"), CART("Кошик"), PRICE("Цінник") }
 
 /** Що сказати після скану в режимі «Цінник». */
@@ -140,9 +144,12 @@ fun ProductScanScreen(
     // Картка після скану: тягнеться вниз за пальцем; відпустили нижче порогу — зникає (видно камеру).
     var drag by remember(code) { mutableStateOf(0f) }
     val hold = remember { HiddenCodeHold() }
-    var manual by rememberSaveable { mutableStateOf(false) }
-    var tab by rememberSaveable { mutableStateOf(initialTab) }
-    val priceMode = tab == ScanTab.PRICE
+    val tab = initialTab
+    // Поле внизу: штрихкод, артикул або назва; набрали — знайдене в залишках магазину замість камери.
+    var query by rememberSaveable { mutableStateOf("") }
+    val searching = query.isNotBlank()
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
     val cartLast by app.cart.last.collectAsStateWithLifecycle()
     val cartLines by app.cart.lines.collectAsStateWithLifecycle()
     var tagStatus by remember { mutableStateOf<String?>(null) }
@@ -175,10 +182,29 @@ fun ProductScanScreen(
             }
         }
     }
-    fun switchTo(next: ScanTab) {
-        tab = next
-        code = null
-        tagStatus = null
+    // Пошук у полі: копія залишків магазину на телефоні; пауза 200 мс між літерами.
+    val find by androidx.compose.runtime.produceState<ScanFind?>(null, query) {
+        val q = query.trim()
+        if (q.length < 2 || typedBarcode(q)) { value = null; return@produceState }
+        kotlinx.coroutines.delay(200)
+        val snapshot = optional { app.offlineStock.load(employee) }
+        value = ScanFind(q, snapshot?.let { s -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { s.search(q) } })
+    }
+    fun pick(barcode: String) {
+        query = ""
+        keyboard?.hide(); focus.clearFocus()
+        accept(barcode, fromCamera = false)
+    }
+    /** «Пошук» на клавіатурі: штрихкод — як скан; один товар — його картка; нічого — пошук на сайті. */
+    fun submit() {
+        val q = query.trim().ifEmpty { return }
+        val items = find?.takeIf { it.query == q }?.items
+        when {
+            typedBarcode(q) -> pick(q)
+            items != null && items.size == 1 -> pick(items.single().barcode)
+            items == null && find?.query == q || items?.isEmpty() == true -> { keyboard?.hide(); onSearch(q) }
+            else -> { keyboard?.hide(); focus.clearFocus() }
+        }
     }
 
     LaunchedEffect(code, employee.shopId) {
@@ -304,15 +330,15 @@ fun ProductScanScreen(
                                 Modifier.padding(top = 6.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
                             )
                         }
-                        if (found?.loading != true || key != null) Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        // Кошик, Цінник і Картка — в одній картці. «Кошик» додає й лишає на сканері.
+                        if (found?.loading != true || key != null) Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val inCart = cartLines.firstOrNull { it.barcode == barcode }?.qty ?: 0
+                            ScanSheetButton(if (inCart > 0) "Кошик · $inCart" else "Кошик", null, Modifier.weight(1f), marked = inCart > 0) { app.cart.add(barcode) }
                             if (key == null) {
-                                ScanSheetButton("Шукати", R.drawable.ic_redesign_search, Modifier.weight(1f), primary = true) { onSearch(barcode) }
+                                ScanSheetButton("Шукати", null, Modifier.weight(1f), primary = true) { onSearch(barcode) }
                             } else {
-                                ScanSheetButton("Цінник", R.drawable.ic_redesign_printer, Modifier.weight(1f), primary = priceMode) { onPrint(key, barcode) }
-                                if (!priceMode) {
-                                    ScanSheetButton("Кошик", R.drawable.ic_redesign_shopping_cart, Modifier.weight(1f)) { onCart(barcode) }
-                                    ScanSheetButton("Картка", null, Modifier.weight(1f), primary = true) { onProduct(key, barcode) }
-                                }
+                                ScanSheetButton("Цінник", null, Modifier.weight(1f), marked = true) { onPrint(key, barcode) }
+                                ScanSheetButton("Картка", null, Modifier.weight(1f), primary = true) { onProduct(key, barcode) }
                             }
                         }
                         // «Сканувати далі» — завжди внизу на всю ширину, під великий палець.
@@ -331,24 +357,20 @@ fun ProductScanScreen(
     val cartLine = lastCartBarcode?.let { b -> cartLines.firstOrNull { it.barcode == b } }
     ScannerScreen(
         onBarcode = {
-            if (!manual) {
-                if (tab == ScanTab.PRODUCT) app.prefs.addActivity(employee, ua.chudo.scanner.data.ActivityKind.SCAN, "Штрихкод відскановано", it)
-                // Товар — картка з залишком прямо на сканері; кошик і цінники — підряд, камера не закривається.
-                accept(it)
-            }
+            if (tab == ScanTab.PRODUCT) app.prefs.addActivity(employee, ua.chudo.scanner.data.ActivityKind.SCAN, "Штрихкод відскановано", it)
+            // Товар — картка з залишком прямо на сканері; кошик і цінники — підряд, камера не закривається.
+            accept(it)
         },
         onClose = onClose,
         continuous = tab != ScanTab.PRODUCT || options.continuous,
         status = when (tab) {
-            ScanTab.CART -> if (cartLine == null) cartLast?.let { "Додано: $it" } else null
+            ScanTab.CART -> if (cartLine == null) cartLast?.let { "Додано: $it" } ?: "Скануйте товари підряд" else null
             ScanTab.PRICE -> tagStatus ?: "Скануйте товари підряд — потім «Цінники»"
-            ScanTab.PRODUCT -> null
+            ScanTab.PRODUCT -> "Наведіть на штрихкод — скан спрацює сам"
         },
         result = if (tab == ScanTab.PRODUCT) result else null,
-        onManual = { manual = true },
-        acceptingScans = !manual && !settings,
-        tab = tab,
-        onTab = ::switchTo,
+        // Набирають у полі — камера не перебиває список знайденого.
+        acceptingScans = !settings && !searching,
         topPill = when (tab) {
             ScanTab.CART -> "У кошику ${ua.chudo.scanner.data.Cart.units(cartLines)} шт"
             else -> null
@@ -358,24 +380,31 @@ fun ProductScanScreen(
             ScanTab.CART -> cartLine?.let { l ->
                 { LastCartCard(l, onQty = { app.cart.setQty(l.barcode, it) }, onUndo = { app.cart.setQty(l.barcode, l.qty - 1) }) }
             }
-            ScanTab.PRODUCT -> if (recent.isEmpty()) null else ({ RecentStrip(recent) { accept(it, fromCamera = false) } })
+            ScanTab.PRODUCT -> {
+                val units = ua.chudo.scanner.data.Cart.units(cartLines)
+                if (recent.isEmpty() && units == 0 && tagCodes.isEmpty()) null else ({
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (recent.isNotEmpty()) RecentStrip(recent) { accept(it, fromCamera = false) }
+                        // Додали з картки в кошик чи цінники — звідси туди й перейти.
+                        if (units > 0 || tagCodes.isNotEmpty()) Row(Modifier.align(Alignment.CenterHorizontally), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (units > 0) CameraChip("Кошик · $units") { onCart(null) }
+                            if (tagCodes.isNotEmpty()) CameraChip("Цінники · ${tagCodes.size}", onClick = onOpenTags)
+                        }
+                    }
+                })
+            }
             ScanTab.PRICE -> null
         },
         action = when (tab) {
             ScanTab.CART -> ScanAction("Кошик · ${ua.chudo.scanner.data.Cart.units(cartLines)}", null, light = true) { onCart(null) }
             ScanTab.PRICE -> ScanAction("Цінники · ${tagCodes.size}", R.drawable.ic_redesign_printer, light = true, onClick = onOpenTags)
-            ScanTab.PRODUCT -> ScanAction("Пошук", R.drawable.ic_redesign_search, onClick = onOpenSearch)
+            ScanTab.PRODUCT -> null
         },
         onSettings = { settings = true },
+        field = { ScanSearchField(query, { query = it }, ::submit) },
+        panel = if (searching) ({ ScanFindPanel(find, query.trim(), onPick = ::pick, onSite = { keyboard?.hide(); onSearch(it) }) }) else null,
     )
     if (settings) ScannerOptionsDialog(options, onChange = app.prefs::setScanner, onClose = { settings = false })
-    if (manual) ManualScanInput(
-        onClose = { manual = false },
-        onSubmit = {
-            manual = false
-            accept(it)
-        },
-    )
 }
 
 /** Блок залишку на сканері: «У вашому магазині 12 шт»; немає — де є поруч. */
@@ -422,21 +451,28 @@ private fun ScanSheetButton(
     @DrawableRes icon: Int?,
     modifier: Modifier,
     primary: Boolean = false,
+    /** Помаранчева рамка: «Цінник» і «Кошик», коли товар уже в кошику. */
+    marked: Boolean = false,
     onClick: () -> Unit,
 ) {
     val m = Mine.colors
     Surface(
         onClick = onClick, modifier = modifier.height(56.dp), shape = RoundedCornerShape(50),
         color = if (primary) m.accent else m.card,
-        contentColor = if (primary) m.onAccent else m.text,
-        border = if (primary) null else BorderStroke(1.dp, m.outline),
+        contentColor = if (primary) m.onAccent else if (marked) m.accent else m.text,
+        border = when {
+            primary -> null
+            marked -> BorderStroke(2.dp, m.accent)
+            else -> BorderStroke(1.dp, m.outline)
+        },
     ) {
         Row(
+            Modifier.padding(horizontal = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (icon != null) Icon(painterResource(icon), null, Modifier.size(22.dp))
-            Text(label, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            Text(label, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
         }
     }
 }
