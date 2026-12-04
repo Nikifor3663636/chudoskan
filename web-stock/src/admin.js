@@ -152,7 +152,7 @@ function staffRole(row) {
 }
 
 /** Посада (users.job_title, міграції staff_position і staff_permissions). */
-export const JOB_TITLES = { manager: 'Керуючий', senior: 'Старший продавець', cashier: 'Касир', seller: 'Продавець-консультант' };
+export const JOB_TITLES = { manager: 'Керуючий', senior: 'Заступник', cashier: 'Касир', seller: 'Продавець-консультант' };
 
 /** Права за функціями (staff_permissions.perm) — у порядку, як у картці співробітника. */
 export const PERMISSIONS = [

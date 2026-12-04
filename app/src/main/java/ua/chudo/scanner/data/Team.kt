@@ -3,7 +3,7 @@ package ua.chudo.scanner.data
 /** Посада в магазині (users.job_title). Лише підпис для колективу — права дають approved / admin. */
 enum class JobTitle(val code: String, val title: String, val group: String) {
     MANAGER("manager", "Керуючий", "Керуючий магазином"),
-    SENIOR("senior", "Старший продавець", "Старші продавці"),
+    SENIOR("senior", "Заступник", "Заступники"),
     SELLER("seller", "Продавець", "Продавці"),
     CASHIER("cashier", "Касир", "Касири"),
     ;

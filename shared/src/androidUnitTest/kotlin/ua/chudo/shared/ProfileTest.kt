@@ -18,7 +18,7 @@ class ProfileTest {
 
     @Test fun roleLikeAndroid() {
         assertEquals("Співробітник", roleLine(e()))
-        assertEquals("Старший продавець · Адмін магазину", roleLine(e(admin = true, job = JobTitle.SENIOR)))
+        assertEquals("Заступник · Адмін магазину", roleLine(e(admin = true, job = JobTitle.SENIOR)))
         assertEquals("Адмін залишків", roleLine(e(stockAdmin = true)))
         assertEquals("Адмін мережі", roleLine(e(superAdmin = true)))
     }

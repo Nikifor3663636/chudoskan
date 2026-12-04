@@ -34,7 +34,7 @@ class MyShopTest {
         )
         val (_, team) = myShopGroups(staff)
         assertEquals(listOf("3", "4", "1", "2"), team.map { it.uid })
-        assertEquals("Старший продавець · Адмін магазину", staffRole(team[1]))
+        assertEquals("Заступник · Адмін магазину", staffRole(team[1]))
         assertEquals("Співробітник", staffRole(team[3]))
     }
 

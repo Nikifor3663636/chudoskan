@@ -25,7 +25,7 @@ class TeamTest {
             p("5", "Дмитро", JobTitle.SENIOR),
             p("6", "Ганна", JobTitle.of("cashier")),
         ))
-        assertEquals(listOf("Керуючий магазином", "Старші продавці", "Продавці", "Касири", "Посаду не вказано"), groups.map { it.title })
+        assertEquals(listOf("Керуючий магазином", "Заступники", "Продавці", "Касири", "Посаду не вказано"), groups.map { it.title })
         assertEquals(listOf("Євген", "Яна"), groups[2].members.map { it.name })
     }
 
@@ -35,7 +35,7 @@ class TeamTest {
     }
 
     @Test fun subtitleShowsJobAndAdmin() {
-        assertEquals("Старший продавець · Адмін магазину", Team.subtitle(JobTitle.SENIOR, admin = true))
+        assertEquals("Заступник · Адмін магазину", Team.subtitle(JobTitle.SENIOR, admin = true))
         assertEquals("Керуючий", Team.subtitle(JobTitle.MANAGER, admin = false))
         assertEquals("Адмін магазину", Team.subtitle(null, admin = true))
         assertEquals("Співробітник", Team.subtitle(null, admin = false))
