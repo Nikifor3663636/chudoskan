@@ -301,7 +301,7 @@ class StockViewModel(
                 list.chunked(4).flatMap { chunk ->
                     chunk.map { av ->
                         async {
-                            val site = try { siteData(av.barcode) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+                            val site = try { siteData(av) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
                             TagData.merge(site, TagData.OneC(av.barcode, av.item.name, av.item.code, ua.chudo.scanner.data.cleanArticle(av.item.article)), av.barcode).also {
                                 done++
                                 _labelsProgress.value = "Ціни з сайту: $done з ${list.size}…"
@@ -318,10 +318,13 @@ class StockViewModel(
         }
     }
 
-    /** Ціна й назва з сайту за штрихкодом; кілька збігів або немає — null. */
-    private suspend fun siteData(barcode: String): TagData.Site? {
-        val r = (repo.lookup(barcode) {}) as? LookupResult.Single ?: return null
-        val p = repo.details(r.urlKey)
+    /**
+     * Ціна й назва з сайту: за штрихкодом, а не знайшли — за артикулом 1С (як у вебі й у «Друкувати цінник»).
+     * Раніше шукали лише за штрихкодом — і пакет пропускав товари, що мають ціну на сайті.
+     */
+    private suspend fun siteData(av: NetAvailability): TagData.Site? {
+        val key = siteKey(av) ?: return null
+        val p = repo.details(key)
         return TagData.Site(p.name, p.article, p.price?.finalPrice, p.price?.regularPrice)
     }
 
