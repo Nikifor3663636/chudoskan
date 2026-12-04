@@ -58,9 +58,14 @@ data class Employee(
     val mustChangePassword: Boolean = false,
     /** Посада в магазині (users.job_title), ставить адмін магазину. */
     val jobTitle: JobTitle? = null,
+    /** Адмін мережі ввімкнув у картці «Бачить кількість новинок і акцій» (users.highlight_counts). */
+    val highlightCounts: Boolean = false,
 ) {
     /** Залишки всіх магазинів мережі бачать лише адмін мережі й адмін залишків; решта — свій магазин. */
     val seesAllStores: Boolean get() = superAdmin || stockAdmin
+
+    /** Кількість на плитках «Новинки» / «Акції»: за замовчуванням прихована; адмін мережі бачить завжди. */
+    val seesHighlightCounts: Boolean get() = highlightCounts || superAdmin
 }
 
 sealed interface AuthState {
@@ -524,7 +529,8 @@ class AuthRepository(private val http: HttpClient, private val kv: KeyValueStore
         return Employee(uid, s("name"), s("phone").ifEmpty { phone() }, s("region"), s("shop"), s("shop_id"),
             approved = flag(o, "approved"), admin = flag(o, "admin"),
             stockAdmin = flag(o, "stock_admin"), superAdmin = flag(o, "super_admin"),
-            mustChangePassword = flag(o, "must_change_password"), jobTitle = JobTitle.of(o["job_title"]?.jsonPrimitive?.contentOrNull))
+            mustChangePassword = flag(o, "must_change_password"), jobTitle = JobTitle.of(o["job_title"]?.jsonPrimitive?.contentOrNull),
+            highlightCounts = flag(o, "highlight_counts"))
     }
 
     private fun toEmployee(uid: String, doc: JsonObject): Employee {

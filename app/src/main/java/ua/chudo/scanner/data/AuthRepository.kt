@@ -49,9 +49,14 @@ data class Employee(
     val mustChangePassword: Boolean = false,
     /** Посада в магазині (users.job_title), ставить адмін магазину. */
     val jobTitle: JobTitle? = null,
+    /** Адмін мережі ввімкнув у картці «Бачить кількість новинок і акцій» (users.highlight_counts). */
+    val highlightCounts: Boolean = false,
 ) {
     /** Налаштовує принтери магазину: адмін магазину або адмін мережі. */
     val managesShop: Boolean get() = admin || superAdmin
+
+    /** Кількість на плитках «Новинки» / «Акції»: за замовчуванням прихована; адмін мережі бачить завжди. */
+    val seesHighlightCounts: Boolean get() = highlightCounts || superAdmin
 
     /** «Працювати як у магазині»: той самий співробітник, інший поточний магазин. */
     fun actingIn(shopId: String, shop: String, region: String, code: String?): Employee =

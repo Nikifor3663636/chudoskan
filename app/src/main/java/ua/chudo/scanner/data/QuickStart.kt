@@ -21,6 +21,7 @@ object QuickStart {
         put("shop", e.shop); put("shopId", e.shopId); put("approved", e.approved); put("admin", e.admin)
         put("stockAdmin", e.stockAdmin); put("superAdmin", e.superAdmin)
         put("mustChangePassword", e.mustChangePassword); e.jobTitle?.let { put("jobTitle", it.code) }
+        put("highlightCounts", e.highlightCounts)
     }.toString()
 
     /** Анкета для швидкого запуску: того ж облікового запису, підтверджена, без обов'язкової зміни пароля. */
@@ -33,6 +34,7 @@ object QuickStart {
             uid = s("uid"), name = s("name"), phone = s("phone"), region = s("region"), shop = s("shop"), shopId = s("shopId"),
             approved = b("approved"), admin = b("admin"), stockAdmin = b("stockAdmin"), superAdmin = b("superAdmin"),
             mustChangePassword = b("mustChangePassword"), jobTitle = JobTitle.of(o["jobTitle"]?.jsonPrimitive?.contentOrNull),
+            highlightCounts = b("highlightCounts"),
         )
         return e.takeIf { it.uid == uid && it.approved && !it.mustChangePassword && it.shopId.isNotEmpty() }
     }

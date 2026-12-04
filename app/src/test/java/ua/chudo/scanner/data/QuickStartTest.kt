@@ -12,6 +12,16 @@ class QuickStartTest {
 
     @Test fun roundTrip() = assertEquals(ira, QuickStart.decode(QuickStart.encode(ira), "u1"))
 
+    /** Кількість новинок і акцій: типово прихована, вмикає адмін мережі; сам адмін мережі бачить завжди. */
+    @Test fun highlightCounts() {
+        assertFalse(ira.seesHighlightCounts)
+        val on = ira.copy(highlightCounts = true)
+        assertTrue(on.seesHighlightCounts)
+        assertEquals(on, QuickStart.decode(QuickStart.encode(on), "u1"))
+        assertTrue(ira.copy(superAdmin = true).seesHighlightCounts)
+        assertTrue(UserRow(uid = "u", approved = true, highlightCounts = true).employee("").highlightCounts)
+    }
+
     @Test fun onlyTheSameApprovedAccount() {
         assertNull(QuickStart.decode(QuickStart.encode(ira), "u2"))
         assertNull(QuickStart.decode(QuickStart.encode(ira.copy(approved = false)), "u1"))

@@ -196,8 +196,10 @@ fun HomeScreen(nav: Navigator) {
                     QuickAction(Res.drawable.ic_redesign_shopping_cart, "Кошик", cartDetail(Cart.units(cartLines), cartTotal), Modifier.weight(1f)) { nav.go(Screen.Cart) }
                 }
                 if (graph.auth.hasHighlights) TileRow {
-                    QuickAction(Res.drawable.ic_redesign_sparkles, "Новинки", newCount?.let { "$it товарів" }, Modifier.weight(1f)) { nav.go(Screen.Highlights("new")) }
-                    QuickAction(Res.drawable.ic_redesign_badge_percent, "Акції", promoCount?.let { "$it акцій" }, Modifier.weight(1f)) { nav.go(Screen.Highlights("promo")) }
+                    // Кількість — лише кому ввімкнув адмін мережі («Бачить кількість новинок і акцій»).
+                    val counts = employee?.seesHighlightCounts == true
+                    QuickAction(Res.drawable.ic_redesign_sparkles, "Новинки", newCount?.takeIf { counts }?.let { "$it товарів" }, Modifier.weight(1f)) { nav.go(Screen.Highlights("new")) }
+                    QuickAction(Res.drawable.ic_redesign_badge_percent, "Акції", promoCount?.takeIf { counts }?.let { "$it акцій" }, Modifier.weight(1f)) { nav.go(Screen.Highlights("promo")) }
                 }
             }
         }

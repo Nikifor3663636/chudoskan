@@ -1271,6 +1271,23 @@ select ok(not has_function_privilege('anon', 'public.my_stock_counts()', 'execut
 select ok(not has_function_privilege('anon', 'public.set_stock_counts_visible(boolean)', 'execute'), 'анонім не перемикає');
 reset role;
 
+-- ---------- Кількість новинок і акцій на головній: окремим співробітникам ----------
+select tests.login('emp22');
+select is((select highlight_counts from users where uid = 'emp22'), false, 'типово кількість новинок і акцій прихована');
+select ok(tests.no($$update users set highlight_counts = true where uid = 'emp22'$$), 'сам собі кількість новинок — ні');
+select ok(tests.no($$select set_staff_highlight_counts('emp22', true)$$), 'співробітник не вмикає собі кількість новинок');
+select tests.login('adm22');
+select ok(tests.no($$select set_staff_highlight_counts('emp22', true)$$), 'адмін магазину не вмикає кількість новинок');
+select tests.login('sup');
+select ok(tests.no($$select set_staff_highlight_counts('emp22', null)$$), 'порожнє значення — ні');
+select set_staff_highlight_counts('emp22', true);
+select is((select count(*)::int from admin_log where action = 'staff.highlightCounts'), 1, 'кількість новинок співробітнику — у журналі дій');
+select tests.login('emp22');
+select is((select highlight_counts from users where uid = 'emp22'), true, 'співробітник бачить у своєму рядку, що кількість увімкнено');
+select tests.anon();
+select ok(not has_function_privilege('anon', 'public.set_staff_highlight_counts(text, boolean)', 'execute'), 'анонім не перемикає кількість новинок');
+reset role;
+
 -- ---------- Ціна магазину: галочка мережі ----------
 select tests.login('emp22');
 select is(my_store_prices(), true, 'типово співробітник бачить ціну магазину');

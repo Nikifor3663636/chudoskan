@@ -43,6 +43,7 @@ data class UserRow(
     @SerialName("changed_at") val changedAt: String? = null,
     @SerialName("must_change_password") val mustChangePassword: Boolean = false,
     @SerialName("job_title") val jobTitle: String = "",
+    @SerialName("highlight_counts") val highlightCounts: Boolean = false,
 ) {
     fun employee(fallbackPhone: String) = Employee(
         uid = uid, name = name, phone = phone.ifEmpty { fallbackPhone }, region = region, shop = shop, shopId = shopId,
@@ -50,6 +51,7 @@ data class UserRow(
         stockAdmin = approved && (stockAdmin || superAdmin), superAdmin = approved && superAdmin,
         mustChangePassword = mustChangePassword,
         jobTitle = JobTitle.of(jobTitle),
+        highlightCounts = highlightCounts,
     )
 
     fun staff() = StaffMember(uid, name, phone, shopId, shop, region, approved, admin, superAdmin, parseTime(changedAt), JobTitle.of(jobTitle))

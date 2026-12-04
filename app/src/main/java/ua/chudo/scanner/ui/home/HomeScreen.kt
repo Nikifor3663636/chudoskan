@@ -138,8 +138,9 @@ fun HomeScreen(
             history = history,
             newOrders = orders.count { it.stage == OrderStage.NEW },
             cartUnits = Cart.units(cart),
-            newCount = newCount,
-            promoCount = promoCount,
+            // Кількість на плитках — лише кому ввімкнув адмін мережі («Бачить кількість новинок і акцій»).
+            newCount = newCount?.takeIf { employee.seesHighlightCounts },
+            promoCount = promoCount?.takeIf { employee.seesHighlightCounts },
             ordersDemo = app.orders.demo,
             cartTotal = Cart.total(cart).takeIf { cart.all { line -> line.priceKop != null } },
             greeting = remember(employee.name) {
