@@ -15,9 +15,12 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import ua.chudo.scanner.data.Employee
+import ua.chudo.scanner.data.SearchPages
 import ua.chudo.scanner.data.OfflineStockItem
 import ua.chudo.scanner.data.search
 import java.text.DateFormat
@@ -217,6 +220,39 @@ internal class ResultsViewModel(
             // Сайт недоступний або нічого не знайшов — товари сайту, які вже відкривали з інтернетом.
             val saved = if (siteMissed(online)) app.repository.savedSearch(query) else emptyList()
             _state.value = searchWithOffline(online, matches, snapshot?.updatedAt, query, saved)
+            ((_state.value as? ResultsState.Done)?.result as? LookupResult.Many)?.let { loadRest(it) }
+        }
+    }
+
+    /** Скільки всього знайшов сайт за пошуком (поки догружаємо — «Перші N з M»). */
+    var searchTotal: Int? by androidx.compose.runtime.mutableStateOf(null)
+        private set
+
+    /** Пошук знайшов більше, ніж прийшло першою відповіддю: догружаємо всі товари сторінками (у тій самій задачі [job]). */
+    private suspend fun loadRest(first: LookupResult.Many) {
+        if (fromCatalog || first.via !is Via.Direct || !SearchPages.hasMore(first.items.size)) return
+        run {
+            var items = first.items
+            fun publish() { _state.value = ResultsState.Done(first.copy(items = items)) }
+            try {
+                val (page1, total) = app.repository.searchPage(query, 1)
+                searchTotal = total
+                items = SearchPages.merge(items, page1) { it.id }
+                publish()
+                for (chunk in (2..SearchPages.pages(total ?: 0)).chunked(SearchPages.PARALLEL)) {
+                    val more = kotlinx.coroutines.coroutineScope {
+                        chunk.map { p -> async { runCatching { app.repository.searchPage(query, p).first }.getOrDefault(emptyList()) } }.awaitAll()
+                    }
+                    items = SearchPages.merge(items, more.flatten()) { it.id }
+                    publish()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Не догрузили — лишаємо те, що вже є.
+            } finally {
+                searchTotal = null
+            }
         }
     }
 
@@ -376,7 +412,7 @@ fun ResultsScreen(
                         is LookupResult.Many -> {
                             val filters = SearchFilters(shopOnly, promoOnly, newOnly)
                             val items = applySearchFilters(r.items, filters, own, newArticles)
-                            ManyList(r, items, selectedProduct, own, filters.any, vm.categoryTotal) { urlKey ->
+                            ManyList(r, items, selectedProduct, own, filters.any, vm.categoryTotal ?: vm.searchTotal) { urlKey ->
                                 val bc = r.barcode.takeIf { r.via !is Via.Direct }
                                 onBrowseProducts(items.map { it.urlKey }.distinct())
                                 onOpenProduct(urlKey, bc, null, false)

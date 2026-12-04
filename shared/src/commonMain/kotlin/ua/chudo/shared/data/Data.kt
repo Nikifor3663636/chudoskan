@@ -180,6 +180,12 @@ class ChudoRepository(private val client: SiteClient, private val prefs: Prefs, 
 
     suspend fun search(query: String, pageSize: Int = 20): List<ProductSummary> = searchLoaded(query, pageSize).value
 
+    /** Сторінка [page] (з 1) пошуку по [SearchPages.SIZE] і скільки всього знайшов сайт. */
+    suspend fun searchPage(query: String, page: Int): Pair<List<ProductSummary>, Int?> {
+        val response = client.graphql(SearchPages.body(Core.buildSearchBody(query, SearchPages.SIZE), page))
+        return Core.parseSearch(response, query) to SearchPages.total(response)
+    }
+
     private var menuCache: List<ua.chudo.shared.core.MenuSection>? = null
 
     /** Меню каталогу з головної сторінки сайту (розділ → група → пункт); тримаємо до кінця сесії. */

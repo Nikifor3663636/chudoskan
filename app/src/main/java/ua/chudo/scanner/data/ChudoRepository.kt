@@ -80,6 +80,12 @@ class ChudoRepository(
     suspend fun search(query: String, pageSize: Int = 20): List<ProductSummary> =
         parseSearch(client.graphql(buildSearchBody(query, pageSize.toUInt()), lang), query)
 
+    /** Сторінка [page] (з 1) пошуку по [SearchPages.SIZE] і скільки всього знайшов сайт. */
+    suspend fun searchPage(query: String, page: Int): Pair<List<ProductSummary>, Int?> {
+        val response = client.graphql(SearchPages.body(buildSearchBody(query, SearchPages.SIZE.toUInt()), page), lang)
+        return parseSearch(response, query) to SearchPages.total(response)
+    }
+
     suspend fun details(urlKey: String): ProductDetails =
         parseDetails(client.graphql(buildDetailsBody(urlKey), lang))
 
