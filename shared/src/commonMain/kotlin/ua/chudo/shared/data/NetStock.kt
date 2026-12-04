@@ -131,10 +131,10 @@ object NetworkAvailability {
         return if (local == today) "Залишки з 1С на сьогодні, $time" else "Залишки з 1С на $day, $time"
     }
 
-    /** «Оновлено сьогодні о 09:30» / «Оновлено 25.11 о 09:30» / «Залишки ще не завантажено» — як на Android. */
+    /** «Оновлено сьогодні» / «Оновлено 25.11» (без часу) / «Залишки ще не завантажено» — як на Android. */
     fun updatedTitle(updatedAt: String?, today: String?, offsetMinutes: Int): String {
-        val (local, day, time) = localParts(updatedAt, offsetMinutes) ?: return "Залишки ще не завантажено"
-        return if (local == today) "Оновлено сьогодні о $time" else "Оновлено $day о $time"
+        val (local, day, _) = localParts(updatedAt, offsetMinutes) ?: return "Залишки ще не завантажено"
+        return if (local == today) "Оновлено сьогодні" else "Оновлено $day"
     }
 
     /** Головна: «Залишки з 1С оновлено о 09:30» сьогодні, інакше «Залишки з 1С оновлено 25.11»; невідомо — `null`. */

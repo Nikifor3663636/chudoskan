@@ -189,7 +189,7 @@ class NetworkStock(private val auth: AuthRepository) {
     suspend fun info(): StockInfo? =
         json.decodeFromString<List<StockInfo>>(auth.supabaseGet("meta_stock?select=updated_at,updated_by,items,stores")).firstOrNull()
 
-    /** «Оновлено сьогодні о 09:30» у місцевому часі. */
+    /** «Оновлено сьогодні» / «Оновлено 25.11» у місцевому часі. */
     @OptIn(ExperimentalTime::class)
     fun updatedTitle(updatedAt: String?): String {
         val offset = localOffsetMinutes()
