@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { iosVersion, needsIosUpdate, fatal, explain } = require("../../shared/src/wasmJsMain/resources/startup-guard.js");
+const { iosVersion, needsIosUpdate, fatal, explain, staleCopy } = require("../../shared/src/wasmJsMain/resources/startup-guard.js");
 const ios = (v) => `Mozilla/5.0 (iPhone; CPU iPhone OS ${v} like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1`;
 
 test("версія iOS з userAgent", () => {
@@ -28,4 +28,13 @@ test("після старту — лише смертельні помилки",
   assert.equal(fatal(new RangeError("Out of memory")), true);
   assert.equal(fatal(new Error("Failed to fetch")), false);
   assert.equal(fatal(null, "TypeError: Load failed"), false);
+});
+
+test("стара копія в кеші (wasm попередньої версії) — не просимо оновити iOS, а очистити кеш", () => {
+  const msg = "ЧудоСкан не запустився: Failed to execute 'compile' on 'WebAssembly': HTTP status code is not ok";
+  assert.equal(staleCopy(msg), true);
+  assert.equal(staleCopy("ЧудоСкан не запустився: Load failed"), false);
+  const text = explain(ios("16_0"), msg).join("\n");
+  assert.doesNotMatch(text, /18\.2/);
+  assert.match(text, /стара копія/);
 });

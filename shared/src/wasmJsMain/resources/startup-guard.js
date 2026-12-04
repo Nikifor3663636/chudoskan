@@ -25,11 +25,22 @@ function fatal(error, message) {
     /out of memory|memory access out of bounds|Maximum call stack|unreachable/i.test(text);
 }
 
+/**
+ * Стара копія застосунку в кеші браузера: код посилається на wasm попередньої версії, якого на сервері вже немає
+ * (після оновлення сайту). Лікується очищенням кешу — робимо це самі, один раз.
+ */
+function staleCopy(message) {
+  return /HTTP status code is not ok|Incorrect response MIME type|expected magic word|Failed to execute 'compile' on 'WebAssembly'/i
+    .test(String(message || ""));
+}
+
 /** Текст пояснення для екрана. */
 function explain(ua, reason) {
   const v = iosVersion(ua);
   const lines = [reason];
-  if (needsIosUpdate(ua)) {
+  if (staleCopy(reason)) {
+    lines.push("Схоже, у браузері лишилась стара копія ЧудоСкана. Натисніть «Очистити й перезапустити».");
+  } else if (needsIosUpdate(ua)) {
     lines.push(`На цьому iPhone iOS ${v[0]}.${v[1]}. ЧудоСкан потребує iOS 18.2 або новішої: Параметри → Загальні → Оновлення ПЗ.`);
   } else {
     lines.push("Спробуйте «Очистити й перезапустити». Не допомогло — звільніть місце на телефоні та відкрийте ще раз.");
@@ -39,7 +50,7 @@ function explain(ua, reason) {
 }
 
 if (typeof module === "object" && module.exports) {
-  module.exports = { iosVersion, needsIosUpdate, fatal, explain, FAILED_BOOTS };
+  module.exports = { iosVersion, needsIosUpdate, fatal, explain, staleCopy, FAILED_BOOTS };
 }
 
 if (typeof window === "object" && typeof document === "object") (function () {
@@ -95,16 +106,28 @@ if (typeof window === "object" && typeof document === "object") (function () {
     document.body.appendChild(box);
   }
 
+  // Стара копія в кеші — один раз очищаємо й перезапускаємо самі; повторилось — показуємо екран з кнопкою.
+  let reloading = false;
+  function failed(reason) {
+    if (reloading) return;
+    if (staleCopy(reason)) {
+      let fixed = true;
+      try { fixed = sessionStorage.getItem("chudo_autofix") === "1"; if (!fixed) sessionStorage.setItem("chudo_autofix", "1"); } catch (e) {}
+      if (!fixed) { reloading = true; clearAndReload(); return; }
+    }
+    show(reason);
+  }
+
   window.addEventListener("error", (e) => {
-    if (!started() || fatal(e.error, e.message)) show("ЧудоСкан не запустився: " + (e.message || "помилка завантаження"));
+    if (!started() || fatal(e.error, e.message)) failed("ЧудоСкан не запустився: " + (e.message || "помилка завантаження"));
   });
   window.addEventListener("unhandledrejection", (e) => {
     const r = e.reason;
-    if (!started() || fatal(r)) show("ЧудоСкан не запустився: " + ((r && r.message) || String(r)));
+    if (!started() || fatal(r)) failed("ЧудоСкан не запустився: " + ((r && r.message) || String(r)));
   });
   // Сторінка вже перезавантажувалась і жодного разу не стартувала — найчастіше Safari не вистачило пам'яті.
   const watch = () => {
-    if (started()) { try { sessionStorage.removeItem("chudo_boots"); } catch (e) {} return; }
+    if (started()) { try { sessionStorage.removeItem("chudo_boots"); sessionStorage.removeItem("chudo_autofix"); } catch (e) {} return; }
     setTimeout(watch, 1000);
   };
   setTimeout(watch, 1000);

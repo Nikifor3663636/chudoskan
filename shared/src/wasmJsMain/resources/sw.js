@@ -2,11 +2,13 @@
 // Сторінка (index.html) — спершу мережа, але не довше 1,5 с: так помічаємо нову версію.
 // Файли з хешем у назві (8f3a….wasm) — не змінюються: лише з кешу, мережа — один раз.
 // Код застосунку й решта файлів — одразу з кешу (швидкий запуск), свіжа копія тихо завантажується для
-// наступного запуску; «Перевірити оновлення» в «Профілі» очищає кеш і бере нову версію одразу.
+// наступного запуску (код застосунку — лише разом зі своїми wasm, commitGlue); «Перевірити оновлення»
+// в «Профілі» очищає кеш і бере нову версію одразу.
 // Фото товарів — спершу кеш (не змінюються), щоб товар було видно без інтернету.
 // Запити до сайту (POST GraphQL), Supabase і входу не кешуємо — їх зберігає сам застосунок.
 
-const SHELL = "chudoskan-shell-v3";
+// v4: стара копія коду без своїх wasm (до commitGlue) — прибирається в усіх при оновленні.
+const SHELL = "chudoskan-shell-v4";
 const IMAGES = "chudoskan-images-v1";
 const IMAGE_LIMIT = 2000;
 const PAGE_TIMEOUT_MS = 1500;
@@ -86,12 +88,59 @@ async function staleWhileRevalidate(event) {
   const cache = await openCache(SHELL);
   if (!cache) return fetch(request);
   const cached = await cache.match(request).catch(() => undefined);
-  const fresh = fetch(request).then((r) => { if (r.ok) remember(cache, request, r); return r; });
-  if (cached) {
-    event.waitUntil(fresh.catch(() => {}));
-    return cached;
+  const glue = isGlue(request.url);
+  const fresh = fetch(request);
+  // Запис у кеш — у фоні; код застосунку — лише разом зі своїми wasm (commitGlue).
+  const saved = fresh.then((r) => {
+    if (!r.ok) return;
+    return glue ? commitGlue(cache, request, r.clone()) : remember(cache, request, r);
+  }).catch(() => {});
+  event.waitUntil(saved);
+  return cached || fresh;
+}
+
+/** Код застосунку зі збірки (originWasmChudoscan.js, originJsChudoscan.js): у ньому — назви wasm-файлів з хешем. */
+function isGlue(url) {
+  try { return /\/origin\w+\.js$/.test(new URL(url).pathname); } catch { return false; }
+}
+
+/** Назви wasm-файлів з хешем, на які посилається код застосунку. */
+function wasmRefs(text) {
+  return [...new Set(String(text).match(/[0-9a-f]{16,}\.wasm/gi) || [])];
+}
+
+/** Wasm-файл з хешем у назві (такі не змінюються). */
+function isHashedWasm(url) {
+  try { return /\/[0-9a-f]{16,}\.wasm$/i.test(new URL(url).pathname); } catch { return false; }
+}
+
+/**
+ * Нова версія коду застосунку — у кеш лише разом зі своїми wasm. Інакше після оновлення сайту в кеші лишався
+ * старий код, а його wasm на сервері вже немає: «Failed to execute 'compile' on 'WebAssembly': HTTP status code is not ok».
+ * Після заміни — прибираємо wasm, на які вже не посилається жоден код у кеші (кожна версія — ~15 МБ).
+ */
+async function commitGlue(cache, request, response) {
+  try {
+    const text = await response.clone().text();
+    for (const name of wasmRefs(text)) {
+      const url = new URL(name, request.url).href;
+      if (await cache.match(url).catch(() => undefined)) continue;
+      const w = await fetch(url);
+      if (!w.ok) return false;
+      await cache.put(url, w);
+    }
+    await cache.put(request, response);
+    const keys = await cache.keys();
+    const used = new Set();
+    for (const k of keys.filter((k) => isGlue(k.url))) {
+      const r = await cache.match(k);
+      if (r) for (const name of wasmRefs(await r.text())) used.add(new URL(name, k.url).href);
+    }
+    for (const k of keys) if (isHashedWasm(k.url) && !used.has(k.url)) await cache.delete(k);
+    return true;
+  } catch {
+    return false;
   }
-  return fresh;
 }
 
 async function cacheFirst(request) {
@@ -145,4 +194,4 @@ if (typeof self !== "undefined" && typeof self.addEventListener === "function" &
   });
 }
 
-if (typeof module !== "undefined") module.exports = { route, strategy, SHELL_FILES, SHELL, remember, page, immutable, staleWhileRevalidate, cacheFirst };
+if (typeof module !== "undefined") module.exports = { route, strategy, SHELL_FILES, SHELL, remember, page, immutable, staleWhileRevalidate, cacheFirst, isGlue, wasmRefs, commitGlue };
