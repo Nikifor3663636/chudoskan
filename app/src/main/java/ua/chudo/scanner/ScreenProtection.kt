@@ -15,8 +15,11 @@ object ScreenProtection {
     /** Прапорці вікна: FLAG_SECURE, коли захист увімкнено. */
     fun flags(enabled: Boolean = ENABLED): Int = if (enabled) WindowManager.LayoutParams.FLAG_SECURE else 0
 
-    /** Чи забороняти знімки цьому співробітнику: усім, крім адміна мережі. */
-    fun enabledFor(e: ua.chudo.scanner.data.Employee?): Boolean = ENABLED && e?.superAdmin != true
+    /** Тимчасово (04.12, знімки для інструкції співробітникам): акаунт власника — без заборони. */
+    val ALLOWED_UIDS = setOf("gkH6yXUDs3h873P4KQKPVfJIDPe2")
+
+    /** Чи забороняти знімки цьому співробітнику: усім, крім адміна мережі й [ALLOWED_UIDS]. */
+    fun enabledFor(e: ua.chudo.scanner.data.Employee?): Boolean = ENABLED && e?.superAdmin != true && e?.uid !in ALLOWED_UIDS
 
     fun apply(window: Window, enabled: Boolean = ENABLED) {
         if (enabled) window.setFlags(flags(true), WindowManager.LayoutParams.FLAG_SECURE)
