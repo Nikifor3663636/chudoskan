@@ -61,7 +61,7 @@ const val NO_JOB = "Посаду не вказано"
 /** Керуючий → старші продавці → продавці → касири → без посади; усередині — за абеткою, порожні розділи не показуємо. */
 fun teamGroups(members: List<TeamMember>): List<Pair<String, List<TeamMember>>> = listOf(
     "Керуючий магазином" to members.filter { it.job == JobTitle.MANAGER },
-    "Старші продавці" to members.filter { it.job == JobTitle.SENIOR },
+    "Заступники" to members.filter { it.job == JobTitle.SENIOR },
     "Продавці" to members.filter { it.job == JobTitle.SELLER },
     "Касири" to members.filter { it.job == JobTitle.CASHIER },
     NO_JOB to members.filter { it.job == null },

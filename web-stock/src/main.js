@@ -1038,7 +1038,7 @@ async function openStaffCard(row, onChange, changedBefore = false) {
           <label class="switch-row"><input type="checkbox" role="switch" id="card-leadership" ${access.leadership ? 'checked' : ''} ${editable ? '' : 'disabled'}>
             <span>Керівництво<small>Бачить усю мережу, лише перегляд</small></span></label>
           <label class="switch-row"><input type="checkbox" role="switch" id="card-audit" ${access.audit_access ? 'checked' : ''} ${editable ? '' : 'disabled'}>
-            <span>Журнал дій свого магазину<small>Діє для керуючого й старшого продавця</small></span></label>${'stock_counts' in access ? `
+            <span>Журнал дій свого магазину<small>Діє для керуючого й заступника</small></span></label>${'stock_counts' in access ? `
           <label class="switch-row"><input type="checkbox" role="switch" id="card-counts" ${access.stock_counts ? 'checked' : ''} ${editable ? '' : 'disabled'}>
             <span>Бачить кількість у залишках<small>Скільки штук у магазинах, навіть якщо для всієї мережі кількість прихована</small></span></label>` : ''}${'highlight_counts' in access ? `
           <label class="switch-row"><input type="checkbox" role="switch" id="card-highlight-counts" ${access.highlight_counts ? 'checked' : ''} ${editable ? '' : 'disabled'}>

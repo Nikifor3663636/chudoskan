@@ -3,7 +3,7 @@ package ua.chudo.shared.auth
 /** Посада в магазині (users.job_title), як на Android. */
 enum class JobTitle(val code: String, val title: String) {
     MANAGER("manager", "Керуючий"),
-    SENIOR("senior", "Старший продавець"),
+    SENIOR("senior", "Заступник"),
     SELLER("seller", "Продавець"),
     CASHIER("cashier", "Касир"),
     ;
