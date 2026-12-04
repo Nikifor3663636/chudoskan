@@ -119,15 +119,9 @@ fun NetworkUploadCard(onUpload: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ua.chudo.scanner.ui.common.StatusDot(if (info == null) m.warning else m.success)
                 Text(
-                    info?.let { i -> "  Залишки мережі оновлено " + (i.updatedAt?.let { java.text.SimpleDateFormat("dd.MM HH:mm", java.util.Locale.forLanguageTag("uk")).format(it) } ?: "—") }
+                    info?.let { i -> "  Залишки мережі оновлено " + (i.updatedAt?.let { java.text.SimpleDateFormat("dd.MM", java.util.Locale.forLanguageTag("uk")).format(it) } ?: "—") }
                         ?: "  Залишки мережі ще не завантажено",
                     fontSize = 16.sp, fontWeight = FontWeight.Bold,
-                )
-            }
-            info?.let { i ->
-                Text(
-                    "${i.items} товарів · ${i.stores} магазинів" + (i.updatedBy?.let { ", завантажив(ла) $it" } ?: ""),
-                    Modifier.padding(top = 4.dp), fontSize = 14.sp, color = m.textSecondary,
                 )
             }
             ua.chudo.scanner.ui.common.MineButton(
