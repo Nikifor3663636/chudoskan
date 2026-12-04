@@ -114,12 +114,12 @@ private fun SimilarCard(p: ProductSummary, onClick: () -> Unit) {
             else Icon(painterResource(Res.drawable.ic_redesign_image), null, Modifier.size(24.dp), tint = m.textTertiary)
             CardLabels(cardLabels(p.labels), Modifier.align(Alignment.TopStart), small = true)
         }
-        p.article?.takeIf(String::isNotBlank)?.let { Text("Артикул: $it", fontSize = 12.sp, color = m.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        // Кожен рядок є завжди (порожній — пробіл), щоб усі картки в ряду були однієї висоти.
+        Text(p.article?.takeIf(String::isNotBlank)?.let { "Артикул: $it" } ?: " ", fontSize = 12.sp, color = m.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(p.name, Modifier.height(54.dp), fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, color = m.text, maxLines = 3, overflow = TextOverflow.Ellipsis)
-        p.price?.let { price ->
-            val sale = price.regularPrice > price.finalPrice
-            if (sale) Text(productPrice(price.regularPrice), fontSize = 12.sp, color = m.textTertiary, textDecoration = TextDecoration.LineThrough)
-            Text(productPrice(price.finalPrice), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = if (sale) m.danger else m.text)
-        }
+        val price = p.price
+        val sale = price != null && price.regularPrice > price.finalPrice
+        Text(if (sale) productPrice(price!!.regularPrice) else " ", fontSize = 12.sp, color = m.textTertiary, textDecoration = TextDecoration.LineThrough)
+        Text(price?.let { productPrice(it.finalPrice) } ?: " ", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = if (sale) m.danger else m.text)
     }
 }
