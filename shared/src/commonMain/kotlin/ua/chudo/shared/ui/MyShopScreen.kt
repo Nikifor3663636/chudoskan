@@ -138,7 +138,7 @@ fun MyShopScreen(employee: Employee, nav: Navigator) {
                     Column(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 8.dp)) {
                         Text(line.title, fontSize = 17.sp, fontWeight = FontWeight.Medium)
                         Text(
-                            line.detail + (graph.stock.stamp(e.at)?.substringAfter("на ")?.let { " · $it" }.orEmpty()),
+                            line.detail + (graph.stock.stampDated(e.at)?.substringAfter("на ")?.let { " · $it" }.orEmpty()),
                             fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2,
                         )
                     }

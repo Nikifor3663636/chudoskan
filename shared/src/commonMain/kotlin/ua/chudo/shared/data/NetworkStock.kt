@@ -203,9 +203,12 @@ class NetworkStock(private val auth: AuthRepository) {
         return NetworkAvailability.homeStamp(updatedAt, localDate(Clock.System.now().toEpochMilliseconds(), offset), offset)
     }
 
-    /** «Залишки з 1С на сьогодні, 09:30». */
+    /** «Залишки з 1С оновлено» — без дати й часу (рішення власника 04.12); не завантажено — null. */
+    fun stamp(updatedAt: String?): String? = stampDated(updatedAt)?.let { STOCK_UPDATED }
+
+    /** «Залишки з 1С на сьогодні, 09:30» — лише для журналу дій адміна. */
     @OptIn(ExperimentalTime::class)
-    fun stamp(updatedAt: String?): String? {
+    fun stampDated(updatedAt: String?): String? {
         val offset = localOffsetMinutes()
         return NetworkAvailability.stamp(updatedAt, localDate(Clock.System.now().toEpochMilliseconds(), offset), offset)
     }
