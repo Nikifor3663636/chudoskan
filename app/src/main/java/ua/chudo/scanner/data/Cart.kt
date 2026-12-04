@@ -171,7 +171,8 @@ class CartRepository(
         _lines.update { cur -> Cart.add(cur, bc).also { isNew = it.second }.first }
         save()
         _lastBarcode.value = bc
-        if (isNew) resolve(bc) else describeLast(bc)
+        // Новий — в «Історію» після пошуку (resolve); уже був у кошику (+1) — одразу.
+        if (isNew) resolve(bc) else { _lines.value.firstOrNull { it.barcode == bc }?.let(::remember); describeLast(bc) }
         trail?.add("cart_add", "code" to bc)
     }
 
