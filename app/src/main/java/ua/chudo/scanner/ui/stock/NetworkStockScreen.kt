@@ -278,8 +278,8 @@ fun NetworkStockScreen(employee: Employee, onBack: () -> Unit) {
             Spacer(Modifier.height(6.dp))
             Text(
                 info?.let { i ->
-                    "Останнє завантаження: ${i.updatedAt?.let { SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.forLanguageTag("uk")).format(it) } ?: "—"}" +
-                        (i.updatedBy?.let { " · $it" } ?: "") + " · ${NetworkStockViewModel.fmt(i.items)} товарів · ${i.stores} магазинів"
+                    // Лише дата: без часу, кількості товарів і магазинів (рішення власника 04.12).
+                    "Останнє завантаження: ${i.updatedAt?.let { SimpleDateFormat("dd.MM.yyyy", Locale.forLanguageTag("uk")).format(it) } ?: "—"}"
                 } ?: "Залишки мережі ще не завантажували.",
                 fontSize = 14.sp, lineHeight = 19.sp, color = m.textSecondary,
             )
