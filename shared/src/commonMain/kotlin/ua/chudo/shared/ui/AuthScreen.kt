@@ -341,7 +341,22 @@ private fun ProfileFlow(needsAccount: Boolean, sub: String?, onBack: () -> Unit)
     var password by rememberSaveable { mutableStateOf("") }
     var manualShop by rememberSaveable { mutableStateOf(false) }
     var picking by rememberSaveable { mutableStateOf(false) }
+    var requestedJob by rememberSaveable { mutableStateOf<ua.chudo.shared.auth.JobTitle?>(null) }
+    var pickingJob by rememberSaveable { mutableStateOf(false) }
     val (shops, reload) = rememberShops(region)
+
+    if (pickingJob) {
+        AuthNavPage("Посада", { pickingJob = false }) {
+            ua.chudo.shared.auth.JobTitle.entries.forEach { job ->
+                PickerRow(job.title, requestedJob == job) {
+                    requestedJob = job
+                    pickingJob = false
+                    submit.error = null
+                }
+            }
+        }
+        return
+    }
 
     if (picking) {
         ShopPickerPage(
@@ -375,12 +390,19 @@ private fun ProfileFlow(needsAccount: Boolean, sub: String?, onBack: () -> Unit)
                     }
                 }
             }
+            AuthField("Посада", hint = "Адміністратор побачить її в анкеті") {
+                AuthInputBox(focused = false, modifier = Modifier.clickable(enabled = !busy) { pickingJob = true }) {
+                    Text(requestedJob?.title ?: "Оберіть посаду", Modifier.weight(1f), fontSize = 16.sp, color = m.text)
+                    Icon(painterResource(Res.drawable.ic_redesign_chevron_right), null, Modifier.size(18.dp), tint = m.textTertiary)
+                }
+            }
             submit.error?.let { Text(it, fontSize = 13.sp, lineHeight = 18.sp, color = m.onDanger) }
             AuthPrimaryButton(if (needsAccount) "Надіслати анкету" else "Зберегти", busy, Modifier.padding(top = 8.dp)) {
                 val problem = profileProblem(name, shop, needsAccount, digits, password)
+                    ?: if (requestedJob == null) "Оберіть посаду." else null
                 if (problem != null) submit.error = problem
                 else submit.run {
-                    val p = NewProfile(name, region, shop)
+                    val p = NewProfile(name, region, shop, requestedJob)
                     if (needsAccount) graph.auth.register(digits, password, p) else graph.auth.completeProfile(p)
                 }
             }

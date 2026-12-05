@@ -82,7 +82,7 @@ sealed interface AuthState {
 }
 
 /** Анкета сотрудника при регистрации. */
-data class NewProfile(val name: String, val region: String, val shop: String)
+data class NewProfile(val name: String, val region: String, val shop: String, val requestedJob: JobTitle? = null)
 
 /**
  * Вход по номеру телефона и паролю, без SMS (SMS в Firebase — только на платном тарифе).
@@ -254,7 +254,7 @@ class AuthRepository(context: Context) {
     suspend fun register(digits: String, password: String, profile: NewProfile) {
         if (Backend.isSupabase) Account.register(loginFor("+380$digits"), password)
         else auth.createUserWithEmailAndPassword(loginFor("+380$digits"), password).await()
-        saveProfile(Account.current.value ?: error("Не виконано вхід"), profile.name, profile.region, profile.shop)
+        completeProfile(profile)
     }
 
     /** Сменить пароль: Firebase требует подтвердить текущий. */
@@ -278,8 +278,8 @@ class AuthRepository(context: Context) {
     }
 
     /** Дописать анкету, если аккаунт уже создан. */
-    suspend fun completeProfile(name: String, region: String, shop: String) {
-        saveProfile(Account.current.value ?: error("Не виконано вхід"), name, region, shop)
+    suspend fun completeProfile(profile: NewProfile) {
+        saveProfile(Account.current.value ?: error("Не виконано вхід"), profile)
     }
 
     fun signOut() = Account.signOut()
@@ -291,10 +291,11 @@ class AuthRepository(context: Context) {
         db.collection(USERS).document(uid).update("name", name.trim()).await()
     }
 
-    private suspend fun saveProfile(user: SignedIn, name: String, region: String, shop: String) {
+    private suspend fun saveProfile(user: SignedIn, profile: NewProfile) {
+        val (name, region, shop, requestedJob) = profile
         if (Backend.isSupabase) {
             if (!user.supabase) auth.currentUser?.let { Supabase.ensureRole(it) }
-            SupabaseUsers.saveProfile(user.uid, name.trim(), phoneOf(user), region, shop.trim(), shopId(region, shop))
+            SupabaseUsers.saveProfile(user.uid, name.trim(), phoneOf(user), region, shop.trim(), shopId(region, shop), requestedJob)
             return
         }
         db.collection(USERS).document(user.uid).set(
@@ -306,7 +307,7 @@ class AuthRepository(context: Context) {
                 "shopId" to shopId(region, shop),
                 "approved" to false,
                 "createdAt" to FieldValue.serverTimestamp(),
-            ),
+            ) + requestedJob?.let { mapOf("requestedJobTitle" to it.code) }.orEmpty(),
         ).await()
     }
 

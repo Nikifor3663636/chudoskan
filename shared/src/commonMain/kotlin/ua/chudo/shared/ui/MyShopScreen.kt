@@ -122,7 +122,7 @@ fun MyShopScreen(employee: Employee, nav: Navigator) {
                         Text(
                             listOfNotNull(
                                 if (m.pending) "Чекає підтвердження" else null,
-                                m.job?.title, if (m.admin) "адмін" else null,
+                                m.job?.title ?: m.requestedJob?.let { "В анкеті: ${it.title}" }, if (m.admin) "адмін" else null,
                             ).joinToString(" · ").ifEmpty { "Без посади" },
                             fontSize = 15.sp,
                             color = if (m.pending) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -156,6 +156,9 @@ fun MyShopScreen(employee: Employee, nav: Navigator) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(formatPhone(m.phone), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    m.requestedJob?.let {
+                        Text("Посада в анкеті: ${it.title}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     if (m.approved && m.uid != employee.uid) {
                         Text("Посада", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleSmall)
                         (JobTitle.entries + listOf<JobTitle?>(null)).forEach { job ->

@@ -24,6 +24,7 @@ data class StaffMember(
     val admin: Boolean = false,
     val superAdmin: Boolean = false,
     val job: JobTitle? = null,
+    val requestedJob: JobTitle? = null,
 ) {
     /** Ще не підтверджений і має магазин (відхилені — з порожнім shopId). */
     val pending: Boolean get() = !approved && shopId.isNotEmpty()
@@ -132,6 +133,7 @@ private data class UserRow(
     val admin: Boolean = false,
     @SerialName("super_admin") val superAdmin: Boolean = false,
     @SerialName("job_title") val jobTitle: String? = null,
+    @SerialName("requested_job_title") val requestedJobTitle: String? = null,
 )
 
 @Serializable
@@ -159,8 +161,9 @@ class ShopAdmin(private val auth: AuthRepository) {
 
     suspend fun staff(shopId: String): List<StaffMember> =
         json.decodeFromString<List<UserRow>>(
-            auth.supabaseGet("users?select=uid,name,phone,shop,shop_id,approved,admin,super_admin,job_title&shop_id=eq.${shopId.encodeURLParameter()}"),
-        ).map { StaffMember(it.uid, it.name, it.phone, it.shopId, it.shop, it.approved, it.admin, it.superAdmin, JobTitle.of(it.jobTitle)) }
+            auth.supabaseGet("users?select=uid,name,phone,shop,shop_id,approved,admin,super_admin,job_title,requested_job_title&shop_id=eq.${shopId.encodeURLParameter()}"),
+        ).map { StaffMember(it.uid, it.name, it.phone, it.shopId, it.shop, it.approved, it.admin, it.superAdmin,
+            JobTitle.of(it.jobTitle), JobTitle.of(it.requestedJobTitle)) }
 
     suspend fun apply(actorUid: String, m: StaffMember, action: StaffAction) {
         auth.supabaseWrite("PATCH", "users?uid=eq.${m.uid.encodeURLParameter()}", ShopAdminRules.update(action, actorUid, kotlin.time.Clock.System.now().toString()))

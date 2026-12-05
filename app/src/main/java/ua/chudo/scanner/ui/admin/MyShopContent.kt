@@ -109,6 +109,7 @@ fun MyShopContent(
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(s.name.ifBlank { maskPhone(formatPhone(s.phone)) }, fontSize = 18.sp, fontWeight = FontWeight.Medium, color = m.text)
                                 Text(maskPhone(formatPhone(s.phone)), fontSize = 16.sp, color = m.textTertiary)
+                                s.requestedJob?.let { Text("Посада в анкеті: ${it.title}", fontSize = 15.sp, color = m.textSecondary) }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 SmallAction("Підтвердити", primary = true, enabled = !busy) { onApprove(s) }
