@@ -33,6 +33,20 @@ function harmless(message) {
 }
 
 /** Скільки секунд після старту помилка ще означає «застосунок не відкрився» (білий екран), а не збій у роботі. */
+/** Полотна застосунку: Compose кладе canvas у shadow root елемента #app. */
+function appCanvases(doc) {
+  const app = doc.getElementById("app");
+  if (!app) return [];
+  const found = [];
+  const walk = (root) => {
+    root.querySelectorAll("canvas").forEach((c) => found.push(c));
+    root.querySelectorAll("*").forEach((el) => { if (el.shadowRoot) walk(el.shadowRoot); });
+  };
+  if (app.shadowRoot) walk(app.shadowRoot);
+  walk(app);
+  return found;
+}
+
 const EARLY_SECONDS = 15;
 
 /** Скільки запусків поспіль не дійшли до старту, з якого вже підказуємо (Safari сам перезавантажує сторінку, що впала). */
@@ -72,7 +86,7 @@ function explain(ua, reason, standalone) {
 }
 
 if (typeof module === "object" && module.exports) {
-  module.exports = { iosVersion, needsIosUpdate, fatal, explain, staleCopy, inAppBrowser, harmless, FAILED_BOOTS, EARLY_SECONDS };
+  module.exports = { iosVersion, needsIosUpdate, fatal, explain, staleCopy, inAppBrowser, harmless, appCanvases, FAILED_BOOTS, EARLY_SECONDS };
 }
 
 if (typeof window === "object" && typeof document === "object") (function () {
@@ -175,6 +189,36 @@ if (typeof window === "object" && typeof document === "object") (function () {
   // Завантаження надто довге (а не просто повільний Wi-Fi).
   setTimeout(() => { if (!started()) show("Завантаження триває надто довго."); }, 60000);
 
+  // iPhone забирає в сторінки WebGL (мало пам'яті, вкладка довго у фоні) — полотно Compose лишається білим
+  // назавжди. Помічаємо це й перезапускаємо сторінку (не частіше разу на хвилину, щоб не зациклитись).
+  const lostContexts = () => appCanvases(document).some((c) => {
+    try { const gl = c.getContext("webgl2") || c.getContext("webgl"); return !!gl && gl.isContextLost(); } catch (e) { return false; }
+  });
+  const recover = (why) => {
+    if (reloading || shown) return;
+    let last = 0;
+    try { last = Number(sessionStorage.getItem("chudo_gl_reload")) || 0; } catch (e) {}
+    if (Date.now() - last < 60000) { show("Екран застосунку не відновився (" + why + ")."); return; }
+    try { sessionStorage.setItem("chudo_gl_reload", String(Date.now())); } catch (e) {}
+    reloading = true;
+    location.reload();
+  };
+  const watchCanvas = () => {
+    const canvases = appCanvases(document);
+    if (!canvases.length) { setTimeout(watchCanvas, 1000); return; }
+    canvases.forEach((c) => {
+      c.addEventListener("webglcontextlost", (e) => {
+        e.preventDefault();
+        // Safari інколи сам відновлює контекст за мить — чекаємо, і лише тоді перезапускаємо.
+        setTimeout(() => { if (lostContexts()) recover("втрачено WebGL"); }, 2500);
+      });
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") setTimeout(() => { if (lostContexts()) recover("після повернення"); }, 500);
+    });
+  };
+  document.addEventListener("DOMContentLoaded", () => setTimeout(watchCanvas, 1000));
+
   // Діагностика: адреса з ?debug=1 — поверх застосунку журнал запуску (iOS, версія збірки, помилки,
   // невдалі завантаження, полотно Compose). Знімок екрана з ним показує, чому білий екран.
   if (/[?&]debug\b/.test(location.search)) diagnostics();
@@ -222,7 +266,7 @@ if (typeof window === "object" && typeof document === "object") (function () {
       clearInterval(startedWatch);
       log("заставку прибрано (застосунок стартував)");
       setTimeout(() => {
-        const canvases = Array.from(document.querySelectorAll("#app canvas"));
+        const canvases = appCanvases(document);
         log("полотна Compose: " + canvases.length + " " + canvases.map((c) => c.width + "×" + c.height).join(", "));
         let gl = "—";
         try { const c = document.createElement("canvas"); gl = (c.getContext("webgl2") ? "webgl2" : c.getContext("webgl") ? "webgl" : "НЕМАЄ"); } catch (e) { gl = "помилка"; }

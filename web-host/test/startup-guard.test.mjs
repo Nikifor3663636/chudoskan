@@ -57,3 +57,16 @@ test("збої мережі в перші секунди — не «не від�
   assert.equal(harmless("Script error."), true);
   assert.equal(harmless("TypeError: Cannot read properties of undefined"), false);
 });
+
+test("полотно Compose шукаємо й у shadow root (інакше втрату WebGL не помітити)", () => {
+  const { appCanvases } = require("../../shared/src/wasmJsMain/resources/startup-guard.js");
+  const node = (canvases = [], children = [], shadowRoot = null) => ({
+    shadowRoot,
+    querySelectorAll: (sel) => (sel === "canvas" ? canvases : children),
+  });
+  const canvas = { tag: "canvas" };
+  const host = node([], [], node([canvas]));
+  const app = node([], [host]);
+  assert.deepEqual(appCanvases({ getElementById: () => app }), [canvas]);
+  assert.deepEqual(appCanvases({ getElementById: () => null }), []);
+});
