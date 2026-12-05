@@ -38,3 +38,22 @@ test("стара копія в кеші (wasm попередньої версі�
   assert.doesNotMatch(text, /18\.2/);
   assert.match(text, /стара копія/);
 });
+test("вбудований браузер застосунку (Viber, Telegram…) — просимо відкрити в Safari", () => {
+  const { inAppBrowser } = require("../../shared/src/wasmJsMain/resources/startup-guard.js");
+  const wk = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148";
+  assert.equal(inAppBrowser(ios("18_3")), false);
+  assert.equal(inAppBrowser(wk), true);
+  assert.equal(inAppBrowser(wk, true), false); // встановлено на екран «Додому»
+  assert.equal(inAppBrowser(ios("18_3") + " Viber/24.1"), true);
+  assert.equal(inAppBrowser("Mozilla/5.0 (Linux; Android 14) Chrome/130 Mobile Safari/537.36"), false);
+  assert.match(explain(wk, "x").join("\n"), /Safari/);
+  assert.doesNotMatch(explain(wk, "x", true).join("\n"), /не в Safari/);
+});
+
+test("збої мережі в перші секунди — не «не відкрився»", () => {
+  const { harmless } = require("../../shared/src/wasmJsMain/resources/startup-guard.js");
+  assert.equal(harmless("TypeError: Failed to fetch"), true);
+  assert.equal(harmless("Load failed"), true);
+  assert.equal(harmless("Script error."), true);
+  assert.equal(harmless("TypeError: Cannot read properties of undefined"), false);
+});

@@ -15,6 +15,26 @@ function needsIosUpdate(ua) {
   return v != null && (v[0] < 18 || (v[0] === 18 && v[1] < 2));
 }
 
+/**
+ * Посилання відкрили не в Safari, а у вбудованому браузері застосунку (Viber, Telegram, Instagram, Facebook,
+ * застосунок Google…): там ЧудоСкан часто не запускається. Ознака на iPhone — у userAgent немає «Safari/»
+ * (крім ЧудоСкана, встановленого на екран «Додому»: [standalone]).
+ */
+function inAppBrowser(ua, standalone) {
+  const s = String(ua || "");
+  if (/FBAN|FBAV|Instagram|Viber|Telegram|Line\/|MicroMessenger|GSA\//.test(s)) return true;
+  return iosVersion(s) != null && !standalone && !/Safari\//.test(s);
+}
+
+/** Збої мережі й чужих скриптів (сканер з CDN): застосунок від них не зупиняється — це не «не відкрився». */
+function harmless(message) {
+  return /Failed to fetch|Load failed|NetworkError|network connection|timed? ?out|^Script error\.?$|ResizeObserver/i
+    .test(String(message || "").trim());
+}
+
+/** Скільки секунд після старту помилка ще означає «застосунок не відкрився» (білий екран), а не збій у роботі. */
+const EARLY_SECONDS = 15;
+
 /** Скільки запусків поспіль не дійшли до старту, з якого вже підказуємо (Safari сам перезавантажує сторінку, що впала). */
 const FAILED_BOOTS = 2;
 
@@ -35,10 +55,12 @@ function staleCopy(message) {
 }
 
 /** Текст пояснення для екрана. */
-function explain(ua, reason) {
+function explain(ua, reason, standalone) {
   const v = iosVersion(ua);
   const lines = [reason];
-  if (staleCopy(reason)) {
+  if (inAppBrowser(ua, standalone)) {
+    lines.push("Посилання відкрито не в Safari. Скопіюйте його й відкрийте в Safari — там ЧудоСкан працює.");
+  } else if (staleCopy(reason)) {
     lines.push("Схоже, у браузері лишилась стара копія ЧудоСкана. Натисніть «Очистити й перезапустити».");
   } else if (needsIosUpdate(ua)) {
     lines.push(`На цьому iPhone iOS ${v[0]}.${v[1]}. ЧудоСкан потребує iOS 18.2 або новішої: Параметри → Загальні → Оновлення ПЗ.`);
@@ -50,11 +72,17 @@ function explain(ua, reason) {
 }
 
 if (typeof module === "object" && module.exports) {
-  module.exports = { iosVersion, needsIosUpdate, fatal, explain, staleCopy, FAILED_BOOTS };
+  module.exports = { iosVersion, needsIosUpdate, fatal, explain, staleCopy, inAppBrowser, harmless, FAILED_BOOTS, EARLY_SECONDS };
 }
 
 if (typeof window === "object" && typeof document === "object") (function () {
   const started = () => !document.getElementById("loading");
+  const standalone = navigator.standalone === true ||
+    (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
+  // Коли застосунок стартував (заставку прибрано): помилка в перші секунди — теж «не відкрився».
+  let startedAt = 0;
+  const early = (message) => !started() ||
+    (startedAt > 0 && Date.now() - startedAt < EARLY_SECONDS * 1000 && !harmless(message));
   let boots = 0;
   try {
     boots = Number(sessionStorage.getItem("chudo_boots") || 0) + 1;
@@ -85,7 +113,7 @@ if (typeof window === "object" && typeof document === "object") (function () {
     img.alt = "";
     img.style.cssText = "width:80px;height:80px;border-radius:18px";
     box.appendChild(img);
-    explain(navigator.userAgent, reason).forEach((t, i, all) => {
+    explain(navigator.userAgent, reason, standalone).forEach((t, i, all) => {
       const p = document.createElement("div");
       p.textContent = t;
       if (i === 0) p.style.fontWeight = "600";
@@ -106,11 +134,13 @@ if (typeof window === "object" && typeof document === "object") (function () {
     document.body.appendChild(box);
   }
 
-  // Стара копія в кеші — один раз очищаємо й перезапускаємо самі; повторилось — показуємо екран з кнопкою.
+  // Не відкрився — один раз самі очищаємо кеш і перезапускаємо (найчастіше це стара чи неповна копія
+  // після оновлення сайту); повторилось — показуємо екран з поясненням і кнопкою. Вбудований браузер
+  // застосунку (Viber, Telegram…) очищення не лікує — одразу пояснюємо, що відкрити треба в Safari.
   let reloading = false;
   function failed(reason) {
-    if (reloading) return;
-    if (staleCopy(reason)) {
+    if (reloading || shown) return;
+    if (!inAppBrowser(navigator.userAgent, standalone)) {
       let fixed = true;
       try { fixed = sessionStorage.getItem("chudo_autofix") === "1"; if (!fixed) sessionStorage.setItem("chudo_autofix", "1"); } catch (e) {}
       if (!fixed) { reloading = true; clearAndReload(); return; }
@@ -119,15 +149,22 @@ if (typeof window === "object" && typeof document === "object") (function () {
   }
 
   window.addEventListener("error", (e) => {
-    if (!started() || fatal(e.error, e.message)) failed("ЧудоСкан не запустився: " + (e.message || "помилка завантаження"));
+    if (early(e.message) || fatal(e.error, e.message)) failed("ЧудоСкан не запустився: " + (e.message || "помилка завантаження"));
   });
   window.addEventListener("unhandledrejection", (e) => {
     const r = e.reason;
-    if (!started() || fatal(r)) failed("ЧудоСкан не запустився: " + ((r && r.message) || String(r)));
+    if (early((r && r.message) || String(r)) || fatal(r)) failed("ЧудоСкан не запустився: " + ((r && r.message) || String(r)));
   });
   // Сторінка вже перезавантажувалась і жодного разу не стартувала — найчастіше Safari не вистачило пам'яті.
+  // Стартував і перші секунди пропрацював — скидаємо лічильники.
   const watch = () => {
-    if (started()) { try { sessionStorage.removeItem("chudo_boots"); sessionStorage.removeItem("chudo_autofix"); } catch (e) {} return; }
+    if (started()) {
+      if (!startedAt) startedAt = Date.now();
+      if (Date.now() - startedAt >= EARLY_SECONDS * 1000) {
+        try { sessionStorage.removeItem("chudo_boots"); sessionStorage.removeItem("chudo_autofix"); } catch (e) {}
+        return;
+      }
+    }
     setTimeout(watch, 1000);
   };
   setTimeout(watch, 1000);

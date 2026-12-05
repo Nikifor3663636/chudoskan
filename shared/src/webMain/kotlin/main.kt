@@ -19,9 +19,13 @@ fun main() {
         // #app — область без вирізу й полоски «Додому» (index.html, env(safe-area-inset-*)).
         val root = document.getElementById("app") ?: document.body!!
         ComposeViewport(root) {
-            App(onSurfaceColor = { setPageColor(it.toArgb()) })
+            App(onSurfaceColor = {
+                setPageColor(it.toArgb())
+                // Заставку прибираємо, лише коли App справді склався (його LaunchedEffect уже спрацював)
+                // і перший кадр намальовано. Раніше — одразу після ComposeViewport: якщо App падав,
+                // лишався білий екран, а startup-guard.js вважав, що застосунок запустився.
+                kotlinx.browser.window.requestAnimationFrame { document.getElementById("loading")?.remove() }
+            })
         }
-        // Заставку прибираємо, коли перший кадр уже намальовано — без білого спалаху.
-        kotlinx.browser.window.requestAnimationFrame { document.getElementById("loading")?.remove() }
     }
 }
