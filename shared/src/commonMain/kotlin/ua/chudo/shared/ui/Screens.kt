@@ -330,6 +330,8 @@ fun ProfileScreen(employee: Employee, nav: Navigator) {
         ProfileGroup {
             ProfileRow(Res.drawable.ic_redesign_settings, "Сканер і офлайн", "Звук, вібрація, залишки без інтернету") { nav.go(Screen.ScannerSettings) }
             ProfileDivider()
+            ProfileRow(Res.drawable.ic_redesign_history, "Зміни", "Що нового в застосунку") { nav.go(Screen.Changes) }
+            ProfileDivider()
             ProfileRow(Res.drawable.ic_redesign_lock, "Змінити пароль", null) { changePassword = true }
             ProfileDivider()
             // Веб-застосунок на iPhone: прив'язка телефону ключем входу (Face ID).

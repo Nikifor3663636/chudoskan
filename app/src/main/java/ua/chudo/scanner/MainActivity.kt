@@ -68,6 +68,7 @@ import ua.chudo.scanner.data.ShopEntry
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ua.chudo.scanner.ui.profile.ProfileScreen
+import ua.chudo.scanner.ui.profile.ChangesScreen
 import ua.chudo.scanner.ui.stock.LabelBatchScreen
 import ua.chudo.scanner.ui.stock.rememberStockViewModel
 import ua.chudo.scanner.ui.stock.StockScreen
@@ -137,6 +138,7 @@ private object Routes {
     const val CART = "cart"
     const val LABELS = "labels"
     const val PRINTERS = "printers"
+    const val CHANGES = "changes"
     const val NETWORK_STOCK = "network-stock"
     const val HIGHLIGHTS = "highlights?kind={kind}"
     fun highlights(kind: HighlightKind = HighlightKind.NEW) = "highlights?kind=${kind.key}"
@@ -322,6 +324,7 @@ private fun AppNavHost(
                 onScannerSettings = { nav.navigate(Routes.SCANNER_SETTINGS) },
                 onOperations = { nav.navigate(Routes.OPERATIONS) },
                 onTeam = { nav.navigate(Routes.TEAM) },
+                onChanges = { nav.navigate(Routes.CHANGES) },
                 onPrinters = { nav.navigate(Routes.PRINTERS) },
                 // Анкети, паролі й колектив — лише адмін мережі (з 04.12). Адмін магазину працює як усі
                 // й підключає «ЧудоСкан Друк» («Принтери»); «Мій магазин» йому більше не показуємо.
@@ -414,6 +417,7 @@ private fun AppNavHost(
         // «Принтери» — только администратору: сотрудник принтер не выбирает и не настраивает.
         // «Профіль → Принтери»: підключає й налаштовує будь-який співробітник свого магазину.
         composable(Routes.PRINTERS) { PrintersScreen(employee, onBack = { nav.popBackStack() }) }
+        composable(Routes.CHANGES) { ChangesScreen(onBack = { nav.popBackStack() }) }
         composable(Routes.LABELS) { entry ->
             val homeEntry = remember(entry) { nav.getBackStackEntry(Routes.HOME) }
             LabelBatchScreen(

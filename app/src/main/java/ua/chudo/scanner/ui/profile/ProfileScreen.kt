@@ -80,6 +80,7 @@ fun ProfileScreen(
     onOperations: () -> Unit = {},
     /** «Колектив магазину»: хто керуючий, старші продавці, продавці. */
     onTeam: () -> Unit = {},
+    onChanges: () -> Unit = {},
 ) {
     val app = LocalContext.current.chudoApp
     val scope = rememberCoroutineScope()
@@ -108,6 +109,7 @@ fun ProfileScreen(
             version = app.updater.currentVersion, checking = checking,
         ),
         onScannerSettings = onScannerSettings, onOperations = onOperations, onTeam = onTeam,
+        onChanges = onChanges,
         onEditName = { editName = true }, onTheme = app.prefs::setThemeMode,
         onPrinters = { onPrinters?.invoke() },
         onNetworkAdmin = { onNetworkAdmin?.invoke() }, onMyShop = { onMyShop?.invoke() }, onPassword = { changePassword = true }, onLogout = { confirmLogout = true },
@@ -211,6 +213,7 @@ fun ProfileContent(
     onScannerSettings: () -> Unit = {},
     onOperations: () -> Unit = {},
     onTeam: () -> Unit = {},
+    onChanges: () -> Unit = {},
 ) {
     val m = Mine.colors
     Column(
@@ -267,6 +270,8 @@ fun ProfileContent(
             ProfileRow(R.drawable.ic_redesign_settings, "Сканер і офлайн", "Звук, вібрація, залишки без інтернету", onClick = onScannerSettings)
             ProfileDivider()
             ProfileRow(R.drawable.ic_redesign_lock, "Змінити пароль", onClick = onPassword)
+            ProfileDivider()
+            ProfileRow(R.drawable.ic_redesign_history, "Зміни", "Що нового в застосунку", onClick = onChanges)
             ProfileDivider()
             ProfileRow(
                 R.drawable.ic_redesign_download, "Перевірити оновлення",
