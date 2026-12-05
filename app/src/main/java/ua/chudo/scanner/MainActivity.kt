@@ -142,12 +142,18 @@ private object Routes {
     fun highlights(kind: HighlightKind = HighlightKind.NEW) = "highlights?kind=${kind.key}"
     const val ADMIN = "admin"
     const val ADMIN_SHOPS = "admin-shops"
-    const val ADMIN_STAFF = "admin-staff?shop={shop}"
+    const val ADMIN_STAFF = "admin-staff?shop={shop}&pending={pending}"
+    const val ADMIN_PRODUCTS = "admin-products"
+    const val ADMIN_PASSWORDS = "admin-passwords"
+    const val ADMIN_PRINTERS = "admin-printers"
+    const val ADMIN_COMPUTERS = "admin-computers"
+    const val ADMIN_AUDIT = "admin-audit"
     const val ADMIN_HISTORY = "admin-history"
     const val ADMIN_SETTINGS = "admin-settings"
     const val MY_SHOP = "my-shop"
 
-    fun adminStaff(shop: String? = null) = "admin-staff" + (shop?.let { "?shop=" + Uri.encode(it) } ?: "")
+    fun adminStaff(shop: String? = null, pending: Boolean = false) = "admin-staff?" +
+        listOfNotNull(shop?.let { "shop=" + Uri.encode(it) }, "pending=$pending").joinToString("&")
 
     fun scan(price: Boolean = false) = if (price) "scan?mode=price" else "scan?mode=barcode"
     fun results(q: String) = if (q.isEmpty()) "results" else "results?q=${Uri.encode(q)}"
@@ -324,12 +330,44 @@ private fun AppNavHost(
             )
         }
         composable(Routes.ADMIN) {
-            if (home.superAdmin) NetworkAdminScreen(
+            // Адмінка мережі з телефона: огляд і всі розділи (ті самі дані, що у вебадмінці, — лише Supabase).
+            if (home.superAdmin && Backend.isSupabase) ua.chudo.scanner.ui.admin.AdminHomeScreen(home, onBack = { nav.popBackStack() }) { dest ->
+                nav.navigate(
+                    when (dest) {
+                        ua.chudo.scanner.ui.admin.AdminDest.PRODUCTS -> Routes.ADMIN_PRODUCTS
+                        ua.chudo.scanner.ui.admin.AdminDest.STOCK -> Routes.NETWORK_STOCK
+                        ua.chudo.scanner.ui.admin.AdminDest.SHOPS -> Routes.ADMIN_SHOPS
+                        ua.chudo.scanner.ui.admin.AdminDest.STAFF -> Routes.adminStaff()
+                        ua.chudo.scanner.ui.admin.AdminDest.STAFF_PENDING -> Routes.adminStaff(pending = true)
+                        ua.chudo.scanner.ui.admin.AdminDest.PASSWORDS -> Routes.ADMIN_PASSWORDS
+                        ua.chudo.scanner.ui.admin.AdminDest.PRINTERS -> Routes.ADMIN_PRINTERS
+                        ua.chudo.scanner.ui.admin.AdminDest.COMPUTERS -> Routes.ADMIN_COMPUTERS
+                        ua.chudo.scanner.ui.admin.AdminDest.AUDIT -> Routes.ADMIN_AUDIT
+                        ua.chudo.scanner.ui.admin.AdminDest.HISTORY -> Routes.ADMIN_HISTORY
+                        ua.chudo.scanner.ui.admin.AdminDest.SETTINGS -> Routes.ADMIN_SETTINGS
+                    },
+                )
+            } else if (home.superAdmin) NetworkAdminScreen(
                 home, onBack = { nav.popBackStack() },
                 onShops = { nav.navigate(Routes.ADMIN_SHOPS) }, onStaff = { nav.navigate(Routes.adminStaff()) },
                 onHistory = { nav.navigate(Routes.ADMIN_HISTORY) },
-                onSettings = if (Backend.isSupabase) ({ nav.navigate(Routes.ADMIN_SETTINGS) }) else null,
+                onSettings = null,
             ) else nav.popBackStack()
+        }
+        composable(Routes.ADMIN_PRODUCTS) {
+            if (home.superAdmin) ua.chudo.scanner.ui.admin.AdminProductsScreen(onBack = { nav.popBackStack() }) else nav.popBackStack()
+        }
+        composable(Routes.ADMIN_PASSWORDS) {
+            if (home.superAdmin) ua.chudo.scanner.ui.admin.AdminPasswordsScreen(home, onBack = { nav.popBackStack() }) else nav.popBackStack()
+        }
+        composable(Routes.ADMIN_PRINTERS) {
+            if (home.superAdmin) ua.chudo.scanner.ui.admin.AdminPrintersScreen(onBack = { nav.popBackStack() }) else nav.popBackStack()
+        }
+        composable(Routes.ADMIN_COMPUTERS) {
+            if (home.superAdmin) ua.chudo.scanner.ui.admin.AdminComputersScreen(onBack = { nav.popBackStack() }) else nav.popBackStack()
+        }
+        composable(Routes.ADMIN_AUDIT) {
+            if (home.superAdmin) ua.chudo.scanner.ui.admin.AdminAuditScreen(onBack = { nav.popBackStack() }) else nav.popBackStack()
         }
         composable(Routes.ADMIN_SETTINGS) {
             if (home.superAdmin) ua.chudo.scanner.ui.admin.NetworkSettingsScreen(onBack = { nav.popBackStack() }) else nav.popBackStack()
@@ -338,8 +376,17 @@ private fun AppNavHost(
             if (home.superAdmin) ShopsAdminScreen(home, onBack = { nav.popBackStack() }, onActAs = onActAs, onStaffOf = { nav.navigate(Routes.adminStaff(it)) })
             else nav.popBackStack()
         }
-        composable(Routes.ADMIN_STAFF, arguments = listOf(navArgument("shop") { type = NavType.StringType; nullable = true; defaultValue = null })) { entry ->
-            if (home.superAdmin) StaffAdminScreen(home, onBack = { nav.popBackStack() }, shopFilter = entry.arguments?.getString("shop"))
+        composable(
+            Routes.ADMIN_STAFF,
+            arguments = listOf(
+                navArgument("shop") { type = NavType.StringType; nullable = true; defaultValue = null },
+                navArgument("pending") { type = NavType.BoolType; defaultValue = false },
+            ),
+        ) { entry ->
+            if (home.superAdmin) StaffAdminScreen(
+                home, onBack = { nav.popBackStack() }, shopFilter = entry.arguments?.getString("shop"),
+                pendingFirst = entry.arguments?.getBoolean("pending") == true,
+            )
             else nav.popBackStack()
         }
         composable(Routes.ADMIN_HISTORY) { if (home.superAdmin) AdminHistoryScreen(home, onBack = { nav.popBackStack() }) else nav.popBackStack() }
