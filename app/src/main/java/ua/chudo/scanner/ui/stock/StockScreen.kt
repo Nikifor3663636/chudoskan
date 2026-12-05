@@ -306,7 +306,7 @@ class StockViewModel(
 
     /**
      * «Цінники»: ціни й назви з сайту (по 4 одночасно), штрихкод, код і артикул — з 1С → вікно друку.
-     * Без ціни на сайті цінник не друкується — такі товари пропускаємо й кажемо скільки.
+     * Без ціни магазину цінник не друкується — такі товари пропускаємо й кажемо скільки.
      */
     fun prepareLabels(barcodes: Set<String>) {
         val list = _selected.value.filter { it.barcode in barcodes }
@@ -330,7 +330,7 @@ class StockViewModel(
             _labelsProgress.value = null
             val ok = tags.filter { it.price.isNotBlank() }
             val missing = tags.size - ok.size
-            _batchNote.value = if (missing > 0) "Без ціни: $missing — їх пропущено (без ціни цінник не друкується)." else null
+            _batchNote.value = if (missing > 0) "Без ціни магазину: $missing — їх пропущено (без ціни цінник не друкується)." else null
             if (ok.isNotEmpty()) _printTags.value = ok
         }
     }
@@ -356,7 +356,7 @@ class StockViewModel(
     }
 
     private val _printNote = MutableStateFlow<String?>(null)
-    /** Чому цінник з картки залишків не відкрився (немає ціни на сайті). */
+    /** Чому цінник з картки залишків не відкрився (немає ціни магазину). */
     val printNote = _printNote.asStateFlow()
 
     /** «Друкувати цінник» з картки залишків — одразу вікно друку, як зі сканера (без пакета цінників). */
@@ -372,7 +372,7 @@ class StockViewModel(
             } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
             val tag = TagData.merge(site, TagData.OneC(av.barcode, av.item.name, av.item.code, av.item.article), av.barcode, storePrice(av))
             _labelsProgress.value = null
-            if (tag.price.isBlank()) _printNote.value = "Немає ціни ні в магазині, ні на сайті — цінник не друкується"
+            if (tag.price.isBlank()) _printNote.value = "Немає ціни магазину — цінник не друкується"
             else _printTags.value = listOf(tag)
         }
     }
