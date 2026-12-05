@@ -175,6 +175,46 @@ public class OverallTests
     }
 }
 
+public class DriverRasterTests
+{
+    [Fact]
+    public void ReadsLabelPagesAndPackBitsFromPhone()
+    {
+        var bytes = Convert.FromHexString("575052310100000001000000080000000400000002FF800100FF");
+        var raster = DriverRaster.Decode(bytes);
+        Assert.True(raster.Label);
+        var page = Assert.Single(raster.Pages);
+        Assert.Equal((8, 4, 2), (page.Width, page.Height, page.Copies));
+        Assert.Equal(new byte[] { 0x80, 0x80, 0, 0xff }, page.Bits);
+    }
+
+    [Fact]
+    public void RejectsPackBitsRunBeyondPage()
+    {
+        var bytes = Convert.FromHexString("575052310100000001000000080000000100000001FF80");
+        Assert.Throws<InvalidDataException>(() => DriverRaster.Decode(bytes));
+    }
+
+    [Fact]
+    public void ClassifiesWindowsQueuesAndKeepsIdenticalModelsSeparate()
+    {
+        var queues = Printers.Windows(new[]
+        {
+            new WmiPrinter("Каса 1", Driver: "HP Universal Printing"),
+            new WmiPrinter("Каса 2", Driver: "HP Universal Printing"),
+            new WmiPrinter("Етикетки", Driver: "Zebra ZD421"),
+            new WmiPrinter("Інша черга етикеток", LabelPaper: true),
+            new WmiPrinter("Godex G500"),
+            new WmiPrinter("Зберегти файл", Driver: "Microsoft Print to PDF", Port: "PORTPROMPT:"),
+        });
+        Assert.Equal(5, queues.Count);
+        Assert.All(queues.Where(p => p.Name.StartsWith("Каса")), p => Assert.True(p.WindowsDriver && p.Kind == "a4"));
+        Assert.True(queues.Single(p => p.Name == "Етикетки").WindowsDriver);
+        Assert.Equal("label_40x24", queues.Single(p => p.Name == "Інша черга етикеток").Kind);
+        Assert.False(queues.Single(p => p.Name == "Godex G500").WindowsDriver);
+    }
+}
+
 public class TestLabelTests
 {
     [Fact]

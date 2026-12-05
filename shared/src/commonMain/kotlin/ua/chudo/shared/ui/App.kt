@@ -108,6 +108,7 @@ sealed interface Screen {
     data object History : Screen
     data object Team : Screen
     data object Printers : Screen
+    data object Changes : Screen
     data object Notifications : Screen
     data object ScanOrder : Screen
     data object ScanStock : Screen
@@ -255,6 +256,7 @@ private fun Screens(nav: Navigator, employee: Employee) {
             Screen.History -> ActivityScreen(employee, nav, notifications = false)
             Screen.Team -> TeamScreen(employee, nav)
             Screen.Printers -> PrintersScreen(employee, nav)
+            Screen.Changes -> ChangesScreen(onBack = { nav.back() })
             Screen.Notifications -> ActivityScreen(employee, nav, notifications = true)
             Screen.ScanOrder -> ScanScreen(nav) { code -> nav.orderCode = code; nav.back() }
             Screen.ScanStock -> ScanScreen(nav) { code -> nav.stockCode = code; nav.back() }

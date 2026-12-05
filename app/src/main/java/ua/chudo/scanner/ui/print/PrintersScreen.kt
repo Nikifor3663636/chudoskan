@@ -222,9 +222,8 @@ class PrintersViewModel(
             try {
                 _unknown.value = runCatching { svc.adminScan() }.getOrDefault(emptyList())
                 refreshUsb()
-                val inRegistry = records.value.orEmpty().map { it.id }.toSet()
-                _agents.value = runCatching { svc.agentPrinters() }.getOrDefault(emptyList()).filter { it.id !in inRegistry }
-                refreshStatus()
+                _agents.value = runCatching { svc.agentPrinters() }.getOrDefault(emptyList())
+                refreshStatus(records.value.orEmpty().filter { it.transport != Link.AGENT } + _agents.value)
             } finally {
                 _scanning.value = false
             }
@@ -289,7 +288,7 @@ fun kindShort(k: LabelKind) = if (k == LabelKind.STICKY) "40×24" else "A4"
 fun PrintersScreen(employee: Employee, onBack: () -> Unit) {
     val ctx = LocalContext.current
     val app = ctx.chudoApp
-    val vm: PrintersViewModel = viewModel(factory = viewModelFactory { initializer { PrintersViewModel(app.printing, employee.shop, employee, PcRepository(com.google.firebase.firestore.FirebaseFirestore.getInstance())) } })
+    val vm: PrintersViewModel = viewModel(factory = viewModelFactory { initializer { PrintersViewModel(app.printing, employee.shop, employee, PcRepository()) } })
     val records by vm.records.collectAsStateWithLifecycle()
     val status by vm.status.collectAsStateWithLifecycle()
     val scanning by vm.scanning.collectAsStateWithLifecycle()
@@ -357,7 +356,7 @@ fun PrintersScreen(employee: Employee, onBack: () -> Unit) {
         AlertDialog(
             onDismissRequest = { unpair = null },
             title = { Text("Відключити ${pc.pcName}?") },
-            text = { Text("Друк з телефонів на Godex цього комп'ютера зупиниться. На комп'ютері з'явиться новий код підключення.") },
+            text = { Text("Друк через принтери цього комп'ютера зупиниться. На комп'ютері з'явиться новий код підключення.") },
             confirmButton = { TextButton(onClick = { vm.unpairPc(pc); unpair = null }) { Text("Відключити") } },
             dismissButton = { TextButton(onClick = { unpair = null }) { Text("Скасувати") } },
         )
@@ -406,7 +405,11 @@ class PrintersActions(
 fun PrintersContent(ui: PrintersUi, a: PrintersActions) {
     val m = Mine.colors
     val network = ui.records.filter { it.transport == Link.TCP }
-    val viaPc = ui.records.filter { it.transport == Link.AGENT } + ui.agents
+    val viaPc = ui.agents.map { queue ->
+        ui.records.firstOrNull { it.id == queue.id }?.let {
+            queue.copy(name = it.name, density = it.density, speed = it.speed)
+        } ?: queue
+    }
     LazyColumn(Modifier.fillMaxSize().background(m.bg).statusBarsPadding()) {
         item {
             Row(
@@ -431,8 +434,7 @@ fun PrintersContent(ui: PrintersUi, a: PrintersActions) {
         if (ui.usb.isNotEmpty()) item(key = "h-usb") { SectionTitle("USB") }
         items(ui.usb, key = { it.id }) { r -> RecordRow(r, ui, a) }
 
-        // Godex друкує лише через ПК з програмою «ЧудоСкан Друк»: підключаємо за 6-значним кодом із її вікна.
-        item(key = "h-pc") { SectionTitle("Godex · через комп’ютер") }
+        item(key = "h-pc") { SectionTitle("Через комп’ютер") }
         if (ui.canPairPc) item(key = "pair-code") { PairCodeRow(connected = ui.pcs.isNotEmpty(), onClick = a.onPairPc) }
         items(ui.pcs, key = { "card" + it.uid }) { pc -> PcRow(pc, a.onUnpairPc.takeIf { ui.canUnpairPc }) }
         items(viaPc, key = { "pc" + it.id }) { r -> RecordRow(r, ui, a) }
@@ -591,7 +593,7 @@ private fun EditSheet(r: PrinterRecord, vm: PrintersViewModel, onDismiss: () -> 
             } else if (canRename) {
                 MineButton("Перейменувати", { renaming = true }, Modifier.fillMaxWidth())
             }
-            if (r.lang == PrintLang.EZPL) {
+            if (r.lang == PrintLang.EZPL && !r.windowsDriver) {
                 Tuning("Щільність", r.density, 10, 0..19) { vm.setTuning(r, it, r.speed) }
                 Tuning("Швидкість, дюйм/с", r.speed, 3, 2..5) { vm.setTuning(r, r.density, it) }
                 Text(
@@ -667,8 +669,8 @@ private fun PcRow(pc: PcCard, onUnpair: ((PcCard) -> Unit)?) {
                 "ПК «${pc.pcName}» ${if (pc.online) "онлайн" else "немає зв'язку"} · у черзі ${pc.queue}",
                 dot = if (ok) m.success else m.warning,
             )
-            if (pc.printer == null) RowSub("Godex не знайдено", color = m.warningText)
-            else if (!pc.printerOk) RowSub(pc.printerText ?: "Godex не готовий", color = m.warningText)
+            if (pc.printer == null) RowSub("Принтерів не знайдено", color = m.warningText)
+            else if (!pc.printerOk) RowSub(pc.printerText ?: "Принтер не готовий", color = m.warningText)
             if (pc.lastError.isNotBlank()) RowSub("Остання помилка: ${pc.lastError}", color = m.warningText)
         },
     ) {
@@ -685,7 +687,7 @@ private fun PairDialog(busy: Boolean, error: String?, onDismiss: () -> Unit, onP
         title = { Text("Підключити комп'ютер") },
         text = {
             Column {
-                Text("Відкрий на комп'ютері з Godex програму «ЧудоСкан Друк» і введи код із синьої смуги.", fontSize = 15.sp, lineHeight = 20.sp)
+                Text("Відкрий «ЧудоСкан Друк» на комп’ютері з принтерами та введи код із синьої смуги.", fontSize = 15.sp, lineHeight = 20.sp)
                 OutlinedTextField(
                     code, { v -> code = v.filter(Char::isDigit).take(6) }, Modifier.padding(top = 12.dp).fillMaxWidth(),
                     label = { Text("Код, 6 цифр") }, singleLine = true,

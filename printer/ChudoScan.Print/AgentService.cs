@@ -12,7 +12,7 @@ public sealed record AgentStatus(
     string? ShopId,
     string? Code,
     DateTimeOffset? CodeExpires,
-    IReadOnlyList<GodexPrinter> Godex,
+    IReadOnlyList<GodexPrinter> Printers,
     int Queue,
     int PrintedToday,
     string? LastError);
@@ -38,7 +38,7 @@ public sealed class AgentService : IDisposable
     private string? _shopId;
     private string? _code;
     private DateTimeOffset? _codeExpires;
-    private IReadOnlyList<GodexPrinter> _godex = [];
+    private IReadOnlyList<GodexPrinter> _printers = [];
     private int _queue;
     private int _printedToday;
     private DateOnly _today = DateOnly.FromDateTime(DateTime.Now);
@@ -203,9 +203,9 @@ public sealed class AgentService : IDisposable
     }
 
     private Task HeartbeatAsync(bool online, CancellationToken ct) =>
-        // Стан Godex для картки ПК у застосунку: state (ok / offline / error) і текст українською.
-        _store.HeartbeatAsync(new AgentBeat(_shopId ?? "", PcName, online, Version, _queue, _lastError ?? "", _godex), ct);
-    /// <summary>Одне завдання: забрати (printing, startedAt, attempts+1), надрукувати RAW, done / error.</summary>
+        _store.HeartbeatAsync(new AgentBeat(_shopId ?? "", PcName, online, Version, _queue, _lastError ?? "", _printers), ct);
+
+    /// <summary>Забрати завдання, передати його вибраній черзі Windows, записати результат.</summary>
     private async Task PrintJobAsync(PrintJob job, CancellationToken ct)
     {
         if (!await _store.ClaimAsync(job, ct)) return; // уже взято
@@ -216,18 +216,26 @@ public sealed class AgentService : IDisposable
         }
         else
         {
-            var target = PickPrinter(job.Printer);
+            var windows = job.Language == DriverRaster.Language;
+            var target = string.IsNullOrWhiteSpace(job.Printer) && job.Language == "EZPL"
+                ? _printers.FirstOrDefault(p => !p.WindowsDriver)
+                : _printers.FirstOrDefault(p => p.Name.Equals(job.Printer, StringComparison.OrdinalIgnoreCase));
             var data = job.Data;
-            if (target == null) error = "Godex не знайдено. Перевірте кабель і драйвер.";
+            if (target == null) error = "Обраної черги немає у Windows. Перевірте принтер і драйвер.";
             else if (data == null || data.Length == 0) error = "Порожнє завдання";
+            else if (windows != target.WindowsDriver || !windows && job.Language != "EZPL")
+                error = "Формат завдання не підтримується цією чергою. Оновіть застосунок на телефоні.";
             else
             {
                 await _printLock.WaitAsync(ct);
                 try
                 {
-                    await RawPrinter.SendAsync(target, data, ct);
+                    if (windows) await Task.Run(() => DriverPrinter.Send(target, DriverRaster.Decode(data)), ct);
+                    else await RawPrinter.SendAsync(target.Name, data, ct);
                 }
-                catch (Exception e) when (e is IOException or TimeoutException)
+                catch (Exception e) when (e is IOException or TimeoutException or InvalidDataException or
+                    System.ComponentModel.Win32Exception or System.Drawing.Printing.InvalidPrinterException or
+                    System.Runtime.InteropServices.ExternalException or ArgumentException)
                 {
                     error = $"ПК {PcName}: {e.Message}";
                 }
@@ -277,22 +285,23 @@ public sealed class AgentService : IDisposable
     }
     // ---------- Дії з вікна ----------
 
-    /// <summary>«Тест етикетки»: EZPL прямо на Godex цього ПК, без Firestore.</summary>
-    public async Task<string> TestLabelAsync()
+    public async Task<string> TestPrinterAsync(string name)
     {
         RefreshPrinters();
-        var target = PickPrinter(null) ?? throw new InvalidOperationException("Godex не знайдено. Перевірте кабель і драйвер.");
+        var target = _printers.FirstOrDefault(p => p.Name == name)
+            ?? throw new InvalidOperationException("Чергу не знайдено. Перевірте кабель і драйвер.");
         await _printLock.WaitAsync();
         try
         {
-            await RawPrinter.SendAsync(target, TestLabel.Bytes(DateTimeOffset.Now), CancellationToken.None);
+            if (target.WindowsDriver) await Task.Run(() => DriverPrinter.Test(target));
+            else await RawPrinter.SendAsync(target.Name, TestLabel.Bytes(DateTimeOffset.Now), CancellationToken.None);
         }
         finally
         {
             _printLock.Release();
         }
-        Log.Info($"Тестова етикетка на «{target}»");
-        return $"Тестову етикетку надіслано на «{target}»";
+        Log.Info($"Тестовий друк на «{target.Name}»");
+        return $"Тестове завдання надіслано на «{target.Name}»";
     }
 
     /// <summary>«Відключити від магазину»: прибрати agents/{uid} і devices/{uid} — далі знову код.</summary>
@@ -307,13 +316,7 @@ public sealed class AgentService : IDisposable
 
     // ---------- Допоміжне ----------
 
-    private string? PickPrinter(string? wanted)
-    {
-        if (wanted != null && _godex.Any(g => g.Name.Equals(wanted, StringComparison.OrdinalIgnoreCase))) return wanted;
-        return _godex.FirstOrDefault()?.Name;
-    }
-
-    private void RefreshPrinters() => _godex = Printers.Godex(WmiPrinters.Read());
+    private void RefreshPrinters() => _printers = Printers.Windows(WmiPrinters.Read());
 
     private void CountPrinted()
     {
@@ -332,9 +335,9 @@ public sealed class AgentService : IDisposable
     private void Publish()
     {
         var paired = _shopId != null;
-        var (state, text) = Overall.Of(_connected, paired, _godex, _lastError);
+        var (state, text) = Overall.Of(_connected, paired, _printers, _lastError);
         if (DateOnly.FromDateTime(DateTime.Now) != _today) { _today = DateOnly.FromDateTime(DateTime.Now); _printedToday = 0; }
-        Status = new AgentStatus(state, text, _connected, paired, _shopId, paired ? null : _code, paired ? null : _codeExpires, _godex, _queue, _printedToday, _lastError);
+        Status = new AgentStatus(state, text, _connected, paired, _shopId, paired ? null : _code, paired ? null : _codeExpires, _printers, _queue, _printedToday, _lastError);
         StatusChanged?.Invoke(Status);
     }
 
