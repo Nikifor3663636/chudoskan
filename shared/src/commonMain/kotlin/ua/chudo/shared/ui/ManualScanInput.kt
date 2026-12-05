@@ -93,7 +93,7 @@ internal fun ManualScanInput(onClose: () -> Unit, onSubmit: (String) -> Unit) {
                 if (bad) Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(painterResource(Res.drawable.ic_redesign_circle_alert), null, Modifier.size(16.dp), tint = m.danger)
                     Text("Контрольна цифра не збігається — перевірте останню цифру", fontSize = 13.sp, color = m.danger)
-                } else Text("Штрихкод з 13 цифр, артикул або код 1С.", Modifier.padding(top = 6.dp), fontSize = 13.sp, color = m.textTertiary)
+                } else Text("Штрихкод з 13 цифр, артикул або код товару.", Modifier.padding(top = 6.dp), fontSize = 13.sp, color = m.textTertiary)
             }
             HorizontalDivider(color = m.line)
             Spacer(Modifier.weight(1f))

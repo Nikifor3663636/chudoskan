@@ -216,7 +216,7 @@ fun OrdersContent(ui: OrdersUi, onBack: () -> Unit = {}, onTab: (OrderStage) -> 
         }
         if (ui.demo) item {
             Text(
-                "Демо-дані: обмін замовленнями з 1С ще налаштовується.",
+                "Демо-дані: обмін замовленнями ще налаштовується.",
                 Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp), fontSize = 13.sp, color = m.textTertiary,
             )
         }

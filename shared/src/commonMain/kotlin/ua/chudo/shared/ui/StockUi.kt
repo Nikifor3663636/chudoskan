@@ -383,10 +383,10 @@ private fun ScanResultContent(code: String, summary: ScanSummary?, employee: Emp
                     if (NetworkAvailability.seesNetwork(employee)) item { CityStores(net, employee.shop) }
                 }
                 net != null -> item {
-                    Text("Ваш магазин ще не прив'язано до складу 1С — попросіть адміністратора.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Ваш магазин ще не прив'язано до складу — попросіть адміністратора.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 graph.stock.available -> item {
-                    Text("Цього штрихкоду немає в залишках 1С.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Цього штрихкоду немає в залишках.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             s.stamp?.let { item { Text(it, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) } }

@@ -87,7 +87,7 @@ fun networkCities(item: NetItem, stores: Map<String, StoreDoc>, ownCode: String?
 private fun qty(v: Double): String = if (v % 1.0 == 0.0) v.toLong().toString() else String.format(Locale.forLanguageTag("uk"), "%.1f", v)
 
 /** «Дані 1С оновлено» — без дати й часу (рішення власника 04.12). */
-fun stockStamp(at: Date?): String = if (at == null) "Дані 1С" else "Дані 1С оновлено"
+fun stockStamp(at: Date?): String = if (at == null) "Дані залишків" else "Залишки оновлено"
 
 /** «Наявність у мережі»: чипи міст і магазини вибраного міста. Відкривається на весь екран. */
 @Composable

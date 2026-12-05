@@ -239,8 +239,8 @@ private suspend fun highlightCount(kind: HighlightKind): Long? = try {
 
 private data class Quad(val a: String, val b: String, val c: String?, val d: Float?)
 
-/** «Залишки з 1С оновлено» — без дати й часу (рішення власника 04.12); не завантажували — null. */
-fun updatedText(at: Date?): String? = at?.let { "Залишки з 1С оновлено" }
+/** «Залишки оновлено» — без дати, часу й «1С» (рішення власника 04.12, 05.12); не завантажували — null. */
+fun updatedText(at: Date?): String? = at?.let { "Залишки оновлено" }
 
 @Composable
 fun HomeContent(

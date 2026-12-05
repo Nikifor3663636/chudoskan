@@ -649,7 +649,7 @@ fun StockScreen(
                 if (order.isEmpty()) item {
                     StockListMessage(
                         when {
-                            stores.isNotEmpty() && !employee.seesAllStores -> "Ваш магазин ще не прив'язано до складу 1С. Зверніться до адміна мережі."
+                            stores.isNotEmpty() && !employee.seesAllStores -> "Ваш магазин ще не прив'язано до складу. Зверніться до адміна мережі."
                             supabase -> "Залишки мережі ще не завантажували."
                             else -> ""
                         },
@@ -754,7 +754,7 @@ private fun StockResult(
             Icons.Rounded.SearchOff, "Не знайшли «${st.query}»", "Ні на сайті, ні у вивантаженні твого магазину.",
         )
         is StockState.NotInExport -> Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            MessageState(Icons.Rounded.SearchOff, "Немає у вивантаженні 1С", "Штрихкод ${st.code}")
+            MessageState(Icons.Rounded.SearchOff, "Немає в залишках", "Штрихкод ${st.code}")
             MineButton("Шукати на сайті", { vm.search(st.code) })
         }
         is StockState.Pick -> {
@@ -762,7 +762,7 @@ private fun StockResult(
             st.items.forEach { ProductCard(it, onClick = { vm.open(it.urlKey) }) }
         }
         is StockState.InNomenclature -> {
-            Text("Є в 1С, але зараз немає на жодному складі мережі", Modifier.padding(horizontal = 4.dp), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Mine.colors.textSecondary)
+            Text("Зараз немає на жодному складі мережі", Modifier.padding(horizontal = 4.dp), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Mine.colors.textSecondary)
             st.items.forEach { r ->
                 MineCard(Modifier.clickable { onQuery(r.siteQuery); vm.search(r.siteQuery) }, padding = 16.dp) {
                     Text(r.title, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)

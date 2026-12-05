@@ -121,8 +121,8 @@ class OfflineStock(private val context: Context) {
     internal suspend fun download(employee: Employee, network: NetworkStockLookup): OfflineStockSnapshot {
         check(Backend.isSupabase) { "Офлайн-залишки доступні для бази Supabase." }
         val code = network.storesWithOwn(employee.shopId).second
-        checkNotNull(code?.takeIf { it.matches(Regex("[0-9]{1,4}")) }) { "Магазин ще не прив’язано до складу 1С." }
-        val updatedAt = checkNotNull(SupabaseStock.info()?.updatedAt) { "Немає дати оновлення 1С." }.time
+        checkNotNull(code?.takeIf { it.matches(Regex("[0-9]{1,4}")) }) { "Магазин ще не прив’язано до складу." }
+        val updatedAt = checkNotNull(SupabaseStock.info()?.updatedAt) { "Залишки ще не завантажено." }.time
         val rows = mutableListOf<OfflineStockItem>()
         var cursor = ""
         while (true) {

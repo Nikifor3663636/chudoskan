@@ -289,7 +289,7 @@ private fun CartProductRow(line: CartLine, onQty: (String, Int) -> Unit, onRemov
                     if (Cart.overStock(line)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(painterResource(R.drawable.ic_redesign_triangle_alert), null, Modifier.size(16.dp), tint = m.warningText)
-                            Text(if (ua.chudo.scanner.data.StockCounts.visible) "За 1С у магазині ${QTY.format(line.inShop ?: 0.0)} шт" else "За 1С у магазині менше, ніж у кошику", fontSize = 12.sp, color = m.warningText)
+                            Text(if (ua.chudo.scanner.data.StockCounts.visible) "У магазині ${QTY.format(line.inShop ?: 0.0)} шт" else "У магазині менше, ніж у кошику", fontSize = 12.sp, color = m.warningText)
                         }
                     }
                     Row(

@@ -94,7 +94,7 @@ internal fun OfflineBanner(modifier: Modifier = Modifier) {
 
 internal fun offlineNote(snapshot: OfflineSnapshot?): String =
     if (snapshot == null) "Без мережі. Залишки магазину ще не збережено на телефоні — відкрийте застосунок з інтернетом."
-    else "Без мережі · залишки магазину на ${formatDateTime(snapshot.updatedAt)}, товарів: ${snapshot.rows.size}"
+    else "Без мережі · залишки магазину збережено на телефоні"
 
 /** Рядок товару із залишків свого магазину. */
 @Composable
@@ -220,7 +220,7 @@ private fun OwnShopCard(item: OfflineItem, snapshot: OfflineSnapshot?) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("У вашому магазині", style = MaterialTheme.typography.titleMedium)
             Text(if (ua.chudo.shared.data.StockCounts.visible) "${qtyText(item.qty)} шт" else ua.chudo.shared.data.stockBig(item.qty, false, ::qtyText), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-            snapshot?.let { Text("Залишки 1С на ${formatDateTime(it.updatedAt)}", style = MaterialTheme.typography.bodySmall) }
+            snapshot?.let { Text(ua.chudo.shared.data.STOCK_UPDATED, style = MaterialTheme.typography.bodySmall) }
         }
     }
 }
@@ -232,7 +232,7 @@ internal fun OwnShopLine(article: String?) {
     val snapshot by graph.offlineStock.snapshot.collectAsStateWithLifecycle()
     val row = snapshot?.byArticle(article) ?: return
     Text(
-        "У вашому магазині: ${ua.chudo.shared.data.stockLabel(row.qty, ua.chudo.shared.data.StockCounts.visible, ::qtyText)} · залишки на ${formatDateTime(snapshot!!.updatedAt)}",
+        "У вашому магазині: ${ua.chudo.shared.data.stockLabel(row.qty, ua.chudo.shared.data.StockCounts.visible, ::qtyText)}",
         style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium,
     )
 }
@@ -250,7 +250,7 @@ internal fun OfflineStockSection(shopId: String) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text("Робота без інтернету", style = MaterialTheme.typography.titleMedium)
         Text(
-            snapshot?.let { "На телефоні залишки магазину на ${formatDateTime(it.updatedAt)}: ${it.rows.size} товарів (збережено ${formatDateTime(it.savedAt)})." }
+            snapshot?.let { "Залишки магазину збережено на телефоні." }
                 ?: "Залишки магазину ще не збережено на телефоні.",
             style = MaterialTheme.typography.bodyMedium,
         )

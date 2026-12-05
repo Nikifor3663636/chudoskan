@@ -46,8 +46,8 @@ class ProfileTest {
 
 class HomeTextTest {
     @org.junit.Test fun homeStampLikeAndroid() {
-        org.junit.Assert.assertEquals("Залишки з 1С оновлено", ua.chudo.shared.data.NetworkAvailability.homeStamp("2026-11-27T11:51:00+00:00", "2026-11-29", 120))
-        org.junit.Assert.assertEquals("Залишки з 1С оновлено", ua.chudo.shared.data.NetworkAvailability.homeStamp("2026-11-27T11:51:00+00:00", "2026-11-27", 120))
+        org.junit.Assert.assertEquals("Залишки оновлено", ua.chudo.shared.data.NetworkAvailability.homeStamp("2026-11-27T11:51:00+00:00", "2026-11-29", 120))
+        org.junit.Assert.assertEquals("Залишки оновлено", ua.chudo.shared.data.NetworkAvailability.homeStamp("2026-11-27T11:51:00+00:00", "2026-11-27", 120))
     }
 
     @org.junit.Test fun cartTile() {

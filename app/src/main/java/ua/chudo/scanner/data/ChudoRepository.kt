@@ -170,7 +170,7 @@ class ChudoRepository(
         if (stock != null && stock.barcode == barcode) {
             val article = stock.item.article.trim()
             if (article.isNotEmpty()) {
-                onStep("Шукаємо артикул $article з 1С…")
+                onStep("Шукаємо артикул $article у залишках…")
                 val exact = search(article).filter { it.exactMatch }.singleOrNull()
                 if (exact != null) return LookupResult.Single(code, barcode, exact.urlKey, Via.StockArticle)
             }
@@ -179,7 +179,7 @@ class ChudoRepository(
             if (exact != null) return LookupResult.Single(code, barcode, exact.urlKey, Via.Direct)
             // Артикула в 1С немає (або за ним не знайшли) — за назвою з 1С, лише однозначний збіг.
             NameMatch.query(stock.item.name)?.let { q ->
-                onStep("Шукаємо за назвою з 1С…")
+                onStep("Шукаємо за назвою в залишках…")
                 val list = search(q)
                 NameMatch.pick(stock.item.name, list.map { it.name to it.article })?.let { i ->
                     return LookupResult.Single(code, barcode, list[i].urlKey, Via.StockName)

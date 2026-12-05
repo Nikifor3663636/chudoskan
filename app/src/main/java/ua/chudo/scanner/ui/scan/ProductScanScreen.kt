@@ -116,7 +116,7 @@ enum class ScanTab(val title: String) { PRODUCT("Товар"), CART("Кошик"
 
 /** Що сказати після скану в режимі «Цінник». */
 internal fun tagScanStatus(name: String?, barcode: String, already: Boolean): String = when {
-    name == null -> "Немає в 1С: $barcode"
+    name == null -> "Немає в залишках: $barcode"
     already -> "Уже в цінниках: $name"
     else -> "До цінників: $name"
 }
@@ -127,7 +127,7 @@ internal data class TagButton(val label: String, val added: Boolean, val enabled
 internal fun tagButtonState(barcode: String, tagCodes: Set<String>, adding: Boolean, missing: Boolean): TagButton = when {
     barcode in tagCodes -> TagButton("✓ У цінниках", added = true, enabled = false)
     adding -> TagButton("Додаю…", added = false, enabled = false)
-    missing -> TagButton("Немає в 1С", added = false, enabled = true)
+    missing -> TagButton("Немає в залишках", added = false, enabled = true)
     else -> TagButton("+ До цінників", added = false, enabled = true)
 }
 

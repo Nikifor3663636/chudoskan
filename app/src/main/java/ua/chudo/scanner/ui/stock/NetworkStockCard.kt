@@ -18,8 +18,6 @@ import androidx.compose.ui.unit.sp
 import ua.chudo.scanner.data.NetAvailability
 import ua.chudo.scanner.ui.theme.Mine
 import ua.chudo.scanner.ui.common.PriceFont
-import java.text.SimpleDateFormat
-import java.util.Locale
 
 /** Кількість без «,0»: 3 → «3», 2.5 → «2,5». */
 fun qtyText(v: Double): String = if (v == Math.floor(v)) v.toLong().toString() else v.toString().replace('.', ',')
@@ -42,7 +40,7 @@ fun NetworkStockCard(av: NetAvailability, modifier: Modifier = Modifier, showNet
                 }
             } else {
                 Text(
-                    "Магазин ще не прив'язано до складу 1С — це робить адмін залишків.",
+                    "Магазин ще не прив'язано до складу — це робить адмін залишків.",
                     Modifier.padding(top = 6.dp), fontSize = 15.sp, lineHeight = 20.sp, color = m.warningText,
                 )
             }
@@ -66,7 +64,7 @@ fun NetworkStockCard(av: NetAvailability, modifier: Modifier = Modifier, showNet
             }
             av.updatedAt?.let {
                 Text(
-                    "Оновлено " + SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.forLanguageTag("uk")).format(it),
+                    ua.chudo.scanner.ui.home.updatedText(it).orEmpty(),
                     Modifier.padding(top = 12.dp), fontSize = 13.sp, color = m.textSecondary,
                 )
             }

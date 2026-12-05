@@ -138,11 +138,11 @@ object NetworkAvailability {
         return "Оновлено"
     }
 
-    /** Головна й сканер: «Залишки з 1С оновлено» — без дати й часу (рішення власника 04.12); невідомо — `null`. */
+    /** Головна й сканер: «Залишки оновлено» — без дати, часу й «1С» (рішення власника 04.12, 05.12); невідомо — `null`. */
     @Suppress("UNUSED_PARAMETER")
     fun homeStamp(updatedAt: String?, today: String?, offsetMinutes: Int): String? {
         localParts(updatedAt, offsetMinutes) ?: return null
-        return "Залишки з 1С оновлено"
+        return STOCK_UPDATED
     }
 
     /** UTC-час з бази → (рррр-мм-дд, дд.мм, гг:хв) у місцевому часі; невідомий формат — `null`. */
@@ -419,4 +419,4 @@ class StoreLinesCache {
 }
 
 /** Підпис під залишками на сканері й у картці — без дати й часу (рішення власника 04.12). */
-const val STOCK_UPDATED = "Залишки з 1С оновлено"
+const val STOCK_UPDATED = "Залишки оновлено"

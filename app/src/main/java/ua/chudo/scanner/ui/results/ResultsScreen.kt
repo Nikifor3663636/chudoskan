@@ -532,7 +532,7 @@ private fun StockResult(stock: NetAvailability, showNetwork: Boolean) {
                     .joinToString(" · "),
                 fontSize = 13.sp, color = m.textTertiary,
             )
-            Text("Товару немає на сайті мережі — показуємо залишки з 1С.", Modifier.padding(top = 4.dp), fontSize = 13.sp, color = m.textSecondary)
+            Text("Товару немає на сайті мережі — показуємо залишки магазинів.", Modifier.padding(top = 4.dp), fontSize = 13.sp, color = m.textSecondary)
         }
         NetworkStockCard(stock, Modifier.padding(horizontal = 16.dp).fillMaxWidth(), showNetwork = showNetwork)
     }
@@ -655,7 +655,7 @@ private fun SearchHistory(history: List<String>, onSearch: (String) -> Unit, onC
         item {
             SearchSection("Шукати можна за")
             Text(
-                "штрихкодом (13 цифр), артикулом, кодом 1С (BOC…) або словами з назви.",
+                "штрихкодом (13 цифр), артикулом, кодом товару (BOC…) або словами з назви.",
                 Modifier.padding(horizontal = 16.dp), fontSize = 14.sp, color = m.textTertiary,
             )
         }
