@@ -77,6 +77,9 @@ jobs:
           # Великі wasm (назви з хешем) — завантажувати одразу, паралельно з chudoscan.js, і лише ті, що потрібні обраній версії.
           # skiko.wasm без хешу жодна версія не вантажить на старті — не завантажуємо його наперед.
           node web-host/preload.mjs site/app
+          # Збірка в index.html: service worker за нею прибирає старий код із кешу, нова версія — з першого ж відкриття.
+          sed -i "s/__BUILD__/$GITHUB_SHA/" site/app/index.html
+          grep -q "content=\"$GITHUB_SHA\"" site/app/index.html
           mkdir -p site/stock
           cp web-stock/index.html web-stock/dist/app.js site/stock/
           # Version the admin scripts so browsers pick up new releases immediately.
