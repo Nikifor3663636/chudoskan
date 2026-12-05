@@ -183,11 +183,11 @@ internal fun LabelBatchContent(
 private fun BatchCopies(count: Int, enabled: Boolean, onCount: (Int) -> Unit) {
     val m = Mine.colors
     Row(verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = { onCount(count - 1) }, enabled = enabled && count > 1, modifier = Modifier.size(40.dp)) {
+        IconButton(onClick = { onCount(count - 1) }, enabled = enabled && count > 1, modifier = Modifier.size(48.dp)) {
             Icon(painterResource(R.drawable.ic_redesign_minus), "Менше", Modifier.size(18.dp), tint = if (enabled && count > 1) m.text else m.textTertiary)
         }
         Text("$count шт", Modifier.padding(horizontal = 2.dp), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = m.text)
-        IconButton(onClick = { onCount(count + 1) }, enabled = enabled && count < 99, modifier = Modifier.size(40.dp)) {
+        IconButton(onClick = { onCount(count + 1) }, enabled = enabled && count < 99, modifier = Modifier.size(48.dp)) {
             Icon(painterResource(R.drawable.ic_redesign_plus), "Більше", Modifier.size(18.dp), tint = if (enabled && count < 99) m.text else m.textTertiary)
         }
     }
