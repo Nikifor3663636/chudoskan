@@ -145,6 +145,14 @@ fun LabelBatchScreen(nav: Navigator) {
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             if (candidates.isEmpty()) item {
                 Text("Скануйте товари в режимі «Цінник» або знайдіть у залишках.", Modifier.padding(16.dp), fontSize = 16.sp)
+            } else item {
+                // «Вибрати всі / Зняти всі» — як на Android.
+                val all = checked.size == candidates.size
+                androidx.compose.material3.TextButton(
+                    onClick = { excluded = if (all) candidates.map { it.barcode }.toSet() else emptySet() },
+                    enabled = progress == null, modifier = Modifier.padding(start = 4.dp),
+                ) { Text(if (all) "Зняти всі" else "Вибрати всі", fontSize = 15.sp, fontWeight = FontWeight.Medium) }
+                HorizontalDivider()
             }
             items(candidates, key = { it.barcode }) { c ->
                 val on = c.barcode in checked
