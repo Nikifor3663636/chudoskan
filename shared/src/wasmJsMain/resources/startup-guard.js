@@ -140,7 +140,8 @@ if (typeof window === "object" && typeof document === "object") (function () {
   let reloading = false;
   function failed(reason) {
     if (reloading || shown) return;
-    if (!inAppBrowser(navigator.userAgent, standalone)) {
+    // У режимі діагностики не перезапускаємо самі — інакше журнал зникне.
+    if (!inAppBrowser(navigator.userAgent, standalone) && !/[?&]debug\b/.test(location.search)) {
       let fixed = true;
       try { fixed = sessionStorage.getItem("chudo_autofix") === "1"; if (!fixed) sessionStorage.setItem("chudo_autofix", "1"); } catch (e) {}
       if (!fixed) { reloading = true; clearAndReload(); return; }
@@ -173,4 +174,74 @@ if (typeof window === "object" && typeof document === "object") (function () {
   }
   // Завантаження надто довге (а не просто повільний Wi-Fi).
   setTimeout(() => { if (!started()) show("Завантаження триває надто довго."); }, 60000);
+
+  // Діагностика: адреса з ?debug=1 — поверх застосунку журнал запуску (iOS, версія збірки, помилки,
+  // невдалі завантаження, полотно Compose). Знімок екрана з ним показує, чому білий екран.
+  if (/[?&]debug\b/.test(location.search)) diagnostics();
+
+  function diagnostics() {
+    const t0 = Date.now();
+    const lines = [];
+    let panel = null;
+    const log = (text) => {
+      lines.push(((Date.now() - t0) / 1000).toFixed(1) + "с " + text);
+      if (panel) panel.firstChild.textContent = lines.join("\n");
+    };
+    let gc = false;
+    try {
+      gc = WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 8, 2, 95, 1, 120, 0, 96, 0, 0, 3, 3, 2, 1, 1, 10,
+        14, 2, 6, 0, 6, 64, 25, 11, 11, 5, 0, 208, 112, 26, 11, 0, 45, 4, 110, 97, 109, 101, 1, 15, 2, 0, 5, 102, 117, 110,
+        99, 48, 1, 5, 102, 117, 110, 99, 49, 4, 8, 1, 0, 5, 116, 121, 112, 101, 48, 10, 11, 1, 0, 1, 0, 6, 102, 105, 101, 108, 100, 48]));
+    } catch (e) {}
+    const v = iosVersion(navigator.userAgent);
+    log("UA: " + navigator.userAgent);
+    log("iOS: " + (v ? v.join(".") : "—") + " · на «Додому»: " + standalone + " · вбудований браузер: " + inAppBrowser(navigator.userAgent, standalone));
+    log("WebAssembly: " + (typeof WebAssembly === "object") + " · GC (швидка версія): " + gc + " · service worker: " +
+      (navigator.serviceWorker ? (navigator.serviceWorker.controller ? "керує" : "є, не керує") : "немає"));
+    log("екран: " + innerWidth + "×" + innerHeight + " · dpr " + devicePixelRatio + " · пам'ять: " + (navigator.deviceMemory || "?"));
+    window.addEventListener("error", (e) => {
+      const el = e.target;
+      if (el && el !== window && (el.src || el.href)) log("НЕ ЗАВАНТАЖИВСЯ: " + (el.src || el.href));
+      else log("ПОМИЛКА: " + (e.message || e.error));
+    }, true);
+    window.addEventListener("unhandledrejection", (e) => log("ВІДХИЛЕНО: " + ((e.reason && (e.reason.stack || e.reason.message)) || e.reason)));
+    const origError = console.error.bind(console);
+    console.error = (...a) => { log("console.error: " + a.map(String).join(" ").slice(0, 300)); origError(...a); };
+    const origFetch = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      const url = typeof input === "string" ? input : (input && (input.url || input.href)) || "";
+      const short = String(url).replace(location.origin, "").slice(0, 120);
+      return origFetch(input, init).then((r) => {
+        if (!r.ok) log("HTTP " + r.status + ": " + short);
+        else if (/\.(wasm|js)$|font|composeResources/.test(short)) log("ок: " + short);
+        return r;
+      }, (err) => { log("fetch не вдався: " + short + " — " + (err && err.message)); throw err; });
+    };
+    const startedWatch = setInterval(() => {
+      if (!started()) return;
+      clearInterval(startedWatch);
+      log("заставку прибрано (застосунок стартував)");
+      setTimeout(() => {
+        const canvases = Array.from(document.querySelectorAll("#app canvas"));
+        log("полотна Compose: " + canvases.length + " " + canvases.map((c) => c.width + "×" + c.height).join(", "));
+        let gl = "—";
+        try { const c = document.createElement("canvas"); gl = (c.getContext("webgl2") ? "webgl2" : c.getContext("webgl") ? "webgl" : "НЕМАЄ"); } catch (e) { gl = "помилка"; }
+        log("WebGL: " + gl);
+      }, 3000);
+    }, 200);
+    document.addEventListener("DOMContentLoaded", () => {
+      panel = document.createElement("div");
+      panel.id = "debug-log";
+      panel.style.cssText = "position:fixed;left:0;right:0;bottom:0;max-height:45%;overflow:auto;z-index:60;padding:8px;" +
+        "background:rgba(0,0,0,.85);color:#9f9;font:11px/1.35 ui-monospace,Menlo,monospace;white-space:pre-wrap;word-break:break-all";
+      panel.appendChild(document.createElement("div"));
+      const copy = document.createElement("button");
+      copy.textContent = "Копіювати журнал";
+      copy.style.cssText = "margin-top:6px;min-height:36px;padding:0 12px;border:0;border-radius:18px;background:#FF7500;color:#000;font:600 13px system-ui";
+      copy.addEventListener("click", () => { try { navigator.clipboard.writeText(lines.join("\n")); copy.textContent = "Скопійовано"; } catch (e) {} });
+      panel.appendChild(copy);
+      document.body.appendChild(panel);
+      panel.firstChild.textContent = lines.join("\n");
+    });
+  }
 })();
