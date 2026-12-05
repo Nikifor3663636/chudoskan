@@ -12,7 +12,7 @@ const SHELL = "chudoskan-shell-v4";
 const IMAGES = "chudoskan-images-v1";
 const IMAGE_LIMIT = 2000;
 const PAGE_TIMEOUT_MS = 1500;
-const SHELL_FILES = ["./", "index.html", "chudoscan.js", "bridge.js", "manifest.webmanifest", "apple-touch-icon.png", "scanner.js", "keyboard.js", "startup-guard.js", "install-hint.js", "core-loader.js", "chudo_core.wasm"];
+const SHELL_FILES = ["./", "index.html", "chudoscan.js", "bridge.js", "manifest.webmanifest", "apple-touch-icon.png", "scanner.js", "keyboard.js", "startup-guard.js", "install-hint.js", "core-loader.js", "update-check.js", "chudo_core.wasm"];
 const LIBRARY_HOSTS = ["cdn.jsdelivr.net"];
 
 /** Як обробляти запит: "shell" — файли застосунку, "image" — фото товару, "pass" — не чіпати. */
@@ -20,6 +20,8 @@ function route(url, method, origin) {
   if (method !== "GET") return "pass";
   let u;
   try { u = new URL(url); } catch { return "pass"; }
+  // Номер версії (update-check.js) — завжди з сервера, ніколи з кешу.
+  if (u.origin === origin && /\/version\.json$/.test(u.pathname)) return "pass";
   if (u.origin === origin) return "shell";
   if (LIBRARY_HOSTS.includes(u.hostname)) return "shell";
   const picture = /\.(jpe?g|png|webp|gif)$/i.test(u.pathname) && /chudo-ostriv/.test(u.href);

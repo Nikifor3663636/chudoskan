@@ -75,3 +75,7 @@ test("код застосунку зі збірки й назви wasm у ньо
   assert.deepEqual(wasmRefs('a("5477cc7e3705e6c5dc4b.wasm");b("bccfa839aa4b38489c76.wasm");c("5477cc7e3705e6c5dc4b.wasm")'),
     ["5477cc7e3705e6c5dc4b.wasm", "bccfa839aa4b38489c76.wasm"]);
 });
+test("номер версії (version.json) — завжди з сервера, повз кеш", () => {
+  assert.equal(route(`${host}/version.json?t=1`, "GET", host), "pass");
+  assert.equal(route(`${host}/update-check.js`, "GET", host), "shell");
+});

@@ -74,6 +74,10 @@ jobs:
           cp -r docs/. site/
           cp -r shared/build/dist/composeWebCompatibility/productionExecutable site/app
           rm -f site/app/*.map
+          # Номер версії: update-check.js порівнює його й одразу прибирає стару копію застосунку з кешу.
+          echo "{\"v\":\"$GITHUB_SHA\"}" > site/app/version.json
+          # Cloudflare: сторінку, код і номер версії браузер щоразу перевіряє; wasm з хешем у назві — назавжди.
+          cp web-host/headers.txt site/app/_headers
           # Великі wasm (назви з хешем) — завантажувати одразу, паралельно з chudoscan.js, і лише ті, що потрібні обраній версії.
           # skiko.wasm без хешу жодна версія не вантажить на старті — не завантажуємо його наперед.
           node web-host/preload.mjs site/app
