@@ -144,9 +144,9 @@ private data class ScanFind(val query: String, val total: Int, val items: List<F
 private data class FoundItem(val barcode: String, val name: String, val article: String, val code: String, val qty: Double?)
 
 /** Що сказати після скану в режимі «Цінник» — як на Android. */
-fun tagScanStatus(name: String?, barcode: String, already: Boolean): String = when {
+fun tagScanStatus(name: String?, barcode: String, already: Boolean, copies: Int = 1): String = when {
     name == null -> "Немає в залишках: $barcode"
-    already -> "Уже в цінниках: $barcode"
+    already -> "Ще один цінник: $barcode · $copies шт"
     else -> "До цінників: $name"
 }
 
@@ -184,6 +184,7 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
     val lines by graph.cart.lines.collectAsState()
     val options by graph.prefs.scanner.collectAsState()
     val tags by graph.tags.items.collectAsState()
+    val tagCopies by graph.tags.copies.collectAsState()
     val recent by graph.recentScans.items.collectAsState()
     val caps by ScannerCamera.caps.collectAsState()
     var zoom by remember { mutableStateOf(1f) }
@@ -220,8 +221,10 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
                 scanSignal(options.sound, options.vibrate)
                 graph.trail.add("scan", "code" to value, "mode" to "Цінник")
                 if (graph.tags.contains(value)) {
+                    // Повторний скан — ще один цінник цього товару.
+                    graph.tags.addCopy(value)
                     lastTag = graph.tags.items.value.firstOrNull { it.barcode == value }
-                    tagStatus = tagScanStatus(value, value, already = true)
+                    tagStatus = tagScanStatus(value, value, already = true, copies = graph.tags.count(value))
                     return
                 }
                 tagStatus = "Шукаю $value…"
@@ -326,10 +329,11 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
                 val tag = tagFor(graph, c, summary)
                 ScanSheet(
                     c, summary, nav, Modifier.heightIn(max = sheetMax),
-                    inCart = inCart, tagged = tags.any { it.barcode == c }, canTag = tag != null,
+                    inCart = inCart, tagged = tags.any { it.barcode == c }, canTag = tag != null, tagCount = tagCopies[c] ?: 1,
                     onNext = { code = null; summary = null },
                     onCart = { graph.cart.add(c) },
-                    onTag = { tag?.let(graph.tags::add) },
+                    // Уже в цінниках — ще один цінник цього товару.
+                    onTag = { if (graph.tags.contains(c)) graph.tags.addCopy(c) else tag?.let(graph.tags::add) },
                     onHide = {
                         hold.hide(c, clock.elapsedNow().inWholeMilliseconds)
                         code = null; summary = null
@@ -653,7 +657,7 @@ private fun CameraAction(title: String, modifier: Modifier, light: Boolean = fal
 @Composable
 private fun ScanSheet(
     code: String, s: ScanSummary?, nav: Navigator, modifier: Modifier = Modifier,
-    inCart: Int, tagged: Boolean, canTag: Boolean,
+    inCart: Int, tagged: Boolean, canTag: Boolean, tagCount: Int = 1,
     onNext: () -> Unit, onCart: () -> Unit, onTag: () -> Unit, onHide: () -> Unit,
 ) {
     // Жест «вниз»: картка їде за пальцем; відпустили нижче порогу чи швидко змахнули — прибираємо, інакше повертаємо.
@@ -704,7 +708,7 @@ private fun ScanSheet(
             // Кошик і Цінник у картці: додали — кнопка помаранчева, з кількістю чи галочкою. «Картки» немає — її відкриває дотик до товару.
             if (!s.loading || key != null) Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SheetButton(if (inCart > 0) "Кошик · $inCart" else "Кошик", Modifier.weight(1f), marked = inCart > 0, onClick = onCart)
-                SheetButton("Цінник", Modifier.weight(1f), marked = tagged, check = tagged, enabled = canTag, onClick = onTag)
+                SheetButton(if (tagged) "Цінник · $tagCount +1" else "Цінник", Modifier.weight(1f), marked = tagged, check = tagged, enabled = canTag || tagged, onClick = onTag)
                 if (key == null) {
                     SheetButton("Шукати", Modifier.weight(1f), primary = true) {
                         nav.go(Screen.Results(s.article ?: ua.chudo.shared.data.NameMatch.query(s.title) ?: code))

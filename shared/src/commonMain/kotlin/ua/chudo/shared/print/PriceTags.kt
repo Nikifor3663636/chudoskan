@@ -109,22 +109,37 @@ fun requirePrices(items: List<LabelItem>) {
 
 /**
  * Дані цінника з двох джерел. 1С має пріоритет для штрихкоду, коду й артикула (як у 1С);
- * назва — з сайту, а якщо товару на сайті немає — з 1С; ціна й стара ціна — лише з сайту.
+ * назва — з сайту, а якщо товару на сайті немає — з 1С.
+ * Ціна — магазину (роздрібна 1С, [storePrice]); немає її — з сайту.
+ * Стара (закреслена) ціна — з сайту, лише коли ціна магазину збігається з акційною ціною сайту:
+ * інакше акція сайту до ціни магазину не стосується.
  * Артикул 1С — без назви файлу фото («42233, BOC354839.jpg» → «42233»).
  */
 object TagData {
     data class Site(val name: String, val article: String?, val price: Double?, val oldPrice: Double?)
     data class OneC(val barcode: String, val name: String, val code: String, val article: String)
 
-    fun merge(site: Site?, oneC: OneC?, scannedBarcode: String? = null): PriceTag = PriceTag(
+    fun merge(site: Site?, oneC: OneC?, scannedBarcode: String? = null, storePrice: Double? = null): PriceTag {
+        val store = storePrice?.takeIf { it > 0 }
+        val price = store ?: site?.price
+        val sitePromo = site?.takeIf { s -> s.price != null && s.oldPrice != null && s.oldPrice > s.price + 0.001 }
+        val oldPrice = sitePromo?.takeIf { s -> store == null || kotlin.math.abs(s.price!! - store) < 0.005 }?.oldPrice
+        return mergeWith(site, oneC, scannedBarcode, price, oldPrice)
+    }
+
+    private fun mergeWith(site: Site?, oneC: OneC?, scannedBarcode: String?, price: Double?, oldPrice: Double?) = PriceTag(
         name = site?.name?.trim()?.ifEmpty { null } ?: oneC?.name?.trim().orEmpty(),
-        price = site?.price?.let(::formatPrice).orEmpty(),
-        oldPrice = site?.takeIf { s -> s.price != null && s.oldPrice != null && s.oldPrice > s.price + 0.001 }?.oldPrice?.let(::formatPrice).orEmpty(),
+        price = price?.let(::formatPrice).orEmpty(),
+        oldPrice = oldPrice?.let(::formatPrice).orEmpty(),
         article = oneC?.article?.let(::cleanArticle)?.trim()?.ifEmpty { null } ?: site?.article?.trim().orEmpty(),
         barcode = oneC?.barcode?.ifEmpty { null } ?: scannedBarcode.orEmpty(),
         code = oneC?.code?.trim().orEmpty(),
     )
 }
+
+/** Кожен цінник стільки разів, скільки вибрано для товару ([copies] за штрихкодом; немає — 1). */
+fun withCopies(tags: List<PriceTag>, copies: Map<String, Int>): List<PriceTag> =
+    tags.flatMap { t -> List((copies[t.barcode] ?: 1).coerceIn(1, 99)) { t } }
 
 /** Каждый товар подряд столько раз, сколько заказано. */
 fun <T> expand(items: List<Pair<T, Int>>): List<T> = items.flatMap { (item, qty) -> List(qty.coerceIn(0, 99)) { item } }

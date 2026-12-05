@@ -175,13 +175,14 @@ internal fun StockItemScreen(barcode: String, nav: Navigator) {
                             val tag = ua.chudo.shared.print.TagData.merge(
                                 site?.let { ua.chudo.shared.print.TagData.Site(it.name, it.article, it.price?.finalPrice, it.price?.regularPrice) },
                                 ua.chudo.shared.print.TagData.OneC(item.barcode, item.name, item.code, item.article), item.barcode,
+                                storePrice = item.code.trim().ifEmpty { null }?.let { c -> optional { graph.stock.storePrice(c) } },
                             )
                             preparing = false
-                            if (tag.price.isBlank()) note = "Немає ціни на сайті — цінник не друкується" else printTag = tag
+                            if (tag.price.isBlank()) note = "Немає ціни ні в магазині, ні на сайті — цінник не друкується" else printTag = tag
                         }
                     },
                     modifier = Modifier.fillMaxWidth(), enabled = !preparing && online,
-                ) { Text(if (preparing) "Ціна з сайту…" else "Друкувати цінник", fontSize = 17.sp) }
+                ) { Text(if (preparing) "Шукаю ціну…" else "Друкувати цінник", fontSize = 17.sp) }
                 note?.let { Text(it, Modifier.padding(top = 6.dp), color = MaterialTheme.colorScheme.error) }
             }
             saved?.let { loaded ->

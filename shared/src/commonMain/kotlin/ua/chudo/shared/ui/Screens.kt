@@ -265,12 +265,13 @@ fun ScanScreen(nav: Navigator, onCode: ((String) -> Unit)? = null) {
     }
 }
 
-/** Дані цінника з картки: сайт (назва, ціна) + 1С (штрихкод, код, артикул) — як TagData на Android. */
-fun productTag(p: ProductDetails, net: ua.chudo.shared.data.NetAvailability?, barcode: String?): ua.chudo.shared.print.PriceTag =
+/** Дані цінника з картки: ціна магазину (а немає — сайту), назва з сайту + 1С (штрихкод, код, артикул) — як TagData на Android. */
+fun productTag(p: ProductDetails, net: ua.chudo.shared.data.NetAvailability?, barcode: String?, storePrice: Double? = null): ua.chudo.shared.print.PriceTag =
     ua.chudo.shared.print.TagData.merge(
         ua.chudo.shared.print.TagData.Site(p.name, p.article, p.price?.finalPrice, p.price?.regularPrice),
         net?.let { ua.chudo.shared.print.TagData.OneC(it.barcode, it.item.name, it.item.code, it.item.article) },
         barcode,
+        storePrice,
     )
 
 // ---------- Профиль ----------

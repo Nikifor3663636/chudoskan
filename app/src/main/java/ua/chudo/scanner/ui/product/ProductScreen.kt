@@ -161,6 +161,7 @@ fun ProductScreen(
     }
     /** Штрихкод, код 1С і артикул для цінника ще шукаємо — друк чекає, щоб цінник був повний. */
     var tagLoading by remember(p?.id) { mutableStateOf(true) }
+    var storePrice by remember(p?.id) { mutableStateOf<Double?>(null) }
     // Залишки мережі: ОДНЕ читання stock/{штрихкод}; без інтернету — збережені на телефоні; без скану — за артикулом.
     // Немає даних — як раніше: залишок свого магазину з shops/{shopId}/stock у списку наявності сайту.
     LaunchedEffect(p?.id) {
@@ -173,21 +174,19 @@ fun ProductScreen(
             byArticle = { a -> app.networkLookup.byArticle(employee.shopId, a).ifEmpty { app.networkLookup.knownByArticle(employee.shopId, a) } },
         )
         if (net == null) own = runCatching { app.shopStock.find(employee.shopId, p.article, listOfNotNull(vm.barcode)) }.getOrNull()
-        tagLoading = false
-    }
-    // Ціна магазину (роздрібна 1С) — за кодом BOC з залишків чи довідника; без інтернету — з копії на телефоні.
-    val code1C = net?.item?.code?.ifBlank { null }
-    var storePrice by remember(p?.id) { mutableStateOf<Double?>(null) }
-    LaunchedEffect(code1C) {
-        storePrice = code1C?.let { c ->
+        // Ціна магазину (роздрібна 1С) — за кодом BOC з залишків чи довідника; без інтернету — з копії на телефоні.
+        // Друк чекає й на неї: на цінник іде ціна магазину, а не сайту.
+        storePrice = net?.item?.code?.ifBlank { null }?.let { c ->
             try { app.networkLookup.storePrice(c) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
         }
+        tagLoading = false
     }
 
     fun printTag(product: ProductDetails) = TagData.merge(
         TagData.Site(product.name, product.article, product.price?.finalPrice, product.price?.regularPrice),
         net?.let { TagData.OneC(it.barcode, it.item.name, it.item.code, it.item.article) },
         vm.highlightBarcode ?: own?.barcode,
+        storePrice,
     )
     fun printed(product: ProductDetails, message: String) {
         app.prefs.addActivity(employee, ua.chudo.scanner.data.ActivityKind.PRINT, message, product.name)

@@ -203,7 +203,13 @@ fun ProductScreen(urlKey: String, barcode: String?, nav: Navigator, scanned: Str
             }
             if (p != null) {
                 val cartCode = scanned ?: barcode ?: net?.barcode
-                ProductActions(onPrint = { printing = true }, onCart = {
+                ProductActions(onPrint = {
+                    // Цінник — з ціною магазину: якщо її ще не дочитали, дочитуємо (вона в кеші — миттєво).
+                    scope.launch {
+                        if (storePrice == null) code1C?.let { c -> storePrice = optional { graph.stock.storePrice(c) } }
+                        printing = true
+                    }
+                }, onCart = {
                     graph.cart.addProduct(p, cartCode, net)
                     val units = graph.cart.lines.value.firstOrNull { it.urlKey == p.urlKey || it.barcode == cartCode }?.qty ?: 1
                     scope.launch {
@@ -218,7 +224,7 @@ fun ProductScreen(urlKey: String, barcode: String?, nav: Navigator, scanned: Str
     if (pickRegion) RegionPicker(region.code, onPick = { graph.prefs.setRegion(it); pickRegion = false }, onDismiss = { pickRegion = false })
     val printed = product
     if (printing && printed != null) {
-        PrintSheet(listOf(productTag(printed, net, scanned ?: barcode)), onDismiss = { printing = false }, onDone = { msg ->
+        PrintSheet(listOf(productTag(printed, net, scanned ?: barcode, storePrice)), onDismiss = { printing = false }, onDone = { msg ->
             scope.launch { snackbar.showSnackbar(msg) }
         })
     }

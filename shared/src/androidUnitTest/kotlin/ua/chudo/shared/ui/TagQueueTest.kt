@@ -16,6 +16,21 @@ class TagQueueTest {
         assertEquals(1, q.items.value.size)
     }
 
+    @Test fun repeatedScanAddsCopy() {
+        val q = TagQueue()
+        q.add(car)
+        assertEquals(1, q.count(car.barcode))
+        q.addCopy(car.barcode)
+        q.addCopy(car.barcode)
+        assertEquals(3, q.count(car.barcode))
+        q.setCopies(car.barcode, 0)
+        assertEquals(1, q.count(car.barcode))
+        q.addCopy("нема")
+        assertEquals(emptyMap<String, Int>(), q.copies.value - car.barcode)
+        q.remove(setOf(car.barcode))
+        assertEquals(emptyMap<String, Int>(), q.copies.value)
+    }
+
     @Test fun printedAreRemoved() {
         val q = TagQueue()
         q.add(car)
@@ -26,7 +41,7 @@ class TagQueueTest {
 
     @Test fun statuses() {
         assertEquals("До цінників: Автомобіль базовий", tagScanStatus("Автомобіль базовий", "74299057854", already = false))
-        assertEquals("Уже в цінниках: 74299057854", tagScanStatus("74299057854", "74299057854", already = true))
+        assertEquals("Ще один цінник: 74299057854 · 2 шт", tagScanStatus("74299057854", "74299057854", already = true, copies = 2))
         assertEquals("Немає в залишках: 4820000000999", tagScanStatus(null, "4820000000999", already = false))
     }
 

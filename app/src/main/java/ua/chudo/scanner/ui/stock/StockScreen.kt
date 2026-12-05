@@ -249,14 +249,31 @@ class StockViewModel(
     private val _batchNote = MutableStateFlow<String?>(null)
     val batchNote = _batchNote.asStateFlow()
 
-    /** Зі сканера «Цінник»: додати до пакета цінників (повторний скан не прибирає). */
+    /** Скільки цінників друкувати для кожного товару пакета (штрихкод → кількість; немає — 1). */
+    private val _copies = MutableStateFlow<Map<String, Int>>(emptyMap())
+    val copies = _copies.asStateFlow()
+
+    /** Зі сканера «Цінник»: додати до пакета цінників; повторний скан — ще один цінник цього товару. */
     fun addSelected(av: NetAvailability) {
         if (_selected.value.none { it.barcode == av.barcode }) _selected.value = _selected.value + av
+        else addCopy(av.barcode)
+    }
+
+    /** Ще один цінник товару, який уже в пакеті. */
+    fun addCopy(barcode: String) {
+        if (_selected.value.none { it.barcode == barcode }) return
+        setCopies(barcode, (_copies.value[barcode] ?: 1) + 1)
+    }
+
+    /** Кількість цінників товару в пакеті: 1…99. */
+    fun setCopies(barcode: String, n: Int) {
+        _copies.value = _copies.value + (barcode to n.coerceIn(1, 99))
     }
 
     fun toggleSelected(av: NetAvailability) {
         _selected.value = if (_selected.value.any { it.barcode == av.barcode }) _selected.value.filter { it.barcode != av.barcode }
         else _selected.value + av
+        if (_selected.value.none { it.barcode == av.barcode }) _copies.value = _copies.value - av.barcode
     }
 
     /** «Змінені з минулого завантаження» — додати до вибраних ті, що є у своєму магазині. */
@@ -296,15 +313,15 @@ class StockViewModel(
         if (list.isEmpty() || _labelsProgress.value != null) return
         viewModelScope.launch {
             var done = 0
-            _labelsProgress.value = "Ціни з сайту: 0 з ${list.size}…"
+            _labelsProgress.value = "Ціни: 0 з ${list.size}…"
             val tags = coroutineScope {
                 list.chunked(4).flatMap { chunk ->
                     chunk.map { av ->
                         async {
                             val site = try { siteData(av) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
-                            TagData.merge(site, TagData.OneC(av.barcode, av.item.name, av.item.code, ua.chudo.scanner.data.cleanArticle(av.item.article)), av.barcode).also {
+                            TagData.merge(site, TagData.OneC(av.barcode, av.item.name, av.item.code, ua.chudo.scanner.data.cleanArticle(av.item.article)), av.barcode, storePrice(av)).also {
                                 done++
-                                _labelsProgress.value = "Ціни з сайту: $done з ${list.size}…"
+                                _labelsProgress.value = "Ціни: $done з ${list.size}…"
                             }
                         }
                     }.awaitAll()
@@ -313,7 +330,7 @@ class StockViewModel(
             _labelsProgress.value = null
             val ok = tags.filter { it.price.isNotBlank() }
             val missing = tags.size - ok.size
-            _batchNote.value = if (missing > 0) "Без ціни на сайті: $missing — їх пропущено (без ціни цінник не друкується)." else null
+            _batchNote.value = if (missing > 0) "Без ціни: $missing — їх пропущено (без ціни цінник не друкується)." else null
             if (ok.isNotEmpty()) _printTags.value = ok
         }
     }
@@ -326,6 +343,11 @@ class StockViewModel(
         val key = siteKey(av) ?: return null
         val p = repo.details(key)
         return TagData.Site(p.name, p.article, p.price?.finalPrice, p.price?.regularPrice)
+    }
+
+    /** Ціна магазину (роздрібна 1С) за кодом BOC — для цінника; немає — `null`, тоді ціна з сайту. */
+    private suspend fun storePrice(av: NetAvailability): Double? = av.item.code.trim().ifEmpty { null }?.let { c ->
+        try { net?.storePrice(c) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
     }
 
     /** Товар на сайті: за штрихкодом, а якщо не знайшли — за артикулом 1С. `null` — немає або кілька збігів. */
@@ -342,15 +364,15 @@ class StockViewModel(
         if (_labelsProgress.value != null) return
         _printNote.value = null
         viewModelScope.launch {
-            _labelsProgress.value = "Ціна з сайту…"
+            _labelsProgress.value = "Шукаю ціну…"
             val site = try {
                 (siteUrlKey ?: siteKey(av))?.let { key ->
                     repo.details(key).let { p -> TagData.Site(p.name, p.article, p.price?.finalPrice, p.price?.regularPrice) }
                 }
             } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
-            val tag = TagData.merge(site, TagData.OneC(av.barcode, av.item.name, av.item.code, av.item.article), av.barcode)
+            val tag = TagData.merge(site, TagData.OneC(av.barcode, av.item.name, av.item.code, av.item.article), av.barcode, storePrice(av))
             _labelsProgress.value = null
-            if (tag.price.isBlank()) _printNote.value = "Немає ціни на сайті — цінник не друкується"
+            if (tag.price.isBlank()) _printNote.value = "Немає ціни ні в магазині, ні на сайті — цінник не друкується"
             else _printTags.value = listOf(tag)
         }
     }
@@ -361,6 +383,7 @@ class StockViewModel(
         val printedCodes = _printTags.value.orEmpty().map { it.barcode }.toSet()
         _printTags.value = null
         _selected.value = _selected.value.filterNot { it.barcode in printedCodes }
+        _copies.value = _copies.value - printedCodes
         _batchNote.value = message
     }
     private val _import = MutableStateFlow<ImportState>(ImportState.Idle)

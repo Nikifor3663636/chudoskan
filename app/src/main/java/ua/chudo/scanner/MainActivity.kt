@@ -436,6 +436,7 @@ private fun AppNavHost(
                 val homeEntry = remember(entry) { nav.getBackStackEntry(Routes.HOME) }
                 val stockVm = rememberStockViewModel(employee, homeEntry)
                 val tags by stockVm.selected.collectAsStateWithLifecycle()
+                val tagCopies by stockVm.copies.collectAsStateWithLifecycle()
                 ProductScanScreen(
                     employee = employee,
                     onClose = { nav.popBackStack() },
@@ -456,6 +457,8 @@ private fun AppNavHost(
                     },
                     tagCodes = tags.map { it.barcode }.toSet(),
                     onTagScanned = stockVm::addSelected,
+                    tagCopies = tagCopies,
+                    onTagAgain = stockVm::addCopy,
                     onOpenTags = {
                         nav.navigate(Routes.LABELS) {
                             popUpTo(Routes.SCAN) { inclusive = true }

@@ -110,6 +110,8 @@ import ua.chudo.scanner.data.LookupResult
 import ua.chudo.scanner.data.Via
 import ua.chudo.scanner.ui.common.ErrorState
 import ua.chudo.scanner.ui.common.MessageState
+import ua.chudo.scanner.ui.common.MineButton
+import ua.chudo.scanner.ui.common.MineTone
 import ua.chudo.scanner.R
 import ua.chudo.scanner.ui.stock.seesNetworkStock
 import ua.chudo.scanner.data.Cart
@@ -535,6 +537,47 @@ private fun StockResult(stock: NetAvailability, showNetwork: Boolean) {
             Text("Товару немає на сайті мережі — показуємо залишки магазинів.", Modifier.padding(top = 4.dp), fontSize = 13.sp, color = m.textSecondary)
         }
         NetworkStockCard(stock, Modifier.padding(horizontal = 16.dp).fillMaxWidth(), showNetwork = showNetwork)
+        StockPrintButton(stock)
+    }
+}
+
+/**
+ * «Друкувати цінник» для товару, якого немає на сайті, але він є в 1С:
+ * ціна магазину (роздрібна 1С), назва й коди — з 1С. Немає ціни магазину — не друкуємо.
+ */
+@Composable
+private fun StockPrintButton(stock: NetAvailability) {
+    val ctx = LocalContext.current
+    val app = ctx.chudoApp
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var busy by remember(stock.barcode) { mutableStateOf(false) }
+    var note by remember(stock.barcode) { mutableStateOf<String?>(null) }
+    var tag by remember(stock.barcode) { mutableStateOf<ua.chudo.scanner.print.PriceTag?>(null) }
+    Column(Modifier.padding(16.dp)) {
+        MineButton(
+            "Друкувати цінник",
+            onClick = {
+                busy = true; note = null
+                scope.launch {
+                    val price = stock.item.code.trim().ifEmpty { null }?.let { c ->
+                        try { app.networkLookup.storePrice(c) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+                    }
+                    val t = ua.chudo.scanner.print.TagData.merge(
+                        null, ua.chudo.scanner.print.TagData.OneC(stock.barcode, stock.item.name, stock.item.code, stock.item.article), stock.barcode, price,
+                    )
+                    busy = false
+                    if (t.price.isBlank()) note = "Немає ціни магазину — цінник не друкується" else tag = t
+                }
+            },
+            modifier = Modifier.fillMaxWidth(), tone = MineTone.ACCENT, busy = busy, enabled = !busy,
+        )
+        note?.let { Text(it, Modifier.padding(top = 6.dp), fontSize = 14.sp, color = Mine.colors.warningText) }
+    }
+    tag?.let { t ->
+        ua.chudo.scanner.ui.print.PrintSheet(t, onDismiss = { tag = null }, onDone = { message ->
+            tag = null
+            android.widget.Toast.makeText(ctx, message, android.widget.Toast.LENGTH_SHORT).show()
+        })
     }
 }
 
