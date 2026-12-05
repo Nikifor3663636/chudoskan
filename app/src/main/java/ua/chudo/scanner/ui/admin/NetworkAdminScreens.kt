@@ -426,12 +426,12 @@ fun ShopsAdminScreen(employee: Employee, onBack: () -> Unit, onActAs: (ShopEntry
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun StaffAdminScreen(employee: Employee, onBack: () -> Unit, shopFilter: String? = null, ownShopOnly: Boolean = false) {
+fun StaffAdminScreen(employee: Employee, onBack: () -> Unit, shopFilter: String? = null, ownShopOnly: Boolean = false, pendingFirst: Boolean = false) {
     val vm = adminVm(employee, ownShopOnly)
     val data by vm.data.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
-    var pendingOnly by rememberSaveable { mutableStateOf(false) }
+    var pendingOnly by rememberSaveable { mutableStateOf(pendingFirst) }
     var city by rememberSaveable { mutableStateOf<String?>(null) }
     var shop by rememberSaveable { mutableStateOf(shopFilter) }
     var query by rememberSaveable { mutableStateOf("") }
