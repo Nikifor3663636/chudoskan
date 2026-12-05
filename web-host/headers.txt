@@ -1,0 +1,6 @@
+# Cloudflare Pages (_headers): браузер щоразу перевіряє, чи файл не змінився (304 — без повторного завантаження).
+# Wasm з хешем у назві й так береться з кешу service worker (sw.js, immutable).
+/*
+  Cache-Control: no-cache
+/version.json
+  Cache-Control: no-store

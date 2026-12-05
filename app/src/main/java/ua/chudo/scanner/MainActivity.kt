@@ -207,9 +207,8 @@ private fun AppNav(home: Employee) {
     LaunchedEffect(employee.uid) { chudo.siteCatalog.syncIfDue() }
     // Залишки всієї мережі з 1С на телефоні (~1 МБ): новий звіт або раз на 12 год.
     LaunchedEffect(employee.uid, employee.shopId) { chudo.networkCopy.syncIfDue(employee.shopId, chudo.networkLookup) }
-    // Нова версія на GitHub — банер «Оновити» на головній (перевірка не частіше ніж раз на 3 години).
-    val updater = LocalContext.current.chudoApp.updater
-    LaunchedEffect(Unit) { updater.check() }
+    // Нова версія на GitHub — одразу всім: перевірка щоразу при відкритті, завантаження саме, без старої версії далі.
+    ua.chudo.scanner.ui.home.UpdateRequired(LocalContext.current.chudoApp.updater)
     val tab = when (route) {
         Routes.HOME, Routes.RESULTS, Routes.HISTORY -> MainTab.HOME
         Routes.CATALOG -> MainTab.CATALOG
