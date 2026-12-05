@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
@@ -428,7 +429,39 @@ private fun StockResult(stock: NetAvailability, showNetwork: Boolean) {
             shopPrice?.let { StorePrice(it, null) }
         }
         NetworkStockCard(stock, Modifier.padding(horizontal = 16.dp).fillMaxWidth(), showNetwork = showNetwork)
+        StockPrintButton(stock)
     }
+}
+
+/**
+ * «Друкувати цінник» для товару, якого немає на сайті, але він є в 1С:
+ * ціна магазину (роздрібна 1С), назва й коди — з 1С. Немає ціни магазину — не друкуємо.
+ */
+@Composable
+private fun StockPrintButton(stock: NetAvailability) {
+    val graph = LocalGraph.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var busy by remember(stock.barcode) { mutableStateOf(false) }
+    var note by remember(stock.barcode) { mutableStateOf<String?>(null) }
+    var tag by remember(stock.barcode) { mutableStateOf<ua.chudo.shared.print.PriceTag?>(null) }
+    Column(Modifier.padding(16.dp)) {
+        AppButton(
+            onClick = {
+                busy = true; note = null
+                scope.launch {
+                    val price = stock.item.code.trim().ifEmpty { null }?.let { c -> optional { graph.stock.storePrice(c) } }
+                    val t = ua.chudo.shared.print.TagData.merge(
+                        null, ua.chudo.shared.print.TagData.OneC(stock.barcode, stock.item.name, stock.item.code, stock.item.article), stock.barcode, price,
+                    )
+                    busy = false
+                    if (t.price.isBlank()) note = "Немає ціни магазину — цінник не друкується" else tag = t
+                }
+            },
+            modifier = Modifier.fillMaxWidth(), enabled = !busy,
+        ) { Text(if (busy) "Шукаю ціну…" else "Друкувати цінник", fontSize = 17.sp) }
+        note?.let { Text(it, Modifier.padding(top = 6.dp), fontSize = 14.sp, color = Mine.colors.warningText) }
+    }
+    tag?.let { t -> PrintSheet(listOf(t), onDismiss = { tag = null }, onDone = { tag = null }) }
 }
 
 /** Залишки мережі з 1С: свій магазин великим шрифтом, магазини міста з кількостями, дата оновлення. */
