@@ -104,7 +104,8 @@ async function page(request) {
   }
   if (response.ok) {
     // Нова збірка — спершу прибрати старий код із кешу, потім віддати сторінку.
-    const html = await response.clone().text().catch(() => null);
+    let html = null;
+    try { html = await response.clone().text(); } catch {}
     if (html != null) await adoptBuild(cache, html).catch(() => {});
     await remember(cache, request, response);
   }
