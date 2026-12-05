@@ -57,6 +57,7 @@ fun LabelBatchScreen(employee: Employee, vm: StockViewModel, onBack: () -> Unit,
     val note by vm.batchNote.collectAsStateWithLifecycle()
     val progress by vm.labelsProgress.collectAsStateWithLifecycle()
     val printTags by vm.printTags.collectAsStateWithLifecycle()
+    val copies by vm.copies.collectAsStateWithLifecycle()
     val template by app.printing.store.lastTemplate.collectAsStateWithLifecycle(null)
     var excluded by rememberSaveable { mutableStateOf<List<String>>(arrayListOf()) }
     var openPreview by rememberSaveable { mutableStateOf(false) }
@@ -76,9 +77,10 @@ fun LabelBatchScreen(employee: Employee, vm: StockViewModel, onBack: () -> Unit,
             vm.prepareLabels(checked)
         },
         progress = progress, note = note,
+        copies = copies, onCopies = vm::setCopies,
     )
     printTags?.let { tags ->
-        PrintSheet(tags, onDismiss = vm::closePrint, openSheetPreview = openPreview, onDone = { message ->
+        PrintSheet(tags, onDismiss = vm::closePrint, openSheetPreview = openPreview, copies = copies, onDone = { message ->
             app.prefs.addActivity(employee, ActivityKind.PRINT, "Друк цінників", "${tags.size} товарів")
             vm.printed(message)
         })
@@ -97,6 +99,9 @@ internal fun LabelBatchContent(
     onPrepare: (Boolean) -> Unit = {},
     progress: String? = null,
     note: String? = null,
+    /** Скільки цінників кожного товару (штрихкод → кількість; немає — 1). */
+    copies: Map<String, Int> = emptyMap(),
+    onCopies: (String, Int) -> Unit = { _, _ -> },
 ) {
     val m = Mine.colors
     val all = candidates.isNotEmpty() && checked.size == candidates.size
@@ -147,6 +152,7 @@ internal fun LabelBatchContent(
                                 fontSize = 13.sp, color = m.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
                         }
+                        if (active) BatchCopies(copies[product.barcode] ?: 1, enabled = progress == null) { onCopies(product.barcode, it) }
                     }
                     HorizontalDivider(color = m.line)
                 }
@@ -168,6 +174,21 @@ internal fun LabelBatchContent(
                 Modifier.fillMaxWidth().padding(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 12.dp),
                 icon = R.drawable.ic_redesign_printer, enabled = available, primary = true,
             )
+        }
+    }
+}
+
+/** «− 2 +»: скільки цінників цього товару. */
+@Composable
+private fun BatchCopies(count: Int, enabled: Boolean, onCount: (Int) -> Unit) {
+    val m = Mine.colors
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = { onCount(count - 1) }, enabled = enabled && count > 1, modifier = Modifier.size(40.dp)) {
+            Icon(painterResource(R.drawable.ic_redesign_minus), "Менше", Modifier.size(18.dp), tint = if (enabled && count > 1) m.text else m.textTertiary)
+        }
+        Text("$count шт", Modifier.padding(horizontal = 2.dp), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = m.text)
+        IconButton(onClick = { onCount(count + 1) }, enabled = enabled && count < 99, modifier = Modifier.size(40.dp)) {
+            Icon(painterResource(R.drawable.ic_redesign_plus), "Більше", Modifier.size(18.dp), tint = if (enabled && count < 99) m.text else m.textTertiary)
         }
     }
 }

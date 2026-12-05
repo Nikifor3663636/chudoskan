@@ -249,14 +249,31 @@ class StockViewModel(
     private val _batchNote = MutableStateFlow<String?>(null)
     val batchNote = _batchNote.asStateFlow()
 
-    /** Зі сканера «Цінник»: додати до пакета цінників (повторний скан не прибирає). */
+    /** Скільки цінників друкувати для кожного товару пакета (штрихкод → кількість; немає — 1). */
+    private val _copies = MutableStateFlow<Map<String, Int>>(emptyMap())
+    val copies = _copies.asStateFlow()
+
+    /** Зі сканера «Цінник»: додати до пакета цінників; повторний скан — ще один цінник цього товару. */
     fun addSelected(av: NetAvailability) {
         if (_selected.value.none { it.barcode == av.barcode }) _selected.value = _selected.value + av
+        else addCopy(av.barcode)
+    }
+
+    /** Ще один цінник товару, який уже в пакеті. */
+    fun addCopy(barcode: String) {
+        if (_selected.value.none { it.barcode == barcode }) return
+        setCopies(barcode, (_copies.value[barcode] ?: 1) + 1)
+    }
+
+    /** Кількість цінників товару в пакеті: 1…99. */
+    fun setCopies(barcode: String, n: Int) {
+        _copies.value = _copies.value + (barcode to n.coerceIn(1, 99))
     }
 
     fun toggleSelected(av: NetAvailability) {
         _selected.value = if (_selected.value.any { it.barcode == av.barcode }) _selected.value.filter { it.barcode != av.barcode }
         else _selected.value + av
+        if (_selected.value.none { it.barcode == av.barcode }) _copies.value = _copies.value - av.barcode
     }
 
     /** «Змінені з минулого завантаження» — додати до вибраних ті, що є у своєму магазині. */
@@ -366,6 +383,7 @@ class StockViewModel(
         val printedCodes = _printTags.value.orEmpty().map { it.barcode }.toSet()
         _printTags.value = null
         _selected.value = _selected.value.filterNot { it.barcode in printedCodes }
+        _copies.value = _copies.value - printedCodes
         _batchNote.value = message
     }
     private val _import = MutableStateFlow<ImportState>(ImportState.Idle)

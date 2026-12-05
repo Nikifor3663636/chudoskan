@@ -115,17 +115,18 @@ internal fun quickScanSummary(
 enum class ScanTab(val title: String) { PRODUCT("Товар"), CART("Кошик"), PRICE("Цінник") }
 
 /** Що сказати після скану в режимі «Цінник». */
-internal fun tagScanStatus(name: String?, barcode: String, already: Boolean): String = when {
+internal fun tagScanStatus(name: String?, barcode: String, already: Boolean, copies: Int = 1): String = when {
     name == null -> "Немає в залишках: $barcode"
-    already -> "Уже в цінниках: $name"
+    already -> "Ще один цінник: $name · $copies шт"
     else -> "До цінників: $name"
 }
 
 /** Кнопка «До цінників» на картці сканера. */
 internal data class TagButton(val label: String, val added: Boolean, val enabled: Boolean)
 
-internal fun tagButtonState(barcode: String, tagCodes: Set<String>, adding: Boolean, missing: Boolean): TagButton = when {
-    barcode in tagCodes -> TagButton("✓ У цінниках", added = true, enabled = false)
+internal fun tagButtonState(barcode: String, tagCodes: Set<String>, adding: Boolean, missing: Boolean, copies: Int = 1): TagButton = when {
+    // Уже в цінниках — натискання додає ще один цінник цього товару.
+    barcode in tagCodes -> TagButton("✓ У цінниках · $copies шт  +1", added = true, enabled = true)
     adding -> TagButton("Додаю…", added = false, enabled = false)
     missing -> TagButton("Немає в залишках", added = false, enabled = true)
     else -> TagButton("+ До цінників", added = false, enabled = true)
@@ -144,6 +145,10 @@ fun ProductScanScreen(
     /** «Цінник»: товари, набрані для друку (пакет «Друк цінників»). */
     tagCodes: Set<String> = emptySet(),
     onTagScanned: (ua.chudo.scanner.data.NetAvailability) -> Unit = {},
+    /** Скільки цінників кожного товару в пакеті (штрихкод → кількість; немає — 1). */
+    tagCopies: Map<String, Int> = emptyMap(),
+    /** Повторний скан чи «+1»: ще один цінник товару, який уже в пакеті. */
+    onTagAgain: (String) -> Unit = {},
     onOpenTags: () -> Unit = {},
 ) {
     val app = LocalContext.current.chudoApp
@@ -168,6 +173,7 @@ fun ProductScanScreen(
     val lastCartBarcode by app.cart.lastBarcode.collectAsStateWithLifecycle()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val currentTags by androidx.compose.runtime.rememberUpdatedState(tagCodes)
+    val currentCopies by androidx.compose.runtime.rememberUpdatedState(tagCopies)
     fun hideSheet() {
         code?.let { hold.hide(it, android.os.SystemClock.elapsedRealtime()) }
         code = null
@@ -176,7 +182,11 @@ fun ProductScanScreen(
     var tagAdding by remember { mutableStateOf<String?>(null) }
     var tagMissing by remember { mutableStateOf<Set<String>>(emptySet()) }
     fun addTag(barcode: String) {
-        if (barcode in currentTags) { tagStatus = tagScanStatus(barcode, barcode, already = true); return }
+        if (barcode in currentTags) {
+            onTagAgain(barcode)
+            tagStatus = tagScanStatus(barcode, barcode, already = true, copies = (currentCopies[barcode] ?: 1) + 1)
+            return
+        }
         if (tagAdding == barcode) return
         tagStatus = "Шукаю $barcode…"
         tagAdding = barcode
@@ -361,7 +371,7 @@ fun ProductScanScreen(
                         }
                         // Список цінників: набрати кілька товарів і надрукувати разом («Цінники · N» — до друку).
                         if (found?.loading != true || key != null) Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            val state = tagButtonState(barcode, tagCodes, adding = tagAdding == barcode, missing = barcode in tagMissing)
+                            val state = tagButtonState(barcode, tagCodes, adding = tagAdding == barcode, missing = barcode in tagMissing, copies = tagCopies[barcode] ?: 1)
                             ScanSheetButton(state.label, null, Modifier.weight(1f), marked = state.added) { if (state.enabled) addTag(barcode) }
                             if (tagCodes.isNotEmpty()) ScanSheetButton("Цінники · ${tagCodes.size}", R.drawable.ic_redesign_printer, Modifier.weight(1f), primary = true, onClick = onOpenTags)
                         }

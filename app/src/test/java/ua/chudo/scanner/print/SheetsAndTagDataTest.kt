@@ -110,6 +110,13 @@ class SheetsAndTagDataTest {
         assertEquals("10954", t.article)
     }
 
+    @Test fun copiesRepeatEachTag() {
+        val a = PriceTag(name = "A", price = "10", oldPrice = "", article = "", barcode = "1")
+        val b = PriceTag(name = "B", price = "20", oldPrice = "", article = "", barcode = "2")
+        assertEquals(listOf("1", "1", "1", "2"), withCopies(listOf(a, b), mapOf("1" to 3)).map { it.barcode })
+        assertEquals(listOf("1", "2"), withCopies(listOf(a, b), emptyMap()).map { it.barcode })
+    }
+
     @Test fun storePriceWinsOverSitePrice() {
         val t = TagData.merge(
             TagData.Site("Duplo", "10954", 649.0, 969.0),

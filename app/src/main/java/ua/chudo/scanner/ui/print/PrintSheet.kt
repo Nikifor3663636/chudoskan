@@ -82,6 +82,7 @@ import ua.chudo.scanner.print.PriceTag
 import ua.chudo.scanner.print.QueueItem
 import ua.chudo.scanner.print.Template
 import ua.chudo.scanner.print.toItem
+import ua.chudo.scanner.print.withCopies
 import ua.chudo.scanner.print.PrinterRecord
 import ua.chudo.scanner.print.PrintService
 import ua.chudo.scanner.print.PreferredPrinterUnavailable
@@ -159,6 +160,8 @@ fun PrintSheet(
     inline: Boolean = false,
     preparing: Boolean = false,
     onBusy: (Boolean) -> Unit = {},
+    /** Скільки цінників кожного товару (штрихкод → кількість; немає — 1); «Кількість» у вікні множить її. */
+    copies: Map<String, Int> = emptyMap(),
     onDone: (String) -> Unit,
 ) {
     val tag = tags.first()
@@ -190,7 +193,7 @@ fun PrintSheet(
         }
     }
     val item = tag.toItem()
-    val items = tags.map { it.toItem() }
+    val items = withCopies(tags, copies).map { it.toItem() }
     val single = tags.size == 1
     val canPromo = items.any { it.canPromo }
     fun print(override: PrinterRecord? = null) {
@@ -200,7 +203,7 @@ fun PrintSheet(
         error = null
         alternative = null
         val template = format
-        val queue = tags.map { QueueItem(it, qty) }
+        val queue = tags.map { QueueItem(it, qty * (copies[it.barcode] ?: 1).coerceIn(1, 99)) }
         val withPromo = promo && canPromo && template.kind == LabelKind.PLAIN
         scope.launch {
             try {
@@ -227,8 +230,8 @@ fun PrintSheet(
         PrintSheetContent(
             PrintSheetUi(
                 subtitle = if (single) listOfNotNull(tag.name.ifBlank { null }, item.price?.let { "${PriceFormat.tag(it).first} ₴" }).joinToString(", ")
-                    else "Товарів: ${tags.size} · кількість — для кожного",
-                items = tags.size,
+                    else "Товарів: ${tags.size} · цінників: ${items.size}" + if (qty > 1) " × $qty" else "",
+                items = items.size,
                 format = format,
                 promo = promo && canPromo,
                 oldPrice = when { single && item.canPromo -> PriceFormat.tag(item.oldPrice!!).first; !single && canPromo -> ""; else -> null },

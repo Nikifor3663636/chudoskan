@@ -137,6 +137,10 @@ object TagData {
     )
 }
 
+/** Кожен цінник стільки разів, скільки вибрано для товару ([copies] за штрихкодом; немає — 1). */
+fun withCopies(tags: List<PriceTag>, copies: Map<String, Int>): List<PriceTag> =
+    tags.flatMap { t -> List((copies[t.barcode] ?: 1).coerceIn(1, 99)) { t } }
+
 /** Каждый товар подряд столько раз, сколько заказано. */
 fun <T> expand(items: List<Pair<T, Int>>): List<T> = items.flatMap { (item, qty) -> List(qty.coerceIn(0, 99)) { item } }
 

@@ -162,7 +162,14 @@ private data class PrinterLine(val model: String?, val status: String, val onlin
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PrintSheet(tags: List<PriceTag>, onDismiss: () -> Unit, onDone: (String) -> Unit = {}) {
+fun PrintSheet(
+    tags: List<PriceTag>,
+    onDismiss: () -> Unit,
+    /** Скільки цінників кожного товару (штрихкод → кількість; немає — 1); «Кількість» у вікні множить її. */
+    copies: Map<String, Int> = emptyMap(),
+    onDone: (String) -> Unit = {},
+) {
+    val expanded = ua.chudo.shared.print.withCopies(tags, copies)
     val graph = LocalGraph.current
     val employee = LocalEmployee.current
     val scope = rememberCoroutineScope()
@@ -179,7 +186,7 @@ fun PrintSheet(tags: List<PriceTag>, onDismiss: () -> Unit, onDone: (String) -> 
     var choosing by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    val items = tags.map { it.toItem() }
+    val items = expanded.map { it.toItem() }
     val first = items.first()
     val canPromo = items.any { it.canPromo }
     val single = tags.size == 1
@@ -225,7 +232,7 @@ fun PrintSheet(tags: List<PriceTag>, onDismiss: () -> Unit, onDone: (String) -> 
                 busy = true; error = null
                 scope.launch {
                     try {
-                        ua.chudo.shared.print.printLabelsViaAgent(graph.auth, shop, lp, tags, qty)
+                        ua.chudo.shared.print.printLabelsViaAgent(graph.auth, shop, lp, expanded, qty)
                         logPrinted(); onDismiss()
                     } catch (e: CancellationException) { throw e } catch (e: Exception) {
                         error = e.message ?: "Не вдалося надрукувати"
@@ -242,7 +249,7 @@ fun PrintSheet(tags: List<PriceTag>, onDismiss: () -> Unit, onDone: (String) -> 
                 busy = true; error = null
                 scope.launch {
                     try {
-                        prepareSystemPrint(renderTags(tags, format, withPromo, landscape, qty))
+                        prepareSystemPrint(renderTags(expanded, format, withPromo, landscape, qty))
                         ready = true
                     } catch (e: CancellationException) { throw e } catch (e: Exception) {
                         error = e.message ?: "Не вдалося підготувати цінники"
@@ -254,7 +261,7 @@ fun PrintSheet(tags: List<PriceTag>, onDismiss: () -> Unit, onDone: (String) -> 
                 busy = true; error = null
                 scope.launch {
                     try {
-                        printTags(p, tags, format, withPromo, landscape, qty)
+                        printTags(p, expanded, format, withPromo, landscape, qty)
                         logPrinted(); onDismiss()
                     } catch (e: CancellationException) { throw e } catch (e: Exception) {
                         error = e.message ?: "Не вдалося надрукувати"
@@ -273,7 +280,7 @@ fun PrintSheet(tags: List<PriceTag>, onDismiss: () -> Unit, onDone: (String) -> 
                 Text("Друк цінника", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = m.text)
                 Text(
                     if (single) listOfNotNull(tags[0].name.ifBlank { null }, first.price?.let { "${PriceFormat.tag(it).first} грн" }).joinToString(", ")
-                    else "Товарів: ${tags.size} · кількість — для кожного",
+                    else "Товарів: ${tags.size} · цінників: ${expanded.size}" + if (qty > 1) " × $qty" else "",
                     Modifier.padding(top = 2.dp), fontSize = 14.sp, lineHeight = 21.sp, color = m.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -330,8 +337,8 @@ fun PrintSheet(tags: List<PriceTag>, onDismiss: () -> Unit, onDone: (String) -> 
                             busy -> "Друкуємо…"
                             web && ready && !labels -> "Відкрити друк (AirPrint)"
                             error != null -> "Спробувати ще"
-                            labels -> labelButtonText(qty * tags.size)
-                            else -> printButtonText(qty * tags.size)
+                            labels -> labelButtonText(qty * expanded.size)
+                            else -> printButtonText(qty * expanded.size)
                         },
                         fontSize = 16.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center,
                     )
