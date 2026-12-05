@@ -76,7 +76,7 @@ import java.util.Date
 import java.util.Locale
 
 /** Куди веде пункт адмінки (маршрути — у MainActivity). */
-enum class AdminDest { PRODUCTS, STOCK, SHOPS, STAFF, STAFF_PENDING, PASSWORDS, PRINTERS, COMPUTERS, AUDIT, HISTORY, SETTINGS }
+enum class AdminDest { PRODUCTS, STOCK, SHOPS, STAFF, STAFF_PENDING, PASSWORDS, PRINTERS, COMPUTERS, FEED, ONLINE, DEVICES, SECURITY, AUDIT, HISTORY, SETTINGS }
 
 private val WHEN = SimpleDateFormat("dd.MM HH:mm", Locale.forLanguageTag("uk"))
 private fun whenText(d: Date?) = d?.let { WHEN.format(it) } ?: "—"
@@ -256,6 +256,10 @@ private val MENU = listOf(
         MenuItem("Комп’ютери", "ПК з «ЧудоСкан Друк» для Godex", AdminDest.COMPUTERS),
     ),
     "Безпека" to listOf(
+        MenuItem("Стрічка дій", "Що роблять співробітники зараз", AdminDest.FEED),
+        MenuItem("Онлайн і прив’язка", "Хто працює, з якого телефону", AdminDest.ONLINE),
+        MenuItem("Доступ пристроїв", "Підтвердити новий телефон", AdminDest.DEVICES),
+        MenuItem("Події безпеки", "Входи, реєстрації, зміни доступу", AdminDest.SECURITY),
         MenuItem("Журнал дій", "Хто й що змінив", AdminDest.AUDIT),
     ),
     "Дані" to listOf(
@@ -490,6 +494,9 @@ private fun linkColor(kind: PrinterLinkKind): Color {
 fun AdminPrintersScreen(onBack: () -> Unit) {
     val m = Mine.colors
     var list by remember { mutableStateOf<List<AdminPrinter>?>(null) }
+    var remove by remember { mutableStateOf<AdminPrinter?>(null) }
+    var message by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
     var error by remember { mutableStateOf<String?>(null) }
     var brokenOnly by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -506,6 +513,7 @@ fun AdminPrintersScreen(onBack: () -> Unit) {
     }
     AdminList("Принтери", onBack, onRefresh = { reload++ }) {
         item { MineSearchField(query, { query = it }, "Магазин, назва або модель", {}) }
+        message?.let { item { AdminNote(it) } }
         val all = list
         item {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -532,10 +540,34 @@ fun AdminPrintersScreen(onBack: () -> Unit) {
                 Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     StatusDot(linkColor(p.state.kind))
                     Spacer(Modifier.width(8.dp))
-                    Text(p.state.text + (p.state.queue?.takeIf { it > 0 }?.let { " · у черзі $it" } ?: ""), fontSize = 14.sp)
+                    Text(p.state.text + (p.state.queue?.takeIf { it > 0 }?.let { " · у черзі $it" } ?: ""), Modifier.weight(1f), fontSize = 14.sp)
+                    Text("Видалити", Modifier.clickable { remove = p }.heightIn(min = 48.dp).padding(horizontal = 8.dp, vertical = 14.dp), fontSize = 14.sp, color = m.danger)
                 }
             }
         }
+    }
+    remove?.let { p ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { remove = null },
+            text = { Text("Видалити «${p.name}» (${p.shop}) зі списку принтерів магазину? Якщо принтер у мережі, телефон знайде його знову.") },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    remove = null
+                    scope.launch {
+                        message = try {
+                            ua.chudo.scanner.data.AdminSecurity.deletePrinter(p)
+                            reload++
+                            "Принтер видалено"
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            e.authMessage()
+                        }
+                    }
+                }) { Text("Видалити") }
+            },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { remove = null }) { Text("Скасувати") } },
+        )
     }
 }
 
@@ -545,6 +577,9 @@ fun AdminPrintersScreen(onBack: () -> Unit) {
 fun AdminComputersScreen(onBack: () -> Unit) {
     val m = Mine.colors
     var list by remember { mutableStateOf<List<AdminComputer>?>(null) }
+    var unpair by remember { mutableStateOf<AdminComputer?>(null) }
+    var message by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
     var error by remember { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
     var reload by remember { mutableIntStateOf(0) }
@@ -567,12 +602,41 @@ fun AdminComputersScreen(onBack: () -> Unit) {
         val q = query.trim().lowercase()
         val shown = all.orEmpty().filter { q.isEmpty() || "${it.shop} ${it.name}".lowercase().contains(q) }
         if (all != null && shown.isEmpty()) item { AdminNote("Нічого не знайдено.") }
+        message?.let { item { AdminNote(it) } }
         items(shown, key = { it.uid }) { c ->
             MineCard(padding = 16.dp) {
-                Text(c.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                Text("${c.shop} · підключено ${whenText(c.pairedAt)}", Modifier.padding(top = 2.dp), fontSize = 14.sp, color = m.textSecondary)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(c.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        Text("${c.shop} · підключено ${whenText(c.pairedAt)}", Modifier.padding(top = 2.dp), fontSize = 14.sp, color = m.textSecondary)
+                    }
+                    Text("Відключити", Modifier.clickable { unpair = c }.heightIn(min = 48.dp).padding(horizontal = 8.dp, vertical = 14.dp), fontSize = 14.sp, color = m.danger)
+                }
             }
         }
+    }
+    unpair?.let { c ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { unpair = null },
+            text = { Text("Відключити комп’ютер «${c.name}» (${c.shop})? Програма «ЧудоСкан Друк» на ньому перестане друкувати, доки його не підключать знову кодом.") },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    unpair = null
+                    scope.launch {
+                        message = try {
+                            ua.chudo.scanner.data.AdminSecurity.unpairComputer(c)
+                            reload++
+                            "Комп’ютер відключено"
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            e.authMessage()
+                        }
+                    }
+                }) { Text("Відключити") }
+            },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { unpair = null }) { Text("Скасувати") } },
+        )
     }
 }
 

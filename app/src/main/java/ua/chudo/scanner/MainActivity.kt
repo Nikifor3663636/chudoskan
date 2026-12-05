@@ -148,6 +148,10 @@ private object Routes {
     const val ADMIN_PRINTERS = "admin-printers"
     const val ADMIN_COMPUTERS = "admin-computers"
     const val ADMIN_AUDIT = "admin-audit"
+    const val ADMIN_FEED = "admin-feed"
+    const val ADMIN_ONLINE = "admin-online"
+    const val ADMIN_DEVICES = "admin-devices"
+    const val ADMIN_SECURITY = "admin-security"
     const val ADMIN_HISTORY = "admin-history"
     const val ADMIN_SETTINGS = "admin-settings"
     const val MY_SHOP = "my-shop"
@@ -342,6 +346,10 @@ private fun AppNavHost(
                         ua.chudo.scanner.ui.admin.AdminDest.PASSWORDS -> Routes.ADMIN_PASSWORDS
                         ua.chudo.scanner.ui.admin.AdminDest.PRINTERS -> Routes.ADMIN_PRINTERS
                         ua.chudo.scanner.ui.admin.AdminDest.COMPUTERS -> Routes.ADMIN_COMPUTERS
+                        ua.chudo.scanner.ui.admin.AdminDest.FEED -> Routes.ADMIN_FEED
+                        ua.chudo.scanner.ui.admin.AdminDest.ONLINE -> Routes.ADMIN_ONLINE
+                        ua.chudo.scanner.ui.admin.AdminDest.DEVICES -> Routes.ADMIN_DEVICES
+                        ua.chudo.scanner.ui.admin.AdminDest.SECURITY -> Routes.ADMIN_SECURITY
                         ua.chudo.scanner.ui.admin.AdminDest.AUDIT -> Routes.ADMIN_AUDIT
                         ua.chudo.scanner.ui.admin.AdminDest.HISTORY -> Routes.ADMIN_HISTORY
                         ua.chudo.scanner.ui.admin.AdminDest.SETTINGS -> Routes.ADMIN_SETTINGS
@@ -368,6 +376,19 @@ private fun AppNavHost(
         }
         composable(Routes.ADMIN_AUDIT) {
             if (home.superAdmin) ua.chudo.scanner.ui.admin.AdminAuditScreen(onBack = { nav.popBackStack() }) else nav.popBackStack()
+        }
+        composable(Routes.ADMIN_FEED) {
+            if (home.superAdmin) ua.chudo.scanner.ui.admin.AdminFeedScreen(onBack = { nav.popBackStack() }) else nav.popBackStack()
+        }
+        composable(Routes.ADMIN_ONLINE) {
+            if (home.superAdmin) ua.chudo.scanner.ui.admin.AdminOnlineScreen(onBack = { nav.popBackStack() }, onDevices = { nav.navigate(Routes.ADMIN_DEVICES) })
+            else nav.popBackStack()
+        }
+        composable(Routes.ADMIN_DEVICES) {
+            if (home.superAdmin) ua.chudo.scanner.ui.admin.AdminDevicesScreen(onBack = { nav.popBackStack() }) else nav.popBackStack()
+        }
+        composable(Routes.ADMIN_SECURITY) {
+            if (home.superAdmin) ua.chudo.scanner.ui.admin.AdminSecurityEventsScreen(onBack = { nav.popBackStack() }) else nav.popBackStack()
         }
         composable(Routes.ADMIN_SETTINGS) {
             if (home.superAdmin) ua.chudo.scanner.ui.admin.NetworkSettingsScreen(onBack = { nav.popBackStack() }) else nav.popBackStack()
