@@ -9,6 +9,11 @@ import ua.chudo.shared.ui.labelButtonText
 
 /** Етикетки 40×24 з вебу / iPhone — той самий EZPL і завдання для ПК, що на Android. */
 class EzplAndAgentTest {
+    @Test fun windowsRasterMatchesAgentFixture() {
+        val image = MonoImage(8, 4, byteArrayOf(0x80.toByte(), 0x80.toByte(), 0, 0xff.toByte()))
+        val wire = byteaHex(windowsRaster(listOf(PrintPage(image, 2)), label = true))
+        assertEquals("\\x575052310100000001000000080000000400000002ff800100ff", wire)
+    }
     private val crlf = "\r\n"
 
     @Test fun ezplHeaderLikeAndroid() {

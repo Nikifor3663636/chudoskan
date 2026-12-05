@@ -93,6 +93,7 @@ import ua.chudo.shared.res.ic_redesign_printer
 
 /** Вибраний на цьому iPhone Brother (екран «Принтери»). */
 const val PREFERRED_PRINTER = "printer.a4"
+private const val PREFERRED_LABEL_PRINTER = "printer.label"
 
 /** Аркуші A4 на Brother; етикетки 40×24 друкує ПК магазину на Godex. */
 val PhoneTemplates = listOf(Template.TAG_68x38, Template.BIG_140x100)
@@ -183,6 +184,7 @@ fun PrintSheet(
     var landscape by remember(format) { mutableStateOf(format.defaultLandscape) }
     var printersFailed by remember { mutableStateOf(false) }
     var preferred by remember { mutableStateOf(graph.kv.get(PREFERRED_PRINTER)) }
+    var preferredLabel by remember { mutableStateOf(graph.kv.get(PREFERRED_LABEL_PRINTER)) }
     var choosing by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -198,24 +200,30 @@ fun PrintSheet(
     LaunchedEffect(employee?.shopId) {
         val shop = employee?.shopId ?: return@LaunchedEffect
         try {
-            all = Printers.parse(graph.auth.restGet(Printers.path(shop)))
+            all = Printers.load(graph.auth, shop)
         } catch (e: CancellationException) { throw e } catch (_: Exception) {
             printersFailed = true; all = emptyList()
         }
     }
-    val labelPrinter = all?.let(Printers::forLabels)
-    val printer = all?.let { Printers.forPhone(it, preferred) }
+    val labelChoices = all?.filter { it.viaAgent && it.kind == ua.chudo.shared.print.LabelKind.STICKY }
+    val paperChoices = all?.filter { it.phonePrintable && (!web || it.viaAgent) }
+    val hasLabelChoice = preferredLabel != null && preferredLabel != "auto"
+    val hasPaperChoice = preferred != null && preferred != "auto"
+    val labelPrinter = if (hasLabelChoice) labelChoices?.firstOrNull { it.id == preferredLabel } else all?.let(Printers::forLabels)
+    val printer = if (hasPaperChoice) paperChoices?.firstOrNull { it.id == preferred }
+        else if (web) null else all?.let { Printers.forPhone(it) }
+    val airPrint = web && (!hasPaperChoice || all?.any { it.id == preferred && !it.viaAgent } == true)
     val line = when {
         labels -> when {
             all == null -> PrinterLine(null, "Шукаю принтер…", null)
-            labelPrinter == null -> PrinterLine(null, "Godex через ПК магазину не підключено", false)
+            labelPrinter == null -> PrinterLine(null, "Принтер етикеток через ПК недоступний", false)
             else -> PrinterLine(labelPrinter.title, "через ПК магазину", true)
         }
-        web -> PrinterLine("AirPrint", "у вікні друку оберіть Brother магазину", null)
+        airPrint -> PrinterLine("AirPrint", "у вікні друку оберіть принтер", null)
         all == null -> PrinterLine(null, "Шукаю принтер…", null)
         printersFailed -> PrinterLine(null, "Не вдалося завантажити принтери", false)
         printer == null -> PrinterLine(null, "Виберіть принтер", false)
-        else -> PrinterLine(printer.title, printer.ip, true)
+        else -> PrinterLine(printer.title, if (printer.viaAgent) "через ПК магазину" else printer.ip, true)
     }
 
     fun logPrinted() {
@@ -227,7 +235,7 @@ fun PrintSheet(
         val withPromo = promo && canPromo && !labels
         when {
             labels -> {
-                val lp = labelPrinter ?: run { error = "Етикетки друкує ПК магазину з Godex — його ще не підключено."; return }
+                val lp = labelPrinter ?: run { error = "Виберіть підключений принтер етикеток."; return }
                 val shop = employee?.shopId ?: return
                 busy = true; error = null
                 scope.launch {
@@ -239,7 +247,7 @@ fun PrintSheet(
                     } finally { busy = false }
                 }
             }
-            web -> {
+            airPrint -> {
                 if (ready) {
                     // Вікно друку відкриваємо саме з натискання — інакше Safari його не покаже.
                     openSystemPrint()
@@ -261,7 +269,10 @@ fun PrintSheet(
                 busy = true; error = null
                 scope.launch {
                     try {
-                        printTags(p, expanded, format, withPromo, landscape, qty)
+                        if (p.viaAgent) {
+                            val shop = employee?.shopId ?: return@launch
+                            ua.chudo.shared.print.printA4ViaAgent(graph.auth, shop, p, renderTags(expanded, format, withPromo, landscape, qty))
+                        } else printTags(p, expanded, format, withPromo, landscape, qty)
                         logPrinted(); onDismiss()
                     } catch (e: CancellationException) { throw e } catch (e: Exception) {
                         error = e.message ?: "Не вдалося надрукувати"
@@ -320,7 +331,7 @@ fun PrintSheet(
                     PrintCopies(qty, enabled = !busy) { qty = it }
                 }
                 HorizontalDivider(color = m.line)
-                PrinterStatusLine(line, enabled = !busy && !labels && !web) { choosing = true }
+                PrinterStatusLine(line, enabled = !busy) { choosing = true }
                 error?.let { Text(it, Modifier.padding(bottom = 8.dp), fontSize = 14.sp, lineHeight = 21.sp, color = m.warningText) }
             }
             HorizontalDivider(color = m.line)
@@ -335,7 +346,7 @@ fun PrintSheet(
                     Text(
                         when {
                             busy -> "Друкуємо…"
-                            web && ready && !labels -> "Відкрити друк (AirPrint)"
+                            airPrint && ready && !labels -> "Відкрити друк (AirPrint)"
                             error != null -> "Спробувати ще"
                             labels -> labelButtonText(qty * expanded.size)
                             else -> printButtonText(qty * expanded.size)
@@ -346,9 +357,18 @@ fun PrintSheet(
             }
         }
     }
-    if (choosing) PrinterPicker(all, preferred, onDismiss = { choosing = false }) { id ->
-        preferred = id
-        graph.kv.put(PREFERRED_PRINTER, id)
+    if (choosing) PrinterPicker(
+        if (labels) labelChoices else paperChoices,
+        if (labels) preferredLabel else preferred,
+        labels, airPrintOption = web && !labels, onDismiss = { choosing = false },
+    ) { id ->
+        if (labels) {
+            preferredLabel = id
+            graph.kv.put(PREFERRED_LABEL_PRINTER, id)
+        } else {
+            preferred = id
+            graph.kv.put(PREFERRED_PRINTER, id)
+        }
         error = null
         choosing = false
     }
@@ -490,18 +510,17 @@ private fun PrinterStatusLine(p: PrinterLine, enabled: Boolean, onClick: () -> U
 /** «Принтер · А4»: «Автоматично» або Brother магазину; вибір запам’ятається на цьому телефоні. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PrinterPicker(all: List<ShopPrinter>?, preferred: String?, onDismiss: () -> Unit, onSelect: (String) -> Unit) {
+private fun PrinterPicker(printers: List<ShopPrinter>?, preferred: String?, labels: Boolean, airPrintOption: Boolean, onDismiss: () -> Unit, onSelect: (String) -> Unit) {
     val m = Mine.colors
-    val printers = all?.filter { it.phonePrintable }
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = m.sheet, contentColor = m.text, shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)) {
         LazyColumn(Modifier.fillMaxWidth()) {
             item {
                 Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
-                    Text("Принтер · A4", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                    Text(if (labels) "Принтер · 40×24 мм" else "Принтер · A4", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                     Text("Вибір запам’ятається на цьому телефоні.", fontSize = 14.sp, color = m.textSecondary)
                 }
                 HorizontalDivider(color = m.line)
-                PrinterChoice("Автоматично", null, Res.drawable.ic_redesign_printer, preferred == null || preferred == "auto") { onSelect("auto") }
+                PrinterChoice(if (airPrintOption) "AirPrint" else "Автоматично", null, Res.drawable.ic_redesign_printer, preferred == null || preferred == "auto") { onSelect("auto") }
             }
             if (printers == null) item {
                 Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
@@ -509,7 +528,7 @@ private fun PrinterPicker(all: List<ShopPrinter>?, preferred: String?, onDismiss
                 }
             }
             items(printers.orEmpty(), key = { it.id }) { p ->
-                PrinterChoice(p.title, listOf(p.model, p.ip).filter(String::isNotBlank).joinToString(" · "), if (p.viaAgent) Res.drawable.ic_redesign_laptop else Res.drawable.ic_redesign_printer, preferred == p.id) { onSelect(p.id) }
+                PrinterChoice(p.title, if (p.viaAgent) p.computerName else p.ip, if (p.viaAgent) Res.drawable.ic_redesign_laptop else Res.drawable.ic_redesign_printer, preferred == p.id) { onSelect(p.id) }
             }
             if (printers?.isEmpty() == true) item { Text("Принтерів цього формату не знайдено", Modifier.padding(16.dp), color = m.textSecondary) }
             item {

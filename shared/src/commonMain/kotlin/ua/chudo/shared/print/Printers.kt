@@ -1,11 +1,17 @@
 package ua.chudo.shared.print
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import ua.chudo.shared.auth.AuthRepository
+import kotlin.time.Clock
+import kotlin.time.Instant
 
 /** Принтер магазину з реєстру (таблиця `printers`, як на Android). */
 data class ShopPrinter(
@@ -21,21 +27,61 @@ data class ShopPrinter(
     val printerName: String = "",
     val density: Int? = null,
     val speed: Int? = null,
+    val windowsDriver: Boolean = false,
+    val computerName: String = "",
 ) {
     /** Етикетки 40×24 — Godex через ПК магазину (як на Android). */
-    val viaAgent: Boolean get() = kind == LabelKind.STICKY && transport == "agent" && agentId.isNotBlank()
+    val viaAgent: Boolean get() = transport == "agent" && agentId.isNotBlank()
 
     val title: String get() = name.ifBlank { model.ifBlank { ip } }
 
     /** З телефону — лише Brother A4 по мережі; Godex друкує ПК магазину («ЧудоСкан Друк»). */
-    val phonePrintable: Boolean get() = kind == LabelKind.PLAIN && transport == "tcp" && ip.isNotBlank()
+    val phonePrintable: Boolean get() = kind == LabelKind.PLAIN &&
+        (transport == "tcp" && ip.isNotBlank() || viaAgent && windowsDriver)
 }
 
 object Printers {
     fun path(shopId: String): String = "printers?select=id,model,kind,name,ip,port,transport,agent_id,printer_name,density,speed&shop_id=eq.$shopId"
 
     /** Godex магазину для етикеток 40×24 — через ПК («ЧудоСкан Друк»). */
-    fun forLabels(all: List<ShopPrinter>): ShopPrinter? = all.filter { it.viaAgent }.minByOrNull { it.title }
+    fun forLabels(all: List<ShopPrinter>): ShopPrinter? = all.filter { it.viaAgent && it.kind == LabelKind.STICKY }.minByOrNull { it.title }
+
+    @OptIn(kotlin.time.ExperimentalTime::class)
+    suspend fun load(auth: AuthRepository, shopId: String): List<ShopPrinter> {
+        val registered = parse(auth.restGet(path(shopId)))
+        return try {
+            val paired = Json.parseToJsonElement(auth.restGet("devices?select=uid&shop_id=eq.$shopId")).jsonArray
+                .mapNotNull { it.jsonObject.text("uid") }.toSet()
+            val now = Clock.System.now()
+            val live = Json.parseToJsonElement(auth.restGet("agents?select=uid,pc_name,online,last_seen,printers&shop_id=eq.$shopId"))
+                .jsonArray.flatMap { element ->
+                    val agent = element.jsonObject
+                    val uid = agent.text("uid").orEmpty()
+                    val seen = runCatching { Instant.parse(agent.text("last_seen").orEmpty().replace(' ', 'T')) }.getOrNull()
+                    if (uid !in paired || agent["online"]?.jsonPrimitive?.booleanOrNull == false ||
+                        seen == null || (now - seen).inWholeMilliseconds >= 180_000) return@flatMap emptyList()
+                    (agent["printers"] as? JsonArray).orEmpty().mapNotNull { item ->
+                        val queue = item as? JsonObject ?: return@mapNotNull null
+                        val name = queue.text("name")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                        val kind = LabelKind.ofWire(queue.text("kind")) ?: return@mapNotNull null
+                        val windows = queue["windowsDriver"]?.jsonPrimitive?.booleanOrNull == true
+                        if (kind == LabelKind.PLAIN && !windows) return@mapNotNull null
+                        val saved = registered.firstOrNull { it.agentId == uid && it.printerName == name }
+                        val id = saved?.id ?: "agent:$uid:$name"
+                        ShopPrinter(id, name, saved?.name.orEmpty(), kind, "", transport = "agent", agentId = uid,
+                            printerName = name, density = saved?.density, speed = saved?.speed, windowsDriver = windows,
+                            computerName = agent.text("pc_name").orEmpty())
+                    }
+                }
+            registered.filterNot { it.viaAgent } + live.distinctBy { it.id }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            registered.filterNot { it.viaAgent }
+        }
+    }
+
+    private fun JsonObject.text(key: String) = get(key)?.jsonPrimitive?.contentOrNull
 
     fun parse(body: String): List<ShopPrinter> = Json.parseToJsonElement(body).jsonArray.mapNotNull { e ->
         val o = e.jsonObject
@@ -49,7 +95,9 @@ object Printers {
 
     /** Для цінників з iPhone — Brother по мережі; кілька — перший за назвою. */
     fun forPhone(all: List<ShopPrinter>, preferredId: String? = null): ShopPrinter? =
-        all.filter { it.phonePrintable }.let { ok -> ok.firstOrNull { it.id == preferredId } ?: ok.minByOrNull { it.title } }
+        all.filter { it.phonePrintable }.let { ok ->
+            ok.firstOrNull { it.id == preferredId } ?: ok.minWithOrNull(compareBy({ it.viaAgent }, { it.title }))
+        }
 }
 
 /** Надіслати байти на принтер (TCP 9100). Лише iPhone; веб і Android-модуль shared — помилка. */

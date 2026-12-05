@@ -123,13 +123,13 @@ class PrintService(context: Context) {
         Link.TCP -> TcpTransport(r.ip, r.port, connectTimeoutMs = aliveTimeoutMs)
         Link.USB -> UsbOtgTransport(app, r.usbVendor, r.usbProduct)
         Link.AGENT -> AgentTransport(
-            firestore ?: throw PrintException("Друк через комп'ютер потребує підключеного Firebase."),
-            r.agentId, r.printerName, shopId, uid, r.lang,
+            firestore, r.agentId, r.printerName, shopId, uid,
+            if (r.windowsDriver) WindowsRaster.LANGUAGE else r.lang.name, r.windowsDriver,
         )
     }
 
     fun printer(r: PrinterRecord): Printer {
-        val lang: PrinterLanguage = when (r.lang) {
+        val lang: PrinterLanguage = if (r.transport == Link.AGENT && r.windowsDriver) WindowsRaster(r.kind) else when (r.lang) {
             PrintLang.PCL -> PclRaster()
             PrintLang.EZPL -> EzplGraphic(EzplSettings(darkness = r.density, speed = r.speed))
             else -> LegacyLabelLanguage(r.lang)
@@ -172,9 +172,10 @@ class PrintService(context: Context) {
 
     /** Печать на конкретный принтер (и тест администратора). Удалось — upsert в реестр: ip, lastSeen, lastOkBy. */
     suspend fun printOn(r: PrinterRecord, items: List<QueueItem>, t: Template, promo: Boolean) {
-        if (r.kind != t.kind) throw PrintException("«${r.model}» друкує ${if (r.kind == LabelKind.STICKY) "етикетки" else "аркуші A4"}.")
+        val queue = currentQueue(r)
+        if (queue.kind != t.kind) throw PrintException("«${queue.model}» друкує ${if (queue.kind == LabelKind.STICKY) "етикетки" else "аркуші A4"}.")
         requirePrices(items.map { it.tag.toItem() })
-        val p = printer(r)
+        val p = printer(queue)
         p.transport.send(render(p, items, t, promo))
         runCatching { registry?.upsert(r, uid, ok = true) }
     }
@@ -184,10 +185,10 @@ class PrintService(context: Context) {
      * («ЧудоСкан — тест друку», дата и время, магазин, модель, IP, EAN-13).
      */
     suspend fun test(r: PrinterRecord, shop: String): String {
-        val p = printer(r)
+        val p = printer(currentQueue(r))
         val code = Ean13.normalize(TEST_EAN12)!!
         val bytes = withContext(Dispatchers.Default) {
-            if (r.kind == LabelKind.STICKY) {
+            if (p.kind == LabelKind.STICKY) {
                 val item = LabelItem(barcode = code, article = "TEST", brand = "ЧудоСкан", name = "Тест друку · ${r.model}", price = 199.0)
                 p.language.render(PrintJob(listOf(PrintPage(renderer.mono(item, LabelFormat.Label40x24, LabelRenderer.GODEX_DPI)))))
             } else {
@@ -323,8 +324,21 @@ class PrintService(context: Context) {
             ?: throw PrintException("Не вдалося завантажити принтери. Спробуй ще.")
         val remote = withTimeoutOrNull(5_000) { agents.printers(shopId, includeOfflineAgents, strict = true) }
             ?: throw PrintException("Не вдалося завантажити принтери комп'ютера. Спробуй ще.")
-        return (registered.map { r -> remote.firstOrNull { it.id == r.id }?.let { r.copy(computerName = it.computerName) } ?: r } + usb.list() + remote)
+        return (registered.mapNotNull { r ->
+            if (r.transport != Link.AGENT) r else remote.firstOrNull { it.id == r.id }?.let { r.withQueue(it) }
+        } + usb.list() + remote)
             .filter { it.kind == kind }.distinctBy { it.id }
+    }
+
+    private fun PrinterRecord.withQueue(queue: PrinterRecord) = copy(
+        kind = queue.kind, computerName = queue.computerName, windowsDriver = queue.windowsDriver,
+    )
+
+    private suspend fun currentQueue(r: PrinterRecord): PrinterRecord {
+        if (r.transport != Link.AGENT) return r
+        val queue = agents.printers(shopId, strict = true).firstOrNull { it.id == r.id }
+            ?: throw PrintException("Черга принтера недоступна. Перевір «ЧудоСкан Друк» на комп'ютері.")
+        return r.withQueue(queue)
     }
 
     suspend fun isAlive(r: PrinterRecord): Boolean = try {

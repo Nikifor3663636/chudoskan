@@ -43,7 +43,8 @@ object PcPairing {
         onlineFlag != false && lastSeen != null && now.time - lastSeen.time < NetworkAdminRepository.AGENT_ONLINE_MS
 }
 
-class PcRepository(private val db: FirebaseFirestore) {
+class PcRepository {
+    private val db by lazy { FirebaseFirestore.getInstance() }
 
     /**
      * «Підключити комп'ютер»: get devicePairing/{code} → перевірити expires → devices/{uid} = {shopId, pcName, code,

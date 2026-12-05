@@ -113,7 +113,7 @@ fun PrintersScreen(employee: Employee, nav: Navigator) {
     var help by remember { mutableStateOf(false) }
     LaunchedEffect(employee.shopId, revision) {
         loading = true
-        printers = optional { Printers.parse(graph.auth.restGet(Printers.path(employee.shopId))) } ?: printers ?: emptyList()
+        printers = optional { Printers.load(graph.auth, employee.shopId) } ?: printers ?: emptyList()
         pcs = optional {
             PcPairing.cards(
                 graph.auth.supabaseGet("devices?select=uid,name&shop_id=eq.${employee.shopId}"),
@@ -133,11 +133,12 @@ fun PrintersScreen(employee: Employee, nav: Navigator) {
         scope.launch {
             val msg = try {
                 val test = LabelItem(barcode = "5702016911114", article = "TEST", code = "", name = "Тест друку · ${p.title}", price = 199.0)
-                if (p.viaAgent) {
+                if (p.viaAgent && p.kind == ua.chudo.shared.print.LabelKind.STICKY) {
                     ua.chudo.shared.print.printLabelsViaAgent(graph.auth, employee.shopId, p, listOf(ua.chudo.shared.print.PriceTag(name = test.name, price = "199", oldPrice = "", article = test.article, barcode = test.barcode)), 1)
                 } else {
                     val pages = sheetPages(listOf(test), Template.TAG_68x38, promo = false, landscape = true, fonts = loadTagFonts())
-                    sendToPrinter(p.ip, p.port, PclRaster().render(PrintJob(pages.map { PrintPage(it) })))
+                    if (p.viaAgent) ua.chudo.shared.print.printA4ViaAgent(graph.auth, employee.shopId, p, pages)
+                    else sendToPrinter(p.ip, p.port, PclRaster().render(PrintJob(pages.map { PrintPage(it) })))
                 }
                 "Тестовий цінник надіслано на ${p.title}"
             } catch (e: CancellationException) { throw e } catch (e: Exception) {
@@ -170,11 +171,11 @@ fun PrintersScreen(employee: Employee, nav: Navigator) {
             if (network.isEmpty() && !loading) item(key = "e-net") { EmptyRow("У мережі принтерів не знайдено.") }
 
             // Godex друкує лише через ПК з програмою «ЧудоСкан Друк»: підключаємо за 6-значним кодом із її вікна.
-            item(key = "h-pc") { PrintersSection("Godex · через комп’ютер") }
+            item(key = "h-pc") { PrintersSection("Через комп’ютер") }
             item(key = "pair") { PairCodeRow(connected = pcs.isNotEmpty()) { pairing = true } }
             items(pcs, key = { "card" + it.uid }) { pc -> PcRow(pc) }
             items(viaPc, key = { "pc" + it.id }) { p ->
-                PrinterRow(Res.drawable.ic_redesign_laptop, p.title, sub = { RowSub("через комп'ютер ${p.agentId}") }) {
+                PrinterRow(Res.drawable.ic_redesign_laptop, p.title, sub = { RowSub("${p.kind.title} · ${p.computerName}") }) {
                     SmallButton("Тест", { test(p) }, enabled = testing == null, busy = testing == p.id)
                 }
             }
@@ -308,8 +309,8 @@ private fun PcRow(pc: PcCard) {
     val ok = pc.online && pc.printerOk && pc.printer != null
     PrinterRow(Res.drawable.ic_redesign_laptop, pc.printer?.let { "Етикетки · $it" } ?: "ПК «${pc.pcName}»", sub = {
         RowSub("ПК «${pc.pcName}» ${if (pc.online) "онлайн" else "немає зв'язку"} · у черзі ${pc.queue}", dot = if (ok) m.success else m.warning)
-        if (pc.printer == null) RowSub("Godex не знайдено", color = m.warningText)
-        else if (!pc.printerOk) RowSub(pc.printerText ?: "Godex не готовий", color = m.warningText)
+        if (pc.printer == null) RowSub("Принтерів не знайдено", color = m.warningText)
+        else if (!pc.printerOk) RowSub(pc.printerText ?: "Принтер не готовий", color = m.warningText)
         if (pc.lastError.isNotBlank()) RowSub("Остання помилка: ${pc.lastError}", color = m.warningText)
     })
 }
@@ -367,7 +368,7 @@ private fun PairDialog(onDismiss: () -> Unit, onPair: (String, (String) -> Unit)
         title = { Text("Підключити комп'ютер") },
         text = {
             Column {
-                Text("Відкрий на комп'ютері з Godex програму «ЧудоСкан Друк» і введи код із синьої смуги.", fontSize = 15.sp, lineHeight = 20.sp)
+                Text("Відкрий «ЧудоСкан Друк» на комп’ютері з принтерами та введи код із синьої смуги.", fontSize = 15.sp, lineHeight = 20.sp)
                 OutlinedTextField(
                     code, { v -> code = v.filter(Char::isDigit).take(6); error = null }, Modifier.padding(top = 12.dp).fillMaxWidth().keyboardTarget(),
                     label = { Text("Код, 6 цифр") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),

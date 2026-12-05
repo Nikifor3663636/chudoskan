@@ -214,35 +214,43 @@ private fun hex(v: Int) = v.toString(16).padStart(4, '0').uppercase()
  * `printJobs/{id}`: `agentId`, `printer`, `shopId`, `by`, `at`, `status`, `lang`, `data` (байты), `size`.
  */
 class AgentTransport(
-    private val db: FirebaseFirestore,
+    private val db: FirebaseFirestore?,
     private val agentId: String,
     private val printer: String,
     private val shopId: String,
     private val uid: String,
-    private val lang: PrintLang,
+    private val language: String,
+    private val windowsDriver: Boolean = false,
 ) : PrinterTransport {
     override suspend fun isAlive(): Boolean = runCatching {
-        if (ua.chudo.scanner.data.Backend.isSupabase) return@runCatching SupabasePrint.online(SupabasePrint.agent(agentId))
-        val doc = db.collection("agents").document(agentId).get().await()
-        AgentDirectory.online(doc.getTimestamp("lastSeen")) && doc.getBoolean("online") != false
+        if (ua.chudo.scanner.data.Backend.isSupabase) {
+            val agent = SupabasePrint.agent(agentId)
+            return@runCatching SupabasePrint.online(agent) &&
+                agent?.printerMaps()?.any { it["name"] == printer && isWindowsDriver(it) == windowsDriver } == true
+        }
+        val doc = db?.collection("agents")?.document(agentId)?.get()?.await() ?: return@runCatching false
+        val queues = doc.get("printers") as? List<*>
+        AgentDirectory.online(doc.getTimestamp("lastSeen")) && doc.getBoolean("online") != false &&
+            queues.orEmpty().filterIsInstance<Map<*, *>>().any { it["name"] == printer && isWindowsDriver(it) == windowsDriver }
     }.getOrDefault(false)
 
     override suspend fun send(bytes: ByteArray) {
         if (shopId.isEmpty() || uid.isEmpty()) throw PrintException("Друк через комп'ютер доступний після входу співробітника.")
         if (bytes.size > MAX_BYTES) throw PrintException("Завдання завелике для друку через комп'ютер (${bytes.size / 1024} КБ). Друкуй меншими частинами.")
-        if (!isAlive()) throw PrintException("Комп'ютер магазину не на зв'язку понад 3 хв. Перевір, що він увімкнений і програма «ЧудоСкан Друк» запущена.")
+        if (!isAlive()) throw PrintException("Комп'ютер або вибрана черга недоступні. Перевір «ЧудоСкан Друк» і список принтерів Windows.")
         if (ua.chudo.scanner.data.Backend.isSupabase) {
-            val (st, err) = SupabasePrint.printJob(agentId, printer, shopId, lang.name, bytes, AGENT_WAIT_MS)
+            val (st, err) = SupabasePrint.printJob(agentId, printer, shopId, language, bytes, AGENT_WAIT_MS)
             when (st) {
                 "done" -> return
                 "error" -> throw PrintException(err ?: "Комп'ютер не зміг надрукувати завдання.")
                 else -> throw PrintException("Комп'ютер не взяв завдання за ${AGENT_WAIT_MS / 1000} с. Перевір програму «ЧудоСкан Друк» на ПК.")
             }
         }
-        val ref = db.collection("printJobs").add(
+        val fs = db ?: throw PrintException("Друк через комп'ютер потребує підключення до Firebase.")
+        val ref = fs.collection("printJobs").add(
             mapOf(
                 "agentId" to agentId, "printer" to printer, "shopId" to shopId, "by" to uid,
-                "at" to FieldValue.serverTimestamp(), "status" to "queued", "lang" to lang.name,
+                "at" to FieldValue.serverTimestamp(), "status" to "queued", "lang" to language,
                 "data" to Blob.fromBytes(bytes), "size" to bytes.size,
             ),
         ).await()
@@ -271,6 +279,8 @@ class AgentTransport(
     }
 }
 
+private fun isWindowsDriver(queue: Map<*, *>) = queue["windowsDriver"] == true || queue["windowsDriver"] == "true"
+
 /**
  * Принтеры компьютеров магазина, которые были на связи последние 3 минуты.
  * `agents/{agentId}`: `shopId`, `pcName`, `online`, `lastSeen`, `printers`: [{`name`, `isDefault`, `kind`}] — агент пишет раз в 60 с.
@@ -296,6 +306,7 @@ class AgentDirectory(private val db: () -> FirebaseFirestore?) {
                     id = PrinterIds.agent(d.id, name), model = name, kind = kind, transport = Link.AGENT,
                     agentId = d.id, printerName = name,
                     computerName = d.getString("pcName").orEmpty(),
+                    windowsDriver = isWindowsDriver(m),
                     // Принтер по умолчанию на ПК — первым.
                     lastSeen = if (m["isDefault"] == true) 1 else 0,
                 )
@@ -315,6 +326,7 @@ class AgentDirectory(private val db: () -> FirebaseFirestore?) {
                 PrinterRecord(
                     id = PrinterIds.agent(a.uid, name), model = name, kind = kind, transport = Link.AGENT,
                     agentId = a.uid, printerName = name, computerName = a.pcName,
+                    windowsDriver = isWindowsDriver(m),
                     lastSeen = if (m["isDefault"] == true || m["isDefault"] == "true") 1 else 0,
                 )
             }
