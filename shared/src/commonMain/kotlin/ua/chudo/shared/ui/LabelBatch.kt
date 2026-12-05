@@ -90,7 +90,9 @@ fun LabelBatchScreen(nav: Navigator) {
         if (list.isEmpty()) return
         scope.launch {
             var done = 0
-            progress = "Ціни з сайту: 0 з ${list.size}…"
+            progress = "Ціни: 0 з ${list.size}…"
+            // Ціни магазину (роздрібна 1С) — пачкою, одним-двома запитами на весь список.
+            optional { graph.stock.loadPrices(list.map { it.code }) }
             val tags = coroutineScope {
                 list.chunked(4).flatMap { chunk ->
                     chunk.map { c ->
@@ -100,7 +102,8 @@ fun LabelBatchScreen(nav: Navigator) {
                             TagData.merge(
                                 site?.let { TagData.Site(it.name, it.article, it.price?.finalPrice, it.price?.regularPrice) },
                                 TagData.OneC(c.barcode, c.name, c.code, c.article), c.barcode,
-                            ).also { done++; progress = "Ціни з сайту: $done з ${list.size}…" }
+                                storePrice = c.code.trim().ifEmpty { null }?.let { code -> optional { graph.stock.storePrice(code) } },
+                            ).also { done++; progress = "Ціни: $done з ${list.size}…" }
                         }
                     }.awaitAll()
                 }
@@ -108,7 +111,7 @@ fun LabelBatchScreen(nav: Navigator) {
             progress = null
             val ok = tags.filter { it.price.isNotBlank() }
             val missing = tags.size - ok.size
-            note = if (missing > 0) "Без ціни на сайті: $missing — їх пропущено (без ціни цінник не друкується)." else null
+            note = if (missing > 0) "Без ціни: $missing — їх пропущено (без ціни цінник не друкується)." else null
             if (ok.isNotEmpty()) ready = ok
         }
     }

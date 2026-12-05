@@ -110,6 +110,36 @@ class SheetsAndTagDataTest {
         assertEquals("10954", t.article)
     }
 
+    @Test fun storePriceWinsOverSitePrice() {
+        val t = TagData.merge(
+            TagData.Site("Duplo", "10954", 649.0, 969.0),
+            TagData.OneC("5702016911114", "Duplo 1С", "BOC022446", "10954"),
+            storePrice = 799.0,
+        )
+        assertEquals("799", t.price)
+        // Акція сайту (649 замість 969) до ціни магазину не стосується — без закресленої ціни.
+        assertEquals("", t.oldPrice)
+    }
+
+    @Test fun sitePromoKeptWhenStorePriceIsTheSame() {
+        val t = TagData.merge(TagData.Site("Duplo", "10954", 649.0, 969.0), null, storePrice = 649.0)
+        assertEquals("649", t.price)
+        assertEquals("969", t.oldPrice)
+    }
+
+    @Test fun noStorePriceFallsBackToSite() {
+        val t = TagData.merge(TagData.Site("Duplo", "10954", 649.0, 969.0), null, storePrice = null)
+        assertEquals("649", t.price)
+        assertEquals("969", t.oldPrice)
+    }
+
+    @Test fun storePriceWithoutSite() {
+        val t = TagData.merge(null, TagData.OneC("5702016911114", "Duplo 1С", "BOC022446", "10954"), storePrice = 1299.5)
+        assertEquals("Duplo 1С", t.name)
+        assertTrue(t.price.isNotBlank())
+        assertEquals("", t.oldPrice)
+    }
+
     @Test fun noArticleOnSiteTakesArticleAndCodeFrom1C() {
         val item = TagData.merge(site.copy(article = ""), oneC).toItem()
         assertEquals("10954", item.article)
