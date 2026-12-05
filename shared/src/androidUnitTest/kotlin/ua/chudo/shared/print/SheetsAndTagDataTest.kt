@@ -100,11 +100,12 @@ class SheetsAndTagDataTest {
     private val site = TagData.Site("LEGO Duplo Потяг із цифрами", null, 649.0, 969.0)
     private val oneC = TagData.OneC("5702016911114", "Конструктор Duplo потяг", "BOC022446", "10954")
 
-    @Test fun oneCWinsForCodesSiteForNameAndPrice() {
+    @Test fun oneCWinsForCodesSiteForNameOnly() {
         val t = TagData.merge(site, oneC, "4823077601234")
         assertEquals("LEGO Duplo Потяг із цифрами", t.name)
-        assertEquals("649", t.price)
-        assertEquals("969", t.oldPrice)
+        // Ціна сайту на цінник не йде — лише ціна магазину.
+        assertEquals("", t.price)
+        assertEquals("", t.oldPrice)
         assertEquals("5702016911114", t.barcode)
         assertEquals("BOC022446", t.code)
         assertEquals("10954", t.article)
@@ -124,20 +125,20 @@ class SheetsAndTagDataTest {
             storePrice = 799.0,
         )
         assertEquals("799", t.price)
-        // Акція сайту (649 замість 969) до ціни магазину не стосується — без закресленої ціни.
+        // Акція сайту до ціни магазину не стосується — без закресленої ціни.
         assertEquals("", t.oldPrice)
     }
 
-    @Test fun sitePromoKeptWhenStorePriceIsTheSame() {
+    @Test fun noSitePromoEvenWhenStorePriceIsTheSame() {
         val t = TagData.merge(TagData.Site("Duplo", "10954", 649.0, 969.0), null, storePrice = 649.0)
         assertEquals("649", t.price)
-        assertEquals("969", t.oldPrice)
+        assertEquals("", t.oldPrice)
     }
 
-    @Test fun noStorePriceFallsBackToSite() {
+    @Test fun noStorePriceNoPrice() {
         val t = TagData.merge(TagData.Site("Duplo", "10954", 649.0, 969.0), null, storePrice = null)
-        assertEquals("649", t.price)
-        assertEquals("969", t.oldPrice)
+        assertEquals("", t.price)
+        assertEquals("", t.oldPrice)
     }
 
     @Test fun storePriceWithoutSite() {
@@ -187,7 +188,7 @@ class SheetsAndTagDataTest {
         val e = assertThrows(MissingPriceException::class.java) {
             requirePrices(listOf(LabelItem(name = "Є ціна", price = 10.0), LabelItem(name = "Конструктор Duplo потяг")))
         }
-        assertEquals("Немає ціни — перевірте товар на сайті: Конструктор Duplo потяг", e.message)
+        assertEquals("Немає ціни магазину — перевірте файл цін: Конструктор Duplo потяг", e.message)
         requirePrices(listOf(LabelItem(name = "Є ціна", price = 10.0)))
     }
 }

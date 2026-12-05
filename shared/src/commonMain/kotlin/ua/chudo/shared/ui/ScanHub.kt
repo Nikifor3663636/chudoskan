@@ -713,7 +713,7 @@ private fun ScanSheet(
             var printing by remember(code) { mutableStateOf(false) }
             if (!s.loading || key != null) Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SheetButton(if (inCart > 0) "Кошик · $inCart" else "Кошик", Modifier.weight(1f), marked = inCart > 0, onClick = onCart)
-                if (s.price != null || storePrice != null) {
+                if (storePrice != null) {
                     SheetButton("Цінник", Modifier.weight(1f), primary = true) { printing = true }
                 } else {
                     SheetButton("Шукати", Modifier.weight(1f), primary = true) {

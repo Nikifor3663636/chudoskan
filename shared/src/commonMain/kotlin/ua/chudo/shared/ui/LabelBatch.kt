@@ -94,7 +94,7 @@ fun batchPrintText(count: Int): String {
 
 /**
  * «Друк цінників» як на Android: вибрані й відскановані товари, «Знайти товар», «Друкувати · N товарів»
- * → повне вікно друку. Без ціни на сайті цінник не друкується — пишемо скільки пропущено.
+ * → повне вікно друку. Без ціни магазину цінник не друкується — пишемо скільки пропущено.
  */
 @Composable
 fun LabelBatchScreen(nav: Navigator) {
@@ -134,7 +134,7 @@ fun LabelBatchScreen(nav: Navigator) {
             progress = null
             val ok = tags.filter { it.price.isNotBlank() }
             val missing = tags.size - ok.size
-            note = if (missing > 0) "Без ціни: $missing — їх пропущено (без ціни цінник не друкується)." else null
+            note = if (missing > 0) "Без ціни магазину: $missing — їх пропущено (без ціни цінник не друкується)." else null
             if (ok.isNotEmpty()) ready = ok
         }
     }

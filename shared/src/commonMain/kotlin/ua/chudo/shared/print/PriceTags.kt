@@ -98,7 +98,7 @@ data class SheetLayout(
 
 /** Ціна обов'язкова: без неї цінник не друкуємо. */
 class MissingPriceException(val names: List<String>) : PrintException(
-    "Немає ціни — перевірте товар на сайті" + names.take(3).joinToString(prefix = ": ", separator = "; ").takeIf { names.isNotEmpty() }.orEmpty(),
+    "Немає ціни магазину — перевірте файл цін" + names.take(3).joinToString(prefix = ": ", separator = "; ").takeIf { names.isNotEmpty() }.orEmpty(),
 )
 
 /** Перед друком: у кожного товару є ціна. */
@@ -110,22 +110,16 @@ fun requirePrices(items: List<LabelItem>) {
 /**
  * Дані цінника з двох джерел. 1С має пріоритет для штрихкоду, коду й артикула (як у 1С);
  * назва — з сайту, а якщо товару на сайті немає — з 1С.
- * Ціна — магазину (роздрібна 1С, [storePrice]); немає її — з сайту.
- * Стара (закреслена) ціна — з сайту, лише коли ціна магазину збігається з акційною ціною сайту:
- * інакше акція сайту до ціни магазину не стосується.
+ * Ціна — лише магазину (роздрібна 1С, [storePrice]); ціна сайту на цінник не йде.
+ * Немає ціни магазину — ціна порожня, і такий цінник не друкується ([requirePrices]).
  * Артикул 1С — без назви файлу фото («42233, BOC354839.jpg» → «42233»).
  */
 object TagData {
     data class Site(val name: String, val article: String?, val price: Double?, val oldPrice: Double?)
     data class OneC(val barcode: String, val name: String, val code: String, val article: String)
 
-    fun merge(site: Site?, oneC: OneC?, scannedBarcode: String? = null, storePrice: Double? = null): PriceTag {
-        val store = storePrice?.takeIf { it > 0 }
-        val price = store ?: site?.price
-        val sitePromo = site?.takeIf { s -> s.price != null && s.oldPrice != null && s.oldPrice > s.price + 0.001 }
-        val oldPrice = sitePromo?.takeIf { s -> store == null || kotlin.math.abs(s.price!! - store) < 0.005 }?.oldPrice
-        return mergeWith(site, oneC, scannedBarcode, price, oldPrice)
-    }
+    fun merge(site: Site?, oneC: OneC?, scannedBarcode: String? = null, storePrice: Double? = null): PriceTag =
+        mergeWith(site, oneC, scannedBarcode, price = storePrice?.takeIf { it > 0 }, oldPrice = null)
 
     private fun mergeWith(site: Site?, oneC: OneC?, scannedBarcode: String?, price: Double?, oldPrice: Double?) = PriceTag(
         name = site?.name?.trim()?.ifEmpty { null } ?: oneC?.name?.trim().orEmpty(),

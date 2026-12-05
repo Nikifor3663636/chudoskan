@@ -178,7 +178,7 @@ internal fun StockItemScreen(barcode: String, nav: Navigator) {
                                 storePrice = item.code.trim().ifEmpty { null }?.let { c -> optional { graph.stock.storePrice(c) } },
                             )
                             preparing = false
-                            if (tag.price.isBlank()) note = "Немає ціни ні в магазині, ні на сайті — цінник не друкується" else printTag = tag
+                            if (tag.price.isBlank()) note = "Немає ціни магазину — цінник не друкується" else printTag = tag
                         }
                     },
                     modifier = Modifier.fillMaxWidth(), enabled = !preparing && online,
