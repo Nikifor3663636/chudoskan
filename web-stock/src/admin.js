@@ -29,10 +29,11 @@ export const adminSections = {
   },
   staff: {
     title: 'Співробітники', placeholder: 'Ім’я, телефон, магазин', table: 'users', search: 'name', order: 'uid',
-    columns: [by('name', 'Співробітник'), by('shop', 'Магазин'), by('job_title', 'Посада', row => JOB_TITLES[row.job_title] ?? null),
+    columns: [by('name', 'Співробітник'), by('shop', 'Магазин'), by('job_title', 'Посада', row =>
+      JOB_TITLES[row.job_title] ?? (JOB_TITLES[row.requested_job_title] ? `В анкеті: ${JOB_TITLES[row.requested_job_title]}` : null)),
       by('admin', 'Роль', staffRole), by('approved', 'Статус', staffStatus),
       extra('seen', 'Останній вхід', row => (row.seen === undefined ? null : lastSeenText(row.seen)))],
-    fields: ['uid', 'phone', 'shop_id', 'stock_admin', 'super_admin', 'blocked'],
+    fields: ['uid', 'phone', 'shop_id', 'stock_admin', 'super_admin', 'blocked', 'requested_job_title'],
     shopField: 'shop_id',
   },
   passwords: {

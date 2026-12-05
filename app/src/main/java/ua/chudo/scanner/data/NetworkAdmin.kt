@@ -24,6 +24,7 @@ data class StaffMember(
     val job: JobTitle? = null,
     /** Код 1С магазину (ЧО NN), якщо магазин прив'язано. */
     val code: String? = null,
+    val requestedJob: JobTitle? = null,
 ) {
     /** Ще не підтверджений і має магазин (відхилені — з порожнім shopId). */
     val pending: Boolean get() = !approved && shopId.isNotEmpty()
@@ -239,6 +240,7 @@ class NetworkAdminRepository(private val db: FirebaseFirestore) {
         shopId = getString("shopId").orEmpty(), shop = getString("shop").orEmpty(), region = getString("region").orEmpty(),
         approved = getBoolean("approved") == true, admin = getBoolean("admin") == true, superAdmin = getBoolean("superAdmin") == true,
         changedAt = getTimestamp("changedAt")?.toDate(),
+        requestedJob = JobTitle.of(getString("requestedJobTitle")),
     )
 
     companion object {

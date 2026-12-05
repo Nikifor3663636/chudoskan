@@ -931,7 +931,7 @@ async function openStaffCard(row, onChange, changedBefore = false) {
 
   const optional = promise => timed(promise, READ_TIMEOUT, 'картка').then(r => (r.error ? null : r.data)).catch(() => null);
   const [fresh, access, overrides, history, live, sessions, owners] = await Promise.all([
-    optional(sb.from('users').select('uid,name,phone,shop,shop_id,approved,admin,blocked,super_admin,stock_admin,job_title').eq('uid', row.uid).maybeSingle()),
+    optional(sb.from('users').select('uid,name,phone,shop,shop_id,approved,admin,blocked,super_admin,stock_admin,job_title,requested_job_title').eq('uid', row.uid).maybeSingle()),
     me.superAdmin ? optional(sb.from('users').select('*').eq('uid', row.uid).maybeSingle()) : null,
     optional(sb.from('staff_permissions').select('perm,allowed').eq('uid', row.uid)),
     optional(sb.from('admin_log').select('at,action,by_uid,target,shop_id,details').eq('target', row.uid).order('id', { ascending: false }).limit(8)),
@@ -1014,6 +1014,7 @@ async function openStaffCard(row, onChange, changedBefore = false) {
 
       <section class="card-section">
         <h3>Посада</h3>
+        ${JOB_TITLES[person.requested_job_title] ? `<p>Посада в анкеті: ${esc(JOB_TITLES[person.requested_job_title])}</p>` : ''}
         <select id="card-job" aria-label="Посада" ${editable && !person.super_admin ? '' : 'disabled'}>
           <option value="">Не вказано</option>
           ${Object.entries(JOB_TITLES).map(([code, title]) => `<option value="${code}"${code === person.job_title ? ' selected' : ''}>${title}</option>`).join('')}

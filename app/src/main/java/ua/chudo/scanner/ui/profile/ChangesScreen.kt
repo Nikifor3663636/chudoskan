@@ -21,6 +21,11 @@ fun ChangesScreen(onBack: () -> Unit) {
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            Text("Посада в анкеті", style = MaterialTheme.typography.headlineSmall, color = colors.text)
+            Text(
+                "Під час реєстрації виберіть свою посаду. Адміністратор одразу побачить її в анкеті співробітника та зможе призначити посаду й права.",
+                style = MaterialTheme.typography.bodyLarge, color = colors.textSecondary,
+            )
             Text("ЧудоСкан Друк", style = MaterialTheme.typography.headlineSmall, color = colors.text)
             Text("Друк через принтери Windows", style = MaterialTheme.typography.titleMedium, color = colors.text)
             Text(

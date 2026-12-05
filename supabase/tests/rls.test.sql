@@ -164,6 +164,9 @@ select ok(tests.no($$insert into users (uid, name, shop_id) values ('other', 'Я
 
 -- Сам: реєстрація, ім'я; ролі не змінює.
 select ok(tests.ok($$insert into users (uid, name, shop_id, region, shop) values ('fresh', 'Я', '22', 'Київ', 'ЧО 22')$$), 'реєстрація');
+select ok(tests.ok($$insert into users (uid, name, shop_id, requested_job_title) values ('fresh', 'Я', '22', 'manager')$$), 'анкета приймає вказану посаду');
+select ok(tests.no($$insert into users (uid, name, shop_id, requested_job_title) values ('fresh', 'Я', '22', 'unknown')$$), 'анкета відхиляє невідому посаду');
+select ok(tests.no($$insert into users (uid, name, shop_id, job_title) values ('fresh', 'Я', '22', 'manager')$$), 'анкета не призначає робочу посаду');
 select ok(tests.no($$insert into users (uid, name, shop_id, phone) values ('fresh', 'Я', '22', '+380961234567')$$), 'чужий телефон в анкеті — ні');
 select tests.login('fresh', 'chudoostriv', '{"email": "380961234567@tel.chudoostriv.app"}');
 select ok(tests.ok($$insert into users (uid, name, shop_id, phone) values ('fresh', 'Я', '22', '+380961234567')$$), 'телефон = логін — так');
@@ -171,7 +174,9 @@ select tests.login('emp22');
 select ok(tests.ok($$update users set name = 'Ольга' where uid = 'emp22'$$), 'emp22 змінює ім''я');
 select ok(tests.no($$update users set shop_id = '62' where uid = 'emp22'$$), 'підтверджений не змінює магазин');
 select ok(tests.no($$update users set admin = true where uid = 'emp22'$$), 'сам не стає адміном');
+select ok(tests.no($$update users set requested_job_title = 'manager' where uid = 'emp22'$$), 'підтверджений не змінює посаду в анкеті');
 select tests.login('new22');
+select ok(tests.ok($$update users set requested_job_title = 'cashier' where uid = 'new22'$$), 'непідтверджений може доповнити анкету');
 select ok(tests.no($$update users set approved = true where uid = 'new22'$$), 'сам не підтверджується');
 select ok(tests.ok($$update users set shop_id = '62' where uid = 'new22'$$), 'до підтвердження змінює магазин');
 select tests.login('sup');

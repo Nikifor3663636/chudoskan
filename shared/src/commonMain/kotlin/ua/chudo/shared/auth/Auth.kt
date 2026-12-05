@@ -78,7 +78,7 @@ sealed interface AuthState {
     data class Failed(val message: String) : AuthState
 }
 
-data class NewProfile(val name: String, val region: String, val shop: String)
+data class NewProfile(val name: String, val region: String, val shop: String, val requestedJob: JobTitle? = null)
 
 /** Ошибка Firebase с кодом из ответа REST (INVALID_LOGIN_CREDENTIALS, EMAIL_EXISTS…). */
 class AuthException(val code: String) : Exception(code)
@@ -355,6 +355,7 @@ class AuthRepository(private val http: HttpClient, private val kv: KeyValueStore
             val fields = buildJsonObject {
                 put("name", p.name.trim()); put("phone", phone()); put("region", p.region)
                 put("shop", p.shop.trim()); put("shop_id", shopId(p.region, p.shop))
+                p.requestedJob?.let { put("requested_job_title", it.code) }
             }
             val r = rest("POST", "users", JsonObject(fields + ("uid" to kotlinx.serialization.json.JsonPrimitive(uid))))
             if (r.status.value == 409) check(rest("PATCH", "users?uid=eq.$uid", fields)) else check(r)
@@ -372,6 +373,7 @@ class AuthRepository(private val http: HttpClient, private val kv: KeyValueStore
                             put("region", str(p.region))
                             put("shop", str(p.shop.trim()))
                             put("shopId", str(shopId(p.region, p.shop)))
+                            p.requestedJob?.let { put("requestedJobTitle", str(it.code)) }
                             putJsonObject("approved") { put("booleanValue", false) }
                         }
                     }

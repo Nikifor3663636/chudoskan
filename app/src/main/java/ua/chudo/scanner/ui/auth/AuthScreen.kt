@@ -151,14 +151,16 @@ class AuthViewModel(
 
     fun register(digits: String, passwords: Passwords, profile: NewProfile) = submit {
         check(profile.name, profile.shop)?.let { return@submit fail(it) }
+        if (profile.requestedJob == null) return@submit fail("Оберіть посаду.")
         if (digits.length != 9) return@submit fail("Введи номер повністю: +380 XX XXX XX XX.")
         passwords.problem()?.let { return@submit fail(it) }
         auth.register(digits, passwords.new, profile)
     }
 
-    fun completeProfile(name: String, region: String, shop: String) = submit {
-        check(name, shop)?.let { return@submit fail(it) }
-        auth.completeProfile(name, region, shop)
+    fun completeProfile(profile: NewProfile) = submit {
+        check(profile.name, profile.shop)?.let { return@submit fail(it) }
+        if (profile.requestedJob == null) return@submit fail("Оберіть посаду.")
+        auth.completeProfile(profile)
     }
 
     fun clearError() { _error.value = null }
@@ -588,6 +590,8 @@ private fun ProfileFlow(vm: AuthViewModel, needsAccount: Boolean, sub: String?, 
     val m = Mine.colors
     val currentRegion by app.prefs.region.collectAsStateWithLifecycle()
     var name by rememberSaveable { mutableStateOf("") }
+    var requestedJob by rememberSaveable { mutableStateOf<ua.chudo.scanner.data.JobTitle?>(null) }
+    var pickingJob by rememberSaveable { mutableStateOf(false) }
     var digits by rememberSaveable { mutableStateOf("") }
     var region by rememberSaveable { mutableStateOf(currentRegion.code) }
     var shop by rememberSaveable { mutableStateOf("") }
@@ -600,6 +604,20 @@ private fun ProfileFlow(vm: AuthViewModel, needsAccount: Boolean, sub: String?, 
     val passwordFocus = remember { FocusRequester() }
 
     LaunchedEffect(region) { vm.loadShops(region) }
+
+    if (pickingJob) {
+        androidx.activity.compose.BackHandler { pickingJob = false }
+        AuthNavPage("Посада", { pickingJob = false }) {
+            ua.chudo.scanner.data.JobTitle.entries.forEach { job ->
+                PickerRow(job.title, requestedJob == job) {
+                    requestedJob = job
+                    pickingJob = false
+                    vm.clearError()
+                }
+            }
+        }
+        return
+    }
 
     if (picking) {
         androidx.activity.compose.BackHandler { picking = false }
@@ -641,11 +659,18 @@ private fun ProfileFlow(vm: AuthViewModel, needsAccount: Boolean, sub: String?, 
                     AuthTextInput(shop, { shop = it }, enabled = !busy, placeholder = "Адреса магазину", leading = R.drawable.ic_redesign_store)
                 } else ShopField(shop, !busy) { picking = true }
             }
+            AuthField("Посада", hint = "Адміністратор побачить її в анкеті") {
+                AuthInputBox(focused = false, modifier = Modifier.clickable(enabled = !busy) { pickingJob = true }) {
+                    Text(requestedJob?.title ?: "Оберіть посаду", Modifier.weight(1f), fontSize = 16.sp, color = m.text)
+                    Icon(painterResource(R.drawable.ic_redesign_chevron_right), null, Modifier.size(18.dp), tint = m.textTertiary)
+                }
+            }
             error?.let { Text(it, fontSize = 13.sp, lineHeight = 18.sp, color = m.danger) }
             AuthPrimaryButton(if (needsAccount) "Надіслати анкету" else "Зберегти", busy, Modifier.padding(top = 8.dp)) {
                 if (needsAccount) app.prefs.lastPhone = digits
-                if (needsAccount) vm.register(digits, Passwords(password, password), NewProfile(name, region, shop))
-                else vm.completeProfile(name, region, shop)
+                val profile = NewProfile(name, region, shop, requestedJob)
+                if (needsAccount) vm.register(digits, Passwords(password, password), profile)
+                else vm.completeProfile(profile)
             }
         }
     }
