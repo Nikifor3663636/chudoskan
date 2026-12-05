@@ -227,7 +227,7 @@ fun StockScreen(employee: Employee, nav: Navigator) {
                 item { StockSection("Залишки по магазинах") }
                 if (order.isEmpty() && code == null) item {
                     StockListMessage(
-                        if (stores.isNotEmpty() && !employee.seesAllStores) "Ваш магазин ще не прив'язано до складу 1С. Зверніться до адміна мережі."
+                        if (stores.isNotEmpty() && !employee.seesAllStores) "Ваш магазин ще не прив'язано до складу. Зверніться до адміна мережі."
                         else if (online && graph.stock.available && stores.isEmpty() && info == null) "" else "Залишки мережі ще не завантажували.",
                         loading = online && graph.stock.available && stores.isEmpty() && info == null,
                     )
@@ -270,7 +270,7 @@ fun StockScreen(employee: Employee, nav: Navigator) {
                         }
                         is StockFind.NotFound -> MessageState(Icons.Rounded.SearchOff, "Не знайшли «${f.query}»", "Ні на сайті, ні у вивантаженні твого магазину.")
                         is StockFind.InNomenclature -> {
-                            Text("Є в 1С, але зараз немає на жодному складі мережі", Modifier.padding(horizontal = 4.dp), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = m.textSecondary)
+                            Text("Зараз немає на жодному складі мережі", Modifier.padding(horizontal = 4.dp), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = m.textSecondary)
                             f.items.forEach { r -> NomenclatureCard(r) { nav.go(Screen.Results(ua.chudo.shared.data.NomenclatureSearch.siteQuery(r))) } }
                         }
                         is StockFind.Pick -> {
@@ -282,7 +282,7 @@ fun StockScreen(employee: Employee, nav: Navigator) {
                                 ) { open(av.barcode, f.items.map { it.barcode }) }
                             }
                             if (f.extra.isNotEmpty()) {
-                                Text("Є в 1С, але зараз немає на жодному складі мережі", Modifier.padding(start = 4.dp, end = 4.dp, top = 6.dp), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = m.textSecondary)
+                                Text("Зараз немає на жодному складі мережі", Modifier.padding(start = 4.dp, end = 4.dp, top = 6.dp), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = m.textSecondary)
                                 f.extra.forEach { r -> NomenclatureCard(r) { nav.go(Screen.Results(ua.chudo.shared.data.NomenclatureSearch.siteQuery(r))) } }
                             }
                         }

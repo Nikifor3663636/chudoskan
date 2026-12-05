@@ -306,13 +306,13 @@ class ChudoRepository(private val client: SiteClient, private val prefs: Prefs, 
         if (barcode == null) return LookupResult.NotFound(code, null, emptyList())
 
         for (article in articles.map { it.trim() }.filter { it.isNotEmpty() && !it.equals(code, ignoreCase = true) }.distinct()) {
-            onStep("Шукаємо за артикулом $article з 1С…")
+            onStep("Шукаємо за артикулом $article у залишках…")
             pick(code, barcode, search(article), Via.StockArticle(article))?.let { return it }
         }
         // Артикула в 1С немає (або за ним не знайшли) — за назвою з 1С, лише однозначний збіг.
         for (name in names.map { it.trim() }.filter { it.isNotEmpty() }.distinct()) {
             val q = NameMatch.query(name) ?: continue
-            onStep("Шукаємо за назвою з 1С…")
+            onStep("Шукаємо за назвою в залишках…")
             val list = search(q)
             NameMatch.pick(name, list.map { it.name to it.article })?.let { return LookupResult.Single(code, barcode, list[it].urlKey, Via.StockName(name)) }
         }

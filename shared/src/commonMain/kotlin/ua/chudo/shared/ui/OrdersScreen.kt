@@ -220,7 +220,7 @@ private fun OrdersList(
             }
         }
         if (demo) item {
-            Text("Демо-дані: обмін замовленнями з 1С ще налаштовується.", Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp), fontSize = 13.sp, color = c.onSurfaceVariant)
+            Text("Демо-дані: обмін замовленнями ще налаштовується.", Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp), fontSize = 13.sp, color = c.onSurfaceVariant)
         }
         item { Spacer(Modifier.height(24.dp)) }
     }

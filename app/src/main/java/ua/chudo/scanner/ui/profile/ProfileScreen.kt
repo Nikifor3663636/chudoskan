@@ -307,8 +307,8 @@ fun ProfileContent(
             Text("Вийти", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
         }
         Text(
-            "Магазин і місто змінює адміністратор.", Modifier.padding(bottom = 16.dp),
-            fontSize = 15.sp, color = m.textTertiary,
+            "Магазин і місто змінює адміністратор.", Modifier.fillMaxWidth().padding(bottom = 16.dp),
+            fontSize = 15.sp, color = m.textTertiary, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
     }
 }

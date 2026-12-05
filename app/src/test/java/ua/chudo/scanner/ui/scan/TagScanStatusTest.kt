@@ -9,7 +9,7 @@ class TagScanStatusTest {
 
     @Test fun alreadyInList() = assertEquals("Уже в цінниках: 74299057854", tagScanStatus("74299057854", "74299057854", already = true))
 
-    @Test fun notIn1C() = assertEquals("Немає в 1С: 4820000000999", tagScanStatus(null, "4820000000999", already = false))
+    @Test fun notIn1C() = assertEquals("Немає в залишках: 4820000000999", tagScanStatus(null, "4820000000999", already = false))
 
     // Кнопка «До цінників» на картці сканера.
     @Test fun buttonAdd() = assertEquals(TagButton("+ До цінників", added = false, enabled = true), tagButtonState("1", emptySet(), adding = false, missing = false))
@@ -18,5 +18,5 @@ class TagScanStatusTest {
 
     @Test fun buttonInList() = assertEquals(TagButton("✓ У цінниках", added = true, enabled = false), tagButtonState("1", setOf("1"), adding = false, missing = true))
 
-    @Test fun buttonNotIn1C() = assertEquals(TagButton("Немає в 1С", added = false, enabled = true), tagButtonState("1", setOf("2"), adding = false, missing = true))
+    @Test fun buttonNotIn1C() = assertEquals(TagButton("Немає в залишках", added = false, enabled = true), tagButtonState("1", setOf("2"), adding = false, missing = true))
 }

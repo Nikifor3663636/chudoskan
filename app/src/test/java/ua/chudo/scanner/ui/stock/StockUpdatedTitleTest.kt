@@ -18,7 +18,7 @@ class StockUpdatedTitleTest {
     }
 
     @Test fun homeWithoutDate() {
-        assertEquals("Залишки з 1С оновлено", updatedText(old))
+        assertEquals("Залишки оновлено", updatedText(old))
         assertNull(updatedText(null))
     }
 }

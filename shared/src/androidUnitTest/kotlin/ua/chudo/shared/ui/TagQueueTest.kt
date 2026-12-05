@@ -27,7 +27,7 @@ class TagQueueTest {
     @Test fun statuses() {
         assertEquals("До цінників: Автомобіль базовий", tagScanStatus("Автомобіль базовий", "74299057854", already = false))
         assertEquals("Уже в цінниках: 74299057854", tagScanStatus("74299057854", "74299057854", already = true))
-        assertEquals("Немає в 1С: 4820000000999", tagScanStatus(null, "4820000000999", already = false))
+        assertEquals("Немає в залишках: 4820000000999", tagScanStatus(null, "4820000000999", already = false))
     }
 
     @Test fun printButton() {

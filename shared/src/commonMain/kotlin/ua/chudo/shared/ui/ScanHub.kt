@@ -145,7 +145,7 @@ private data class FoundItem(val barcode: String, val name: String, val article:
 
 /** Що сказати після скану в режимі «Цінник» — як на Android. */
 fun tagScanStatus(name: String?, barcode: String, already: Boolean): String = when {
-    name == null -> "Немає в 1С: $barcode"
+    name == null -> "Немає в залишках: $barcode"
     already -> "Уже в цінниках: $barcode"
     else -> "До цінників: $name"
 }

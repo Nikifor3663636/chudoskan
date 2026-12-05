@@ -234,7 +234,7 @@ private fun CartProductRow(line: CartLine, onQty: (String, Int) -> Unit, onRemov
                     Text(listOf(cartIds(line), line.priceKop?.let { "${Cart.money(it)} / шт" }.orEmpty()).filter(String::isNotBlank).joinToString(" · "), fontSize = 13.sp, lineHeight = 19.5.sp, color = c.onSurfaceVariant)
                     if (Cart.overStock(line)) Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(painterResource(Res.drawable.ic_redesign_triangle_alert), null, Modifier.size(16.dp), tint = WarnText)
-                        Text(if (ua.chudo.shared.data.StockCounts.visible) "За 1С у магазині ${qtyText(line.inShop ?: 0.0)} шт" else "За 1С у магазині менше, ніж у кошику", fontSize = 12.sp, color = WarnText)
+                        Text(if (ua.chudo.shared.data.StockCounts.visible) "У магазині ${qtyText(line.inShop ?: 0.0)} шт" else "У магазині менше, ніж у кошику", fontSize = 12.sp, color = WarnText)
                     }
                     Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         CartQuantity(line.qty) { onQty(line.barcode, it) }

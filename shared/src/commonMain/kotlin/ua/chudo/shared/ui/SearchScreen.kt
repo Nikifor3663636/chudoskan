@@ -174,8 +174,8 @@ private fun viaNote(via: Via): String? = when (via) {
     Via.Direct, Via.Remembered -> null
     is Via.UpcArticle -> "Штрихкод знайшли у відкритій базі, артикул ${via.article}. Обери свій товар — ми його запам'ятаємо."
     is Via.UpcTitle -> "Шукали за назвою з відкритої бази: «${via.title}». Перевір, що це саме твій товар."
-    is Via.StockArticle -> "Штрихкод є в залишках 1С, артикул ${via.article}. Обери свій товар — ми його запам'ятаємо."
-    is Via.StockName -> "Знайшли за назвою з 1С: «${via.name}». Перевір, що це саме твій товар."
+    is Via.StockArticle -> "Штрихкод є в залишках, артикул ${via.article}. Обери свій товар — ми його запам'ятаємо."
+    is Via.StockName -> "Знайшли за назвою в залишках: «${via.name}». Перевір, що це саме твій товар."
 }
 
 @Composable
@@ -357,7 +357,7 @@ private fun OfflineResults(result: ResultsState.Offline, nav: Navigator, onRetry
             ) {
                 Icon(painterResource(Res.drawable.ic_redesign_triangle_alert), null, Modifier.padding(top = 1.dp).size(18.dp), tint = m.warningText)
                 Text(
-                    date?.let { if (result.searchingSite) "Шукаємо на сайті… Поки — залишки вашого магазину станом на $it" else "Офлайн · залишки вашого магазину станом на $it" }
+                    date?.let { if (result.searchingSite) "Шукаємо на сайті… Поки — залишки вашого магазину" else "Офлайн · залишки вашого магазину" }
                         ?: "Офлайн-каталог недоступний. Завантажте залишки в налаштуваннях сканера, коли з’явиться інтернет.",
                     fontSize = 14.sp, lineHeight = 19.6.sp, color = m.warningText,
                 )
@@ -420,7 +420,7 @@ private fun StockResult(stock: NetAvailability, showNetwork: Boolean) {
                 ).joinToString(" · "),
                 fontSize = 13.sp, color = m.textTertiary,
             )
-            Text("Товару немає на сайті мережі — показуємо залишки з 1С.", Modifier.padding(top = 4.dp), fontSize = 13.sp, color = m.textSecondary)
+            Text("Товару немає на сайті мережі — показуємо залишки магазинів.", Modifier.padding(top = 4.dp), fontSize = 13.sp, color = m.textSecondary)
             val graph = LocalGraph.current
             val shopPrice by androidx.compose.runtime.produceState<Double?>(null, stock.item.code) {
                 value = stock.item.code.trim().ifEmpty { null }?.let { c -> optional { graph.stock.storePrice(c) } }
@@ -450,7 +450,7 @@ internal fun NetworkStockCard(av: NetAvailability, modifier: Modifier = Modifier
                 }
             } else {
                 Text(
-                    "Магазин ще не прив'язано до складу 1С — це робить адмін залишків.",
+                    "Магазин ще не прив'язано до складу — це робить адмін залишків.",
                     Modifier.padding(top = 6.dp), fontSize = 15.sp, lineHeight = 20.sp, color = m.warningText,
                 )
             }
@@ -619,7 +619,7 @@ private fun SearchHistory(history: List<String>, onSearch: (String) -> Unit, onC
         item {
             SearchSection("Шукати можна за")
             Text(
-                "штрихкодом (13 цифр), артикулом, кодом 1С (BOC…) або словами з назви.",
+                "штрихкодом (13 цифр), артикулом, кодом товару (BOC…) або словами з назви.",
                 Modifier.padding(horizontal = 16.dp), fontSize = 14.sp, color = m.textTertiary,
             )
         }

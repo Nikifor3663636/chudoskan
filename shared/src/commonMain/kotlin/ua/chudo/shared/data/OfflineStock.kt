@@ -58,7 +58,7 @@ class OfflineStock(private val auth: AuthRepository, private val store: TextStor
 
     /** Завантажити свіжі залишки свого магазину й зберегти на пристрої. */
     suspend fun download(shopId: String): OfflineSnapshot = lock.withLock {
-        val code = storeCode(shopId) ?: throw IllegalStateException("Магазин ще не прив'язано до складу 1С.")
+        val code = storeCode(shopId) ?: throw IllegalStateException("Магазин ще не прив'язано до складу.")
         val updatedAt = reportDate() ?: throw IllegalStateException("Залишки мережі ще не завантажували.")
         val rows = mutableListOf<OfflineItem>()
         var after = ""
