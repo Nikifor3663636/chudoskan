@@ -13,13 +13,13 @@ test("версія iOS з userAgent", () => {
   assert.equal(iosVersion("Mozilla/5.0 (Windows NT 10.0) Chrome/130"), null);
 });
 
-test("iOS старіша за 18.2 — просимо оновити", () => {
+test("iOS старіша за 18.2 — пояснюємо запасну версію", () => {
   assert.equal(needsIosUpdate(ios("17_5")), true);
   assert.equal(needsIosUpdate(ios("18_1")), true);
   assert.equal(needsIosUpdate(ios("18_2")), false);
   assert.equal(needsIosUpdate(ios("26_0")), false);
   assert.equal(needsIosUpdate("Mozilla/5.0 (Linux; Android 14) Chrome/130"), false);
-  assert.match(explain(ios("17_5"), "x").join("\n"), /iOS 17\.5.*18\.2/);
+  assert.match(explain(ios("17_5"), "x").join("\n"), /запасна версія[\s\S]*iOS 17\.5/);
   assert.match(explain(ios("26_0"), "x").join("\n"), /Очистити й перезапустити/);
 });
 

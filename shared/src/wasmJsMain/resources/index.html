@@ -103,13 +103,11 @@
       ? location.origin + "/proxy"
       : "https://chudoskan-proxy.chudoskan.workers.dev";
   </script>
-  <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"
-          integrity="sha384-BzBxP10ZE72aitqj5UMmUsbKFliP/DZqA8Wq+BNNhlIJDGoEd1tpkMYXOg9+n6sB"
-          crossorigin="anonymous" defer></script>
+  <script src="zxing-0.21.3.js"
+          integrity="sha384-BzBxP10ZE72aitqj5UMmUsbKFliP/DZqA8Wq+BNNhlIJDGoEd1tpkMYXOg9+n6sB" defer></script>
   <script src="scanner.js" defer></script>
   <script src="startup-guard.js"></script>
   <script src="keyboard.js"></script>
-  <script src="core-loader.js"></script>
   <script src="install-hint.js" defer></script>
 </head>
 <body>
@@ -142,12 +140,16 @@
     // chudoscan.js сам обирає версію: WebAssembly (iOS 18.2+, сучасні браузери) або запасну JavaScript (старіші iPhone).
     // Без WebAssembly взагалі (дуже старі браузери) ЧудоСкан не працює.
     if (typeof WebAssembly !== "object") {
-      loadingFail("Цей браузер застарий для ЧудоСкан.<br>Оновіть iOS (Параметри → Загальні → Оновлення ПЗ) або відкрийте в Safari.");
+      loadingFail("У цьому браузері WebAssembly недоступний.<br>Відкрийте ЧудоСкан в окремій вкладці Safari або скористайтеся застосунком для iPhone.");
     } else {
       const s = document.createElement("script");
+      const core = document.createElement("script");
+      core.src = "core-loader.js";
+      core.onerror = () => loadingFail("Не вдалося завантажити ядро ЧудоСкана.<br>Перевірте з’єднання та відкрийте сторінку ще раз.");
+      core.onload = () => document.body.appendChild(s);
       s.src = "chudoscan.js";
       s.onerror = () => loadingFail("Не вдалося завантажити ЧудоСкан.<br>Перевірте інтернет і відкрийте ще раз.");
-      document.body.appendChild(s);
+      document.body.appendChild(core);
       // Повільний Wi-Fi магазину: підказуємо, що все гаразд, просто довго.
       setTimeout(() => {
         const t = document.getElementById("loading-text");

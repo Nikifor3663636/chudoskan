@@ -25,6 +25,7 @@ test("живий скан кладе відео в <html>, а не в <body>", a
     document: { documentElement: html, body, createElement: el, addEventListener() {}, getElementById: () => app },
     ZXing: { BarcodeFormat: {}, DecodeHintType: {}, BrowserMultiFormatReader: Reader },
     window: {},
+    navigator: { mediaDevices: { getUserMedia() {} } },
   };
   ctx.globalThis = ctx;
   vm.runInNewContext(src, ctx);
@@ -50,6 +51,7 @@ test("зум і ліхтарик — лише якщо камера їх умі�
     document: { documentElement: html, body: { appendChild() {} }, createElement: el, addEventListener() {}, getElementById: () => null },
     ZXing: { BarcodeFormat: {}, DecodeHintType: {}, BrowserMultiFormatReader: Reader },
     window: {},
+    navigator: { mediaDevices: { getUserMedia() {} } },
   };
   ctx.globalThis = ctx;
   vm.runInNewContext(src, ctx);
@@ -76,4 +78,21 @@ test("зум і ліхтарик — лише якщо камера їх умі�
   html.kids[1].on.playing();
   assert.deepEqual(caps, { maxZoom: 1, minZoom: 1, torch: false });
   ctx.chudoScan.live.setTorch(true);
+});
+
+test("скасування вибору фото завершує сканування", async () => {
+  const input = { setAttribute() {}, click() {} };
+  const ctx = { document: { createElement: () => input, addEventListener() {} }, ZXing: {} };
+  vm.runInNewContext(src, ctx);
+  const result = ctx.chudoScan.photo();
+  input.oncancel();
+  assert.equal(await result, null);
+});
+
+test("відсутня камера залишає ручне введення", () => {
+  const ctx = { document: { addEventListener() {} }, navigator: {}, ZXing: {} };
+  vm.runInNewContext(src, ctx);
+  let message;
+  ctx.chudoScan.live.start(() => {}, (error) => { message = error; });
+  assert.match(message, /вручну/);
 });
