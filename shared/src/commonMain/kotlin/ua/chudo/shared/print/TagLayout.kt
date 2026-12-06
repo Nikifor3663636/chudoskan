@@ -198,22 +198,22 @@ object TagLayout {
         val h = k.d(304f)
         val b = k.d(2f)
         c.dashedFrame(w, h, k.d(2f), k.d(6f))
-        val nameSize = k.d(if (promo) 20f else 21f)
+        val nameSize = k.d(25f)
         block(
-            c, item.title(), TagFont.GOLOS_500, nameSize, b + k.d(16f), b + k.d(if (promo) 10f else 12f),
-            k.d(if (promo) 446f else 440f), nameSize * (if (promo) 1.25f else 1.3f), 3,
+            c, item.title(), TagFont.GOLOS_500, nameSize, b + k.d(10f), b + k.d(10f),
+            k.d(460f), nameSize * 1.18f, 3,
         )
-        val bw = if (promo) 56f else 58f
-        val barX = (w - b - k.d(14f + bw)).roundToInt()
+        val bw = 48f
+        val barX = (w - b - k.d(10f + bw)).roundToInt()
         val barcodeLeft = ean13Box(c, item.barcode, k, barX, centeredTop(h, k.i(196f)), k.i(bw), k.i(196f), vertical = true)
-        footer(c, item, k, w, h, b, left = 16f, right = 14f, bottom = 9f, leftSize = 12f, rightSize = 11f)
-        val priceLeft = b + k.d(if (promo) 28f else 14f)
-        val priceBottom = h - b - k.d(30f)
-        if (promo) oldPrice(c, item, b + k.d(22f), b + k.d(118f), TagFont.MONT_700, k.d(42f), 0f, k.d(-10f), k.d(14f), k.d(20f), k.d(3f), -16f)
+        footer(c, item, k, w, h, b, left = 10f, right = 10f, bottom = 14f, leftSize = 15f, rightSize = 12f)
+        val priceLeft = b + k.d(12f)
+        val priceBottom = h - b - k.d(39f)
+        if (promo) oldPrice(c, item, b + k.d(49f), b + k.d(101f), TagFont.MONT_700, k.d(63f), 0f, k.d(-44f), k.d(38f), k.d(31f), k.d(2.5f), -12f, cross = true)
         price(
             c, item, priceLeft, priceBottom, maxRight = (barcodeLeft ?: (w - b - k.d(14f)).roundToInt()) - k.d(8f),
-            wholeSize = k.d(118f), wholeLh = 0.9f, spacingPx = k.d(-4f), kopSize = k.d(if (promo) 40f else 42f),
-            unitSize = k.d(if (promo) 36f else 38f), gap = k.d(4f), padTop = k.d(4f),
+            wholeSize = k.d(118f), wholeLh = 0.9f, spacingPx = k.d(-4f), kopSize = k.d(42f),
+            unitSize = k.d(40f), gap = k.d(7f), padTop = k.d(5f), alignRight = promo && item.canPromo,
         )
     }
 
@@ -251,7 +251,7 @@ object TagLayout {
 
     private fun price(
         c: TagCanvas, item: LabelItem, left: Float, bottom: Float, maxRight: Float,
-        wholeSize: Float, wholeLh: Float, spacingPx: Float, kopSize: Float, unitSize: Float, gap: Float, padTop: Float,
+        wholeSize: Float, wholeLh: Float, spacingPx: Float, kopSize: Float, unitSize: Float, gap: Float, padTop: Float, alignRight: Boolean = false,
     ) {
         val v = item.price ?: return
         val (whole, kop) = PriceFormat.tag(v)
@@ -261,14 +261,15 @@ object TagLayout {
             return c.measure(whole, TagFont.MONT_800, wholeSize * scale, spacing) + gap * scale + col
         }
         val scale = min(1f, (maxRight - left) / measure(1f))
+        val x = if (alignRight) maxRight - measure(scale) else left
         val ws = wholeSize * scale
         val ks = kopSize * scale
         val us = unitSize * scale
         val lineH = ws * wholeLh
         val colH = padTop * scale + ks + us
         val top = bottom - max(lineH, colH)
-        c.text(whole, left, baseline(c, TagFont.MONT_800, ws, top, lineH), TagFont.MONT_800, ws, spacing)
-        val colX = left + c.measure(whole, TagFont.MONT_800, ws, spacing) + gap * scale
+        c.text(whole, x, baseline(c, TagFont.MONT_800, ws, top, lineH), TagFont.MONT_800, ws, spacing)
+        val colX = x + c.measure(whole, TagFont.MONT_800, ws, spacing) + gap * scale
         val colW = max(c.measure(kop, TagFont.MONT_800, ks), c.measure("грн", TagFont.MONT_700, us))
         val kopTop = top + padTop * scale
         c.text(kop, colX + (colW - c.measure(kop, TagFont.MONT_800, ks)) / 2, baseline(c, TagFont.MONT_800, ks, kopTop, ks), TagFont.MONT_800, ks)
@@ -277,7 +278,7 @@ object TagLayout {
 
     private fun oldPrice(
         c: TagCanvas, item: LabelItem, x: Float, top: Float, font: TagFont, size: Float, spacing: Float,
-        lineFrom: Float, lineOver: Float, lineTop: Float, lineH: Float, angle: Float,
+        lineFrom: Float, lineOver: Float, lineTop: Float, lineH: Float, angle: Float, cross: Boolean = false,
     ) {
         if (!item.canPromo) return
         val s = PriceFormat.tag(item.oldPrice ?: return).first
@@ -288,6 +289,11 @@ object TagLayout {
         c.save(); c.rotate(angle, (x0 + x1) / 2, cy)
         c.rect(x0, cy - lineH / 2, x1, cy + lineH / 2)
         c.restore()
+        if (cross) {
+            c.save(); c.rotate(-angle, (x0 + x1) / 2, cy)
+            c.rect(x0, cy - lineH / 2, x1, cy + lineH / 2)
+            c.restore()
+        }
     }
 
     private fun ean13Box(c: TagCanvas, raw: String, k: Scale, x: Int, y: Int, w: Int, h: Int, vertical: Boolean): Int? {
