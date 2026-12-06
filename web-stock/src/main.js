@@ -8,7 +8,7 @@ import {
 } from 'firebase/firestore';
 import { match, parseReport, plan, storesToWrite, StockFileError } from './report.js';
 import {
-  adminQuery, adminSections, auditTitle, canViewSection, detailsText, JOB_TITLES, lastSeenText, permissionRows, permissionValue, resetErrorText, sectionKey,
+  adminQuery, adminSections, auditTitle, canViewSection, detailsText, JOB_TITLES, lastSeenText, permissionRows, defaultPerms, resetErrorText, sectionKey,
   formatPhone, phoneDigits, nextSort, sortable, transferPatch, proxyBase, siteProduct, siteSearchBody, stockByShop, STAFF_LOG, staffActions, staffPatch, stockStale, commandMatches, enrichRows, importDrop, navCount, PAGE_SIZE, shopLines, toCsv,
   cleanStaffName, lastAppLogin, staffNameError,
 } from './admin.js';
@@ -196,15 +196,16 @@ async function onUser(user) {
   try {
     let u;
     if (sb) {
-      const r = must(await timed(sb.from('users').select('name, approved, admin, stock_admin, super_admin').eq('uid', uid).maybeSingle(), READ_TIMEOUT, 'перевірка прав')) ?? {};
-      u = { name: r.name, approved: r.approved, admin: r.admin, stockAdmin: r.stock_admin, superAdmin: r.super_admin };
+      const r = must(await timed(sb.from('users').select('name, approved, admin, stock_admin, super_admin, job_title, shop_id').eq('uid', uid).maybeSingle(), READ_TIMEOUT, 'перевірка прав')) ?? {};
+      u = { name: r.name, approved: r.approved, admin: r.admin, stockAdmin: r.stock_admin, superAdmin: r.super_admin, jobTitle: r.job_title, shopId: r.shop_id };
     } else {
       await timed(ensureRole(user), READ_TIMEOUT, 'підготовка входу').catch(() => {});
       u = (await timed(getDoc(doc(db, 'users', uid)), READ_TIMEOUT, 'перевірка прав')).data() ?? {};
     }
     const canImport = u.stockAdmin === true || u.superAdmin === true;
     const shopAdmin = Boolean(sb) && u.admin === true;
-    const allowed = u.approved === true && (canImport || shopAdmin);
+    const canBlockStaff = Boolean(sb) && defaultPerms(u.jobTitle).has("block_staff");
+    const allowed = u.approved === true && (canImport || shopAdmin || canBlockStaff);
     if (!allowed) {
       render(`<div class="card"><h2>Немає прав</h2><p>Цей розділ доступний адміністраторам магазину, залишків і мережі.</p><button id="out">Вийти</button></div>`);
       $('#out').onclick = logout;
@@ -212,11 +213,12 @@ async function onUser(user) {
     }
     // Вхід у вебадмінку — у «Події безпеки» (раз на 10 хв; помилка не заважає працювати).
     if (sb) sb.rpc('note_web_login', { p_agent: browserLabel() }).then(() => {}, () => {});
-    me = { uid, name: (u.name || 'Адмін').slice(0, 100), canImport, shopAdmin, superAdmin: u.superAdmin === true };
+    me = { uid, name: (u.name || 'Адмін').slice(0, 100), canImport, shopAdmin, superAdmin: u.superAdmin === true, jobTitle: u.jobTitle, shopId: u.shopId };
     // Власник мережі призначає адмінів мережі (міграція network_roles); немає функції — просто ні.
     if (sb && me.superAdmin) me.owner = await timed(sb.rpc('am_network_owner'), READ_TIMEOUT, 'права').then(r => r.data === true, () => false);
     await loadCounts();
     if (sb && canViewSection('overview', me)) await overviewView();
+    else if (canBlockStaff && !canImport) await adminView('staff');
     else await homeView();
   } catch (e) {
     render(`<div class="card"><p class="error">${esc(errorText(e))}</p><button id="out">Вийти</button></div>`);
@@ -652,7 +654,7 @@ async function adminView(key, search = '', offset = 0, status = '') {
       && (status !== 'new' || column.key !== 'promo_price'));
     const canApproveStaff = staff && (me.superAdmin || me.shopAdmin);
     const rowButtons = row => {
-      if (canApproveStaff) {
+      if (staff) {
         const actions = staffActions(row, me);
         const more = actions.filter(action => action !== 'approve');
         return (actions.includes('approve') ? '<button type="button" data-decision="staff:approve">Підтвердити</button> ' : '')
@@ -682,7 +684,7 @@ async function adminView(key, search = '', offset = 0, status = '') {
       return `<th scope="col" class="${columnClass(column)}" aria-sort="${current ? (current.desc ? 'descending' : 'ascending') : 'none'}">
         <button type="button" class="th-sort" data-sort="${column.key}" title="Сортувати">${column.label}<span aria-hidden="true">${current ? (current.desc ? '↓' : '↑') : '↕'}</span></button></th>`;
     };
-    const hasActions = manageDevices || canApproveStaff || passwords || ((key === 'printers' || key === 'devices') && (me.superAdmin || me.shopAdmin));
+    const hasActions = manageDevices || staff || passwords || ((key === 'printers' || key === 'devices') && (me.superAdmin || me.shopAdmin));
     const selectable = row => canApproveStaff && staffActions(row, me).includes('approve');
     const bulk = canApproveStaff && page.some(selectable);
     result.innerHTML = `${bulk ? `<div class="bulkbar" hidden><b>Вибрано: <span id="bulk-count">0</span></b>
@@ -857,8 +859,12 @@ function staffQuestion(action, row) {
 
 /** Дія з меню «⋯» або картки: запис у users (умова на blocked — щоб не перезаписати чужу зміну) і журнал. */
 async function runStaffAction(action, row) {
+  if (action === 'block' || action === 'unblock') {
+    must(await timed(sb.rpc('set_staff_blocked', { p_uid: row.uid, p_blocked: action === 'block' }), WRITE_TIMEOUT, 'зміна доступу'));
+    return;
+  }
   const changed = must(await timed(sb.from('users').update(staffPatch(action, me.uid, new Date().toISOString()))
-    .eq('uid', row.uid).eq('blocked', action === 'unblock').select('uid').maybeSingle(), WRITE_TIMEOUT, 'зміна доступу'));
+    .eq('uid', row.uid).eq('blocked', false).select('uid').maybeSingle(), WRITE_TIMEOUT, 'зміна доступу'));
   if (!changed) throw new Error('Запис змінився або у вас немає доступу. Оновіть сторінку.');
   await logAction(STAFF_LOG[action], row.uid, row.shop_id);
 }
@@ -930,10 +936,9 @@ async function openStaffCard(row, onChange, changedBefore = false) {
   wrap.onkeydown = event => { if (event.key === 'Escape') close(); };
 
   const optional = promise => timed(promise, READ_TIMEOUT, 'картка').then(r => (r.error ? null : r.data)).catch(() => null);
-  const [fresh, access, overrides, history, live, sessions, owners] = await Promise.all([
+  const [fresh, access, history, live, sessions, owners] = await Promise.all([
     optional(sb.from('users').select('uid,name,phone,shop,shop_id,approved,admin,blocked,super_admin,stock_admin,job_title,requested_job_title').eq('uid', row.uid).maybeSingle()),
     me.superAdmin ? optional(sb.from('users').select('*').eq('uid', row.uid).maybeSingle()) : null,
-    optional(sb.from('staff_permissions').select('perm,allowed').eq('uid', row.uid)),
     optional(sb.from('admin_log').select('at,action,by_uid,target,shop_id,details').eq('target', row.uid).order('id', { ascending: false }).limit(8)),
     me.superAdmin ? optional(sb.rpc('security_live')).then(rows => (rows ?? []).find(item => item.uid === row.uid) ?? null) : null,
     me.superAdmin ? optional(sb.from('security_events').select('at,action,ip,device,outcome').eq('by_uid', row.uid)
@@ -948,12 +953,11 @@ async function openStaffCard(row, onChange, changedBefore = false) {
   const name = String(person.name || '').trim() || 'Без імені';
   const initials = name.split(/\s+/u).slice(0, 2).map(part => Array.from(part)[0]).join('').toUpperCase();
   const actions = staffActions(person, me);
-  const isAdmin = person.admin || person.super_admin;
-  const editable = person.uid !== me.uid && !(person.super_admin && !me.superAdmin);
+  const editable = (me.shopAdmin || me.superAdmin) && person.uid !== me.uid && !(person.super_admin && !me.superAdmin);
   const [shopName, mall] = shopLines(person.shop);
   const role = person.super_admin ? 'Адмін мережі' : person.stock_admin ? 'Адмін залишків' : person.admin ? 'Адмін магазину' : 'Консультант';
   const state = person.blocked ? ['blocked', 'Заблоковано'] : person.approved ? ['approved', 'Активний'] : ['pending', 'Очікує'];
-  const perms = permissionRows(person.job_title, overrides ?? []);
+  const perms = permissionRows(person.job_title, person.approved && !person.blocked);
   const appLogin = lastAppLogin(sessions);
 
   drawer.innerHTML = `
@@ -1009,7 +1013,7 @@ async function openStaffCard(row, onChange, changedBefore = false) {
         <div class="row link-store"><select id="card-shop" aria-label="Новий магазин"><option value="">Виберіть магазин…</option>
           ${(await loadShopOptions()).filter(shop => shop.id !== person.shop_id).map(shop => `<option value="${esc(shop.id)}">${esc(shop.label)}${shop.region ? ` · ${esc(shop.region)}` : ''}</option>`).join('')}
         </select><button type="button" class="tonal" id="card-transfer" disabled>Перевести</button></div>
-        <small>Права адміна старого магазину знімаються; посада й особисті права лишаються.</small>
+        <small>Права адміна старого магазину знімаються; посада лишається.</small>
       </section>` : ''}
 
       <section class="card-section">
@@ -1019,18 +1023,16 @@ async function openStaffCard(row, onChange, changedBefore = false) {
           <option value="">Не вказано</option>
           ${Object.entries(JOB_TITLES).map(([code, title]) => `<option value="${code}"${code === person.job_title ? ' selected' : ''}>${title}</option>`).join('')}
         </select>
-        <small>Від посади залежать типові права нижче.</small>
+        <small>Керуючий і заступник можуть блокувати співробітників.</small>
       </section>
 
       <section class="card-section">
         <h3>Права в застосунку</h3>
-        ${isAdmin ? '<p class="muted">Адмін має всі права — окремі позначки не потрібні.</p>'
-          : overrides == null ? '<p class="muted">Права за функціями ще не ввімкнені на сервері (міграція staff_permissions).</p>'
-            : `<ul class="perm-list">${perms.map(item => `<li><label class="switch-row">
-                <input type="checkbox" role="switch" data-perm="${item.perm}" ${item.allowed ? 'checked' : ''} ${editable ? '' : 'disabled'}>
-                <span>${esc(item.label)}</span>${item.custom ? '<span class="tag-custom" title="Відрізняється від типового для посади">окремо</span>' : ''}
-              </label></li>`).join('')}</ul>
-              <small>«Окремо» — змінено вручну; зняти позначку = повернути як у посади.</small>`}
+        <ul class="perm-list">${perms.map(item => `<li><label class="switch-row">
+          <input type="checkbox" role="switch" ${item.allowed ? 'checked' : ''} disabled>
+          <span>${esc(item.label)}</span>
+        </label></li>`).join('')}</ul>
+        <small>Права застосовуються автоматично після підтвердження анкети.</small>
       </section>
 
       ${me.superAdmin && !person.super_admin ? `<section class="card-section">
@@ -1112,18 +1114,6 @@ async function openStaffCard(row, onChange, changedBefore = false) {
       await refresh(`Посада: ${JOB_TITLES[job.value] ?? 'не вказано'}`);
     } catch (error) { job.disabled = false; job.value = person.job_title ?? ''; fail(error); }
   };
-
-  drawer.querySelectorAll('[data-perm]').forEach(box => {
-    box.onchange = async () => {
-      box.disabled = true;
-      try {
-        must(await timed(sb.rpc('set_staff_permission', {
-          p_uid: person.uid, p_perm: box.dataset.perm, p_allowed: permissionValue(person.job_title, box.dataset.perm, box.checked),
-        }), WRITE_TIMEOUT, 'права'));
-        await refresh('Права збережено');
-      } catch (error) { box.disabled = false; box.checked = !box.checked; fail(error); }
-    };
-  });
 
   drawer.querySelectorAll('[data-role]').forEach(box => {
     box.onchange = async () => {
