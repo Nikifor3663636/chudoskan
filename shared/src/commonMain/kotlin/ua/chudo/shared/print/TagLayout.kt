@@ -124,11 +124,13 @@ object TagLayout {
         return left to if (title.isEmpty()) emptyList() else wrap(title, LABEL_LINES, fitsRight)
     }
 
-    /** Ліва колонка: бренд і «арт.…» (порожні — пропускаємо). Без окремого бренду — з назви 1С «ТМ #Sbabam, …». */
-    internal fun labelLeft(item: LabelItem): List<String> = listOfNotNull(
-        item.brand.trim().ifEmpty { brandFromName(item.name) }.takeIf { it.isNotEmpty() },
-        item.article.trim().takeIf { it.isNotEmpty() }?.let { "арт.$it" },
-    )
+    /** Ліва колонка: перший рядок — бренд, другий — «арт.…». Без окремого бренду — з назви 1С «ТМ #Sbabam, …». */
+    internal fun labelLeft(item: LabelItem): List<String> {
+        val brand = item.brand.trim().ifEmpty { brandFromName(item.name) }
+        val article = item.article.trim()
+        if (article.isNotEmpty()) return listOf(brand, "арт.$article")
+        return listOfNotNull(brand.takeIf { it.isNotEmpty() })
+    }
 
     /** «ТМ #Sbabam, Колекційна фігурка…» → «#Sbabam»; інакше порожньо. */
     internal fun brandFromName(name: String): String =
@@ -145,11 +147,11 @@ object TagLayout {
         // Штрихкод на всю ширину, як у 1С: модуль ~2,9 точки при 203 dpi (3 точки на Godex).
         val k = Scale(scale.s, labelModule(scale.s))
         val w = k.d(320f)
-        Ean13.normalize(item.barcode)?.let { code -> labelEan(c, code, k, barsX = labelBarsX(w, k.module, k.s), top = k.i(3f), barH = k.i(64f)) }
+        Ean13.normalize(item.barcode)?.let { code -> labelEan(c, code, k, barsX = labelBarsX(w, k.module, k.s), top = k.i(15f), barH = k.i(62f)) }
         // Середина: бренд і артикул ліворуч, «ТМ бренд, назва» праворуч, рядки через 16 px, від одного верху.
         val small = k.d(14f)
         val line = k.d(16f)
-        val top = k.d(95f)
+        val top = k.d(99f)
         val leftW = k.d(LABEL_LEFT_W)
         // Немає ні бренду, ні артикула — назва на всю ширину від лівого краю.
         val alone = labelLeft(item).isEmpty()
@@ -165,12 +167,12 @@ object TagLayout {
         // Низ: «145,00» жирним і «грн» — по центру, спільна базова лінія.
         val v = item.price ?: return
         val s = PriceFormat.label(v)
-        val ps = k.d(22f)
+        val ps = k.d(26f)
         val us = k.d(22f)
         val gap = k.d(14f)
         val total = c.measure(s, TagFont.MONT_700, ps) + gap + c.measure("грн", TagFont.GOLOS_500, us)
         val x = (w - total) / 2
-        val base = k.d(183f)
+        val base = k.d(178f)
         c.text(s, x, base, TagFont.MONT_700, ps)
         c.text("грн", x + c.measure(s, TagFont.MONT_700, ps) + gap, base, TagFont.GOLOS_500, us)
     }

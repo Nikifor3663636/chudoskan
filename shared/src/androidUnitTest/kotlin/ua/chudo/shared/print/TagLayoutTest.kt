@@ -79,7 +79,7 @@ class TagLayoutTest {
     }
 
     @Test fun label40x24WithoutBrandOrArticle() {
-        assertEquals(listOf("арт.40812"), TagLayout.labelLeft(LabelItem(article = "40812", name = "LEGO")))
+        assertEquals(listOf("", "арт.40812"), TagLayout.labelLeft(LabelItem(article = "40812", name = "LEGO")))
         assertTrue(TagLayout.labelLeft(LabelItem(name = "LEGO")).isEmpty())
         assertEquals(listOf("#Sbabam", "арт.18-FB26"), TagLayout.labelLeft(LabelItem(article = "18-FB26", name = "ТМ #Sbabam, Колекційна фігурка")))
     }
