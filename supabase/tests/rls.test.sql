@@ -903,7 +903,7 @@ select ok(tests.no($$update users set blocked = true, approved = false where uid
 select tests.login('emp22');
 select ok(tests.no($$update users set blocked = true, approved = false where uid = 'new22'$$), 'співробітник не блокує');
 select tests.login('sup');
-select ok(tests.no($update users set blocked = true, approved = false where uid = 'adm62'$), 'адмін мережі без посади не блокує');
+select ok(tests.no($$update users set blocked = true, approved = false where uid = 'adm62'$$), 'адмін мережі без посади не блокує');
 
 reset role;
 update users set blocked = true where uid = 'new22';
