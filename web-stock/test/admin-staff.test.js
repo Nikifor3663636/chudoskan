@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
   adminQuery, AUDIT_TITLES, auditTitle, canViewSection, defaultPerms, detailsText, enrichRows, JOB_TITLES, navCount,
-  PERMISSIONS, permissionRows, permissionValue, resetErrorText, STAFF_LOG, stockStale,
+  PERMISSIONS, permissionRows, resetErrorText, STAFF_LOG, stockStale,
 } from '../src/admin.js';
 
 const recorder = () => {
@@ -16,43 +16,15 @@ const recorder = () => {
   return { calls, client };
 };
 
-test('типові права посад збігаються з app.default_perms у міграції', () => {
-  const sql = readFileSync(new URL('../../supabase/migrations/20261129170000_staff_permissions.sql', import.meta.url), 'utf8');
-  const start = sql.indexOf('create function app.default_perms');
-  const body = sql.slice(start, sql.indexOf('end', sql.indexOf('else', start)));
-  const list = text => [...text.matchAll(/'([a-z_]+)'/g)].map(match => match[1]).sort();
-  const branch = (from, to) => list(body.slice(body.indexOf(from) + from.length, to ? body.indexOf(to) : undefined));
-  assert.deepEqual([...defaultPerms('manager')].sort(), branch("when 'manager' then", "when 'senior'"));
-  assert.deepEqual([...defaultPerms('senior')].sort(), branch("when 'senior'  then", "when 'cashier'"));
-  assert.deepEqual([...defaultPerms('cashier')].sort(), branch("when 'cashier' then", 'else'));
-  assert.deepEqual([...defaultPerms('')].sort(), branch('else'));
-  assert.deepEqual([...defaultPerms('seller')], [...defaultPerms('')]);
-  // Усі права з check-обмеження таблиці мають підпис.
-  const check = sql.indexOf('perm in (');
-  assert.deepEqual(PERMISSIONS.map(([perm]) => perm).sort(), list(sql.slice(check, sql.indexOf('))', check))));
-});
-
-test('посади — ті самі коди, що в check-обмеженні users.job_title', () => {
+test('права картки збігаються із сервером і залежать від підтвердження', () => {
+  const sql = readFileSync(new URL('../../supabase/migrations/20261206090000_staff_access_defaults.sql', import.meta.url), 'utf8');
+  const common = sql.match(/select array\[([^\]]+)\]/)[1].match(/[a-z_]+/g);
+  for (const job of ['', 'seller', 'cashier']) assert.deepEqual([...defaultPerms(job)], common);
+  for (const job of ['manager', 'senior']) assert.deepEqual([...defaultPerms(job)], [...common, 'block_staff']);
+  assert.equal(permissionRows('seller').find(row => row.perm === 'stock_network').allowed, false);
+  assert.equal(permissionRows('manager', false).some(row => row.allowed), false);
+  assert.equal(permissionRows('senior').length, PERMISSIONS.length);
   assert.deepEqual(Object.keys(JOB_TITLES).sort(), ['cashier', 'manager', 'seller', 'senior']);
-});
-
-test('права картки: типові за посадою, окремі позначки помічені', () => {
-  const rows = permissionRows('seller', [{ perm: 'print_batch', allowed: true }, { perm: 'cart', allowed: false }, { perm: 'scan', allowed: true }]);
-  const by = Object.fromEntries(rows.map(row => [row.perm, row]));
-  assert.equal(by.print_batch.allowed, true);
-  assert.equal(by.print_batch.custom, true);
-  assert.equal(by.cart.allowed, false);
-  assert.equal(by.cart.custom, true);
-  assert.equal(by.scan.custom, false, 'позначка, що збігається з посадою, — не «окремо»');
-  assert.equal(by.stock_network.allowed, false);
-  assert.equal(rows.length, PERMISSIONS.length);
-});
-
-test('збіг із посадою знімає позначку (null), інакше — явне значення', () => {
-  assert.equal(permissionValue('seller', 'scan', true), null);
-  assert.equal(permissionValue('seller', 'scan', false), false);
-  assert.equal(permissionValue('seller', 'print_batch', true), true);
-  assert.equal(permissionValue('manager', 'print_batch', true), null);
 });
 
 test('журнал: людські назви дій і подробиці', () => {

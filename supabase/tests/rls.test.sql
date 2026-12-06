@@ -903,7 +903,7 @@ select ok(tests.no($$update users set blocked = true, approved = false where uid
 select tests.login('emp22');
 select ok(tests.no($$update users set blocked = true, approved = false where uid = 'new22'$$), 'співробітник не блокує');
 select tests.login('sup');
-select ok(tests.ok($$update users set blocked = true, approved = false where uid = 'adm62'$$), 'адмін мережі блокує будь-кого');
+select ok(tests.no($$update users set blocked = true, approved = false where uid = 'adm62'$$), 'адмін мережі без посади не блокує');
 
 reset role;
 update users set blocked = true where uid = 'new22';
@@ -1034,26 +1034,21 @@ insert into users (uid, name, approved, shop_id, job_title) values
   ('cons22', 'Консультант 22', true, '22', 'seller'), ('cash22', 'Касир 22', true, '22', 'cashier'), ('boss', 'Керівництво', true, '1', ''), ('mgr22', 'Керуюча 22', true, '22', 'manager');
 select tests.login('cons22');
 select is(my_permissions() @> array['scan','cart','print_single','offline'], true, 'консультант: скан, кошик, цінник, офлайн');
-select is('cashier' = any(my_permissions()), false, 'консультант не працює з касою');
+select is('cashier' = any(my_permissions()), true, 'консультант працює з касою');
 select is('print_batch' = any(my_permissions()), false, 'консультант не друкує пакетом');
 select tests.login('cash22');
 select is(my_permissions() @> array['cashier','orders_issue'], true, 'касир: каса й видача замовлень');
 select tests.login('adm22');
-select is(my_permissions() @> array['shop_team','block_staff','print_batch'], true, 'адмін магазину — усе');
+select is(my_permissions() @> array['shop_team','block_staff'], true, 'керуючий має право блокувати');
 
--- Окрема позначка: адмін магазину дозволяє консультанту пакетний друк і забороняє офлайн.
-select set_staff_permission('cons22', 'print_batch', true);
-select set_staff_permission('cons22', 'offline', false);
+select ok(tests.no($$select set_staff_permission('cons22', 'print_batch', true)$$), 'індивідуальні зміни прав вимкнено');
 select tests.login('cons22');
-select is('print_batch' = any(my_permissions()), true, 'позначка «дозволено» додає право');
-select is('offline' = any(my_permissions()), false, 'позначка «заборонено» прибирає право посади');
-select ok(tests.no($$select set_staff_permission('cons22', 'cashier', true)$$), 'сам собі права не дає');
-select tests.login('adm62');
-select ok(tests.no($$select set_staff_permission('cons22', 'cashier', true)$$), 'адмін чужого магазину — ні');
-select tests.login('adm22');
-select set_staff_permission('cons22', 'offline', null);
-select tests.login('cons22');
-select is('offline' = any(my_permissions()), true, 'null — знову як у посади');
+select is('print_batch' = any(my_permissions()), false, 'пакетний друк вимкнено');
+select is('offline' = any(my_permissions()), true, 'офлайн доступний автоматично');
+select ok(tests.no($$select set_staff_blocked('mgr22', true)$$), 'консультант не блокує керуючого');
+select tests.login('mgr22');
+select lives_ok($$select set_staff_blocked('cons22', true)$$, 'керуючий блокує співробітника свого магазину');
+select lives_ok($$select set_staff_blocked('cons22', false)$$, 'керуючий відновлює доступ співробітнику');
 
 -- «Керівництво»: ставить лише адмін мережі; бачить усіх і журнали, але нічого не змінює.
 select tests.login('adm22');

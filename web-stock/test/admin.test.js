@@ -188,15 +188,19 @@ test('highlight period text and network quantity from stock', async () => {
 });
 
 test('staff «⋯» actions: never yourself, network admin only by network admin, blocked → unblock only', () => {
-  const shopAdmin = { uid: 'a', superAdmin: false };
+  const shopAdmin = { uid: 'a', shopAdmin: true, superAdmin: false };
   const network = { uid: 'n', superAdmin: true };
   assert.deepEqual(staffActions({ uid: 'a', approved: true, admin: true }, shopAdmin), []);
-  assert.deepEqual(staffActions({ uid: 'p', approved: false }, shopAdmin), ['approve', 'block']);
-  assert.deepEqual(staffActions({ uid: 'e', approved: true, admin: false }, shopAdmin), ['makeAdmin', 'block']);
-  assert.deepEqual(staffActions({ uid: 'e', approved: true, admin: true }, shopAdmin), ['dropAdmin', 'block']);
-  assert.deepEqual(staffActions({ uid: 'b', approved: false, blocked: true }, shopAdmin), ['unblock']);
+  assert.deepEqual(staffActions({ uid: 'p', approved: false }, shopAdmin), ['approve']);
+  assert.deepEqual(staffActions({ uid: 'e', approved: true, admin: false }, shopAdmin), ['makeAdmin']);
+  assert.deepEqual(staffActions({ uid: 'e', approved: true, admin: true }, shopAdmin), ['dropAdmin']);
+  assert.deepEqual(staffActions({ uid: 'b', approved: false, blocked: true }, shopAdmin), []);
   assert.deepEqual(staffActions({ uid: 's', approved: true, super_admin: true }, shopAdmin), []);
-  assert.deepEqual(staffActions({ uid: 's', approved: true, super_admin: true }, network), ['block']);
+  assert.deepEqual(staffActions({ uid: 's', approved: true, super_admin: true }, network), []);
+  const deputy = { uid: 'd', jobTitle: 'senior', shopId: '22' };
+  assert.deepEqual(staffActions({ uid: 'e', shop_id: '22', approved: true }, deputy), ['block']);
+  assert.deepEqual(staffActions({ uid: 'e', shop_id: '62', approved: true }, deputy), []);
+  assert.deepEqual(staffActions({ uid: 'e', shop_id: '22', approved: true, admin: true }, deputy), []);
 });
 
 test('staff patches keep blocked and approved apart', () => {

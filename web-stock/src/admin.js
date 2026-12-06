@@ -111,11 +111,15 @@ function staffStatus(row) {
  */
 export function staffActions(row, me) {
   if (!row || row.uid === me.uid || (row.super_admin && !me.superAdmin)) return [];
-  if (row.blocked) return ['unblock'];
+  const manage = me.shopAdmin || me.superAdmin;
+  const block = defaultPerms(me.jobTitle).has('block_staff')
+    && (me.superAdmin || (me.shopId && me.shopId === row.shop_id))
+    && (!row.admin || manage);
+  if (row.blocked) return block ? ['unblock'] : [];
   const actions = [];
-  if (!row.approved) actions.push('approve');
-  else if (!row.super_admin) actions.push(row.admin ? 'dropAdmin' : 'makeAdmin');
-  actions.push('block');
+  if (manage && !row.approved) actions.push('approve');
+  else if (manage && !row.super_admin) actions.push(row.admin ? 'dropAdmin' : 'makeAdmin');
+  if (block) actions.push('block');
   return actions;
 }
 
@@ -172,31 +176,14 @@ export const PERMISSIONS = [
   ['block_staff', 'Блокувати співробітників'],
 ];
 
-/** Типові права посади — як app.default_perms у базі (погоджена таблиця 29.11). */
 export function defaultPerms(job) {
-  const seller = ['scan', 'stock_own', 'cart', 'orders_pick', 'print_single', 'offline'];
-  const cashier = [...seller, 'cashier', 'orders_issue'];
-  const senior = [...cashier, 'stock_network', 'print_batch', 'printers'];
-  return new Set({ manager: [...senior, 'shop_team', 'block_staff'], senior, cashier }[job] ?? seller);
+  const common = ['scan', 'cart', 'cashier', 'orders_pick', 'orders_issue', 'print_single', 'offline', 'printers', 'shop_team'];
+  return new Set(['manager', 'senior'].includes(job) ? [...common, 'block_staff'] : common);
 }
 
-/**
- * Рядки «Права» картки: що діє зараз і чи це окрема позначка, а не типове для посади.
- * overrides — рядки staff_permissions {perm, allowed}.
- */
-export function permissionRows(job, overrides = []) {
+export function permissionRows(job, approved = true) {
   const base = defaultPerms(job);
-  const own = new Map(overrides.map(row => [row.perm, row.allowed]));
-  return PERMISSIONS.map(([perm, label]) => {
-    const fallback = base.has(perm);
-    const allowed = own.has(perm) ? own.get(perm) : fallback;
-    return { perm, label, allowed, custom: own.has(perm) && own.get(perm) !== fallback, fallback };
-  });
-}
-
-/** Що передати в set_staff_permission, щоб право стало [allowed]: збіг із посадою — null (прибрати позначку). */
-export function permissionValue(job, perm, allowed) {
-  return defaultPerms(job).has(perm) === allowed ? null : allowed;
+  return PERMISSIONS.map(([perm, label]) => ({ perm, label, allowed: approved && base.has(perm) }));
 }
 
 /** Назви дій журналу — як у застосунку (ShopAdminRules.LOG_TITLES) плюс дії вебадмінки й бази. */
@@ -274,7 +261,8 @@ export function stockStale(updatedAt, now = Date.now(), days = 2) {
 export function canViewSection(key, account) {
   if (['audit', 'security', 'deviceAccess', 'online', 'settings', 'feed'].includes(key)) return account.superAdmin;
   if (key === 'history' || ['stock', 'new', 'promo', 'nomenclature', 'prices'].includes(key)) return account.canImport;
-  if (['staff', 'printers', 'devices', 'passwords', 'overview'].includes(key)) return account.superAdmin || account.shopAdmin;
+  if (key === 'staff') return account.superAdmin || account.shopAdmin || defaultPerms(account.jobTitle).has('block_staff');
+  if (['printers', 'devices', 'passwords', 'overview'].includes(key)) return account.superAdmin || account.shopAdmin;
   return account.canImport || account.shopAdmin;
 }
 
