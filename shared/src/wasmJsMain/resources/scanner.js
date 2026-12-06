@@ -2,10 +2,12 @@
 globalThis.chudoScan = {
   photo() {
     return new Promise((resolve, reject) => {
+      if (!globalThis.ZXing) return reject(new Error("Розпізнавання фото недоступне."));
       const input = document.createElement("input");
       input.type = "file";
       input.accept = "image/*";
       input.setAttribute("capture", "environment");
+      input.oncancel = () => resolve(null);
       input.onchange = async () => {
         const file = input.files && input.files[0];
         if (!file) return resolve(null);
@@ -36,6 +38,10 @@ globalThis.chudoScan.live = {
   // onCaps(json) — що вміє камера (зум, ліхтарик): кнопки показуються лише там, де браузер це дозволяє.
   start(onCode, onError, onCaps) {
     this.stop();
+    if (!globalThis.ZXing || !navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== "function") {
+      onError("Камера або сканер недоступні. Спробуйте зробити фото чи ввести штрихкод вручну.");
+      return;
+    }
     const v = document.createElement("video");
     v.setAttribute("playsinline", "");
     v.setAttribute("muted", "");
@@ -46,6 +52,7 @@ globalThis.chudoScan.live = {
     document.documentElement.appendChild(v);
     this.video = v;
     v.addEventListener("playing", () => {
+      if (this.video !== v) return;
       const s = v.srcObject;
       this.track = s && s.getVideoTracks ? s.getVideoTracks()[0] || null : null;
       let c = {};
@@ -56,11 +63,21 @@ globalThis.chudoScan.live = {
     const F = ZXing.BarcodeFormat;
     const hints = new Map([[ZXing.DecodeHintType.POSSIBLE_FORMATS, [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.CODE_128]]]);
     this.reader = new ZXing.BrowserMultiFormatReader(hints, 150);
-    this.reader
+    const reader = this.reader;
+    reader
       .decodeFromConstraints({ video: { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 720 } } }, v, (result) => {
-        if (result) onCode(result.getText());
+        if (this.video === v && result) onCode(result.getText());
       })
-      .catch((e) => onError(String((e && e.message) || e || "Камера недоступна")));
+      .then(() => {
+        if (this.video !== v) reader.reset();
+      })
+      .catch((error) => {
+        if (this.video !== v) return;
+        this.stop();
+        onError(error && error.name === "NotAllowedError"
+          ? "Дозвольте доступ до камери в налаштуваннях браузера або введіть штрихкод вручну."
+          : "Не вдалося відкрити камеру. Спробуйте зробити фото або введіть штрихкод вручну.");
+      });
   },
   place(x, y, w, h) {
     const v = this.video;

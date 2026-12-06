@@ -23,7 +23,7 @@ function needsIosUpdate(ua) {
 function inAppBrowser(ua, standalone) {
   const s = String(ua || "");
   if (/FBAN|FBAV|Instagram|Viber|Telegram|Line\/|MicroMessenger|GSA\//.test(s)) return true;
-  return iosVersion(s) != null && !standalone && !/Safari\//.test(s);
+  return iosVersion(s) != null && !standalone && !/Safari\/|CriOS\/|FxiOS\/|EdgiOS\/|OPiOS\//.test(s);
 }
 
 /** Збої мережі й чужих скриптів (сканер з CDN): застосунок від них не зупиняється — це не «не відкрився». */
@@ -73,11 +73,11 @@ function explain(ua, reason, standalone) {
   const v = iosVersion(ua);
   const lines = [reason];
   if (inAppBrowser(ua, standalone)) {
-    lines.push("Посилання відкрито не в Safari. Скопіюйте його й відкрийте в Safari — там ЧудоСкан працює.");
+    lines.push("Посилання відкрито у вбудованому браузері. Скопіюйте його й відкрийте в окремій вкладці Safari або іншого браузера.");
   } else if (staleCopy(reason)) {
     lines.push("Схоже, у браузері лишилась стара копія ЧудоСкана. Натисніть «Очистити й перезапустити».");
   } else if (needsIosUpdate(ua)) {
-    lines.push(`На цьому iPhone iOS ${v[0]}.${v[1]}. ЧудоСкан потребує iOS 18.2 або новішої: Параметри → Загальні → Оновлення ПЗ.`);
+    lines.push("На цій версії iOS використовується запасна версія ЧудоСкана. Спробуйте відкрити сторінку в окремій вкладці Safari. Оновлення iOS може покращити сумісність.");
   } else {
     lines.push("Спробуйте «Очистити й перезапустити». Не допомогло — звільніть місце на телефоні та відкрийте ще раз.");
   }

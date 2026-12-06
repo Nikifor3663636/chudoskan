@@ -74,6 +74,8 @@ jobs:
           cp -r docs/. site/
           cp -r shared/build/dist/composeWebCompatibility/productionExecutable site/app
           rm -f site/app/*.map
+          curl --fail --silent --show-error --location --retry 3 https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js -o site/app/zxing-0.21.3.js
+          test "$(openssl dgst -sha384 -binary site/app/zxing-0.21.3.js | openssl base64 -A)" = "BzBxP10ZE72aitqj5UMmUsbKFliP/DZqA8Wq+BNNhlIJDGoEd1tpkMYXOg9+n6sB"
           # Великі wasm (назви з хешем) — завантажувати одразу, паралельно з chudoscan.js, і лише ті, що потрібні обраній версії.
           # skiko.wasm без хешу жодна версія не вантажить на старті — не завантажуємо його наперед.
           node web-host/preload.mjs site/app
