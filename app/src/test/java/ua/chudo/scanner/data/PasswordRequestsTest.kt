@@ -10,6 +10,17 @@ import java.time.ZoneId
 import java.util.Date
 
 class PasswordRequestsTest {
+    @Test fun ownerLabelSaysWhatToDo() {
+        assertEquals("Іра" to null, passwordRequestOwner("Іра", here = true, otherName = null, otherShop = null))
+        assertEquals("Без імені" to null, passwordRequestOwner("", here = true, otherName = null, otherShop = null))
+        val (other, otherHint) = passwordRequestOwner(null, here = false, otherName = "Оля", otherShop = "ЧО 2")
+        assertEquals("Оля · інший магазин", other)
+        assertTrue(otherHint!!.contains("«ЧО 2»"))
+        val (none, noneHint) = passwordRequestOwner(null, here = false, otherName = null, otherShop = null)
+        assertEquals("Не зареєстрований", none)
+        assertTrue(noneHint!!.contains("Реєстрацію"))
+    }
+
     @Test fun phoneNeedsNineDigitsAfterCountryCode() {
         assertEquals("+380671234567", resetPhone("671234567"))
         assertEquals("+380671234567", resetPhone("67 123 45 67"))

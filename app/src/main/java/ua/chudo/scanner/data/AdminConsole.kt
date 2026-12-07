@@ -50,7 +50,22 @@ enum class PasswordStatus(val key: String, val title: String) {
     NEW("new", "Нові"), DONE("done", "Скинуто"), REJECTED("rejected", "Відхилено")
 }
 
-/** Запит «Забули пароль?» з будь-якого магазину; [who] — співробітник з тим самим номером у цьому магазині. */
+/**
+ * Підпис і підказка для запиту пароля: є в цьому магазині — ім’я; є в іншому — «Ім’я · інший магазин»;
+ * номера немає ніде — «Не зареєстрований» (скидати нічого, людині треба пройти «Реєстрацію»).
+ */
+internal fun passwordRequestOwner(name: String?, here: Boolean, otherName: String?, otherShop: String?): Pair<String, String?> = when {
+    here -> (name?.ifBlank { null } ?: "Без імені") to null
+    otherShop != null -> "${otherName?.ifBlank { null } ?: "Без імені"} · інший магазин" to
+        "Номер зареєстрований у магазині «${otherShop.ifBlank { "—" }}». Пароль скидається лише там: відхиліть запит і попросіть надіслати його, вибравши цей магазин."
+    else -> "Не зареєстрований" to
+        "Номер ще не реєструвався — скидати нічого. Відхиліть запит і попросіть пройти «Реєстрацію» (ім’я, телефон, свій пароль, магазин), потім підтвердіть анкету."
+}
+
+/**
+ * Запит «Забули пароль?» з будь-якого магазину. [uid] — співробітник з тим самим номером саме в цьому магазині
+ * (лише його можна скинути); інакше [who] — «Не зареєстрований» або «Ім’я · інший магазин», а [hint] — що робити.
+ */
 data class AdminPasswordRequest(
     val id: String,
     val phone: String,
@@ -60,6 +75,7 @@ data class AdminPasswordRequest(
     val status: PasswordStatus,
     val uid: String?,
     val who: String?,
+    val hint: String? = null,
 ) {
     fun request() = PasswordRequest(id, phone, createdAt, uid, who)
 }
@@ -374,13 +390,16 @@ object AdminConsole {
         val users = if (phones.isEmpty()) emptyList() else runCatching {
             db.from("users").select(Columns.list("uid", "name", "phone", "shop_id")) { filter { isIn("phone", phones) } }.decodeList<AcNameRow>()
         }.getOrDefault(emptyList())
-        val shops = shopNames(rows.map { it.shopId })
+        // Магазини запитів і ті, де номер зареєстрований насправді, — щоб назвати «інший магазин».
+        val shops = shopNames(rows.map { it.shopId } + users.map { it.shopId })
         return rows.map { r ->
             val user = users.firstOrNull { it.phone == r.phone && it.shopId == r.shopId }
+            val elsewhere = if (user == null) users.firstOrNull { it.phone == r.phone } else null
+            val (who, hint) = passwordRequestOwner(user?.name, user != null, elsewhere?.name, elsewhere?.let { shops[it.shopId] ?: it.shopId })
             AdminPasswordRequest(
                 r.id, r.phone, r.shopId, shops[r.shopId] ?: r.shopId, parseTime(r.createdAt),
                 PasswordStatus.entries.firstOrNull { it.key == r.status } ?: PasswordStatus.NEW,
-                uid = user?.uid, who = user?.name?.ifBlank { null } ?: if (user != null) "Без імені" else null,
+                uid = user?.uid, who = who, hint = hint,
             )
         }
     }
