@@ -1550,24 +1550,21 @@ select ok(not has_function_privilege('anon', 'public.send_cart_to_cashier(jsonb,
 select ok(not has_function_privilege('anon', 'public.my_cart_handoffs()', 'execute'), 'анонім не читає кошики');
 reset role;
 
--- ---------- Нові співробітники — одразу з обов'язковою прив'язкою телефону ----------
+-- ---------- Нові співробітники — без обов'язкової прив'язки телефону (скасовано 07.12) ----------
 reset role;
 select tests.login('newbie');
 insert into users (uid, name, shop_id, region, shop) values ('newbie', 'Новенька', '22', 'Київ', 'ЧО 22');
 reset role;
-select ok(exists (select 1 from app.device_required where uid = 'newbie'), 'сам зареєструвався — прив''язка телефону обов''язкова');
-select tests.login('newbie');
-select is((select count(*)::int from users where uid = 'newbie'), 1, 'анкета чекає — свій рядок видно без прив''язаного телефону');
-select ok(tests.ok($$update users set name = 'Новенька Н.' where uid = 'newbie'$$), 'анкета чекає — можна виправити');
-reset role;
-insert into users (uid, name, shop_id) values ('byadmin', 'Додано вручну', '22');
-select ok(not exists (select 1 from app.device_required where uid = 'byadmin'), 'додано не через анкету — без змін');
+select ok(not exists (select 1 from app.device_required where uid = 'newbie'), 'сам зареєструвався — прив''язка телефону не вмикається');
+select ok(not exists (select 1 from pg_trigger where tgname = 'users_bind_new_user'), 'тригера прив''язки нових немає');
 update users set approved = true where uid = 'newbie';
-select is(app.device_required_for('newbie'), true, 'підтвердили анкету — без прив''язаного телефону не пускає');
 select tests.login('newbie');
-select is((select count(*)::int from users where uid = 'newbie'), 0, 'підтверджена без телефону — рядок прихований');
+select is((select count(*)::int from users where uid = 'newbie'), 1, 'підтверджена без телефону — входить і бачить свій профіль');
+reset role;
+insert into app.device_required values ('newbie');
+select tests.login('newbie');
+select is((select count(*)::int from users where uid = 'newbie'), 0, 'прив''язку ввімкнув адмін — без телефону рядок прихований');
 reset role;
 delete from app.device_required;
-
 select * from finish();
 rollback;
