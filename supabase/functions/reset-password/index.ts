@@ -6,11 +6,14 @@
 // Виклик: POST /functions/v1/reset-password, Authorization: Bearer <токен Supabase Auth або Firebase ID token>,
 // x-device-session (якщо є), тіло {"request_id": "<uuid>"}.
 // Відповідь: {"password": "<тимчасовий>"} — показується адміну один раз і ніде не зберігається.
+//
+// Або без входу: тіло {"claim": "<секрет телефону>", "password": "<новий>"} — співробітник сам ставить пароль,
+// коли адмін дозволив його запит (міграція password_self_reset). Відповідь {"ok": true}; немає дозволу — 403.
 // Пароль ставиться там, де акаунт живе: у Supabase (уже перенесений або новий) і/або у Firebase
 // (ще не перенесений — тоді при вході з тимчасовим паролем його перенесе auth-migrate).
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@6.2.17";
 import { identity, PROJECT } from "../_shared/google.ts";
-import { requestId, rpcError, tempPassword } from "./password.ts";
+import { requestId, rpcError, selfReset, tempPassword } from "./password.ts";
 
 const JWKS = createRemoteJWKSet(
   new URL("https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com"),
@@ -79,9 +82,68 @@ async function rpc(fn: string, id: string, req: Request): Promise<{ ok: true; va
   return { ok: false, ...rpcError(r.status, code) };
 }
 
+/** Пароль там, де акаунт живе: Supabase (перенесений чи новий) і/або Firebase (ще не перенесений). */
+async function setPassword(uid: string, password: string) {
+  const sb = await supabaseUser(uid);
+  if (sb) {
+    const r = await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${sb}`, { method: "PUT", headers: service, body: JSON.stringify({ password }) });
+    if (!r.ok) throw new Error(`supabase update ${r.status}`);
+  }
+  // Ще не перенесений (немає в Supabase) — пароль у Firebase; перенесений — теж, поки Firebase живий,
+  // щоб старі версії застосунку пускали з тим самим паролем.
+  if (!/^[0-9a-f-]{36}$/i.test(uid)) {
+    try {
+      await identity("accounts:update", { localId: uid, password });
+    } catch (e) {
+      if (!sb) throw e;
+      console.error("reset-password firebase", (e as Error).message);
+    }
+  }
+}
+
+/** Службовий виклик функції бази (service role). */
+async function serviceRpc(fn: string, claim: string): Promise<unknown> {
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, { method: "POST", headers: service, body: JSON.stringify({ p_claim: claim }) });
+  if (!r.ok) throw new Error(`${fn} ${r.status}`);
+  const text = await r.text();
+  return text ? JSON.parse(text) : null;
+}
+
+/** Співробітник ставить свій пароль за секретом телефону після дозволу адміна. */
+async function claimReset(claim: string, password: string): Promise<Response> {
+  let uid: unknown;
+  try {
+    uid = await serviceRpc("password_claim_target", claim);
+  } catch (e) {
+    console.error("reset-password claim", (e as Error).message);
+    return json({ error: "db" }, 502);
+  }
+  if (typeof uid !== "string" || uid === "") return json({ error: "not_allowed" }, 403);
+  try {
+    await setPassword(uid, password);
+  } catch (e) {
+    console.error("reset-password claim update", (e as Error).message);
+    return json({ error: "update failed" }, 502);
+  }
+  try {
+    await serviceRpc("password_claim_finish", claim);
+  } catch (e) {
+    console.error("reset-password claim finish", (e as Error).message);
+  }
+  return json({ ok: true });
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
   if (req.method !== "POST") return json({ error: "method" }, 405);
+
+  let body: unknown = null;
+  try {
+    body = await req.json();
+  } catch { /* порожнє або не JSON */ }
+  const self = selfReset(body);
+  if (self === "short") return json({ error: "short" }, 400);
+  if (self) return await claimReset(self.claim, self.password);
 
   const idToken = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
   let admin: string;
@@ -91,10 +153,7 @@ Deno.serve(async (req) => {
     return json({ error: "invalid token" }, 401);
   }
 
-  let id: string | null = null;
-  try {
-    id = requestId(await req.json());
-  } catch { /* порожнє або не JSON */ }
+  const id = requestId(body);
   if (!id) return json({ error: "bad request" }, 400);
 
   const target = await rpc("password_reset_target", id, req);
@@ -104,21 +163,7 @@ Deno.serve(async (req) => {
 
   const password = tempPassword();
   try {
-    const sb = await supabaseUser(uid);
-    if (sb) {
-      const r = await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${sb}`, { method: "PUT", headers: service, body: JSON.stringify({ password }) });
-      if (!r.ok) throw new Error(`supabase update ${r.status}`);
-    }
-    // Ще не перенесений (немає в Supabase) — пароль у Firebase; перенесений — теж, поки Firebase живий,
-    // щоб старі версії застосунку пускали з тим самим тимчасовим паролем.
-    if (!/^[0-9a-f-]{36}$/i.test(uid)) {
-      try {
-        await identity("accounts:update", { localId: uid, password });
-      } catch (e) {
-        if (!sb) throw e;
-        console.error("reset-password firebase", (e as Error).message);
-      }
-    }
+    await setPassword(uid, password);
   } catch (e) {
     console.error("reset-password update", (e as Error).message);
     return json({ error: "update failed" }, 502);

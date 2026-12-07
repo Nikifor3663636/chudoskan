@@ -41,8 +41,8 @@ export const adminSections = {
     table: 'password_requests', search: 'phone', order: 'created_at', tie: 'id', descending: true,
     columns: [extra('who', 'Співробітник', row => row.who), by('phone', 'Телефон'),
       by('shop_id', 'Магазин', row => row.shop ?? row.shop_id), by('created_at', 'Надіслано'),
-      by('status', 'Стан', row => ({ new: 'Новий', done: 'Скинуто', rejected: 'Відхилено' })[row.status])],
-    fields: ['id'],
+      by('status', 'Стан', row => ({ new: 'Новий', allowed: 'Чекає новий пароль', done: 'Скинуто', rejected: 'Відхилено' })[row.status])],
+    fields: ['id', 'self_service'],
     shopField: 'shop_id',
   },
   printers: {
@@ -190,7 +190,7 @@ export function permissionRows(job, approved = true) {
 export const AUDIT_TITLES = {
   approve: 'Підтверджено анкету', reject: 'Відхилено анкету', makeAdmin: 'Призначено адміном', removeAdmin: 'Знято адміна',
   transfer: 'Переведено в інший магазин', disable: 'Вимкнено доступ', block: 'Заблоковано', unblock: 'Розблоковано',
-  passwordReset: 'Скинуто пароль', passwordReject: 'Відхилено запит пароля',
+  passwordReset: 'Скинуто пароль', passwordResetAllow: 'Дозволено придумати новий пароль', passwordSelfSet: 'Співробітник задав новий пароль', passwordReject: 'Відхилено запит пароля',
   pairPc: 'Підключено комп’ютер', devicePair: 'Підключено комп’ютер', unpairPc: 'Відключено комп’ютер',
   linkStore: 'Прив’язано склад 1С', printerRename: 'Перейменовано принтер', printerDelete: 'Видалено принтер', actAs: 'Адмін мережі працював у магазині', jobTitle: 'Змінено посаду',
   stockImport: 'Завантажено залишки', 'staff.permission': 'Змінено право', 'staff.access': 'Змінено доступ',
@@ -296,7 +296,7 @@ export function adminQuery(client, key, search, offset, status = '', shop = '', 
   if (key === 'staff' && status === 'pending') query = query.eq('approved', false).eq('blocked', false);
   if (key === 'staff' && status === 'blocked') query = query.eq('blocked', true);
   if (key === 'deviceAccess' && ['pending', 'approved', 'blocked'].includes(status)) query = query.eq('status', status);
-  if (key === 'passwords') query = query.eq('status', ['done', 'rejected'].includes(status) ? status : 'new');
+  if (key === 'passwords') query = query.eq('status', ['allowed', 'done', 'rejected'].includes(status) ? status : 'new');
   if (shop && section.shopField) query = query.eq(section.shopField, shop);
   if (sectionKey(key, status) === 'highlights') query = query.eq('kind', status);
   if (sort && sortable(section, sort.key)) query = query.order(sort.key, { ascending: !sort.desc, nullsFirst: false });

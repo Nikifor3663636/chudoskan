@@ -515,7 +515,7 @@ async function homeView(note = '') {
 
 const STAFF_FILTERS = [['', 'Усі'], ['pending', 'Очікують'], ['approved', 'Активні']];
 const PRODUCT_FILTERS = [['', 'Усі'], ['promo', 'Акції'], ['new', 'Новинки']];
-const PASSWORD_FILTERS = [['', 'Нові'], ['done', 'Скинуто'], ['rejected', 'Відхилено']];
+const PASSWORD_FILTERS = [['', 'Нові'], ['allowed', 'Чекають нового пароля'], ['done', 'Скинуто'], ['rejected', 'Відхилено']];
 const STAFF_ACTION_LABELS = { unblock: 'Розблокувати', block: 'Заблокувати', makeAdmin: 'Зробити адміном магазину', dropAdmin: 'Зняти права адміна' };
 
 // Фільтр «Магазин» адміна мережі: один на всі розділи (співробітники, принтери, журнал, запити пароля).
@@ -744,6 +744,7 @@ async function adminView(key, search = '', offset = 0, status = '') {
           try {
             let changed = true;
             if (action.startsWith('staff:')) await runStaffAction(action.slice(6), row);
+            else if (action === 'password:reset' && row.self_service) await allowPassword(row);
             else if (action === 'password:reset') showTempPassword(row, await resetPassword(row));
             else if (action === 'password:reject') await rejectPassword(row);
             else if (action === 'printer:delete') {
@@ -871,8 +872,11 @@ async function runStaffAction(action, row) {
 }
 
 function passwordQuestion(action, row) {
+  if (action === 'reset' && row.self_service) {
+    return `Скинути пароль для ${row.who} (${row.phone})? Співробітник одразу придумає новий пароль на своєму телефоні — нічого передавати не треба. Дозвіл діє 24 години.`;
+  }
   return action === 'reset'
-    ? `Скинути пароль для ${row.who} (${row.phone})? Буде створено тимчасовий пароль — передайте його особисто. Під час входу застосунок попросить придумати новий.`
+    ? `Скинути пароль для ${row.who} (${row.phone})? Запит зі старої версії застосунку — буде створено тимчасовий пароль, передайте його особисто. Під час входу застосунок попросить придумати новий.`
     : `Відхилити запит з номера ${row.phone}? Співробітник зможе надіслати новий.`;
 }
 
@@ -886,6 +890,13 @@ async function resetPassword(row) {
   }
   if (!data?.password) throw new Error(resetErrorText(0, null));
   return data.password;
+}
+
+/** Запит із телефона з секретом: дозволяємо, а пароль співробітник придумає сам (міграція password_self_reset). */
+async function allowPassword(row) {
+  const { error } = await timed(sb.rpc('password_reset_allow', { p_id: row.id }), WRITE_TIMEOUT, 'скидання пароля');
+  if (error) throw new Error(resetErrorText(error.code === '42501' ? 403 : 0, error.message));
+  toast(`Готово: ${row.who} придумає новий пароль у застосунку.`);
 }
 
 async function rejectPassword(row) {
