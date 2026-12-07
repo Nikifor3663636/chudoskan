@@ -278,18 +278,22 @@ internal class ResultsViewModel(
 
     private suspend fun lookupOnline(): ResultsState {
         val classified = classifyQuery(query)
-        val stock = if (isBarcode(classified.kind)) {
+        // Код 1С (BOC…) — товар із залишків чи довідника, далі шукаємо його на сайті за штрихкодом і артикулом.
+        val code1C = query.trim().takeIf { ua.chudo.scanner.data.NetworkAvailability.isCode(it) }
+        val stock = if (isBarcode(classified.kind) || code1C != null) {
             try {
-                app.networkLookup.byBarcode(employee.shopId, classified.normalized)
+                if (code1C != null) app.networkLookup.byCodeOrKnown(employee.shopId, code1C)
+                else app.networkLookup.byBarcode(employee.shopId, classified.normalized)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 null
             }
         } else null
+        val siteQuery = if (code1C != null) stock?.barcode?.takeIf(String::isNotBlank) ?: query else query
 
         return try {
-            val result = app.repository.lookup(query, stock) { _state.value = ResultsState.Loading(it) }
+            val result = app.repository.lookup(siteQuery, stock) { _state.value = ResultsState.Loading(it) }
             if (result is LookupResult.NotFound && stock != null) ResultsState.Stock(stock)
             else ResultsState.Done(result)
         } catch (e: CancellationException) {
@@ -529,11 +533,7 @@ private fun StockResult(stock: NetAvailability, showNetwork: Boolean) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(stock.item.name.ifBlank { stock.barcode }, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, color = m.text)
-            Text(
-                listOfNotNull(ua.chudo.scanner.data.cleanArticle(stock.item.article).takeIf(String::isNotBlank)?.let { "Арт. $it" })
-                    .joinToString(" · "),
-                fontSize = 13.sp, color = m.textTertiary,
-            )
+            ua.chudo.scanner.ui.product.ProductCodes(stock.item.article, stock.barcode, stock.item.code)
             Text("Товару немає на сайті мережі — показуємо залишки магазинів.", Modifier.padding(top = 4.dp), fontSize = 13.sp, color = m.textSecondary)
         }
         NetworkStockCard(stock, Modifier.padding(horizontal = 16.dp).fillMaxWidth(), showNetwork = showNetwork)

@@ -171,6 +171,20 @@ class NetworkStock(private val auth: AuthRepository) {
     }
 
     /**
+     * Товар за кодом 1С (BOC…): із залишків, інакше з довідника номенклатури (кількість 0).
+     * Штрихкод — справжній із залишків чи довідника, щоб далі знайти товар на сайті й надрукувати цінник.
+     */
+    suspend fun byCodeOrKnown(shopId: String, code: String): NetAvailability? {
+        val c = code.trim().uppercase()
+        if (!StockSearch.isCode(c)) return null
+        rows("stock?select=barcode,name,code,article,q&code=eq.${c.encodeURLParameter()}&limit=1").firstOrNull()?.let { return availability(shopId, it) }
+        val r = nomenclature(c).firstOrNull { it.code.equals(c, ignoreCase = true) } ?: return null
+        for (b in r.barcodes) stockByBarcode(shopId, b)?.let { return it }
+        val bc = r.barcodes.firstNotNullOfOrNull { ua.chudo.shared.print.Ean13.normalize(it) } ?: r.barcodes.firstOrNull().orEmpty()
+        return NetworkAvailability.of(bc, NetItem(r.title, r.code, r.article, emptyMap()), storeCode(shopId), stores(), updatedAt())
+    }
+
+    /**
      * Довідник номенклатури 1С — коли в залишках мережі нічого не знайшли (товару зараз немає на жодному складі).
      * Код 1С, штрихкод або артикул; довідник ще не завантажували — порожньо.
      */

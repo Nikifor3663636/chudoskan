@@ -205,6 +205,20 @@ class NetworkStockLookup(
         return availability(shopId, bc, item)
     }
 
+    /**
+     * Товар за кодом 1С (BOC…): із залишків, інакше з довідника номенклатури (кількість 0).
+     * Штрихкод — справжній із залишків чи довідника, щоб далі знайти товар на сайті й надрукувати цінник.
+     */
+    suspend fun byCodeOrKnown(shopId: String, code: String): NetAvailability? {
+        val c = code.trim().uppercase()
+        if (!NetworkAvailability.isCode(c)) return null
+        byCode(shopId, c).firstOrNull()?.let { return it }
+        val r = nomenclature(c).firstOrNull { it.code.equals(c, ignoreCase = true) } ?: return null
+        for (b in r.barcodes) runCatching { stockByBarcode(shopId, b) }.getOrNull()?.let { return it }
+        val bc = r.barcodes.firstNotNullOfOrNull { ua.chudo.scanner.print.Ean13.normalize(it) } ?: r.barcodes.firstOrNull().orEmpty()
+        return availability(shopId, bc, NetItem(r.title, r.code, r.article, emptyMap()))
+    }
+
     /** Пошук за кодом 1С (BOC…) або артикулом: `stock where code ==` / `article ==`. */
     suspend fun byCode(shopId: String, code: String): List<NetAvailability> =
         query(shopId, "code", code.trim().uppercase())

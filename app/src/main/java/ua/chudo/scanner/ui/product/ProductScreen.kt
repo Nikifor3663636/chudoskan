@@ -830,9 +830,13 @@ private fun Description(text: String) {
 /** Коди для звірки товару. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun ProductCodes(article: String?, barcode: String?, code1C: String?) {
-    // Лише артикул: код 1С і штрихкод — тільки на цінниках.
-    val values = listOfNotNull(article?.let { ua.chudo.scanner.data.cleanArticle(it) }?.takeIf(String::isNotBlank)?.let { "Арт." to it })
+internal fun ProductCodes(article: String?, barcode: String?, code1C: String?) {
+    // Артикул, код 1С (BOC…) і штрихкод — усі три, щоб звірити товар; дотик копіює.
+    val values = listOfNotNull(
+        article?.let { ua.chudo.scanner.data.cleanArticle(it) }?.takeIf(String::isNotBlank)?.let { "Арт." to it },
+        code1C?.trim()?.takeIf(String::isNotBlank)?.let { "Код" to it },
+        barcode?.trim()?.takeIf(String::isNotBlank)?.let { "Штрихкод" to it },
+    )
     if (values.isEmpty()) return
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()

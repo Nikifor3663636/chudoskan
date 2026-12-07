@@ -223,8 +223,12 @@ private fun GalleryButton(icon: DrawableResource, label: String, onClick: () -> 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ProductCodes(article: String?, barcode: String?, code1C: String?) {
-    // Лише артикул: код 1С і штрихкод — тільки на цінниках.
-    val values = listOfNotNull(article?.let { ua.chudo.shared.data.cleanArticle(it) }?.takeIf(String::isNotBlank)?.let { "Арт." to it })
+    // Артикул, код 1С (BOC…) і штрихкод — усі три, щоб звірити товар; дотик копіює.
+    val values = listOfNotNull(
+        article?.let { ua.chudo.shared.data.cleanArticle(it) }?.takeIf(String::isNotBlank)?.let { "Арт." to it },
+        code1C?.trim()?.takeIf(String::isNotBlank)?.let { "Код" to it },
+        barcode?.trim()?.takeIf(String::isNotBlank)?.let { "Штрихкод" to it },
+    )
     if (values.isEmpty()) return
     @Suppress("DEPRECATION") val clipboard = LocalClipboardManager.current
     FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
