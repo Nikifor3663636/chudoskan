@@ -426,7 +426,7 @@ fun ShopsAdminScreen(employee: Employee, onBack: () -> Unit, onActAs: (ShopEntry
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun StaffAdminScreen(employee: Employee, onBack: () -> Unit, shopFilter: String? = null, ownShopOnly: Boolean = false, pendingFirst: Boolean = false) {
+fun StaffAdminScreen(employee: Employee, onBack: () -> Unit, shopFilter: String? = null, ownShopOnly: Boolean = false, pendingFirst: Boolean = false, passwordsOnly: Boolean = false) {
     val vm = adminVm(employee, ownShopOnly)
     val data by vm.data.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
@@ -454,6 +454,7 @@ fun StaffAdminScreen(employee: Employee, onBack: () -> Unit, shopFilter: String?
         employee.shop, d?.staff, error, message, busy,
         resets = d?.resets.orEmpty(),
         log = d?.history.orEmpty(),
+        passwordsOnly = passwordsOnly,
         onReset = { r -> vm.resetPassword(r, onPassword = { tempPassword = r to it }) { message = it } },
         onDismissReset = { r -> vm.dismissReset(r) { message = it } },
         canReject = { s -> StaffAction.REJECT in NetworkAdmin.actions(s, employee.uid, false) },

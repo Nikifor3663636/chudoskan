@@ -542,7 +542,7 @@ fun ForgotForm(ui: ForgotUi, onDigits: (String) -> Unit, onPickShop: () -> Unit,
             Column(Modifier.padding(horizontal = 16.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 AuthStateBlock(
                     R.drawable.ic_redesign_circle_check, "Запит надіслано",
-                    "Адмін застосунку побачить запит і передасть тимчасовий пароль особисто.",
+                    "Адмін вашого магазину або адмін застосунку побачить запит і передасть тимчасовий пароль особисто.",
                 )
                 AuthPrimaryButton("Повернутися до входу", busy = false, onClick = onBack)
             }
