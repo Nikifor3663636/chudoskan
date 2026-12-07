@@ -326,10 +326,10 @@ private fun AppNavHost(
                 onTeam = { nav.navigate(Routes.TEAM) },
                 onChanges = { nav.navigate(Routes.CHANGES) },
                 onPrinters = { nav.navigate(Routes.PRINTERS) },
-                // Анкети, паролі й колектив — лише адмін мережі (з 04.12). Адмін магазину працює як усі
-                // й підключає «ЧудоСкан Друк» («Принтери»); «Мій магазин» йому більше не показуємо.
+                // Анкети й колектив — лише адмін мережі (з 04.12). Адмін магазину підключає «ЧудоСкан Друк»
+                // і сам скидає пароль співробітникам свого магазину (з 07.12) — «Запити на пароль».
                 onNetworkAdmin = if (home.superAdmin) ({ nav.navigate(Routes.ADMIN) }) else null,
-                onMyShop = null,
+                onMyShop = if (home.admin && !home.superAdmin && Backend.isSupabase) ({ nav.navigate(Routes.MY_SHOP) }) else null,
             )
         }
         composable(Routes.ADMIN) {
@@ -394,7 +394,12 @@ private fun AppNavHost(
         }
         composable(Routes.ADMIN_HISTORY) { if (home.superAdmin) AdminHistoryScreen(home, onBack = { nav.popBackStack() }) else nav.popBackStack() }
         composable(Routes.MY_SHOP) {
-            if (home.superAdmin) StaffAdminScreen(home, onBack = { nav.popBackStack() }, ownShopOnly = true) else nav.popBackStack()
+            when {
+                home.superAdmin -> StaffAdminScreen(home, onBack = { nav.popBackStack() }, ownShopOnly = true)
+                // Адмін магазину — лише запити «Забули пароль?» свого магазину (база дозволяє лише їх: app.can_manage).
+                home.admin -> StaffAdminScreen(home, onBack = { nav.popBackStack() }, ownShopOnly = true, passwordsOnly = true)
+                else -> nav.popBackStack()
+            }
         }
         // «Залишки мережі» — лише stockAdmin / superAdmin (те саме перевіряють правила).
         composable(Routes.NETWORK_STOCK) {

@@ -255,7 +255,7 @@ fun ProfileContent(
             val rows = buildList<@Composable () -> Unit> {
                 add { ProfileRow(R.drawable.ic_redesign_printer, "Принтери", "Підключити й налаштувати", onClick = onPrinters) }
                 if (ui.networkAdmin) add { ProfileRow(R.drawable.ic_redesign_users, "Адміністрування мережі", "Магазини, співробітники", onClick = onNetworkAdmin) }
-                if (ui.myShop) add { ProfileRow(R.drawable.ic_redesign_users, "Мій магазин", "Співробітники, запити", onClick = onMyShop) }
+                if (ui.myShop) add { ProfileRow(R.drawable.ic_redesign_users, "Запити на пароль", "Скинути пароль співробітнику магазину", onClick = onMyShop) }
                 add { ProfileRow(R.drawable.ic_redesign_users, "Колектив магазину", "Хто працює в магазині й на якій посаді", onClick = onTeam) }
                 add { ProfileRow(R.drawable.ic_redesign_history, "Історія операцій", "Друк, замовлення, скани", onClick = onOperations) }
             }

@@ -317,9 +317,12 @@ fun ProfileScreen(employee: Employee, nav: Navigator) {
                 ProfileRow(Res.drawable.ic_redesign_users, "Адміністрування мережі", "Магазини, співробітники") { openUrl(ADMIN_URL) }
                 ProfileDivider()
             }
-            // Анкети й паролі — лише адмін мережі (з 04.12); адмін магазину працює як усі.
+            // Анкети — лише адмін мережі (з 04.12); адмін магазину сам скидає паролі свого магазину (з 07.12).
             if (managesStaff(employee) && graph.auth.isSupabase) {
                 ProfileRow(Res.drawable.ic_redesign_users, "Мій магазин", "Співробітники, запити") { nav.go(Screen.MyShop) }
+                ProfileDivider()
+            } else if (resetsPasswords(employee) && graph.auth.isSupabase) {
+                ProfileRow(Res.drawable.ic_redesign_users, "Запити на пароль", "Скинути пароль співробітнику магазину") { nav.go(Screen.MyShop) }
                 ProfileDivider()
             }
             ProfileRow(Res.drawable.ic_redesign_users, "Колектив магазину", "Хто працює в магазині й на якій посаді") { nav.go(Screen.Team) }
@@ -506,7 +509,14 @@ private fun ProfileRow(icon: org.jetbrains.compose.resources.DrawableResource, l
 const val ADMIN_URL = "https://nikifor3663636.github.io/chudoskan/stock/"
 
 /**
- * Анкети, тимчасові паролі й колектив веде лише адмін мережі (рішення власника 04.12).
- * Адмін магазину працює як усі співробітники й лише підключає «ЧудоСкан Друк».
+ * Анкети й колектив веде лише адмін мережі (рішення власника 04.12).
+ * Адмін магазину підключає «ЧудоСкан Друк» і скидає паролі свого магазину ([resetsPasswords]).
  */
 fun managesStaff(e: ua.chudo.shared.auth.Employee): Boolean = e.superAdmin
+
+/** Тимчасовий пароль за запитом «Забули пароль?»: адмін магазину — своєму магазину (з 07.12), адмін мережі — будь-кому. */
+fun resetsPasswords(e: ua.chudo.shared.auth.Employee): Boolean = e.admin || e.superAdmin
+
+/** Порожній список «Запити на пароль» адміна магазину (той самий текст, що на Android). */
+const val NO_PASSWORD_REQUESTS =
+    "Нових запитів немає. Коли співробітник вашого магазину натисне «Забули пароль?» на вході, запит з'явиться тут."
