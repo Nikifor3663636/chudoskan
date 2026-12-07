@@ -325,8 +325,8 @@ fun ProductPage(
                 // Немає в наявності — ціни не пишемо (рішення власника 07.12).
                 Text("Немає в наявності", Modifier.padding(top = 14.dp), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = m.textSecondary)
             } else {
-                PriceBox(p, siteLabel = storePrice != null)
-                storePrice?.let { StorePrice(it, p.price?.finalPrice) }
+                // Лише ціна магазину (як на касі); ціну інтернет-магазину не показуємо (рішення власника 07.12).
+                storePrice?.let { StorePrice(it, null) }
                 highlights.firstOrNull { it.kind == HighlightKind.PROMO.key }?.let { promo ->
                     promo.endsOn?.let { end ->
                         Text("Акція діє до $end включно", Modifier.padding(top = 4.dp), fontSize = 13.sp, color = m.textSecondary)

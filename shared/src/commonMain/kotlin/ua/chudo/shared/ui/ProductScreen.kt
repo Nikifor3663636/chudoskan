@@ -168,8 +168,8 @@ fun ProductScreen(urlKey: String, barcode: String?, nav: Navigator, scanned: Str
                                     // Немає в наявності — ціни не пишемо (рішення власника 07.12).
                                     Text("Немає в наявності", Modifier.padding(top = 14.dp), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = m.textSecondary)
                                 } else {
-                                    ProductPrice(p, siteLabel = storePrice != null)
-                                    storePrice?.let { StorePrice(it, p.price?.finalPrice) }
+                                    // Лише ціна магазину (як на касі); ціну інтернет-магазину не показуємо (рішення власника 07.12).
+                                    storePrice?.let { StorePrice(it, null) }
                                     highlights.firstOrNull { it.kind == "promo" }?.let { promo ->
                                         promoLines(promo.endsOn, promo.promoPrice, p.price?.finalPrice).forEach { line ->
                                             Text(line, Modifier.padding(top = 4.dp), fontSize = 13.sp, color = if (line.startsWith("Акція ·")) m.onDanger else m.textSecondary)

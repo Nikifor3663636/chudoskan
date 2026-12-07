@@ -703,12 +703,10 @@ private fun ScanSheet(
             }
             // Картку показали одразу з даних на телефоні — тонка смужка, поки догружаємо сайт.
             if (s.loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 10.dp))
-            // Ціни разом: сайту й актуальний цінник магазину (1С, сьогоднішній файл цін) — одразу після скану.
             // Немає в своєму магазині — цін не пишемо (рішення власника 07.12).
             val noStock = s.net?.own?.let { it <= 0 } == true
-            if (!noStock && s.price != null) Box(Modifier.padding(top = 12.dp)) { PriceLine(s.price, big = true) }
-            if (!noStock) storePrice?.let { StorePrice(it, s.price?.finalPrice) }
-            if (!noStock && !s.loading && s.price == null && storePrice == null) Text("Ціни немає ні на сайті, ні у файлі цін магазину", Modifier.padding(top = 10.dp), fontSize = 14.sp, color = Color(0xFF6B7280))
+            // Лише ціна магазину (як на касі); ціну інтернет-магазину не показуємо (рішення власника 07.12).
+            if (!noStock) storePrice?.let { StorePrice(it, null) }
             s.net?.own?.let { OwnStockCard(it, Modifier.padding(top = 14.dp)) }
             // Як на Android: «Кошик» і «Цінник» (одразу вікно друку з кількістю); нижче — список цінників:
             // «+ До цінників» (повторно — ще один цінник) і «Цінники · N». «Картки» немає — її відкриває дотик до товару.
