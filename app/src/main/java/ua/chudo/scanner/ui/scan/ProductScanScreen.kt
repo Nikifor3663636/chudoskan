@@ -342,23 +342,9 @@ fun ProductScanScreen(
                         ScanStock(found, Modifier.padding(top = 14.dp))
                         // Немає в своєму магазині — цін не пишемо (рішення власника 07.12).
                         val noStock = found?.own?.let { it <= 0.0 } == true
-                        if (!noStock) found?.price?.let { price ->
-                            Row(
-                                Modifier.fillMaxWidth().padding(top = 12.dp),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom,
-                            ) {
-                                Text(highlightPrice(price), style = PriceStyle.copy(fontSize = 30.sp))
-                                found.oldPrice?.takeIf { it > price + 0.001 }?.let {
-                                    Text(highlightPrice(it), Modifier.padding(bottom = 4.dp), fontSize = 17.sp, color = m.textTertiary, textDecoration = TextDecoration.LineThrough)
-                                }
-                            }
-                        }
-                        // Ціна магазину (1С) поруч із ціною сайту.
+                        // Лише ціна магазину (як на касі); ціну інтернет-магазину не показуємо (рішення власника 07.12).
                         if (!noStock) found?.storePrice?.let { sp ->
-                            Text(
-                                "У магазині " + highlightPrice(sp) + if (found.price != null && kotlin.math.abs(found.price - sp) >= 0.01) " · інша, ніж на сайті" else "",
-                                Modifier.padding(top = 6.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
-                            )
+                            Text(highlightPrice(sp), Modifier.padding(top = 12.dp), style = PriceStyle.copy(fontSize = 30.sp))
                         }
                         // Кошик, Цінник і Картка — в одній картці. «Кошик» додає й лишає на сканері.
                         if (found?.loading != true || key != null) Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
