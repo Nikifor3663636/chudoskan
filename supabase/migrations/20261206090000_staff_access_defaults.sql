@@ -17,13 +17,14 @@ $$;
 
 revoke execute on function public.set_staff_permission(text, text, boolean) from authenticated;
 
-create function app.can_block_staff(p_shop text) returns boolean
+create or replace function app.can_block_staff(p_shop text) returns boolean
 language sql stable security definer set search_path = '' as $$
   select coalesce((select u.approved and not u.blocked and u.job_title in ('manager', 'senior')
                    and (u.super_admin or (p_shop <> '' and u.shop_id = p_shop))
                    from public.users u where u.uid = app.uid()), false)
 $$;
 
+drop policy if exists users_select_for_staff_block on public.users;
 create policy users_select_for_staff_block on public.users for select to authenticated
   using (app.firebase_ok() and app.can_block_staff(shop_id) and not super_admin and not admin);
 
@@ -43,7 +44,7 @@ begin
   return new;
 end $$;
 
-create function public.set_staff_blocked(p_uid text, p_blocked boolean) returns void
+create or replace function public.set_staff_blocked(p_uid text, p_blocked boolean) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
   target public.users%rowtype;
