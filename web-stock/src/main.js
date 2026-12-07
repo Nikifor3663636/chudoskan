@@ -609,7 +609,8 @@ async function adminView(key, search = '', offset = 0, status = '') {
           <div><strong>${esc(name)}</strong>${row.phone ? `<small>${esc(row.phone)}</small>` : ''}</div></button>`;
       }
       if (passwords && column.key === 'who') {
-        return row.uid ? `<strong class="cell-strong">${esc(value)}</strong>` : `<span class="muted">${esc(value)}</span>`;
+        return row.uid ? `<strong class="cell-strong">${esc(value)}</strong>`
+          : `<div class="cell-2"><span class="muted">${esc(value)}</span>${row.hint ? `<small>${esc(row.hint)}</small>` : ''}</div>`;
       }
       if (passwords && column.key === 'status') {
         return `<span class="status-pill ${{ new: 'pending', done: 'approved', rejected: 'replaced' }[row.status] ?? ''}">${esc(value)}</span>`;

@@ -410,15 +410,19 @@ export async function enrichRows(client, key, rows, now = Date.now()) {
   }
   if (key === 'passwords' && rows.length) {
     const phones = [...new Set(rows.map(row => row.phone))];
-    const shopIds = [...new Set(rows.map(row => row.shop_id))];
-    const [users, shops] = await Promise.all([
-      client.from('users').select('uid,name,phone,shop_id').in('phone', phones).then(data, () => []).catch(() => []),
-      client.from('shops').select('id,address').in('id', shopIds).then(data, () => []).catch(() => []),
-    ]);
+    const users = await client.from('users').select('uid,name,phone,shop_id').in('phone', phones).then(data, () => []).catch(() => []);
+    // Магазини запитів і ті, де номер зареєстрований насправді, — щоб назвати «інший магазин».
+    const shopIds = [...new Set([...rows.map(row => row.shop_id), ...users.map(user => user.shop_id)].filter(Boolean))];
+    const shops = await client.from('shops').select('id,address').in('id', shopIds).then(data, () => []).catch(() => []);
     const shop = new Map(shops.map(item => [item.id, shopLines(item.address)[0]]));
     return rows.map(row => {
       const user = users.find(item => item.phone === row.phone && item.shop_id === row.shop_id);
-      return { ...row, who: user?.name || (user ? 'Без імені' : 'Немає в цьому магазині'), uid: user?.uid ?? null, shop: shop.get(row.shop_id) };
+      if (user) return { ...row, who: user.name || 'Без імені', uid: user.uid, shop: shop.get(row.shop_id) };
+      const elsewhere = users.find(item => item.phone === row.phone);
+      const hint = elsewhere
+        ? `Номер зареєстрований у магазині «${shop.get(elsewhere.shop_id) ?? elsewhere.shop_id ?? '—'}». Пароль скидається лише там: відхиліть запит і попросіть надіслати його, вибравши цей магазин.`
+        : 'Номер ще не реєструвався — скидати нічого. Відхиліть запит і попросіть пройти «Реєстрацію» (ім’я, телефон, свій пароль, магазин), потім підтвердіть анкету.';
+      return { ...row, who: elsewhere ? `${elsewhere.name || 'Без імені'} · інший магазин` : 'Не зареєстрований', hint, uid: null, shop: shop.get(row.shop_id) };
     });
   }
   if (key === 'devices' && rows.length) {
