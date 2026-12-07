@@ -95,12 +95,22 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import android.util.Size
+import androidx.camera.core.SurfaceOrientedMeteringPointFactory
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
+import androidx.core.content.ContextCompat
+import com.google.mlkit.vision.barcode.BarcodeScanner
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
+import com.google.mlkit.vision.barcode.ZoomSuggestionOptions
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
 import ua.chudo.scanner.ui.common.MessageState
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 
 import androidx.camera.core.FocusMeteringAction
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -235,29 +245,59 @@ private fun CameraScreen(
         onDispose { state?.removeObserver(observer) }
     }
 
-    val scanner = remember {
-        BarcodeScanning.getClient(
-            BarcodeScannerOptions.Builder()
-                .setBarcodeFormats(
-                    Barcode.FORMAT_EAN_13, Barcode.FORMAT_EAN_8,
-                    Barcode.FORMAT_UPC_A, Barcode.FORMAT_UPC_E, Barcode.FORMAT_CODE_128,
-                )
-                .build()
-        )
-    }
+    // Сканер створюємо, коли відомий найбільший зум камери (для автозуму ML Kit).
+    val scannerRef = remember { AtomicReference<BarcodeScanner?>(null) }
     val executor = remember { Executors.newSingleThreadExecutor() }
     var bound by remember { mutableStateOf<List<androidx.camera.core.UseCase>>(emptyList()) }
+    // Людина сама торкнулась ліхтарика / фокуса — автоматика їй не заважає.
+    val torchTouched = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
+    val userFocusAt = remember { AtomicLong(0L) }
+    val main = remember { ContextCompat.getMainExecutor(ctx) }
 
     LaunchedEffect(Unit) {
         val provider = ProcessCameraProvider.awaitInstance(ctx)
         val preview = Preview.Builder().build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
-        // Один и тот же код в двух кадрах подряд — защита от случайного misread.
+        val maxRatio = runCatching { provider.getCameraInfo(CameraSelector.DEFAULT_BACK_CAMERA).zoomState.value?.maxZoomRatio }
+            .getOrNull() ?: 1f
+        val camRef = AtomicReference<Camera?>(null)
+        val options = BarcodeScannerOptions.Builder()
+            .setBarcodeFormats(
+                Barcode.FORMAT_EAN_13, Barcode.FORMAT_EAN_8, Barcode.FORMAT_UPC_A, Barcode.FORMAT_UPC_E,
+                Barcode.FORMAT_CODE_128, Barcode.FORMAT_ITF, Barcode.FORMAT_CODE_39, Barcode.FORMAT_CODE_93,
+                Barcode.FORMAT_CODABAR,
+            )
+        // Автозум: штрихкод далеко й дрібний — ML Kit сам наближає камеру.
+        val autoZoom = ZoomSuggestionOptions.ZoomCallback { ratio ->
+            val cam = camRef.get()
+            if (cam == null || done) false
+            else { cam.cameraControl.setZoomRatio(ratio.coerceAtMost(maxRatio)); true }
+        }
+        if (maxRatio > 1.2f) options.setZoomSuggestionOptions(
+            ZoomSuggestionOptions.Builder(autoZoom).setMaxSupportedZoomRatio(maxRatio).build()
+        )
+        val scanner = BarcodeScanning.getClient(options.build())
+        scannerRef.getAndSet(scanner)?.close()
+
+        // Код, що не має контрольної цифри (Code 128 тощо), — лише коли збігся у двох кадрах підряд.
         var last: String? = null
         // Подряд (кошик): только что добавленный код не считаем снова, пока он не пропадёт из кадра на ~0,8 с.
         var blocked: String? = null
         var blockedSeenAt = 0L
+        // Коли востаннє в кадрі був хоч якийсь штрихкод: довго нічого — пробуємо негатив і перефокус.
+        var seenAt = System.currentTimeMillis()
+        var focusAt = 0L
+        var frame = 0L
+        var darkFrames = 0
+        var luma = ByteArray(0)
+        var negative = ByteArray(0)
         val analysis = ImageAnalysis.Builder()
             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+            // 1920×1080 замість типових 640×480: дрібні й далекі штрихкоди, щільний Code 128.
+            .setResolutionSelector(
+                ResolutionSelector.Builder().setResolutionStrategy(
+                    ResolutionStrategy(Size(1920, 1080), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)
+                ).build()
+            )
             .build()
             .also { a ->
                 a.setAnalyzer(executor) { proxy ->
@@ -265,39 +305,76 @@ private fun CameraScreen(
                     if (media == null || done || !canScan) {
                         proxy.close(); return@setAnalyzer
                     }
-                    val image = InputImage.fromMediaImage(media, proxy.imageInfo.rotationDegrees)
+                    frame++
+                    val now = System.currentTimeMillis()
+                    val cam = camRef.get()
+                    val w = proxy.width
+                    val h = proxy.height
+                    val plane = proxy.planes[0]
+                    val stride = plane.rowStride
+                    val quiet = now - seenAt
+                    val invert = quiet > INVERT_AFTER_MS && frame % 3 == 0L
+                    if (invert || frame % 5 == 0L) {
+                        val buf = plane.buffer.duplicate().apply { rewind() }
+                        if (luma.size != buf.remaining()) luma = ByteArray(buf.remaining())
+                        buf.get(luma)
+                    }
+                    // Темно — один раз самі вмикаємо ліхтарик (якщо людина його не чіпала).
+                    if (frame % 5 == 0L && cam != null && !torchTouched.get() && cam.cameraInfo.hasFlashUnit()) {
+                        darkFrames = if (lumaMean(luma, w, h, stride) < DARK_LUMA) darkFrames + 1 else 0
+                        if (darkFrames >= DARK_CHECKS && torchTouched.compareAndSet(false, true)) {
+                            main.execute { torch = true; cam.cameraControl.enableTorch(true) }
+                        }
+                    }
+                    // Довго нічого не видно — перефокус у центр (камера могла «застрягнути» на тлі).
+                    if (cam != null && quiet > REFOCUS_MS && now - focusAt > REFOCUS_MS && now - userFocusAt.get() > REFOCUS_MS) {
+                        focusAt = now
+                        cam.cameraControl.startFocusAndMetering(centerFocus())
+                    }
+                    val image = if (invert) {
+                        val size = w * h * 3 / 2
+                        if (negative.size != size) negative = ByteArray(size).also { it.fill(128.toByte(), w * h, size) }
+                        invertLuma(luma, w, h, stride, negative)
+                        InputImage.fromByteArray(negative, w, h, proxy.imageInfo.rotationDegrees, InputImage.IMAGE_FORMAT_NV21)
+                    } else InputImage.fromMediaImage(media, proxy.imageInfo.rotationDegrees)
                     scanner.process(image)
                         .addOnSuccessListener { codes ->
                             if (!canScan) return@addOnSuccessListener
-                            val value = codes.firstNotNullOfOrNull { it.rawValue?.trim()?.takeIf(String::isNotEmpty) }
+                            if (codes.isNotEmpty()) seenAt = System.currentTimeMillis()
+                            val picked = pickScan(codes.map { it.format to it.rawValue })
+                            val value = acceptScan(picked, last)
                             if (scanInRow) {
-                                val now = System.currentTimeMillis()
-                                if (blocked != null && value == blocked) blockedSeenAt = now
-                                else if (blocked != null && now - blockedSeenAt > REPEAT_GAP_MS) blocked = null
-                                if (value != null && value == last && value != blocked) {
+                                val t = System.currentTimeMillis()
+                                if (blocked != null && picked?.first == blocked) blockedSeenAt = t
+                                else if (blocked != null && t - blockedSeenAt > REPEAT_GAP_MS) blocked = null
+                                if (value != null && value != blocked) {
                                     blocked = value
-                                    blockedSeenAt = now
+                                    blockedSeenAt = t
                                     onSuccessfulScan(value)
                                 }
-                            } else if (value != null && value == last && !done) {
+                            } else if (value != null && !done) {
                                 done = true
                                 onSuccessfulScan(value)
                             }
-                            last = value
+                            // Негатив — окрема спроба: не збиваємо «два кадри поспіль» звичайних кадрів порожнечею.
+                            if (!invert || picked != null) last = picked?.first
                         }
                         .addOnCompleteListener { proxy.close() }
                 }
             }
         provider.unbindAll()
         bound = listOf(preview, analysis)
-        camera = provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
+        val cam = provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
+        camRef.set(cam)
+        camera = cam
+        cam.cameraControl.startFocusAndMetering(centerFocus())
     }
 
     DisposableEffect(Unit) {
         onDispose {
             // Лише свої: unbindAll() тут вимикав камеру екрана, який уже відкрився (глюк при перемиканні режимів).
             runCatching { ProcessCameraProvider.getInstance(ctx).get().unbind(*bound.toTypedArray()) }
-            scanner.close()
+            scannerRef.getAndSet(null)?.close()
             executor.shutdown()
         }
     }
@@ -310,6 +387,7 @@ private fun CameraScreen(
                 .pointerInput(camera) {
                     detectTapGestures { p ->
                         val point = previewView.meteringPointFactory.createPoint(p.x, p.y)
+                        userFocusAt.set(System.currentTimeMillis())
                         camera?.cameraControl?.startFocusAndMetering(FocusMeteringAction.Builder(point).build())
                     }
                 }
@@ -325,6 +403,7 @@ private fun CameraScreen(
             onClose = onClose,
             torch = torch,
             onTorch = if (camera?.cameraInfo?.hasFlashUnit() == true) ({
+                torchTouched.set(true)
                 torch = !torch
                 camera?.cameraControl?.enableTorch(torch)
             }) else null,
@@ -505,6 +584,21 @@ private fun CameraAction(
 
 /** Подряд: столько код должен пропасть из кадра, чтобы засчитать его снова (второй такой же товар). */
 private const val REPEAT_GAP_MS = 800L
+
+/** Без жодного штрихкоду в кадрі довше — кожен 3-й кадр пробуємо негатив (світлий код на темному). */
+private const val INVERT_AFTER_MS = 1_200L
+
+/** Без жодного штрихкоду довше — перефокус у центр. */
+private const val REFOCUS_MS = 2_500L
+
+/** Скільки перевірок поспіль (кожен 5-й кадр) має бути темно, щоб увімкнути ліхтарик (~1 с). */
+private const val DARK_CHECKS = 6
+
+/** Фокус і експозиція по центру кадру, через 2 с камера знову фокусується сама. */
+private fun centerFocus(): FocusMeteringAction =
+    FocusMeteringAction.Builder(SurfaceOrientedMeteringPointFactory(1f, 1f).createPoint(0.5f, 0.5f))
+        .setAutoCancelDuration(2, TimeUnit.SECONDS)
+        .build()
 
 /** Затемнение, уголки и бегущая линия. */
 @Composable
