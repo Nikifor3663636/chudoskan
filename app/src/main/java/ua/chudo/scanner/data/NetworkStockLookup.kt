@@ -188,8 +188,16 @@ class NetworkStockLookup(
     /** Після завантаження залишків — перечитати склади й дату. */
     suspend fun invalidate() = lock.withLock { stores = null; metaLoaded = false; code1C.clear() }
 
-    /** `null` — у stock/{bc} немає даних (тоді показуємо як раніше: сайт і shops/{shopId}/stock). */
-    suspend fun byBarcode(shopId: String, barcode: String): NetAvailability? {
+    /**
+     * Товар за штрихкодом: із залишків 1С, а якщо його немає в жодному ЧО — з довідника номенклатури
+     * (кількість 0, «немає в наявності»; лише з інтернетом). `null` — штрихкоду немає ні там, ні там.
+     */
+    suspend fun byBarcode(shopId: String, barcode: String): NetAvailability? =
+        stockByBarcode(shopId, barcode)
+            ?: runCatching { knownByBarcode(shopId, barcode) }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else null }
+
+    /** Лише залишки 1С; `null` — товару з таким штрихкодом немає в залишках. */
+    private suspend fun stockByBarcode(shopId: String, barcode: String): NetAvailability? {
         val bc = barcode.filter(Char::isDigit).ifEmpty { return null }
         // Скан — один запит за штрихкодом.
         val item = if (Backend.isSupabase) live({ c -> c.barcode(bc)?.item() ?: NO_ITEM }) { SupabaseStock.byBarcode(bc) ?: NO_ITEM }.takeIf { it !== NO_ITEM } ?: return null
@@ -228,13 +236,23 @@ class NetworkStockLookup(
         if (Backend.isSupabase) SupabaseStock.nomenclature(query) else emptyList()
 
     /**
+     * Штрихкоду немає в залишках (товару немає в жодному ЧО), але він є в довіднику номенклатури:
+     * картка з назвою, кодом і артикулом з довідника, кількість 0 — «немає в наявності».
+     */
+    suspend fun knownByBarcode(shopId: String, barcode: String): NetAvailability? {
+        val bc = barcode.filter(Char::isDigit).ifEmpty { return null }
+        val r = nomenclature(bc).firstOrNull { bc in it.barcodes } ?: return null
+        return availability(shopId, bc, NetItem(r.title, r.code, r.article, emptyMap()))
+    }
+
+    /**
      * Товару немає на жодному складі мережі: код 1С, артикул і штрихкод — з довідника номенклатури, кількість 0.
      * Так цінник і кошик отримують справжній штрихкод і код BOC навіть для товару без залишку.
      */
     suspend fun knownByArticle(shopId: String, article: String): List<NetAvailability> =
         nomenclature(cleanArticle(article)).filter { it.article.isNotBlank() }.map { r ->
             // У звіті 1С буває порожній артикул (лише штрихкод) — тоді залишок шукаємо за штрихкодами з довідника.
-            r.barcodes.firstNotNullOfOrNull { runCatching { byBarcode(shopId, it) }.getOrNull() }?.let { found ->
+            r.barcodes.firstNotNullOfOrNull { runCatching { stockByBarcode(shopId, it) }.getOrNull() }?.let { found ->
                 return@map found.copy(item = found.item.copy(code = found.item.code.ifBlank { r.code }, article = found.item.article.ifBlank { r.article }))
             }
             val bc = r.barcodes.firstNotNullOfOrNull { ua.chudo.scanner.print.Ean13.normalize(it) } ?: r.barcodes.firstOrNull().orEmpty()
