@@ -200,6 +200,8 @@ if (typeof window === "object" && typeof document === "object") (function () {
   const watch = () => {
     if (started()) {
       if (!startedAt) startedAt = Date.now();
+      // WebAssembly-збірка не зависла (таймер ще ходить через 3 с після старту) — знімаємо позначку з index.html.
+      if (Date.now() - startedAt >= 3000) { try { localStorage.removeItem("chudo_wasm_boot"); } catch (e) {} }
       if (Date.now() - startedAt >= EARLY_SECONDS * 1000) {
         try { sessionStorage.removeItem("chudo_boots"); sessionStorage.removeItem("chudo_autofix"); } catch (e) {}
         return;
@@ -267,6 +269,8 @@ if (typeof window === "object" && typeof document === "object") (function () {
     log("iOS: " + (v ? v.join(".") : "—") + " · на «Додому»: " + standalone + " · вбудований браузер: " + inAppBrowser(navigator.userAgent, standalone));
     log("WebAssembly: " + (typeof WebAssembly === "object") + " · GC (швидка версія): " + gc + " · service worker: " +
       (navigator.serviceWorker ? (navigator.serviceWorker.controller ? "керує" : "є, не керує") : "немає"));
+    log("збірка: " + (window.chudoStartingWasm ? "WebAssembly" : "JavaScript (запасна)") +
+      (function () { try { return localStorage.getItem("chudo_compat") === "js" ? " · після зависання WebAssembly" : ""; } catch (e) { return ""; } })());
     log("екран: " + innerWidth + "×" + innerHeight + " · dpr " + devicePixelRatio + " · пам'ять: " + (navigator.deviceMemory || "?"));
     window.addEventListener("error", (e) => {
       const el = e.target;
