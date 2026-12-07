@@ -32,8 +32,10 @@
           14, 2, 6, 0, 6, 64, 25, 11, 11, 5, 0, 208, 112, 26, 11, 0, 45, 4, 110, 97, 109, 101, 1, 15, 2, 0, 5, 102, 117, 110,
           99, 48, 1, 5, 102, 117, 110, 99, 49, 4, 8, 1, 0, 5, 116, 121, 112, 101, 48, 10, 11, 1, 0, 1, 0, 6, 102, 105, 101, 108, 100, 48]));
       } catch (e) {}
+      window.chudoUseJs = new URLSearchParams(location.search).get("compat") === "js";
+      window.chudoStartingWasm = gc && !window.chudoUseJs;
       var fonts = [400, 500, 600].map(function (w) { return "composeResources/ua.chudo.shared.res/font/ibm_plex_sans_" + w + ".ttf"; });
-      var list = fonts.concat(files.both, gc ? files.wasm : []);
+      var list = fonts.concat(files.both, window.chudoStartingWasm ? files.wasm : []);
       var abs = function (u) { return new URL(u, location.href).href; };
       var original = window.fetch.bind(window);
       var early = new Map();
@@ -147,8 +149,7 @@
       core.src = "core-loader.js";
       core.onerror = () => loadingFail("Не вдалося завантажити ядро ЧудоСкана.<br>Перевірте з’єднання та відкрийте сторінку ще раз.");
       core.onload = () => document.body.appendChild(s);
-      s.src = "chudoscan.js";
-      s.onerror = () => loadingFail("Не вдалося завантажити ЧудоСкан.<br>Перевірте інтернет і відкрийте ще раз.");
+      s.src = window.chudoUseJs ? "originJsChudoscan.js" : "chudoscan.js";
       document.body.appendChild(core);
       // Повільний Wi-Fi магазину: підказуємо, що все гаразд, просто довго.
       setTimeout(() => {

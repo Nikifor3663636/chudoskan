@@ -181,7 +181,9 @@ fun App(onSurfaceColor: (androidx.compose.ui.graphics.Color) -> Unit = {}) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 val state by graph.auth.state.collectAsStateWithLifecycle()
                 when (val s = state) {
-                    is AuthState.Ready -> if (s.employee.mustChangePassword) TemporaryPasswordScreen(s.employee) else DeviceKeyGate(s.employee) { MainScreens(s.employee) }
+                    is AuthState.Ready -> DeviceKeyGate(s.employee) {
+                        if (s.employee.mustChangePassword) TemporaryPasswordScreen(s.employee) else MainScreens(s.employee)
+                    }
                     else -> AuthScreen(s)
                 }
             }

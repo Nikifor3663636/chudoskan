@@ -4,8 +4,17 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { iosVersion, needsIosUpdate, fatal, explain, staleCopy } = require("../../shared/src/wasmJsMain/resources/startup-guard.js");
+const { iosVersion, needsIosUpdate, fatal, explain, staleCopy, compatibilityUrl } = require("../../shared/src/wasmJsMain/resources/startup-guard.js");
 const ios = (v) => `Mozilla/5.0 (iPhone; CPU iPhone OS ${v} like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1`;
+
+test("після невдалого старту WebAssembly один раз перемикаємо збірку", () => {
+  const page = "https://chudoskan.pages.dev/?source=telegram#home";
+  const fallback = "https://chudoskan.pages.dev/?source=telegram&compat=js#home";
+  assert.equal(compatibilityUrl(page, true), fallback);
+  assert.equal(compatibilityUrl(fallback, true), null);
+  assert.equal(compatibilityUrl(page, false), null);
+  assert.equal(compatibilityUrl("https://chudoskan.pages.dev/?debug", true), null);
+});
 
 test("версія iOS з userAgent", () => {
   assert.deepEqual(iosVersion(ios("17_5_1")), [17, 5]);

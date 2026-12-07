@@ -272,8 +272,19 @@ class AuthRepository(private val http: HttpClient, private val kv: KeyValueStore
                 val r = rest("GET", "users?uid=eq.$uid&select=*")
                 if (r.status.value >= 400) throw AuthException(if (r.status.value in setOf(401, 403)) "PERMISSION_DENIED" else "HTTP_${r.status.value}")
                 val rows = json.parseToJsonElement(r.bodyAsText()).jsonArray
-                return@run rows.firstOrNull()?.jsonObject?.let { fromRow(uid, it) }
-                    ?.let { if (it.approved) AuthState.Ready(it) else AuthState.Pending(it) } ?: AuthState.NoProfile(phone())
+                val employee = rows.firstOrNull()?.jsonObject?.let { fromRow(uid, it) }
+                if (employee != null) {
+                    return@run if (employee.approved) AuthState.Ready(employee) else AuthState.Pending(employee)
+                }
+                // RLS can hide an existing profile until the device session is verified.
+                val loginRows = json.parseToJsonElement(supabaseRpc("device_login_profile", JsonObject(emptyMap()))).jsonArray
+                val loginEmployee = loginRows.firstOrNull()?.jsonObject?.let { fromRow(uid, it) }
+                    ?: return@run AuthState.NoProfile(phone())
+                return@run if (loginEmployee.approved && ua.chudo.shared.passkeyHost() != null) {
+                    AuthState.Ready(loginEmployee)
+                } else {
+                    AuthState.Failed("Доступ з цього пристрою обмежено. Зверніться до адміністратора.")
+                }
             }
             val r = http.get("$firestore/users/$uid") { header("Authorization", "Bearer ${token()}") }
             when {
