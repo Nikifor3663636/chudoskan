@@ -106,14 +106,18 @@ test('журнал: імена авторів і співробітників, �
 test('запит пароля: співробітник — лише з тим самим номером і магазином', async () => {
   const client = fakeClient({
     users: [{ uid: 'u1', name: 'Іра', phone: '+380961234567', shop_id: 's1' }, { uid: 'u2', name: 'Чужа', phone: '+380960000000', shop_id: 's2' }],
-    shops: [{ id: 's1', address: 'ЧО 1' }],
+    shops: [{ id: 's1', address: 'ЧО 1' }, { id: 's2', address: 'ЧО 2' }],
   });
   const rows = await enrichRows(client, 'passwords', [
     { id: 'r1', phone: '+380961234567', shop_id: 's1' },
     { id: 'r2', phone: '+380960000000', shop_id: 's1' },
+    { id: 'r3', phone: '+380931111111', shop_id: 's1' },
   ]);
-  assert.deepEqual([rows[0].who, rows[0].uid, rows[0].shop], ['Іра', 'u1', 'ЧО 1']);
-  assert.deepEqual([rows[1].who, rows[1].uid], ['Немає в цьому магазині', null]);
+  assert.deepEqual([rows[0].who, rows[0].uid, rows[0].shop, rows[0].hint], ['Іра', 'u1', 'ЧО 1', undefined]);
+  assert.deepEqual([rows[1].who, rows[1].uid], ['Чужа · інший магазин', null]);
+  assert.match(rows[1].hint, /«ЧО 2»/);
+  assert.deepEqual([rows[2].who, rows[2].uid], ['Не зареєстрований', null]);
+  assert.match(rows[2].hint, /Реєстрацію/);
 });
 
 test('застарілі залишки — від 2 днів', () => {
