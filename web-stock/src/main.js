@@ -1659,6 +1659,7 @@ function renderLive() {
         ${chip('online', 'Онлайн зараз', counts.online)}${chip('', 'Усі', counts.all)}${chip('nophone', 'Без телефону', counts.nophone)}
         ${chip('pending', 'Чекають підтвердження', counts.pending)}${chip('required', 'Обов’язкова й винятки', counts.required)}
       </div>
+      ${liveState.filter === 'pending' && rows.some(row => row.pending) ? `<button type="button" class="primary" id="approve-all-phones">Підтвердити всіх (${fmt(rows.filter(row => row.pending).length)})</button>` : ''}
     </div>
     ${rows.length ? `<div class="table-wrap" tabindex="0" role="region" aria-label="Співробітники зараз" id="live-table"><table>
       <thead><tr><th scope="col">Співробітник</th><th scope="col">Телефон</th><th scope="col">IP</th><th scope="col">Телефон на зв’язку</th><th scope="col">Вебадмінка</th><th scope="col">Прив’язка</th><th scope="col">Дії</th></tr></thead>
@@ -1683,6 +1684,8 @@ function renderLive() {
       : `<p class="admin-message muted">${liveState.filter === 'online' ? 'Зараз ніхто не працює.' : 'За цим відбором нікого немає.'}</p>`}`;
 
   box.querySelectorAll('[data-live]').forEach(button => { button.onclick = () => { liveState.filter = button.dataset.live; renderLive(); }; });
+  const approveAll = $('#approve-all-phones');
+  if (approveAll) approveAll.onclick = () => approveAllPhones(rows.filter(row => row.pending), approveAll);
   const query = $('#live-query');
   query.oninput = () => { liveState.query = query.value; renderLive(); };
   if (focused) { const q = $('#live-query'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
@@ -1732,6 +1735,45 @@ function renderLive() {
       } catch (error) { toast(errorText(error), 'error'); }
     };
   });
+}
+
+/**
+ * «Підтвердити всіх»: нові телефони людей зі списку — та сама decide_device_access, що й «Підтвердити» в «Доступ пристроїв».
+ * Телефон, уже прив’язаний до іншого співробітника, пропускаємо: там треба свідомо «Перенести сюди».
+ */
+async function approveAllPhones(people, button) {
+  const uids = [...new Set(people.map(row => row.uid).filter(Boolean))];
+  if (!uids.length) return;
+  if (!await confirmDialog(`Підтвердити нові телефони для ${uids.length} ${uids.length === 1 ? 'співробітника' : 'співробітників'}?\n\nКожен працюватиме з телефону, з якого подав запит; попередній телефон утратить доступ. Телефони, які вже прив’язані до інших людей, пропущу — їх переносять вручну в «Доступ пристроїв».`)) return;
+  button.disabled = true;
+  button.textContent = 'Підтверджую…';
+  const result = { ok: 0, owner: [], failed: [] };
+  try {
+    const requests = must(await timed(sb.from('device_access').select('id, uid, name, purpose, requested_at, device_owner')
+      .eq('status', 'pending').in('purpose', [1, 4]).in('uid', uids).order('requested_at', { ascending: false }), READ_TIMEOUT, 'запити телефонів')) ?? [];
+    // Лише найновіший запит людини на кожен тип телефону.
+    const seen = new Set();
+    for (const request of requests) {
+      const key = `${request.uid}:${request.purpose}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (request.device_owner) { result.owner.push(request.name || request.uid); continue; }
+      try {
+        const changed = must(await timed(sb.rpc('decide_device_access', { p_id: request.id, p_action: 'approve' }), WRITE_TIMEOUT, 'підтвердження доступу'));
+        if (changed) result.ok++; else result.failed.push(request.name || request.uid);
+      } catch { result.failed.push(request.name || request.uid); }
+    }
+  } catch (error) {
+    toast(errorText(error), 'error');
+  }
+  const notes = [
+    result.owner.length ? `пропущено (телефон іншої людини): ${result.owner.join(', ')}` : '',
+    result.failed.length ? `не вдалося: ${result.failed.join(', ')}` : '',
+  ].filter(Boolean).join('; ');
+  toast(`Підтверджено телефонів: ${result.ok}${notes ? ` · ${notes}` : ''}`, result.failed.length ? 'error' : undefined);
+  try { await loadCounts(); await loadLive(); } catch { /* показуємо, що є */ }
+  renderPolicy();
+  renderLive();
 }
 
 // ---------- Огляд: усе, що потребує уваги, на одному екрані ----------
