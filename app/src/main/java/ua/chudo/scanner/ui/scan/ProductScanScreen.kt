@@ -340,7 +340,9 @@ fun ProductScanScreen(
                         if (found?.loading == true) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 10.dp))
                         // Залишок у своєму магазині — головне на сканері: велике число, колір за кількістю.
                         ScanStock(found, Modifier.padding(top = 14.dp))
-                        found?.price?.let { price ->
+                        // Немає в своєму магазині — цін не пишемо (рішення власника 07.12).
+                        val noStock = found?.own?.let { it <= 0.0 } == true
+                        if (!noStock) found?.price?.let { price ->
                             Row(
                                 Modifier.fillMaxWidth().padding(top = 12.dp),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom,
@@ -352,7 +354,7 @@ fun ProductScanScreen(
                             }
                         }
                         // Ціна магазину (1С) поруч із ціною сайту.
-                        found?.storePrice?.let { sp ->
+                        if (!noStock) found?.storePrice?.let { sp ->
                             Text(
                                 "У магазині " + highlightPrice(sp) + if (found.price != null && kotlin.math.abs(found.price - sp) >= 0.01) " · інша, ніж на сайті" else "",
                                 Modifier.padding(top = 6.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold,

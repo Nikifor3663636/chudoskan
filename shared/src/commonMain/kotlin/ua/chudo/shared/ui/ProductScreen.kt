@@ -164,11 +164,16 @@ fun ProductScreen(urlKey: String, barcode: String?, nav: Navigator, scanned: Str
                                 p.categories.lastOrNull()?.let { Text(it, Modifier.padding(bottom = 6.dp), fontSize = 12.sp, color = m.textTertiary) }
                                 Text(p.name, fontSize = 18.sp, lineHeight = 23.4.sp, fontWeight = FontWeight.SemiBold, color = m.text)
                                 ProductCodes(p.article, scanned ?: barcode ?: net?.barcode, net?.item?.code)
-                                ProductPrice(p, siteLabel = storePrice != null)
-                                storePrice?.let { StorePrice(it, p.price?.finalPrice) }
-                                highlights.firstOrNull { it.kind == "promo" }?.let { promo ->
-                                    promoLines(promo.endsOn, promo.promoPrice, p.price?.finalPrice).forEach { line ->
-                                        Text(line, Modifier.padding(top = 4.dp), fontSize = 13.sp, color = if (line.startsWith("Акція ·")) m.onDanger else m.textSecondary)
+                                if (pricesHidden(net?.own, p.stock)) {
+                                    // Немає в наявності — ціни не пишемо (рішення власника 07.12).
+                                    Text("Немає в наявності", Modifier.padding(top = 14.dp), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = m.textSecondary)
+                                } else {
+                                    ProductPrice(p, siteLabel = storePrice != null)
+                                    storePrice?.let { StorePrice(it, p.price?.finalPrice) }
+                                    highlights.firstOrNull { it.kind == "promo" }?.let { promo ->
+                                        promoLines(promo.endsOn, promo.promoPrice, p.price?.finalPrice).forEach { line ->
+                                            Text(line, Modifier.padding(top = 4.dp), fontSize = 13.sp, color = if (line.startsWith("Акція ·")) m.onDanger else m.textSecondary)
+                                        }
                                     }
                                 }
                             }
