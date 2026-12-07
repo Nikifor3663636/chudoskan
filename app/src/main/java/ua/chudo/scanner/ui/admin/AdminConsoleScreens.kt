@@ -422,12 +422,12 @@ fun AdminPasswordsScreen(employee: Employee, onBack: () -> Unit) {
         items(l.orEmpty(), key = { it.id }) { r ->
             MineCard(padding = 16.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(r.who ?: "Немає в цьому магазині", Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = if (r.uid == null) m.warningText else m.text)
+                    Text(r.who ?: "Не зареєстрований", Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = if (r.uid == null) m.warningText else m.text)
                     Text(whenText(r.createdAt), fontSize = 13.sp, color = m.textSecondary)
                 }
                 Text("${r.phone} · ${r.shop}", Modifier.padding(top = 2.dp), fontSize = 15.sp, color = m.textSecondary)
                 if (r.status == PasswordStatus.NEW) {
-                    if (r.uid == null) Text("Співробітника з цим номером у цьому магазині немає — скинути не вийде. Відхиліть запит.", Modifier.padding(top = 6.dp), fontSize = 14.sp, lineHeight = 19.sp, color = m.warningText)
+                    if (r.uid == null) Text(r.hint ?: "Співробітника з цим номером у цьому магазині немає — скинути не вийде. Відхиліть запит.", Modifier.padding(top = 6.dp), fontSize = 14.sp, lineHeight = 19.sp, color = m.warningText)
                     Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (r.uid != null) MineButton("Скинути пароль", { reset = r }, Modifier.weight(1f), tone = MineTone.ACCENT, enabled = !busy)
                         MineButton("Відхилити", { reject = r }, Modifier.weight(1f), enabled = !busy)
