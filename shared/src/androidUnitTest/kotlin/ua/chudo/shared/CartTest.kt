@@ -90,4 +90,12 @@ class CartTest {
         assertEquals("4820000000109", Cart.cashierCode(site))
         assertFalse(Cart.needsArticle(site))
     }
+
+    /** Каса пробиває ціну магазину: вона в кошику замість ціни сайту; без неї — сайт з акцією, як раніше. */
+    @Test fun storePriceWinsOverSite() {
+        assertEquals(89900L to null, Cart.prices(899.0, 649.0, 799.0))
+        assertEquals(64900L to 79900L, Cart.prices(null, 649.0, 799.0))
+        assertEquals(64900L to null, Cart.prices(0.0, 649.0, 600.0))
+        assertEquals(null to null, Cart.prices(null, null, 799.0))
+    }
 }

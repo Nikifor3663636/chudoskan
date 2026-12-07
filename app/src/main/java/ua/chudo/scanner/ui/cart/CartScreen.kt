@@ -71,7 +71,7 @@ import ua.chudo.scanner.ui.theme.PriceStyle
 import java.text.DecimalFormat
 
 /**
- * «Кошик»: продавець сканує товари покупця підряд → список, кількість, ціни з сайту й сума.
+ * «Кошик»: продавець сканує товари покупця підряд → список, кількість, ціни магазину (без них — сайту) й сума.
  * Покупець платить на касі; «Показати касиру» — штрихкоди по одному, щоб касир не шукав товари.
  * Далі тут з'явиться «Оплатити» (ПРРО) — суми вже в копійках.
  */
@@ -304,7 +304,7 @@ private fun CartProductRow(line: CartLine, onQty: (String, Int) -> Unit, onRemov
                                 line.regularKop?.takeIf { it > (line.priceKop ?: Long.MAX_VALUE) }?.let {
                                     Text(cartPrice(it * line.qty), fontSize = 13.sp, color = m.textTertiary, textDecoration = TextDecoration.LineThrough)
                                 }
-                            } else if (!line.failed) Text("Немає ціни на сайті", fontSize = 13.sp, color = m.warningText, textAlign = TextAlign.End)
+                            } else if (!line.failed) Text("Немає ціни", fontSize = 13.sp, color = m.warningText, textAlign = TextAlign.End)
                         }
                     }
                     if (line.failed) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -373,7 +373,7 @@ private fun CartTotals(lines: List<CartLine>) {
             Text("Разом", Modifier.alignByBaseline(), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = m.text)
             Text(Cart.money(total), Modifier.alignByBaseline(), style = PriceStyle.copy(fontSize = 26.sp), color = m.text)
         }
-        Text("Ціни з сайту мережі. Остаточна сума — на касі.", fontSize = 13.sp, color = m.textTertiary)
+        Text("Ціни магазину, а без них — з сайту. Остаточна сума — на касі.", fontSize = 13.sp, color = m.textTertiary)
         when {
             loading > 0 -> Text("Шукаю ціну ще для $loading товар(ів)…", fontSize = 13.sp, color = m.textSecondary)
             unpriced > 0 -> Text("У сумі не враховано товари без ціни: $unpriced", fontSize = 13.sp, color = m.warningText)
