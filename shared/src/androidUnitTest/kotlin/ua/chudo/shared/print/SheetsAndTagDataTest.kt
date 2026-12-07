@@ -125,14 +125,20 @@ class SheetsAndTagDataTest {
             storePrice = 799.0,
         )
         assertEquals("799", t.price)
-        // Акція сайту до ціни магазину не стосується — без закресленої ціни.
-        assertEquals("", t.oldPrice)
+        // Акція на сайті: звичайна ціна сайту вища за ціну магазину — вона закреслена.
+        assertEquals("969", t.oldPrice)
     }
 
-    @Test fun noSitePromoEvenWhenStorePriceIsTheSame() {
+    @Test fun sitePromoGivesPromoTag() {
         val t = TagData.merge(TagData.Site("Duplo", "10954", 649.0, 969.0), null, storePrice = 649.0)
         assertEquals("649", t.price)
-        assertEquals("", t.oldPrice)
+        assertEquals("969", t.oldPrice)
+        assertTrue(t.toItem().canPromo)
+    }
+
+    @Test fun noPromoWhenOldPriceNotAboveStorePrice() {
+        assertEquals("", TagData.merge(TagData.Site("Duplo", "10954", 649.0, 969.0), null, storePrice = 999.0).oldPrice)
+        assertEquals("", TagData.merge(TagData.Site("Duplo", "10954", 969.0, 969.0), null, storePrice = 649.0).oldPrice)
     }
 
     @Test fun noStorePriceNoPrice() {
