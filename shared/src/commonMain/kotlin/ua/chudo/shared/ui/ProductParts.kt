@@ -515,6 +515,13 @@ internal fun ProductActions(onPrint: () -> Unit, onCart: () -> Unit) {
     }
 }
 
+/**
+ * Ціни в картці ховаємо, коли товару немає в наявності: у своєму магазині за 1С,
+ * а без залишків 1С — за даними сайту.
+ */
+fun pricesHidden(own: Double?, site: StockStatus): Boolean =
+    if (own != null) stockLevel(own) == ua.chudo.shared.data.StockLevel.NONE else site == StockStatus.OUT_OF_STOCK
+
 /** Підпис у картці «У вашому магазині»: просто «Є в наявності» або «Немає в наявності». */
 fun ownStockText(level: ua.chudo.shared.data.StockLevel): String =
     if (level == ua.chudo.shared.data.StockLevel.NONE) "Немає в наявності" else "Є в наявності"

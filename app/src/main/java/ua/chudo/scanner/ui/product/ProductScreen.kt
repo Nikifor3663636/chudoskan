@@ -321,15 +321,20 @@ fun ProductPage(
             }
             Text(p.name, fontSize = 18.sp, lineHeight = 23.4.sp, fontWeight = FontWeight.SemiBold, color = m.text)
             ProductCodes(p.article, barcode ?: net?.barcode ?: own?.barcode, net?.item?.code)
-            PriceBox(p, siteLabel = storePrice != null)
-            storePrice?.let { StorePrice(it, p.price?.finalPrice) }
-            highlights.firstOrNull { it.kind == HighlightKind.PROMO.key }?.let { promo ->
-                promo.endsOn?.let { end ->
-                    Text("Акція діє до $end включно", Modifier.padding(top = 4.dp), fontSize = 13.sp, color = m.textSecondary)
-                }
-                val promoPrice = promo.promoPrice
-                if (promoPrice != null && promoPrice != p.price?.finalPrice) {
-                    Text("Акція · ${productPrice(promoPrice)}", Modifier.padding(top = 4.dp), fontSize = 13.sp, color = m.onDanger)
+            if (pricesHidden(net?.own ?: own?.qty, p.stock)) {
+                // Немає в наявності — ціни не пишемо (рішення власника 07.12).
+                Text("Немає в наявності", Modifier.padding(top = 14.dp), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = m.textSecondary)
+            } else {
+                PriceBox(p, siteLabel = storePrice != null)
+                storePrice?.let { StorePrice(it, p.price?.finalPrice) }
+                highlights.firstOrNull { it.kind == HighlightKind.PROMO.key }?.let { promo ->
+                    promo.endsOn?.let { end ->
+                        Text("Акція діє до $end включно", Modifier.padding(top = 4.dp), fontSize = 13.sp, color = m.textSecondary)
+                    }
+                    val promoPrice = promo.promoPrice
+                    if (promoPrice != null && promoPrice != p.price?.finalPrice) {
+                        Text("Акція · ${productPrice(promoPrice)}", Modifier.padding(top = 4.dp), fontSize = 13.sp, color = m.onDanger)
+                    }
                 }
             }
         }
@@ -537,6 +542,12 @@ private fun PriceBox(p: ProductDetails, siteLabel: Boolean = false) {
 }
 
 /** Ціна магазину (роздрібна 1С) під ціною сайту; інша, ніж на сайті, — з позначкою. */
+/**
+ * Ціни в картці ховаємо, коли товару немає в наявності: у своєму магазині за 1С,
+ * а без залишків 1С — за даними сайту.
+ */
+internal fun pricesHidden(own: Double?, site: StockStatus): Boolean =
+    if (own != null) own <= 0 else site == StockStatus.OUT_OF_STOCK
 @Composable
 private fun StorePrice(price: Double, site: Double?) {
     val m = Mine.colors
