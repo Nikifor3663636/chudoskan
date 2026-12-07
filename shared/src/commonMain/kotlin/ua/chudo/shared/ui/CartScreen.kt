@@ -82,7 +82,7 @@ fun cartIds(line: CartLine): String = listOfNotNull(
 ).joinToString(" · ")
 
 /**
- * «Кошик покупця» як на Android: скан підряд → список, кількість, ціни з сайту й сума;
+ * «Кошик покупця» як на Android: скан підряд → список, кількість, ціни магазину (без них — сайту) й сума;
  * «Показати касиру» — штрихкоди по одному на весь екран; «Сума для термінала».
  */
 @Composable
@@ -245,7 +245,7 @@ private fun CartProductRow(line: CartLine, onQty: (String, Int) -> Unit, onRemov
                                 line.regularKop?.takeIf { it > (line.priceKop ?: Long.MAX_VALUE) }?.let {
                                     Text(Cart.money(it * line.qty), fontSize = 13.sp, color = c.onSurfaceVariant, textDecoration = TextDecoration.LineThrough)
                                 }
-                            } else if (!line.failed) Text("Немає ціни на сайті", fontSize = 13.sp, color = WarnText, textAlign = TextAlign.End)
+                            } else if (!line.failed) Text("Немає ціни", fontSize = 13.sp, color = WarnText, textAlign = TextAlign.End)
                         }
                     }
                     if (line.failed) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -294,7 +294,7 @@ private fun CartTotals(lines: List<CartLine>) {
             Text("Разом", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             Text(Cart.money(total), style = PriceStyle.copy(fontSize = 26.sp))
         }
-        Text("Ціни з сайту мережі. Остаточна сума — на касі.", fontSize = 13.sp, color = c.onSurfaceVariant)
+        Text("Ціни магазину, а без них — з сайту. Остаточна сума — на касі.", fontSize = 13.sp, color = c.onSurfaceVariant)
         when {
             loading > 0 -> Text("Шукаю ціну ще для $loading товар(ів)…", fontSize = 13.sp, color = c.onSurfaceVariant)
             unpriced > 0 -> Text("У сумі не враховано товари без ціни: $unpriced", fontSize = 13.sp, color = WarnText)
