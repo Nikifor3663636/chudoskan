@@ -49,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.semantics.Role
@@ -188,9 +189,7 @@ private fun OrdersList(
         }
         if (list.isNotEmpty()) {
             item { Spacer(Modifier.height(12.dp)) }
-            itemsIndexed(list, key = { _, it -> it.number }) { i, o ->
-                GroupItem(i, list.size) { OrderRow(o) { onOrder(o) } }
-            }
+            itemsIndexed(list, key = { _, it -> it.number }) { _, o -> OrderCard(o) { onOrder(o) } }
         } else item {
             Column(
                 Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 56.dp, bottom = 32.dp),
@@ -235,32 +234,44 @@ private fun OrderPill(text: String, tone: PillTone = PillTone.NEUTRAL) {
         PillTone.WARN -> WarnText.copy(alpha = 0.12f) to WarnText
     }
     Box(
-        Modifier.height(22.dp).background(bg, RoundedCornerShape(8.dp))
-            .then(if (tone == PillTone.NEUTRAL) Modifier.border(1.dp, c.outlineVariant, RoundedCornerShape(8.dp)) else Modifier)
-            .padding(horizontal = 8.dp),
+        Modifier.heightIn(min = 28.dp).background(bg, RoundedCornerShape(10.dp))
+            .then(if (tone == PillTone.NEUTRAL) Modifier.border(1.dp, c.outlineVariant, RoundedCornerShape(10.dp)) else Modifier)
+            .padding(horizontal = 10.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(text, fontSize = 12.sp, lineHeight = 12.sp, fontWeight = FontWeight.Medium, color = fg, maxLines = 1) }
+    ) { Text(text, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, color = fg, maxLines = 1) }
 }
 
+/** Кнопка на картці замовлення за етапом, як у прототипі. */
+fun orderAction(stage: OrderStage): String = when (stage) {
+    OrderStage.NEW -> "Почати збирання"
+    OrderStage.PICKING -> "Продовжити збирання"
+    OrderStage.READY -> "Видати покупцю"
+}
+
+/** Замовлення — окрема картка, як у прототипі: номер і оплата, «оформлено о … · N товарів · ім’я», фото й сума, велика кнопка. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun OrderRow(o: PickupOrder, onClick: () -> Unit) {
-    val c = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("№${o.number}", Modifier.weight(1f), fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
-                Text(money(o.total), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
-            }
-            Text("${o.customer} · оформлено о ${o.createdAt} · ${goods(o.items)}", fontSize = 13.sp, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            FlowRow(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (o.paid) OrderPill("Оплачено", PillTone.OK) else OrderPill("Оплата при отриманні")
-                if (o.missing > 0) OrderPill("${positions(o.missing)} не вистачає", PillTone.WARN)
-                if (o.stage == OrderStage.PICKING) OrderPill("${o.picked} з ${o.items} зібрано")
-            }
-            OrderPhotos(o.lines)
+private fun OrderCard(o: PickupOrder, onClick: () -> Unit) {
+    val m = Mine.colors
+    Column(
+        Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(m.card)
+            .clickable(onClick = onClick).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("№ ${o.number}", Modifier.weight(1f), fontSize = 21.sp, lineHeight = 26.sp, fontWeight = FontWeight.ExtraBold, color = m.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (o.paid) OrderPill("Оплачено", PillTone.OK) else OrderPill("Оплата при отриманні", PillTone.WARN)
         }
-        RowChevron()
+        Text("оформлено о ${o.createdAt} · ${goods(o.items)} · ${o.customer}", fontSize = 15.sp, lineHeight = 20.sp, color = m.textSecondary)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { OrderPhotos(o.lines) }
+            Text(money(o.total), fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = m.text, maxLines = 1)
+        }
+        if (o.missing > 0 || o.stage == OrderStage.PICKING) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (o.missing > 0) OrderPill("${positions(o.missing)} не вистачає", PillTone.WARN)
+            if (o.stage == OrderStage.PICKING) OrderPill("${o.picked} з ${o.items} зібрано")
+        }
+        ProtoButton(orderAction(o.stage), onClick, Modifier.fillMaxWidth())
     }
 }
 
@@ -276,8 +287,8 @@ private fun OrderPhotos(lines: List<OrderLine>) {
     val (shown, more) = orderPhotoStrip(lines)
     if (shown.isEmpty()) return
     Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        shown.forEach { ProductPhoto(null, 40.dp, barcode = it.barcode, name = it.name) }
-        if (more > 0) Box(Modifier.size(40.dp).background(Mine.colors.fill, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+        shown.forEach { ProductPhoto(null, 44.dp, barcode = it.barcode, name = it.name, radius = 12.dp) }
+        if (more > 0) Box(Modifier.size(44.dp).background(Mine.colors.fill, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
             Text("+$more", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Mine.colors.textSecondary)
         }
     }
