@@ -295,12 +295,13 @@ fun PrintSheet(
                     Modifier.padding(top = 2.dp), fontSize = 14.sp, lineHeight = 21.sp, color = m.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
-            // Розміри: етикетка, цінник і крупногабарит; типово вибраний за принтером магазину ([autoFormat]).
+            // Розміри — сегменти з розміром, як у прототипі; типово — за принтером магазину ([autoFormat]).
             Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                Modifier.fillMaxWidth().padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 12.dp)
+                    .clip(RoundedCornerShape(16.dp)).background(Mine.colors.field).padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                ShownTemplates.forEach { t -> PrintChip(formatTitle(t), format == t, enabled = !busy) { picked = t; error = null } }
+                ShownTemplates.forEach { t -> PrintSegment(segmentTitle(t), formatSize(t), format == t, enabled = !busy, Modifier.weight(1f)) { picked = t; error = null } }
             }
             Column(Modifier.padding(horizontal = 16.dp)) {
                 PrintPreview(items, format, qty, promo && canPromo && !labels, landscape)
@@ -365,6 +366,30 @@ fun PrintSheet(
         }
         error = null
         choosing = false
+    }
+}
+
+/** Назва сегмента, як у прототипі: «Етикетка · Цінник · Великий». */
+fun segmentTitle(t: Template): String = if (t == Template.BIG || t == Template.BIG_140x100) "Великий" else formatTitle(t)
+
+/** Розмір під назвою сегмента, як у прототипі. */
+fun formatSize(t: Template): String = when (t) {
+    Template.LABEL_40x24 -> "40×24"
+    Template.TAG_68x38 -> "68×38"
+    Template.BIG, Template.BIG_140x100 -> "140×100"
+}
+
+@Composable
+private fun PrintSegment(label: String, size: String, selected: Boolean, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val m = Mine.colors
+    Column(
+        modifier.heightIn(min = 56.dp).clip(RoundedCornerShape(12.dp)).background(if (selected) m.card else Color.Transparent)
+            .toggleable(selected, enabled = enabled, role = Role.Tab, onValueChange = { onClick() })
+            .padding(horizontal = 4.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+    ) {
+        Text(label, fontSize = 16.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, color = m.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(size, fontSize = 13.sp, color = m.textSecondary, maxLines = 1)
     }
 }
 
