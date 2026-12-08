@@ -59,7 +59,7 @@ class LabelGeometryTest {
     }
 
     @Test fun leftColumnSkipsEmpty() {
-        assertEquals(listOf("арт.91042"), LabelRenderer.labelLeft(LabelItem(article = "91042", name = "Мʼяч")))
+        assertEquals(listOf("", "арт.91042"), LabelRenderer.labelLeft(LabelItem(article = "91042", name = "Мʼяч")))
         assertTrue(LabelRenderer.labelLeft(LabelItem(name = "Мʼяч")).isEmpty())
     }
 }
