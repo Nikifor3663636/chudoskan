@@ -690,10 +690,8 @@ fun StockScreen(
         value = try { app.networkLookup.stores() } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyMap() }
     }
 
-    // Вкладки як у прототипі: «Магазин · Акції · Новинки · Закінчуються»; позначені товари — пакет цінників.
-    val tabs = stockTabs(ua.chudo.scanner.data.StockCounts.visible)
-    var tab by rememberSaveable { mutableStateOf(StockTab.STORE) }
-    if (tab !in tabs) tab = StockTab.STORE
+    // Без вкладок (прибрано на прохання власника): лише залишки магазину; позначені товари — пакет цінників.
+    val tab = StockTab.STORE
     val checking by vm.checking.collectAsStateWithLifecycle()
     val labelsBusy by vm.labelsProgress.collectAsStateWithLifecycle()
     val batchNote by vm.batchNote.collectAsStateWithLifecycle()
@@ -733,13 +731,7 @@ fun StockScreen(
         }
         when (val st = s) {
             StockState.Idle -> {
-                item {
-                    StockTabsBar(tab, { picked ->
-                        tab = picked
-                        // «Закінчуються» — товари свого магазину.
-                        if (picked == StockTab.LOW) ownCode?.takeIf { it != storeCode }?.let(vm::pickStore)
-                    }, Modifier.padding(top = 14.dp), tabs = tabs)
-                }
+                // Вкладки «Магазин · Акції · Новинки» прибрано на прохання власника: одразу залишки магазину.
                 batchNote?.takeIf { selected.isNotEmpty() || labelsBusy != null }?.let { note -> item { Text(note, Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp), fontSize = 15.sp, color = m.warningText) } }
                 if (tab == StockTab.PROMO || tab == StockTab.NEW) {
                     val list = highlights
