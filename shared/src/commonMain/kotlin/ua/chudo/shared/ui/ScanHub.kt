@@ -57,6 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -144,9 +145,9 @@ private data class ScanFind(val query: String, val total: Int, val items: List<F
 private data class FoundItem(val barcode: String, val name: String, val article: String, val code: String, val qty: Double?)
 
 /** Що сказати після скану в режимі «Цінник» — як на Android. */
-fun tagScanStatus(name: String?, barcode: String, already: Boolean): String = when {
+fun tagScanStatus(name: String?, barcode: String, already: Boolean, copies: Int = 1): String = when {
     name == null -> "Немає в залишках: $barcode"
-    already -> "Уже в цінниках: $barcode"
+    already -> "Ще один цінник: $barcode · $copies шт"
     else -> "До цінників: $name"
 }
 
@@ -184,6 +185,7 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
     val lines by graph.cart.lines.collectAsState()
     val options by graph.prefs.scanner.collectAsState()
     val tags by graph.tags.items.collectAsState()
+    val tagCopies by graph.tags.copies.collectAsState()
     val recent by graph.recentScans.items.collectAsState()
     val caps by ScannerCamera.caps.collectAsState()
     var zoom by remember { mutableStateOf(1f) }
@@ -220,8 +222,10 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
                 scanSignal(options.sound, options.vibrate)
                 graph.trail.add("scan", "code" to value, "mode" to "Цінник")
                 if (graph.tags.contains(value)) {
+                    // Повторний скан — ще один цінник цього товару.
+                    graph.tags.addCopy(value)
                     lastTag = graph.tags.items.value.firstOrNull { it.barcode == value }
-                    tagStatus = tagScanStatus(value, value, already = true)
+                    tagStatus = tagScanStatus(value, value, already = true, copies = graph.tags.count(value))
                     return
                 }
                 tagStatus = "Шукаю $value…"
@@ -326,10 +330,12 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
                 val tag = tagFor(graph, c, summary)
                 ScanSheet(
                     c, summary, nav, Modifier.heightIn(max = sheetMax),
-                    inCart = inCart, tagged = tags.any { it.barcode == c }, canTag = tag != null,
+                    inCart = inCart, tagged = tags.any { it.barcode == c }, canTag = tag != null, tagCount = tagCopies[c] ?: 1,
+                    tagsTotal = tags.size, onOpenTags = { nav.go(Screen.Labels) },
                     onNext = { code = null; summary = null },
                     onCart = { graph.cart.add(c) },
-                    onTag = { tag?.let(graph.tags::add) },
+                    // Уже в цінниках — ще один цінник цього товару.
+                    onTag = { if (graph.tags.contains(c)) graph.tags.addCopy(c) else tag?.let(graph.tags::add) },
                     onHide = {
                         hold.hide(c, clock.elapsedNow().inWholeMilliseconds)
                         code = null; summary = null
@@ -403,8 +409,7 @@ private fun CameraRound(label: String, active: Boolean = false, onClick: () -> U
         onClick = onClick,
         modifier = Modifier.size(48.dp).semantics { contentDescription = label; selected = active },
         shape = CircleShape,
-        color = if (active) Color.White else CameraInk.copy(alpha = 0.72f),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+        color = if (active) Color.White else Color.White.copy(alpha = 0.14f),
     ) {
         Box(contentAlignment = Alignment.Center) { content(if (active) Color(0xFF111111) else Color.White) }
     }
@@ -627,9 +632,25 @@ private fun OptionSwitch(title: String, note: String, value: Boolean, onChange: 
 
 @Composable
 private fun ScanFrame(modifier: Modifier, hit: Boolean) {
+    // Як у прототипі: лише чотири помаранчеві кути (зелені — щойно зчитано).
+    val corner = if (hit) Color(0xFF34C759) else Mine.colors.accent
     Box(
-        modifier.size(width = 300.dp, height = 160.dp)
-            .border(3.dp, if (hit) Color(0xFF34C759) else Color.White, RoundedCornerShape(16.dp)),
+        modifier.size(width = 290.dp, height = 170.dp).drawBehind {
+            val w = 4.dp.toPx(); val len = 38.dp.toPx(); val r = 14.dp.toPx()
+            val stroke = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            val h = w / 2
+            listOf(0f to 0f, size.width to 0f, 0f to size.height, size.width to size.height).forEach { (x, y) ->
+                val sx = if (x == 0f) 1f else -1f; val sy = if (y == 0f) 1f else -1f
+                val ox = x + sx * h; val oy = y + sy * h
+                val p = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(ox, oy + sy * len)
+                    lineTo(ox, oy + sy * r)
+                    quadraticTo(ox, oy, ox + sx * r, oy)
+                    lineTo(ox + sx * len, oy)
+                }
+                drawPath(p, corner, style = stroke)
+            }
+        },
     )
 }
 
@@ -653,7 +674,9 @@ private fun CameraAction(title: String, modifier: Modifier, light: Boolean = fal
 @Composable
 private fun ScanSheet(
     code: String, s: ScanSummary?, nav: Navigator, modifier: Modifier = Modifier,
-    inCart: Int, tagged: Boolean, canTag: Boolean,
+    inCart: Int, tagged: Boolean, canTag: Boolean, tagCount: Int = 1,
+    /** Скільки товарів у списку цінників («Цінники · N»). */
+    tagsTotal: Int = 0, onOpenTags: () -> Unit = {},
     onNext: () -> Unit, onCart: () -> Unit, onTag: () -> Unit, onHide: () -> Unit,
 ) {
     // Жест «вниз»: картка їде за пальцем; відпустили нижче порогу чи швидко змахнули — прибираємо, інакше повертаємо.
@@ -666,7 +689,7 @@ private fun ScanSheet(
     )
     Surface(
         modifier.fillMaxWidth().offset { androidx.compose.ui.unit.IntOffset(0, drag.roundToInt()) },
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp), color = Mine.colors.card, contentColor = Mine.colors.text,
     ) {
         Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
             // Ручка: потягнути вниз або торкнутися — сховати картку.
@@ -690,26 +713,41 @@ private fun ScanSheet(
                 ScanThumb(s.image, 72.dp)
                 Column(Modifier.weight(1f)) {
                     Text(s.title, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                    Text(listOfNotNull(s.article?.let { "арт. $it" }, code).joinToString(" · "), fontSize = 14.sp, color = Color(0xFF6B7280), maxLines = 1)
+                    Text(listOfNotNull(s.article?.let { "арт. $it" }, code).joinToString(" · "), fontSize = 13.sp, color = Mine.colors.textSecondary, maxLines = 1)
                 }
-                Text("›", fontSize = 28.sp, color = Color(0xFF9AA0A6))
+                RowChevron()
             }
             // Картку показали одразу з даних на телефоні — тонка смужка, поки догружаємо сайт.
             if (s.loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 10.dp))
-            // Ціни разом: сайту й актуальний цінник магазину (1С, сьогоднішній файл цін) — одразу після скану.
-            if (s.price != null) Box(Modifier.padding(top = 12.dp)) { PriceLine(s.price, big = true) }
-            storePrice?.let { StorePrice(it, s.price?.finalPrice) }
-            if (!s.loading && s.price == null && storePrice == null) Text("Ціни немає ні на сайті, ні у файлі цін магазину", Modifier.padding(top = 10.dp), fontSize = 14.sp, color = Color(0xFF6B7280))
+            // Немає в своєму магазині — цін не пишемо (рішення власника 07.12).
+            val noStock = s.net?.own?.let { it <= 0 } == true
+            // Лише ціна магазину (як на касі); ціну інтернет-магазину не показуємо (рішення власника 07.12).
+            if (!noStock) storePrice?.let { StorePrice(it, null) }
             s.net?.own?.let { OwnStockCard(it, Modifier.padding(top = 14.dp)) }
-            // Кошик і Цінник у картці: додали — кнопка помаранчева, з кількістю чи галочкою. «Картки» немає — її відкриває дотик до товару.
+            // Як на Android: «Кошик» і «Цінник» (одразу вікно друку з кількістю); нижче — список цінників:
+            // «+ До цінників» (повторно — ще один цінник) і «Цінники · N». «Картки» немає — її відкриває дотик до товару.
+            var printing by remember(code) { mutableStateOf(false) }
             if (!s.loading || key != null) Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SheetButton(if (inCart > 0) "Кошик · $inCart" else "Кошик", Modifier.weight(1f), marked = inCart > 0, onClick = onCart)
-                SheetButton("Цінник", Modifier.weight(1f), marked = tagged, check = tagged, enabled = canTag, onClick = onTag)
-                if (key == null) {
+                if (storePrice != null) {
+                    SheetButton("Цінник", Modifier.weight(1f), primary = true) { printing = true }
+                } else {
                     SheetButton("Шукати", Modifier.weight(1f), primary = true) {
                         nav.go(Screen.Results(s.article ?: ua.chudo.shared.data.NameMatch.query(s.title) ?: code))
                     }
                 }
+            }
+            if (!s.loading || key != null) Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SheetButton(if (tagged) "У цінниках · $tagCount +1" else "+ До цінників", Modifier.weight(1f), marked = tagged, check = tagged, enabled = canTag || tagged, onClick = onTag)
+                if (tagsTotal > 0) SheetButton("Цінники · $tagsTotal", Modifier.weight(1f), primary = true, onClick = onOpenTags)
+            }
+            if (printing) {
+                val tag = ua.chudo.shared.print.TagData.merge(
+                    ua.chudo.shared.print.TagData.Site(s.title, s.article, s.price?.finalPrice, s.price?.regularPrice),
+                    s.net?.let { ua.chudo.shared.print.TagData.OneC(it.barcode, it.item.name, it.item.code, it.item.article) },
+                    code, storePrice,
+                )
+                PrintSheet(listOf(tag), onDismiss = { printing = false }, onDone = { printing = false })
             }
             Spacer(Modifier.height(10.dp))
             SheetButton("Сканувати далі", Modifier.fillMaxWidth(), onClick = onNext)
@@ -735,25 +773,21 @@ private fun SheetButton(
     check: Boolean = false,
     onClick: () -> Unit,
 ) {
-    val c = androidx.compose.material3.MaterialTheme.colorScheme
+    // Як у прототипі: помаранчева головна, решта — сірі капсули без рамки (позначена — тональна).
+    val m = Mine.colors
     Surface(
-        onClick = onClick, enabled = enabled, modifier = modifier.height(56.dp), shape = RoundedCornerShape(50),
-        color = if (primary) c.primary else c.surface,
+        onClick = onClick, enabled = enabled, modifier = modifier.height(52.dp), shape = RoundedCornerShape(50),
+        color = when { primary -> m.accent; marked -> m.accentTone; else -> m.fill },
         contentColor = when {
-            primary -> c.onPrimary
-            !enabled -> c.onSurface.copy(alpha = 0.38f)
-            marked -> c.primary
-            else -> c.onSurface
-        },
-        border = when {
-            primary -> null
-            marked -> BorderStroke(2.dp, c.primary)
-            else -> BorderStroke(1.dp, c.outline)
+            primary -> m.onAccent
+            !enabled -> m.textTertiary
+            marked -> m.link
+            else -> m.text
         },
     ) {
         Row(Modifier.padding(horizontal = 6.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             if (check) Icon(Icons.Rounded.Check, null, Modifier.padding(end = 4.dp).size(20.dp))
-            Text(label, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+            Text(label, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
         }
     }
 }

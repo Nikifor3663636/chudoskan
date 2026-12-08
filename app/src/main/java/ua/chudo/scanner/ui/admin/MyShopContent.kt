@@ -55,7 +55,14 @@ fun staffRole(s: StaffMember): String = when {
     else -> ua.chudo.scanner.data.Team.subtitle(s.job, s.admin)
 }
 
-/** «Мій магазин» як у дизайні: анкети на підтвердження і співробітники магазину. */
+/** Порожній список «Запити на пароль» адміна магазину. */
+const val NO_PASSWORD_REQUESTS =
+    "Нових запитів немає. Коли співробітник вашого магазину натисне «Забули пароль?» на вході, запит з'явиться тут."
+
+/**
+ * «Мій магазин» як у дизайні: анкети на підтвердження і співробітники магазину.
+ * [passwordsOnly] — адмін магазину: лише запити «Забули пароль?» свого магазину (анкети веде адмін мережі).
+ */
 @Composable
 fun MyShopContent(
     shop: String,
@@ -72,6 +79,7 @@ fun MyShopContent(
     onReset: (PasswordRequest) -> Unit = {},
     onDismissReset: (PasswordRequest) -> Unit = {},
     log: List<ua.chudo.scanner.data.AdminLogEntry> = emptyList(),
+    passwordsOnly: Boolean = false,
 ) {
     val m = Mine.colors
     LazyColumn(Modifier.fillMaxSize().background(m.bg).statusBarsPadding()) {
@@ -84,7 +92,7 @@ fun MyShopContent(
                     Icon(painterResource(R.drawable.ic_redesign_chevron_left), "Назад", Modifier.size(28.dp), tint = m.textSecondary)
                 }
                 Column(Modifier.weight(1f).padding(start = 4.dp)) {
-                    Text("Мій магазин", fontSize = 21.sp, fontWeight = FontWeight.SemiBold, color = m.text)
+                    Text(if (passwordsOnly) "Запити на пароль" else "Мій магазин", fontSize = 21.sp, fontWeight = FontWeight.SemiBold, color = m.text)
                     if (shop.isNotBlank()) Text(shop, fontSize = 15.sp, lineHeight = 18.sp, color = m.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -95,6 +103,10 @@ fun MyShopContent(
             Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp, color = m.accent)
             }
+        } else if (passwordsOnly) {
+            if (resets.isEmpty()) item { Note(NO_PASSWORD_REQUESTS, m.textSecondary) }
+            items(resets, key = { "r-" + it.id }) { r -> ResetRow(r, busy, onReset, onDismissReset) }
+            item { Box(Modifier.height(16.dp)) }
         } else {
             val (pending, team) = myShopGroups(staff)
             if (pending.isNotEmpty()) {
@@ -109,6 +121,7 @@ fun MyShopContent(
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(s.name.ifBlank { maskPhone(formatPhone(s.phone)) }, fontSize = 18.sp, fontWeight = FontWeight.Medium, color = m.text)
                                 Text(maskPhone(formatPhone(s.phone)), fontSize = 16.sp, color = m.textTertiary)
+                                s.requestedJob?.let { Text("Посада в анкеті: ${it.title}", fontSize = 15.sp, color = m.textSecondary) }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 SmallAction("Підтвердити", primary = true, enabled = !busy) { onApprove(s) }

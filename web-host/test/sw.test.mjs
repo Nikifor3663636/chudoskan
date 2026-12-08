@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { strategy, route, isGlue, wasmRefs, commitGlue } = require("../../shared/src/wasmJsMain/resources/sw.js");
+const { strategy, route, isGlue, wasmRefs, commitGlue, buildOf, adoptBuild } = require("../../shared/src/wasmJsMain/resources/sw.js");
 const host = "https://chudoskan.pages.dev";
 
 test("код застосунку без хешу — одразу з кешу, нова версія докачується у фоні (запуск не чекає мережі)", () => {
@@ -75,7 +75,34 @@ test("код застосунку зі збірки й назви wasm у ньо
   assert.deepEqual(wasmRefs('a("5477cc7e3705e6c5dc4b.wasm");b("bccfa839aa4b38489c76.wasm");c("5477cc7e3705e6c5dc4b.wasm")'),
     ["5477cc7e3705e6c5dc4b.wasm", "bccfa839aa4b38489c76.wasm"]);
 });
-test("номер версії (version.json) — завжди з сервера, повз кеш", () => {
-  assert.equal(route(`${host}/version.json?t=1`, "GET", host), "pass");
-  assert.equal(route(`${host}/update-check.js`, "GET", host), "shell");
+test("збірка з index.html: лише справжній хеш коміту, заглушка — ні", () => {
+  assert.equal(buildOf('<meta name="chudo-build" content="b634d7ee12">'), "b634d7ee12");
+  assert.equal(buildOf('<meta name="chudo-build" content="__BUILD__">'), null);
+  assert.equal(buildOf("<html></html>"), null);
+});
+
+test("нова збірка: старий код із кешу прибирається одразу, wasm з хешем і шрифти лишаються", async () => {
+  const app = `${host}/app/`;
+  const cache = fakeCache({
+    "__chudo_build__": "aaaaaaa",
+    [`${app}originWasmChudoscan.js`]: "old glue",
+    [`${app}chudoscan.js`]: "old",
+    [`${app}startup-guard.js`]: "old",
+    [`${app}bbbbbbbbbbbbbbbbbbbb.wasm`]: "wasm",
+    [`${app}composeResources/ua.chudo.shared.res/font/ibm_plex_sans_400.ttf`]: "font",
+  });
+  assert.equal(await adoptBuild(cache, '<meta name="chudo-build" content="ccccccc">'), true);
+  assert.deepEqual([...cache.map.keys()].sort(), [
+    `${app}bbbbbbbbbbbbbbbbbbbb.wasm`,
+    `${app}composeResources/ua.chudo.shared.res/font/ibm_plex_sans_400.ttf`,
+    "__chudo_build__",
+  ].sort());
+  assert.equal(cache.map.get("__chudo_build__"), "ccccccc");
+  // Та сама збірка вдруге — кеш не чіпаємо.
+  cache.map.set(`${app}chudoscan.js`, "new");
+  assert.equal(await adoptBuild(cache, '<meta name="chudo-build" content="ccccccc">'), false);
+  assert.equal(cache.map.get(`${app}chudoscan.js`), "new");
+  // Сторінка без збірки (локальна) — нічого не прибираємо.
+  assert.equal(await adoptBuild(cache, "<html></html>"), false);
+  assert.equal(cache.map.get(`${app}chudoscan.js`), "new");
 });

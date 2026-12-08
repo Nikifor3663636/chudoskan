@@ -25,6 +25,7 @@ public sealed class MainForm : Form
     private readonly Label _note = Copy("", color: Muted);
     private readonly Label _printer = Copy("", 14, FontStyle.Bold);
     private readonly Label _printerState = Copy("", color: Muted);
+    private readonly ComboBox _printers = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Top };
     private readonly Label _queue = Copy("0", 20, FontStyle.Bold);
     private readonly Label _printed = Copy("0", 20, FontStyle.Bold);
     private readonly Label _message = Copy("", color: Muted);
@@ -53,13 +54,14 @@ public sealed class MainForm : Form
         content.Padding = new Padding(24, 18, 24, 20);
         var header = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, WrapContents = false, Margin = new Padding(0, 0, 0, 14) };
         header.Controls.Add(new PictureBox { Image = _logo, SizeMode = PictureBoxSizeMode.Zoom, Size = new Size(132, 36), AccessibleName = "Чудо Острів", Margin = new Padding(0, 0, 12, 0) });
-        var heading = Copy("Друк етикеток", 16, FontStyle.Bold);
+        var heading = Copy("Друк цінників та етикеток", 16, FontStyle.Bold);
         heading.Margin = new Padding(0, 6, 0, 0);
         header.Controls.Add(heading);
         AddRow(content, header);
 
         AddRow(content, Card(_status, _code, _note));
-        AddRow(content, Card(_printer, _printerState));
+        AddRow(content, Card(_printer, _printers, _printerState));
+        _printers.SelectedIndexChanged += (_, _) => ShowPrinter();
 
         _totals.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         _totals.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
@@ -72,7 +74,11 @@ public sealed class MainForm : Form
         AddRow(content, _totals);
 
         var actions = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, WrapContents = true, Margin = new Padding(0) };
-        actions.Controls.Add(ActionButton("Тест етикетки", async () => Say(await _agent.TestLabelAsync()), primary: true));
+        actions.Controls.Add(ActionButton("Тест вибраного принтера", async () =>
+        {
+            if (_printers.SelectedItem is QueueOption queue) Say(await _agent.TestPrinterAsync(queue.Printer.Name));
+            else Say("Виберіть принтер Windows.");
+        }, primary: true));
         actions.Controls.Add(ActionButton("Перевірити зв’язок", () => { _agent.Retry(); Say("Перевіряю…"); return Task.CompletedTask; }));
         actions.Controls.Add(ActionButton("Журнал", () => { OpenLog(); return Task.CompletedTask; }));
         AddRow(content, actions);
@@ -92,7 +98,11 @@ public sealed class MainForm : Form
         _tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) ShowWindow(); };
         var menu = new ContextMenuStrip();
         menu.Items.Add("Відкрити", null, (_, _) => ShowWindow());
-        menu.Items.Add("Тест етикетки", null, async (_, _) => await RunAsync(async () => Say(await _agent.TestLabelAsync())));
+        menu.Items.Add("Тест вибраного принтера", null, async (_, _) => await RunAsync(async () =>
+        {
+            if (_printers.SelectedItem is QueueOption queue) Say(await _agent.TestPrinterAsync(queue.Printer.Name));
+            else Say("Виберіть принтер Windows.");
+        }));
         menu.Items.Add("Журнал", null, (_, _) => OpenLog());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Вийти", null, (_, _) => ExitApp());
@@ -161,10 +171,17 @@ public sealed class MainForm : Form
                 _ => s.Text,
             };
         }
-        var g = s.Godex.FirstOrDefault();
-        _printer.Text = g?.Name ?? "Godex не знайдено";
-        _printerState.Text = g is null ? "Перевірте підключення принтера у Windows."
-            : g.Text + (g.Shared ? " · спільний принтер" : "");
+        var selected = (_printers.SelectedItem as QueueOption)?.Printer.Name;
+        var options = s.Printers.Select(p => new QueueOption(p)).ToArray();
+        if (!_printers.Items.Cast<QueueOption>().SequenceEqual(options))
+        {
+            _printers.Items.Clear();
+            _printers.Items.AddRange(options);
+            var index = Array.FindIndex(options, option => option.Printer.Name == selected);
+            if (options.Length > 0) _printers.SelectedIndex = Math.Max(index, 0);
+        }
+        _printer.Text = $"Принтери Windows ({options.Length})";
+        ShowPrinter();
         _queue.Text = s.Queue.ToString("N0");
         _printed.Text = s.PrintedToday.ToString("N0");
         _totals.Visible = s.Paired;
@@ -176,6 +193,18 @@ public sealed class MainForm : Form
         if (s.State == OverallState.Error && _shownState != OverallState.Error)
             _tray.ShowBalloonTip(5000, "ЧудоСкан Друк: потрібна увага", s.Text, ToolTipIcon.Warning);
         _shownState = s.State;
+    }
+
+    private void ShowPrinter()
+    {
+        var printer = (_printers.SelectedItem as QueueOption)?.Printer;
+        _printerState.Text = printer is null ? "Перевірте підключення принтера у Windows."
+            : printer.Text + (printer.Shared ? " · спільний принтер" : "");
+    }
+
+    private sealed record QueueOption(GodexPrinter Printer)
+    {
+        public override string ToString() => $"{Printer.Name} · {(Printer.Kind == "a4" ? "A4" : "40 × 24 мм")}";
     }
 
     /// <summary>Значок за станом: кольорове коло з літерою «Ч».</summary>
@@ -204,7 +233,7 @@ public sealed class MainForm : Form
 
     private async Task DisconnectAsync()
     {
-        var ok = MessageBox.Show(this, "Відключити цей комп'ютер від магазину? Друк з телефонів на цей Godex зупиниться, з'явиться новий код.",
+        var ok = MessageBox.Show(this, "Відключити цей комп'ютер від магазину? Друк через його принтери зупиниться, з'явиться новий код.",
             "ЧудоСкан Друк", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
         if (ok != DialogResult.Yes) return;
         await RunAsync(async () => { await _agent.DisconnectAsync(); Say("Комп'ютер відключено від магазину."); });
@@ -233,7 +262,7 @@ public sealed class MainForm : Form
         stack.Controls.Add(control, 0, stack.RowCount++);
     }
 
-    private static TableLayoutPanel Card(params Label[] labels)
+    private static TableLayoutPanel Card(params Control[] labels)
     {
         var card = Stack();
         card.BackColor = Color.White;

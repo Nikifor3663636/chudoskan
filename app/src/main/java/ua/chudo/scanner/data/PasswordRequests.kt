@@ -1,5 +1,6 @@
 package ua.chudo.scanner.data
 
+import androidx.core.content.edit
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.postgrest
 import kotlinx.coroutines.Dispatchers
@@ -53,6 +54,22 @@ data class PasswordRequest(
     val name: String?,
 )
 
+/** Секрет запиту «Забув пароль», надісланого з цього телефону (лише на ньому, у базі — sha256). */
+class ResetClaim(context: android.content.Context) {
+    private val prefs = context.getSharedPreferences("password_reset", android.content.Context.MODE_PRIVATE)
+    val claim: String? get() = prefs.getString("claim", null)
+    /** +380XXXXXXXXX; null — запиту немає. */
+    val phone: String? get() = claim?.let { prefs.getString("phone", null) }
+    fun save(claim: String, phone: String) = prefs.edit { putString("claim", claim).putString("phone", phone) }
+    fun clear() = prefs.edit { clear() }
+
+    companion object {
+        /** 32 випадкові байти → 43 символи base64url. */
+        fun newClaim(): String = ByteArray(32).also { java.security.SecureRandom().nextBytes(it) }
+            .let { java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(it) }
+    }
+}
+
 /** Чому не вдалося скинути — для адміна. */
 class ResetFailed(message: String) : Exception(message)
 
@@ -71,12 +88,57 @@ fun resetError(code: Int, error: String?): String = when {
 object PasswordRequests {
     private val db get() = Supabase.client
 
-    suspend fun send(digits: String, shopId: String): ResetRequestResult {
+    /**
+     * Запит разом із випадковим секретом цього телефону (міграція password_self_reset): коли адмін натисне
+     * «Скинути пароль», саме тут співробітник придумає новий. База без міграції — запит без секрету, як раніше.
+     */
+    suspend fun send(digits: String, shopId: String, saved: ResetClaim): ResetRequestResult {
         val phone = resetPhone(digits) ?: return ResetRequestResult.BAD_PHONE
         if (shopId.isBlank()) return ResetRequestResult.BAD_SHOP
-        val r = db.postgrest.rpc("request_password_reset", buildJsonObject { put("p_phone", phone); put("p_shop", shopId) })
-        return ResetRequestResult.parse(r.data)
+        val claim = ResetClaim.newClaim()
+        val raw = try {
+            db.postgrest.rpc("request_password_reset", buildJsonObject { put("p_phone", phone); put("p_shop", shopId); put("p_claim", claim) }).data
+        } catch (e: io.github.jan.supabase.exceptions.RestException) {
+            if (e.statusCode != 404) throw e
+            db.postgrest.rpc("request_password_reset", buildJsonObject { put("p_phone", phone); put("p_shop", shopId) }).data.also {
+                return ResetRequestResult.parse(it)
+            }
+        }
+        val result = ResetRequestResult.parse(raw)
+        if (result == ResetRequestResult.OK) saved.save(claim, phone)
+        return result
     }
+
+    /** Стан запиту з цього телефону: new, allowed, done, rejected, expired; null — немає. Закриті — забуваємо. */
+    suspend fun state(saved: ResetClaim): String? {
+        val claim = saved.claim ?: return null
+        val state = db.postgrest.rpc("password_request_state", buildJsonObject { put("p_claim", claim) }).data
+            .trim().trim('"').takeUnless { it == "null" || it.isEmpty() }
+        if (state == null || state in setOf("done", "rejected", "expired")) saved.clear()
+        return state
+    }
+
+    /** Адмін дозволив: ставимо свій пароль функцією reset-password за секретом. Повертає 9 цифр номера для входу. */
+    suspend fun setOwn(saved: ResetClaim, password: String, http: OkHttpClient = OkHttpClient()): String {
+        val claim = saved.claim ?: throw ResetFailed(NOT_ALLOWED)
+        val phone = saved.phone ?: throw ResetFailed(NOT_ALLOWED)
+        withContext(Dispatchers.IO) {
+            val req = Request.Builder()
+                .url("${BuildConfig.SUPABASE_URL}/functions/v1/reset-password")
+                .header("apikey", BuildConfig.SUPABASE_KEY)
+                .header("Authorization", "Bearer ${BuildConfig.SUPABASE_KEY}")
+                .post(buildJsonObject { put("claim", claim); put("password", password) }.toString().toRequestBody("application/json".toMediaType()))
+                .build()
+            http.newCall(req).execute().use { r ->
+                if (r.code == 403) { saved.clear(); throw ResetFailed(NOT_ALLOWED) }
+                if (!r.isSuccessful) throw ResetFailed("Не вдалося зберегти пароль (${r.code}). Спробуйте ще раз.")
+            }
+        }
+        saved.clear()
+        return phone.removePrefix("+380")
+    }
+
+    private const val NOT_ALLOWED = "Дозвіл на новий пароль закінчився або його скасовано. Надішліть запит ще раз."
 
     @Serializable
     private data class Row(

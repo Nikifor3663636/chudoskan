@@ -426,12 +426,12 @@ fun ShopsAdminScreen(employee: Employee, onBack: () -> Unit, onActAs: (ShopEntry
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun StaffAdminScreen(employee: Employee, onBack: () -> Unit, shopFilter: String? = null, ownShopOnly: Boolean = false) {
+fun StaffAdminScreen(employee: Employee, onBack: () -> Unit, shopFilter: String? = null, ownShopOnly: Boolean = false, pendingFirst: Boolean = false, passwordsOnly: Boolean = false) {
     val vm = adminVm(employee, ownShopOnly)
     val data by vm.data.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
-    var pendingOnly by rememberSaveable { mutableStateOf(false) }
+    var pendingOnly by rememberSaveable { mutableStateOf(pendingFirst) }
     var city by rememberSaveable { mutableStateOf<String?>(null) }
     var shop by rememberSaveable { mutableStateOf(shopFilter) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -454,6 +454,7 @@ fun StaffAdminScreen(employee: Employee, onBack: () -> Unit, shopFilter: String?
         employee.shop, d?.staff, error, message, busy,
         resets = d?.resets.orEmpty(),
         log = d?.history.orEmpty(),
+        passwordsOnly = passwordsOnly,
         onReset = { r -> vm.resetPassword(r, onPassword = { tempPassword = r to it }) { message = it } },
         onDismissReset = { r -> vm.dismissReset(r) { message = it } },
         canReject = { s -> StaffAction.REJECT in NetworkAdmin.actions(s, employee.uid, false) },
@@ -499,6 +500,7 @@ fun StaffAdminScreen(employee: Employee, onBack: () -> Unit, shopFilter: String?
                     }
                     Text(listOfNotNull(s.code?.let { "ЧО $it" }, cityOf(s).ifBlank { null }, s.shop.ifBlank { null }).joinToString(" · "), fontSize = 14.sp, color = m.textSecondary)
                     Text(s.phone, fontSize = 14.sp, color = m.textSecondary)
+                    if (s.job == null) s.requestedJob?.let { Text("Посада в анкеті: ${it.title}", fontSize = 14.sp, color = m.textSecondary) }
                 }
             }
         }
@@ -513,6 +515,7 @@ fun StaffAdminScreen(employee: Employee, onBack: () -> Unit, shopFilter: String?
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(s.shop.ifBlank { "Без магазину" }, fontSize = 14.sp, color = m.textSecondary)
+                    s.requestedJob?.let { Text("Посада в анкеті: ${it.title}", fontSize = 14.sp, color = m.textSecondary) }
                     val canJob = ua.chudo.scanner.data.Team.canSetJob(s)
                     if (canJob) MineButton("Посада: ${s.job?.title ?: "не вказано"}", {
                         chosen = null

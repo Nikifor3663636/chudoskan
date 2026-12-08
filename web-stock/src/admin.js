@@ -29,10 +29,11 @@ export const adminSections = {
   },
   staff: {
     title: 'Співробітники', placeholder: 'Ім’я, телефон, магазин', table: 'users', search: 'name', order: 'uid',
-    columns: [by('name', 'Співробітник'), by('shop', 'Магазин'), by('job_title', 'Посада', row => JOB_TITLES[row.job_title] ?? null),
+    columns: [by('name', 'Співробітник'), by('shop', 'Магазин'), by('job_title', 'Посада', row =>
+      JOB_TITLES[row.job_title] ?? (JOB_TITLES[row.requested_job_title] ? `В анкеті: ${JOB_TITLES[row.requested_job_title]}` : null)),
       by('admin', 'Роль', staffRole), by('approved', 'Статус', staffStatus),
       extra('seen', 'Останній вхід', row => (row.seen === undefined ? null : lastSeenText(row.seen)))],
-    fields: ['uid', 'phone', 'shop_id', 'stock_admin', 'super_admin', 'blocked'],
+    fields: ['uid', 'phone', 'shop_id', 'stock_admin', 'super_admin', 'blocked', 'requested_job_title'],
     shopField: 'shop_id',
   },
   passwords: {
@@ -40,8 +41,8 @@ export const adminSections = {
     table: 'password_requests', search: 'phone', order: 'created_at', tie: 'id', descending: true,
     columns: [extra('who', 'Співробітник', row => row.who), by('phone', 'Телефон'),
       by('shop_id', 'Магазин', row => row.shop ?? row.shop_id), by('created_at', 'Надіслано'),
-      by('status', 'Стан', row => ({ new: 'Новий', done: 'Скинуто', rejected: 'Відхилено' })[row.status])],
-    fields: ['id'],
+      by('status', 'Стан', row => ({ new: 'Новий', allowed: 'Чекає новий пароль', done: 'Скинуто', rejected: 'Відхилено' })[row.status])],
+    fields: ['id', 'self_service'],
     shopField: 'shop_id',
   },
   printers: {
@@ -110,11 +111,15 @@ function staffStatus(row) {
  */
 export function staffActions(row, me) {
   if (!row || row.uid === me.uid || (row.super_admin && !me.superAdmin)) return [];
-  if (row.blocked) return ['unblock'];
+  const manage = me.shopAdmin || me.superAdmin;
+  const block = defaultPerms(me.jobTitle).has('block_staff')
+    && (me.superAdmin || (me.shopId && me.shopId === row.shop_id))
+    && (!row.admin || manage);
+  if (row.blocked) return block ? ['unblock'] : [];
   const actions = [];
-  if (!row.approved) actions.push('approve');
-  else if (!row.super_admin) actions.push(row.admin ? 'dropAdmin' : 'makeAdmin');
-  actions.push('block');
+  if (manage && !row.approved) actions.push('approve');
+  else if (manage && !row.super_admin) actions.push(row.admin ? 'dropAdmin' : 'makeAdmin');
+  if (block) actions.push('block');
   return actions;
 }
 
@@ -171,43 +176,26 @@ export const PERMISSIONS = [
   ['block_staff', 'Блокувати співробітників'],
 ];
 
-/** Типові права посади — як app.default_perms у базі (погоджена таблиця 29.11). */
 export function defaultPerms(job) {
-  const seller = ['scan', 'stock_own', 'cart', 'orders_pick', 'print_single', 'offline'];
-  const cashier = [...seller, 'cashier', 'orders_issue'];
-  const senior = [...cashier, 'stock_network', 'print_batch', 'printers'];
-  return new Set({ manager: [...senior, 'shop_team', 'block_staff'], senior, cashier }[job] ?? seller);
+  const common = ['scan', 'cart', 'cashier', 'orders_pick', 'orders_issue', 'print_single', 'offline', 'printers', 'shop_team'];
+  return new Set(['manager', 'senior'].includes(job) ? [...common, 'block_staff'] : common);
 }
 
-/**
- * Рядки «Права» картки: що діє зараз і чи це окрема позначка, а не типове для посади.
- * overrides — рядки staff_permissions {perm, allowed}.
- */
-export function permissionRows(job, overrides = []) {
+export function permissionRows(job, approved = true) {
   const base = defaultPerms(job);
-  const own = new Map(overrides.map(row => [row.perm, row.allowed]));
-  return PERMISSIONS.map(([perm, label]) => {
-    const fallback = base.has(perm);
-    const allowed = own.has(perm) ? own.get(perm) : fallback;
-    return { perm, label, allowed, custom: own.has(perm) && own.get(perm) !== fallback, fallback };
-  });
-}
-
-/** Що передати в set_staff_permission, щоб право стало [allowed]: збіг із посадою — null (прибрати позначку). */
-export function permissionValue(job, perm, allowed) {
-  return defaultPerms(job).has(perm) === allowed ? null : allowed;
+  return PERMISSIONS.map(([perm, label]) => ({ perm, label, allowed: approved && base.has(perm) }));
 }
 
 /** Назви дій журналу — як у застосунку (ShopAdminRules.LOG_TITLES) плюс дії вебадмінки й бази. */
 export const AUDIT_TITLES = {
   approve: 'Підтверджено анкету', reject: 'Відхилено анкету', makeAdmin: 'Призначено адміном', removeAdmin: 'Знято адміна',
   transfer: 'Переведено в інший магазин', disable: 'Вимкнено доступ', block: 'Заблоковано', unblock: 'Розблоковано',
-  passwordReset: 'Скинуто пароль', passwordReject: 'Відхилено запит пароля',
+  passwordReset: 'Скинуто пароль', passwordResetAllow: 'Дозволено придумати новий пароль', passwordSelfSet: 'Співробітник задав новий пароль', passwordReject: 'Відхилено запит пароля',
   pairPc: 'Підключено комп’ютер', devicePair: 'Підключено комп’ютер', unpairPc: 'Відключено комп’ютер',
   linkStore: 'Прив’язано склад 1С', printerRename: 'Перейменовано принтер', printerDelete: 'Видалено принтер', actAs: 'Адмін мережі працював у магазині', jobTitle: 'Змінено посаду',
   stockImport: 'Завантажено залишки', 'staff.permission': 'Змінено право', 'staff.access': 'Змінено доступ',
   'device.oneAccount': 'Один телефон — один обліковий запис', 'device.required': 'Лише з прив’язаного телефону', 'device.policy': 'Прив’язка телефонів для мережі', 'stock.counts': 'Кількість у залишках для співробітників', 'stock.storePrices': 'Ціна магазину для співробітників', 'staff.stockCounts': 'Кількість у залишках співробітнику', 'staff.highlightCounts': 'Кількість новинок і акцій співробітнику', 'device.exempt': 'Виняток для браузера',
-  'staff.name': 'Змінено ПІБ',
+  'staff.name': 'Змінено ПІБ', 'team.view': 'Відкрито звіт «Співробітники»',
 };
 
 export const auditTitle = action => AUDIT_TITLES[action] ?? action ?? '';
@@ -273,7 +261,8 @@ export function stockStale(updatedAt, now = Date.now(), days = 2) {
 export function canViewSection(key, account) {
   if (['audit', 'security', 'deviceAccess', 'online', 'settings', 'feed'].includes(key)) return account.superAdmin;
   if (key === 'history' || ['stock', 'new', 'promo', 'nomenclature', 'prices'].includes(key)) return account.canImport;
-  if (['staff', 'printers', 'devices', 'passwords', 'overview'].includes(key)) return account.superAdmin || account.shopAdmin;
+  if (key === 'staff') return account.superAdmin || account.shopAdmin || defaultPerms(account.jobTitle).has('block_staff');
+  if (['printers', 'devices', 'passwords', 'overview'].includes(key)) return account.superAdmin || account.shopAdmin;
   return account.canImport || account.shopAdmin;
 }
 
@@ -307,7 +296,7 @@ export function adminQuery(client, key, search, offset, status = '', shop = '', 
   if (key === 'staff' && status === 'pending') query = query.eq('approved', false).eq('blocked', false);
   if (key === 'staff' && status === 'blocked') query = query.eq('blocked', true);
   if (key === 'deviceAccess' && ['pending', 'approved', 'blocked'].includes(status)) query = query.eq('status', status);
-  if (key === 'passwords') query = query.eq('status', ['done', 'rejected'].includes(status) ? status : 'new');
+  if (key === 'passwords') query = query.eq('status', ['allowed', 'done', 'rejected'].includes(status) ? status : 'new');
   if (shop && section.shopField) query = query.eq(section.shopField, shop);
   if (sectionKey(key, status) === 'highlights') query = query.eq('kind', status);
   if (sort && sortable(section, sort.key)) query = query.order(sort.key, { ascending: !sort.desc, nullsFirst: false });
@@ -421,15 +410,19 @@ export async function enrichRows(client, key, rows, now = Date.now()) {
   }
   if (key === 'passwords' && rows.length) {
     const phones = [...new Set(rows.map(row => row.phone))];
-    const shopIds = [...new Set(rows.map(row => row.shop_id))];
-    const [users, shops] = await Promise.all([
-      client.from('users').select('uid,name,phone,shop_id').in('phone', phones).then(data, () => []).catch(() => []),
-      client.from('shops').select('id,address').in('id', shopIds).then(data, () => []).catch(() => []),
-    ]);
+    const users = await client.from('users').select('uid,name,phone,shop_id').in('phone', phones).then(data, () => []).catch(() => []);
+    // Магазини запитів і ті, де номер зареєстрований насправді, — щоб назвати «інший магазин».
+    const shopIds = [...new Set([...rows.map(row => row.shop_id), ...users.map(user => user.shop_id)].filter(Boolean))];
+    const shops = await client.from('shops').select('id,address').in('id', shopIds).then(data, () => []).catch(() => []);
     const shop = new Map(shops.map(item => [item.id, shopLines(item.address)[0]]));
     return rows.map(row => {
       const user = users.find(item => item.phone === row.phone && item.shop_id === row.shop_id);
-      return { ...row, who: user?.name || (user ? 'Без імені' : 'Немає в цьому магазині'), uid: user?.uid ?? null, shop: shop.get(row.shop_id) };
+      if (user) return { ...row, who: user.name || 'Без імені', uid: user.uid, shop: shop.get(row.shop_id) };
+      const elsewhere = users.find(item => item.phone === row.phone);
+      const hint = elsewhere
+        ? `Номер зареєстрований у магазині «${shop.get(elsewhere.shop_id) ?? elsewhere.shop_id ?? '—'}». Пароль скидається лише там: відхиліть запит і попросіть надіслати його, вибравши цей магазин.`
+        : 'Номер ще не реєструвався — скидати нічого. Відхиліть запит і попросіть пройти «Реєстрацію» (ім’я, телефон, свій пароль, магазин), потім підтвердіть анкету.';
+      return { ...row, who: elsewhere ? `${elsewhere.name || 'Без імені'} · інший магазин` : 'Не зареєстрований', hint, uid: null, shop: shop.get(row.shop_id) };
     });
   }
   if (key === 'devices' && rows.length) {

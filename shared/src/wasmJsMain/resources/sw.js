@@ -7,12 +7,12 @@
 // Фото товарів — спершу кеш (не змінюються), щоб товар було видно без інтернету.
 // Запити до сайту (POST GraphQL), Supabase і входу не кешуємо — їх зберігає сам застосунок.
 
-// v4: стара копія коду без своїх wasm (до commitGlue) — прибирається в усіх при оновленні.
-const SHELL = "chudoskan-shell-v4";
+// v5: перехід на збірку в index.html (buildOf) — у всіх старий код прибирається одразу.
+const SHELL = "chudoskan-shell-v5";
 const IMAGES = "chudoskan-images-v1";
 const IMAGE_LIMIT = 2000;
 const PAGE_TIMEOUT_MS = 1500;
-const SHELL_FILES = ["./", "index.html", "chudoscan.js", "bridge.js", "manifest.webmanifest", "apple-touch-icon.png", "scanner.js", "keyboard.js", "startup-guard.js", "install-hint.js", "core-loader.js", "update-check.js", "chudo_core.wasm"];
+const SHELL_FILES = ["./", "index.html", "chudoscan.js", "bridge.js", "manifest.webmanifest", "apple-touch-icon.png", "scanner.js", "zxing-0.21.3.js", "keyboard.js", "startup-guard.js", "install-hint.js", "core-loader.js", "chudo_core.wasm"];
 const LIBRARY_HOSTS = ["cdn.jsdelivr.net"];
 
 /** Як обробляти запит: "shell" — файли застосунку, "image" — фото товару, "pass" — не чіпати. */
@@ -20,8 +20,6 @@ function route(url, method, origin) {
   if (method !== "GET") return "pass";
   let u;
   try { u = new URL(url); } catch { return "pass"; }
-  // Номер версії (update-check.js) — завжди з сервера, ніколи з кешу.
-  if (u.origin === origin && /\/version\.json$/.test(u.pathname)) return "pass";
   if (u.origin === origin) return "shell";
   if (LIBRARY_HOSTS.includes(u.hostname)) return "shell";
   const picture = /\.(jpe?g|png|webp|gif)$/i.test(u.pathname) && /chudo-ostriv/.test(u.href);
@@ -60,19 +58,58 @@ function withTimeout(promise, ms) {
   return Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), ms))]);
 }
 
+/** Збірка з index.html (<meta name="chudo-build">; підставляє .github/workflows/pages.yml) або null. */
+function buildOf(html) {
+  const m = /<meta name="chudo-build" content="([0-9a-f]{7,40})">/i.exec(String(html));
+  return m ? m[1] : null;
+}
+
+/** Файл, який не змінюється між збірками і лишається в кеші: wasm з хешем, бібліотека з версією, шрифти, фото. */
+function keepsAcrossBuilds(url) {
+  try { return strategy(url, "") === "immutable" || /\.(ttf|otf|woff2?|png)$/i.test(new URL(url).pathname); } catch { return false; }
+}
+
+/**
+ * Нова сторінка з іншою збіркою — прибираємо з кешу старий код застосунку до того, як сторінка його попросить.
+ * Без цього після оновлення сайту перший запуск брав старий код із кешу (а новий — лише з наступного):
+ * виправлення доходили до iPhone з запізненням, і людина бачила стару помилку.
+ */
+async function adoptBuild(cache, html) {
+  const build = buildOf(html);
+  if (!build) return false;
+  const marker = "__chudo_build__";
+  const known = await cache.match(marker).then((r) => r && r.text()).catch(() => null);
+  if (known === build) return false;
+  const keys = await cache.keys();
+  for (const k of keys) if (!k.url.endsWith(marker) && !keepsAcrossBuilds(k.url)) await cache.delete(k).catch(() => {});
+  await cache.put(marker, new Response(build)).catch(() => {});
+  return true;
+}
+
 async function page(request) {
   const cache = await openCache(SHELL);
   if (!cache) return fetch(request);
-  const fresh = fetch(request).then((r) => { if (r.ok) remember(cache, request, r); return r; });
+  const fresh = fetch(request);
+  let response;
   try {
-    return await withTimeout(fresh, PAGE_TIMEOUT_MS);
+    response = await withTimeout(fresh, PAGE_TIMEOUT_MS);
   } catch (e) {
     fresh.catch(() => {});
     const cached = await cache.match(request, { ignoreSearch: true }).catch(() => undefined)
       || (request.mode === "navigate" ? await cache.match("index.html").catch(() => undefined) || await cache.match("./").catch(() => undefined) : undefined);
+    // Повільна мережа: стара сторінка зі старим кодом із кешу — разом, без змішування версій.
+    // Нову сторінку не зберігаємо — її візьме наступний запуск, коли мережа встигне.
     if (cached) return cached;
-    return fresh;
+    response = await fresh;
   }
+  if (response.ok) {
+    // Нова збірка — спершу прибрати старий код із кешу, потім віддати сторінку.
+    let html = null;
+    try { html = await response.clone().text(); } catch {}
+    if (html != null) await adoptBuild(cache, html).catch(() => {});
+    await remember(cache, request, response);
+  }
+  return response;
 }
 
 async function immutable(request) {
@@ -196,4 +233,4 @@ if (typeof self !== "undefined" && typeof self.addEventListener === "function" &
   });
 }
 
-if (typeof module !== "undefined") module.exports = { route, strategy, SHELL_FILES, SHELL, remember, page, immutable, staleWhileRevalidate, cacheFirst, isGlue, wasmRefs, commitGlue };
+if (typeof module !== "undefined") module.exports = { route, strategy, buildOf, adoptBuild, keepsAcrossBuilds, SHELL_FILES, SHELL, remember, page, immutable, staleWhileRevalidate, cacheFirst, isGlue, wasmRefs, commitGlue };

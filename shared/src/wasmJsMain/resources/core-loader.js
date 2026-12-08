@@ -1,6 +1,20 @@
 // Rust-ядро ЧудоСкан в WebAssembly: chudo_call(метод, JSON) → JSON, как на iPhone (core/src/ffi_c.rs).
 globalThis.chudoCoreReady = (async () => {
-  const { instance } = await WebAssembly.instantiateStreaming(fetch("chudo_core.wasm"), {});
+  const response = await fetch("chudo_core.wasm");
+  if (!response.ok) throw new Error("Не вдалося завантажити ядро ЧудоСкана (HTTP " + response.status + ").");
+  const wasm = WebAssembly;
+  let result;
+  if (typeof wasm.instantiateStreaming === "function" &&
+      /^application\/wasm(?:\s*;|$)/i.test(response.headers.get("Content-Type") || "")) {
+    try {
+      result = await wasm.instantiateStreaming(response.clone(), {});
+    } catch (error) {
+      // Деякі браузери та посередники підтримують лише компіляцію з буфера.
+      if (!error || error.name !== "TypeError") throw error;
+    }
+  }
+  if (!result) result = await wasm.instantiate(await response.arrayBuffer(), {});
+  const { instance } = result;
   const e = instance.exports;
   const enc = new TextEncoder();
   const dec = new TextDecoder();

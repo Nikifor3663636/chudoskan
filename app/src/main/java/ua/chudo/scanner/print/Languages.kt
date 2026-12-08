@@ -1,6 +1,7 @@
 package ua.chudo.scanner.print
 
 import java.io.ByteArrayOutputStream
+import java.io.DataOutputStream
 
 /** Одна страница/этикетка задания: готовая 1-битная картинка и сколько копий. */
 data class PrintPage(val image: MonoImage, val copies: Int = 1)
@@ -11,6 +12,39 @@ data class PrintJob(val pages: List<PrintPage>)
 /** Язык команд принтера: картинки → байты. Без Android — проверяется unit-тестами. */
 interface PrinterLanguage {
     fun render(job: PrintJob): ByteArray
+}
+
+/** WPR1 monochrome raster. Drivers on the paired PC handle the device-specific protocol. */
+internal class WindowsRaster(private val kind: LabelKind) : PrinterLanguage {
+    override fun render(job: PrintJob): ByteArray {
+        val pages = job.pages
+        if (pages.size !in 1..100 || pages.sumOf { it.copies.toLong() } > 1000 ||
+            pages.sumOf { it.image.data.size.toLong() } > 32_000_000) {
+            throw PrintException("Завдання завелике для друку через Windows. Друкуй меншими частинами.")
+        }
+        val bytes = ByteArrayOutputStream()
+        DataOutputStream(bytes).use { out ->
+            out.writeBytes("WPR1")
+            out.writeByte(if (kind == LabelKind.STICKY) 1 else 0)
+            out.writeInt(pages.size)
+            for ((image, copies) in pages) {
+                val max = if (kind == LabelKind.STICKY) 640 else 3600
+                if (image.width !in 1..max || image.height !in 1..max || copies !in 1..1000 ||
+                    image.data.size != image.bytesPerRow * image.height) {
+                    throw PrintException("Некоректний формат сторінки для друку через Windows.")
+                }
+                out.writeInt(image.width)
+                out.writeInt(image.height)
+                out.writeInt(copies)
+                out.write(PackBits.encode(image.data))
+            }
+        }
+        return bytes.toByteArray()
+    }
+
+    companion object {
+        const val LANGUAGE = "WINDOWS"
+    }
 }
 
 /**

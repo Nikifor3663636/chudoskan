@@ -43,10 +43,16 @@ import ua.chudo.shared.print.TagData
 /** Товар у пакеті цінників (скан у режимі «Цінник» або із залишків): дані 1С. */
 data class TagCandidate(val barcode: String, val name: String, val code: String, val article: String)
 
-/** Пакет «Друк цінників» — як вибрані товари на Android. Повторний скан не прибирає товар. */
+/**
+ * Пакет «Друк цінників» — як вибрані товари на Android. Повторний скан не прибирає товар,
+ * а додає ще один цінник ([addCopy]); кількість кожного товару — [copies].
+ */
 class TagQueue {
     private val _items = MutableStateFlow<List<TagCandidate>>(emptyList())
     val items: StateFlow<List<TagCandidate>> = _items.asStateFlow()
+    private val _copies = MutableStateFlow<Map<String, Int>>(emptyMap())
+    /** Скільки цінників кожного товару (штрихкод → кількість; немає — 1). */
+    val copies: StateFlow<Map<String, Int>> = _copies.asStateFlow()
 
     fun add(c: TagCandidate): Boolean {
         if (_items.value.any { it.barcode == c.barcode }) return false
@@ -55,7 +61,23 @@ class TagQueue {
     }
 
     fun contains(barcode: String) = _items.value.any { it.barcode == barcode }
-    fun remove(codes: Set<String>) { _items.value = _items.value.filterNot { it.barcode in codes } }
+
+    fun count(barcode: String): Int = _copies.value[barcode] ?: 1
+
+    /** Ще один цінник товару, який уже в пакеті. */
+    fun addCopy(barcode: String) {
+        if (contains(barcode)) setCopies(barcode, count(barcode) + 1)
+    }
+
+    /** Кількість цінників товару: 1…99. */
+    fun setCopies(barcode: String, n: Int) {
+        _copies.value = _copies.value + (barcode to n.coerceIn(1, 99))
+    }
+
+    fun remove(codes: Set<String>) {
+        _items.value = _items.value.filterNot { it.barcode in codes }
+        _copies.value = _copies.value - codes
+    }
 }
 
 /** «Друкувати · 3 товари» — як на Android. */
@@ -72,12 +94,13 @@ fun batchPrintText(count: Int): String {
 
 /**
  * «Друк цінників» як на Android: вибрані й відскановані товари, «Знайти товар», «Друкувати · N товарів»
- * → повне вікно друку. Без ціни на сайті цінник не друкується — пишемо скільки пропущено.
+ * → повне вікно друку. Без ціни магазину цінник не друкується — пишемо скільки пропущено.
  */
 @Composable
 fun LabelBatchScreen(nav: Navigator) {
     val graph = LocalGraph.current
     val candidates by graph.tags.items.collectAsState()
+    val copies by graph.tags.copies.collectAsState()
     var excluded by remember { mutableStateOf(setOf<String>()) }
     var progress by remember { mutableStateOf<String?>(null) }
     var note by remember { mutableStateOf<String?>(null) }
@@ -90,7 +113,9 @@ fun LabelBatchScreen(nav: Navigator) {
         if (list.isEmpty()) return
         scope.launch {
             var done = 0
-            progress = "Ціни з сайту: 0 з ${list.size}…"
+            progress = "Ціни: 0 з ${list.size}…"
+            // Ціни магазину (роздрібна 1С) — пачкою, одним-двома запитами на весь список.
+            optional { graph.stock.loadPrices(list.map { it.code }) }
             val tags = coroutineScope {
                 list.chunked(4).flatMap { chunk ->
                     chunk.map { c ->
@@ -100,7 +125,8 @@ fun LabelBatchScreen(nav: Navigator) {
                             TagData.merge(
                                 site?.let { TagData.Site(it.name, it.article, it.price?.finalPrice, it.price?.regularPrice) },
                                 TagData.OneC(c.barcode, c.name, c.code, c.article), c.barcode,
-                            ).also { done++; progress = "Ціни з сайту: $done з ${list.size}…" }
+                                storePrice = c.code.trim().ifEmpty { null }?.let { code -> optional { graph.stock.storePrice(code) } },
+                            ).also { done++; progress = "Ціни: $done з ${list.size}…" }
                         }
                     }.awaitAll()
                 }
@@ -108,7 +134,7 @@ fun LabelBatchScreen(nav: Navigator) {
             progress = null
             val ok = tags.filter { it.price.isNotBlank() }
             val missing = tags.size - ok.size
-            note = if (missing > 0) "Без ціни на сайті: $missing — їх пропущено (без ціни цінник не друкується)." else null
+            note = if (missing > 0) "Без ціни магазину: $missing — їх пропущено (без ціни цінник не друкується)." else null
             if (ok.isNotEmpty()) ready = ok
         }
     }
@@ -119,6 +145,14 @@ fun LabelBatchScreen(nav: Navigator) {
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             if (candidates.isEmpty()) item {
                 Text("Скануйте товари в режимі «Цінник» або знайдіть у залишках.", Modifier.padding(16.dp), fontSize = 16.sp)
+            } else item {
+                // «Вибрати всі / Зняти всі» — як на Android.
+                val all = checked.size == candidates.size
+                androidx.compose.material3.TextButton(
+                    onClick = { excluded = if (all) candidates.map { it.barcode }.toSet() else emptySet() },
+                    enabled = progress == null, modifier = Modifier.padding(start = 4.dp),
+                ) { Text(if (all) "Зняти всі" else "Вибрати всі", fontSize = 15.sp, fontWeight = FontWeight.Medium) }
+                HorizontalDivider()
             }
             items(candidates, key = { it.barcode }) { c ->
                 val on = c.barcode in checked
@@ -132,6 +166,13 @@ fun LabelBatchScreen(nav: Navigator) {
                     Column(Modifier.weight(1f).padding(start = 8.dp)) {
                         Text(c.name.ifBlank { c.barcode }, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(listOf(cleanArticle(c.article), c.barcode).filter(String::isNotBlank).joinToString(" · "), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    // «- 2 +»: скільки цінників цього товару.
+                    if (on) {
+                        val n = copies[c.barcode] ?: 1
+                        androidx.compose.material3.TextButton(onClick = { graph.tags.setCopies(c.barcode, n - 1) }, enabled = progress == null && n > 1) { Text("-", fontSize = 20.sp) }
+                        Text("$n шт", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        androidx.compose.material3.TextButton(onClick = { graph.tags.setCopies(c.barcode, n + 1) }, enabled = progress == null && n < 99) { Text("+", fontSize = 20.sp) }
                     }
                 }
                 HorizontalDivider()
@@ -149,6 +190,6 @@ fun LabelBatchScreen(nav: Navigator) {
         ) { Text(batchPrintText(checked.size), fontSize = 16.sp) }
     }
     ready?.let { tags ->
-        PrintSheet(tags, onDismiss = { ready = null }, onDone = { graph.tags.remove(tags.map { it.barcode }.toSet()) })
+        PrintSheet(tags, onDismiss = { ready = null }, copies = copies, onDone = { graph.tags.remove(tags.map { it.barcode }.toSet()) })
     }
 }

@@ -66,11 +66,12 @@ public static class Overall
     {
         if (!connected) return (OverallState.Offline, "Немає зв'язку");
         if (!paired) return (OverallState.Pairing, "Підключіть комп'ютер");
-        if (godex.Count == 0) return (OverallState.Error, "Godex не знайдено. Перевірте кабель і драйвер.");
-        var main = godex[0];
-        if (main.State != PrinterState.Ok) return (OverallState.Error, $"Godex: {main.Text.ToLowerInvariant()}");
+        if (godex.Count == 0) return (OverallState.Error, "Принтерів не знайдено. Перевірте кабель і драйвер.");
+        var main = godex.FirstOrDefault(p => p.State == PrinterState.Ok) ?? godex[0];
+        var name = main.WindowsDriver ? main.Name : "Godex";
+        if (main.State != PrinterState.Ok) return (OverallState.Error, $"{name}: {main.Text.ToLowerInvariant()}");
         if (!string.IsNullOrWhiteSpace(lastError)) return (OverallState.Warn, lastError!);
-        if (main.Text == "Мало паперу") return (OverallState.Warn, "Godex: мало паперу");
+        if (main.Text == "Мало паперу") return (OverallState.Warn, $"{name}: мало паперу");
         return (OverallState.Ok, "Працює");
     }
 }

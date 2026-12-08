@@ -100,14 +100,58 @@ class SheetsAndTagDataTest {
     private val site = TagData.Site("LEGO Duplo Потяг із цифрами", null, 649.0, 969.0)
     private val oneC = TagData.OneC("5702016911114", "Конструктор Duplo потяг", "BOC022446", "10954")
 
-    @Test fun oneCWinsForCodesSiteForNameAndPrice() {
+    @Test fun oneCWinsForCodesSiteForNameOnly() {
         val t = TagData.merge(site, oneC, "4823077601234")
         assertEquals("LEGO Duplo Потяг із цифрами", t.name)
-        assertEquals("649", t.price)
-        assertEquals("969", t.oldPrice)
+        // Ціна сайту на цінник не йде — лише ціна магазину.
+        assertEquals("", t.price)
+        assertEquals("", t.oldPrice)
         assertEquals("5702016911114", t.barcode)
         assertEquals("BOC022446", t.code)
         assertEquals("10954", t.article)
+    }
+
+    @Test fun copiesRepeatEachTag() {
+        val a = PriceTag(name = "A", price = "10", oldPrice = "", article = "", barcode = "1")
+        val b = PriceTag(name = "B", price = "20", oldPrice = "", article = "", barcode = "2")
+        assertEquals(listOf("1", "1", "1", "2"), withCopies(listOf(a, b), mapOf("1" to 3)).map { it.barcode })
+        assertEquals(listOf("1", "2"), withCopies(listOf(a, b), emptyMap()).map { it.barcode })
+    }
+
+    @Test fun storePriceWinsOverSitePrice() {
+        val t = TagData.merge(
+            TagData.Site("Duplo", "10954", 649.0, 969.0),
+            TagData.OneC("5702016911114", "Duplo 1С", "BOC022446", "10954"),
+            storePrice = 799.0,
+        )
+        assertEquals("799", t.price)
+        // Акція на сайті: звичайна ціна сайту вища за ціну магазину — вона закреслена.
+        assertEquals("969", t.oldPrice)
+    }
+
+    @Test fun sitePromoGivesPromoTag() {
+        val t = TagData.merge(TagData.Site("Duplo", "10954", 649.0, 969.0), null, storePrice = 649.0)
+        assertEquals("649", t.price)
+        assertEquals("969", t.oldPrice)
+        assertTrue(t.toItem().canPromo)
+    }
+
+    @Test fun noPromoWhenOldPriceNotAboveStorePrice() {
+        assertEquals("", TagData.merge(TagData.Site("Duplo", "10954", 649.0, 969.0), null, storePrice = 999.0).oldPrice)
+        assertEquals("", TagData.merge(TagData.Site("Duplo", "10954", 969.0, 969.0), null, storePrice = 649.0).oldPrice)
+    }
+
+    @Test fun noStorePriceNoPrice() {
+        val t = TagData.merge(TagData.Site("Duplo", "10954", 649.0, 969.0), null, storePrice = null)
+        assertEquals("", t.price)
+        assertEquals("", t.oldPrice)
+    }
+
+    @Test fun storePriceWithoutSite() {
+        val t = TagData.merge(null, TagData.OneC("5702016911114", "Duplo 1С", "BOC022446", "10954"), storePrice = 1299.5)
+        assertEquals("Duplo 1С", t.name)
+        assertTrue(t.price.isNotBlank())
+        assertEquals("", t.oldPrice)
     }
 
     @Test fun noArticleOnSiteTakesArticleAndCodeFrom1C() {
@@ -150,7 +194,7 @@ class SheetsAndTagDataTest {
         val e = assertThrows(MissingPriceException::class.java) {
             requirePrices(listOf(LabelItem(name = "Є ціна", price = 10.0), LabelItem(name = "Конструктор Duplo потяг")))
         }
-        assertEquals("Немає ціни — перевірте товар на сайті: Конструктор Duplo потяг", e.message)
+        assertEquals("Немає ціни магазину — перевірте файл цін: Конструктор Duplo потяг", e.message)
         requirePrices(listOf(LabelItem(name = "Є ціна", price = 10.0)))
     }
 }

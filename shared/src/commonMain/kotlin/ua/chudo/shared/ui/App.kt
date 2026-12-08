@@ -108,6 +108,7 @@ sealed interface Screen {
     data object History : Screen
     data object Team : Screen
     data object Printers : Screen
+    data object Changes : Screen
     data object Notifications : Screen
     data object ScanOrder : Screen
     data object ScanStock : Screen
@@ -180,7 +181,9 @@ fun App(onSurfaceColor: (androidx.compose.ui.graphics.Color) -> Unit = {}) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 val state by graph.auth.state.collectAsStateWithLifecycle()
                 when (val s = state) {
-                    is AuthState.Ready -> if (s.employee.mustChangePassword) TemporaryPasswordScreen(s.employee) else DeviceKeyGate(s.employee) { MainScreens(s.employee) }
+                    is AuthState.Ready -> DeviceKeyGate(s.employee) {
+                        if (s.employee.mustChangePassword) TemporaryPasswordScreen(s.employee) else MainScreens(s.employee)
+                    }
                     else -> AuthScreen(s)
                 }
             }
@@ -247,7 +250,7 @@ private fun Screens(nav: Navigator, employee: Employee) {
             is Screen.Product -> ProductScreen(screen.urlKey, screen.barcode, nav, screen.scanned)
             is Screen.StockItem -> StockItemScreen(screen.barcode, nav)
             Screen.Stock -> StockScreen(employee, nav)
-            Screen.MyShop -> if (managesStaff(employee)) MyShopScreen(employee, nav) else androidx.compose.runtime.LaunchedEffect(Unit) { nav.back() }
+            Screen.MyShop -> if (resetsPasswords(employee)) MyShopScreen(employee, nav, passwordsOnly = !managesStaff(employee)) else androidx.compose.runtime.LaunchedEffect(Unit) { nav.back() }
             Screen.Cart -> CartScreen(nav)
             Screen.ScanCart -> ScanHubScreen(employee, nav, ScanTab.CART)
             Screen.Orders -> OrdersScreen(employee, nav)
@@ -255,6 +258,7 @@ private fun Screens(nav: Navigator, employee: Employee) {
             Screen.History -> ActivityScreen(employee, nav, notifications = false)
             Screen.Team -> TeamScreen(employee, nav)
             Screen.Printers -> PrintersScreen(employee, nav)
+            Screen.Changes -> ChangesScreen(onBack = { nav.back() })
             Screen.Notifications -> ActivityScreen(employee, nav, notifications = true)
             Screen.ScanOrder -> ScanScreen(nav) { code -> nav.orderCode = code; nav.back() }
             Screen.ScanStock -> ScanScreen(nav) { code -> nav.stockCode = code; nav.back() }

@@ -197,7 +197,7 @@ class LabelRenderer(context: Context) {
      * під ним, як у 1С: ліворуч бренд і «арт.…», праворуч «ТМ бренд, назва» до 3 рядків; унизу «1 259,00 грн».
      */
     private fun label40x24(c: Canvas, item: LabelItem, scale: Scale) {
-        // Штрихкод на всю ширину, як у 1С: модуль ~2,9 точки при 203 dpi (3 точки на Godex).
+        // Штрихкод по центру з тихими зонами за стандартом: модуль 2 точки на Godex 203 dpi (3 — впритул до краю, каса не читала).
         val k = Scale(scale.s, labelModule(scale.s))
         val w = k.d(320f)
         Ean13.normalize(item.barcode)?.let { code -> labelEan(c, code, k, barsX = labelBarsX(w, k.module, k.s), top = k.i(3f), barH = k.i(64f)) }
@@ -259,27 +259,27 @@ class LabelRenderer(context: Context) {
         val b = k.d(2f) // рамка: абсолютные отступы макета считаются от её внутреннего края
         dashedFrame(c, w, h, k.d(2f), k)
 
-        val nameSize = k.d(if (promo) 20f else 21f)
+        val nameSize = k.d(25f)
         block(
-            c, item.title(), text(golos500, nameSize), b + k.d(16f), b + k.d(if (promo) 10f else 12f),
-            k.d(if (promo) 446f else 440f), lineHeight = nameSize * (if (promo) 1.25f else 1.3f), maxLines = 3,
+            c, item.title(), text(golos500, nameSize), b + k.d(10f), b + k.d(10f),
+            k.d(460f), lineHeight = nameSize * 1.18f, maxLines = 3,
         )
 
-        val bw = if (promo) 56f else 58f
-        val barX = (w - b - k.d(14f + bw)).roundToInt()
+        val bw = 48f
+        val barX = (w - b - k.d(10f + bw)).roundToInt()
         val barcodeLeft = ean13Box(c, item.barcode, k, barX, centeredTop(h, k.i(196f)), k.i(bw), k.i(196f), vertical = true)
 
-        footer(c, item, k, w, h, b, left = 16f, right = 14f, bottom = 9f, leftSize = 12f, rightSize = 11f)
+        footer(c, item, k, w, h, b, left = 10f, right = 10f, bottom = 14f, leftSize = 15f, rightSize = 12f)
 
-        val priceLeft = b + k.d(if (promo) 28f else 14f)
-        val priceBottom = h - b - k.d(30f)
+        val priceLeft = b + k.d(12f)
+        val priceBottom = h - b - k.d(39f)
         if (promo) {
-            oldPrice(c, item, b + k.d(22f), b + k.d(118f), text(mont700, k.d(42f)), k.d(-10f), k.d(14f), k.d(20f), k.d(3f), -16f)
+            oldPrice(c, item, b + k.d(49f), b + k.d(101f), text(mont700, k.d(63f)), k.d(-44f), k.d(38f), k.d(31f), k.d(2.5f), -12f, cross = true)
         }
         price(
             c, item, priceLeft, priceBottom, maxRight = (barcodeLeft ?: (w - b - k.d(14f)).roundToInt()) - k.d(8f),
-            wholeSize = k.d(118f), wholeLh = 0.9f, spacingPx = k.d(-4f), kopSize = k.d(if (promo) 40f else 42f),
-            unitSize = k.d(if (promo) 36f else 38f), gap = k.d(4f), padTop = k.d(4f),
+            wholeSize = k.d(118f), wholeLh = 0.9f, spacingPx = k.d(-4f), kopSize = k.d(42f),
+            unitSize = k.d(40f), gap = k.d(7f), padTop = k.d(5f), alignRight = promo && item.canPromo,
         )
     }
 
@@ -338,7 +338,7 @@ class LabelRenderer(context: Context) {
      */
     private fun price(
         c: Canvas, item: LabelItem, left: Float, bottom: Float, maxRight: Float,
-        wholeSize: Float, wholeLh: Float, spacingPx: Float, kopSize: Float, unitSize: Float, gap: Float, padTop: Float,
+        wholeSize: Float, wholeLh: Float, spacingPx: Float, kopSize: Float, unitSize: Float, gap: Float, padTop: Float, alignRight: Boolean = false,
     ) {
         val v = item.price ?: return
         val (whole, kop) = PriceFormat.tag(v)
@@ -348,14 +348,15 @@ class LabelRenderer(context: Context) {
             return wp.measureText(whole) + gap * scale + col
         }
         val scale = min(1f, (maxRight - left) / measure(1f))
+        val x = if (alignRight) maxRight - measure(scale) else left
         val wp = text(mont800, wholeSize * scale).apply { letterSpacing = spacingPx / wholeSize }
         val kp = text(mont800, kopSize * scale)
         val up = text(mont700, unitSize * scale)
         val lineH = wholeSize * scale * wholeLh
         val colH = padTop * scale + kopSize * scale + unitSize * scale
         val top = bottom - max(lineH, colH)
-        c.drawText(whole, left, baseline(wp, top, lineH), wp)
-        val colX = left + wp.measureText(whole) + gap * scale
+        c.drawText(whole, x, baseline(wp, top, lineH), wp)
+        val colX = x + wp.measureText(whole) + gap * scale
         val colW = max(kp.measureText(kop), up.measureText("грн"))
         val kopTop = top + padTop * scale
         c.drawText(kop, colX + (colW - kp.measureText(kop)) / 2, baseline(kp, kopTop, kopSize * scale), kp)
@@ -363,7 +364,7 @@ class LabelRenderer(context: Context) {
     }
 
     /** Старая цена (только гривны) и косая черта поверх неё. */
-    private fun oldPrice(c: Canvas, item: LabelItem, x: Float, top: Float, p: TextPaint, lineFrom: Float, lineOver: Float, lineTop: Float, lineH: Float, angle: Float) {
+    private fun oldPrice(c: Canvas, item: LabelItem, x: Float, top: Float, p: TextPaint, lineFrom: Float, lineOver: Float, lineTop: Float, lineH: Float, angle: Float, cross: Boolean = false) {
         if (!item.canPromo) return
         val s = PriceFormat.tag(item.oldPrice ?: return).first
         // Цвет макета #2A2B10: непрозрачный, поэтому в 1 бит печатается чёрным.
@@ -374,6 +375,7 @@ class LabelRenderer(context: Context) {
         val cy = top + lineTop + lineH / 2
         val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK }
         c.withRotation(angle, (x0 + x1) / 2, cy) { drawRect(x0, cy - lineH / 2, x1, cy + lineH / 2, line) }
+        if (cross) c.withRotation(-angle, (x0 + x1) / 2, cy) { drawRect(x0, cy - lineH / 2, x1, cy + lineH / 2, line) }
     }
 
     /**
@@ -468,8 +470,12 @@ class LabelRenderer(context: Context) {
         }
 
         /** Ліва межа штрихів етикетки 40×24: символ разом з першою цифрою (~13 px макету ліворуч від штрихів) — по центру. */
-        /** Модуль штрихкоду етикетки 40×24: ~2,9 точки при 203 dpi, як у 1С (Godex — 3, 300 dpi — 4). */
-    internal fun labelModule(s: Float): Int = max(1, (2.9f * s).roundToInt())
+        /** Модуль штрихкоду етикетки 40×24: найбільший цілий, з яким уміщаються тихі зони (Godex 203 dpi — 2, 300 dpi — 4). */
+    internal fun labelModule(s: Float): Int = max(1, (320f * s / (Ean13.MODULES + LABEL_QUIET_LEFT + LABEL_QUIET_RIGHT)).toInt())
+
+    /** Тихі зони EAN-13 за стандартом (у модулях): без них каса не читає штрихкод, що впритул до краю етикетки. */
+    internal const val LABEL_QUIET_LEFT = 11
+    internal const val LABEL_QUIET_RIGHT = 7
 
     internal fun labelBarsX(w: Float, module: Int, s: Float): Int = ((w - Ean13.MODULES * module + 13f * s) / 2).roundToInt()
 

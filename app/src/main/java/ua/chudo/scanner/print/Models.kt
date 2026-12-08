@@ -83,6 +83,8 @@ data class PrinterRecord(
     val usbProduct: Int = 0,
     val name: String = "",
     val computerName: String = "",
+    /** Agent advertised Windows driver raster support for this queue. */
+    val windowsDriver: Boolean = false,
 ) {
     val displayName: String get() = name.takeIf { it.isNotBlank() }
         ?: listOf(model, address).filter { it.isNotBlank() }.joinToString(" · ")

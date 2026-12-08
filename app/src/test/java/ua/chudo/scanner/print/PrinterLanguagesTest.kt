@@ -16,6 +16,12 @@ import java.io.ByteArrayOutputStream
 
 class PrinterLanguagesTest {
 
+    @Test fun windowsRasterMatchesAgentFixture() {
+        val image = MonoImage(8, 4, byteArrayOf(0x80.toByte(), 0x80.toByte(), 0, 0xff.toByte()))
+        val wire = WindowsRaster(LabelKind.STICKY).render(PrintJob(listOf(PrintPage(image, 2))))
+        assertArrayEquals(java.util.HexFormat.of().parseHex("575052310100000001000000080000000400000002ff800100ff"), wire)
+    }
+
     // ---------- EAN-13 ----------
 
     @Test fun ean13CheckDigit() {

@@ -35,10 +35,17 @@ import io.ktor.http.takeFrom
 import kotlinx.browser.localStorage
 import kotlinx.browser.window
 
+private val temporaryStorage = mutableMapOf<String, String?>()
+
 actual class KeyValueStore actual constructor() {
-    actual fun get(key: String): String? = runCatching { localStorage.getItem(key) }.getOrNull()
+    actual fun get(key: String): String? =
+        if (temporaryStorage.containsKey(key)) temporaryStorage[key]
+        else runCatching { localStorage.getItem(key) }.getOrNull()
     actual fun put(key: String, value: String?) {
-        runCatching { if (value == null) localStorage.removeItem(key) else localStorage.setItem(key, value) }
+        val saved = runCatching {
+            if (value == null) localStorage.removeItem(key) else localStorage.setItem(key, value)
+        }
+        if (saved.isSuccess) temporaryStorage.remove(key) else temporaryStorage[key] = value
     }
 }
 
@@ -423,3 +430,12 @@ actual suspend fun passkeyGet(rpId: String, credentialId: String, challenge: Str
             { client, auth, sig -> if (c.isActive) c.resumeWith(Result.success(ua.chudo.shared.data.PasskeyAsserted(client, auth, sig))) },
             { e -> if (c.isActive) c.resumeWith(Result.failure(passkeyError(e))) })
     }
+
+@JsName("cw_jsInstallHint")
+private external fun jsInstallHint()
+
+actual val installHintAvailable: Boolean = !standalone
+
+actual fun showInstallHint() {
+    runCatching { jsInstallHint() }
+}

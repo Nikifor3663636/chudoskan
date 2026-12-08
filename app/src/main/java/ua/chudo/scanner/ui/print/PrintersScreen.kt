@@ -1,5 +1,6 @@
 package ua.chudo.scanner.ui.print
 
+import ua.chudo.scanner.ui.common.*
 import androidx.compose.ui.graphics.Color
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.heightIn
@@ -222,9 +223,8 @@ class PrintersViewModel(
             try {
                 _unknown.value = runCatching { svc.adminScan() }.getOrDefault(emptyList())
                 refreshUsb()
-                val inRegistry = records.value.orEmpty().map { it.id }.toSet()
-                _agents.value = runCatching { svc.agentPrinters() }.getOrDefault(emptyList()).filter { it.id !in inRegistry }
-                refreshStatus()
+                _agents.value = runCatching { svc.agentPrinters() }.getOrDefault(emptyList())
+                refreshStatus(records.value.orEmpty().filter { it.transport != Link.AGENT } + _agents.value)
             } finally {
                 _scanning.value = false
             }
@@ -289,7 +289,7 @@ fun kindShort(k: LabelKind) = if (k == LabelKind.STICKY) "40×24" else "A4"
 fun PrintersScreen(employee: Employee, onBack: () -> Unit) {
     val ctx = LocalContext.current
     val app = ctx.chudoApp
-    val vm: PrintersViewModel = viewModel(factory = viewModelFactory { initializer { PrintersViewModel(app.printing, employee.shop, employee, PcRepository(com.google.firebase.firestore.FirebaseFirestore.getInstance())) } })
+    val vm: PrintersViewModel = viewModel(factory = viewModelFactory { initializer { PrintersViewModel(app.printing, employee.shop, employee, PcRepository()) } })
     val records by vm.records.collectAsStateWithLifecycle()
     val status by vm.status.collectAsStateWithLifecycle()
     val scanning by vm.scanning.collectAsStateWithLifecycle()
@@ -357,7 +357,7 @@ fun PrintersScreen(employee: Employee, onBack: () -> Unit) {
         AlertDialog(
             onDismissRequest = { unpair = null },
             title = { Text("Відключити ${pc.pcName}?") },
-            text = { Text("Друк з телефонів на Godex цього комп'ютера зупиниться. На комп'ютері з'явиться новий код підключення.") },
+            text = { Text("Друк через принтери цього комп'ютера зупиниться. На комп'ютері з'явиться новий код підключення.") },
             confirmButton = { TextButton(onClick = { vm.unpairPc(pc); unpair = null }) { Text("Відключити") } },
             dismissButton = { TextButton(onClick = { unpair = null }) { Text("Скасувати") } },
         )
@@ -406,45 +406,53 @@ class PrintersActions(
 fun PrintersContent(ui: PrintersUi, a: PrintersActions) {
     val m = Mine.colors
     val network = ui.records.filter { it.transport == Link.TCP }
-    val viaPc = ui.records.filter { it.transport == Link.AGENT } + ui.agents
+    val viaPc = ui.agents.map { queue ->
+        ui.records.firstOrNull { it.id == queue.id }?.let {
+            queue.copy(name = it.name, density = it.density, speed = it.speed)
+        } ?: queue
+    }
     LazyColumn(Modifier.fillMaxSize().background(m.bg).statusBarsPadding()) {
         item {
-            Row(
-                Modifier.fillMaxWidth().height(72.dp).padding(horizontal = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = a.onBack, modifier = Modifier.size(52.dp)) {
-                    Icon(painterResource(R.drawable.ic_redesign_chevron_left), "Назад", Modifier.size(28.dp), tint = m.textSecondary)
-                }
-                Text("Принтери", Modifier.weight(1f).padding(start = 4.dp), fontSize = 21.sp, fontWeight = FontWeight.SemiBold, color = m.text)
-                IconButton(onClick = a.onRefresh, enabled = !ui.scanning, modifier = Modifier.size(52.dp)) {
-                    Icon(painterResource(R.drawable.ic_redesign_refresh_cw), "Знайти знову", Modifier.size(26.dp), tint = m.textSecondary)
-                }
+            ProtoTopBar(onBack = a.onBack) {
+                RoundButton(R.drawable.ic_redesign_refresh_cw, "Знайти знову", { if (!ui.scanning) a.onRefresh() })
             }
+            LargeTitle("Принтери", modifier = Modifier.padding(bottom = 4.dp))
             if (ui.scanning) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth(), color = m.accent, trackColor = m.line)
         }
         item(key = "h-net") { SectionTitle("У мережі магазину") }
-        items(network, key = { it.id }) { r -> RecordRow(r, ui, a) }
-        items(ui.unknown, key = { "u" + it.ip }) { d -> UnknownRow(d, a.onAddUnknown) }
+        if (network.isNotEmpty() || ui.unknown.isNotEmpty()) item(key = "net") {
+            PrinterGroup {
+                network.forEachIndexed { i, r -> if (i > 0) GroupDivider(start = 62.dp); RecordRow(r, ui, a) }
+                ui.unknown.forEachIndexed { i, d -> if (i > 0 || network.isNotEmpty()) GroupDivider(start = 62.dp); UnknownRow(d, a.onAddUnknown) }
+            }
+        }
         if (network.isEmpty() && ui.unknown.isEmpty() && !ui.scanning) item(key = "e-net") { Empty("У мережі принтерів не знайдено.") }
 
         if (ui.usb.isNotEmpty()) item(key = "h-usb") { SectionTitle("USB") }
-        items(ui.usb, key = { it.id }) { r -> RecordRow(r, ui, a) }
+        if (ui.usb.isNotEmpty()) item(key = "usb") {
+            PrinterGroup { ui.usb.forEachIndexed { i, r -> if (i > 0) GroupDivider(start = 62.dp); RecordRow(r, ui, a) } }
+        }
 
-        // Godex друкує лише через ПК з програмою «ЧудоСкан Друк»: підключаємо за 6-значним кодом із її вікна.
-        item(key = "h-pc") { SectionTitle("Godex · через комп’ютер") }
+        item(key = "h-pc") { SectionTitle("Через комп’ютер") }
         if (ui.canPairPc) item(key = "pair-code") { PairCodeRow(connected = ui.pcs.isNotEmpty(), onClick = a.onPairPc) }
-        items(ui.pcs, key = { "card" + it.uid }) { pc -> PcRow(pc, a.onUnpairPc.takeIf { ui.canUnpairPc }) }
-        items(viaPc, key = { "pc" + it.id }) { r -> RecordRow(r, ui, a) }
+        if (ui.pcs.isNotEmpty() || viaPc.isNotEmpty()) item(key = "pcs") {
+            PrinterGroup {
+                ui.pcs.forEachIndexed { i, pc -> if (i > 0) GroupDivider(start = 62.dp); PcRow(pc, a.onUnpairPc.takeIf { ui.canUnpairPc }) }
+                viaPc.forEachIndexed { i, r -> if (i > 0 || ui.pcs.isNotEmpty()) GroupDivider(start = 62.dp); RecordRow(r, ui, a) }
+            }
+        }
         item(key = "pair") {
             SectionTitle("Інше")
-            LinkRow(R.drawable.ic_redesign_plus, "Додати за IP", "Мережевий принтер, порт 9100", a.onManual)
-            LinkRow(R.drawable.ic_redesign_settings, "Допомога", "Як підключити принтер", a.onHelp)
+            PrinterGroup {
+                LinkRow(R.drawable.ic_redesign_plus, "Додати за IP", "Мережевий принтер, порт 9100", a.onManual)
+                GroupDivider(start = 62.dp)
+                LinkRow(R.drawable.ic_redesign_settings, "Допомога", "Як підключити принтер", a.onHelp)
+            }
         }
         item {
             Text(
                 "Принтери знаходяться автоматично й спільні для всіх телефонів магазину.",
-                Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp), fontSize = 15.sp, color = m.textTertiary,
+                Modifier.padding(start = 32.dp, end = 32.dp, top = 8.dp, bottom = 16.dp), fontSize = 13.sp, color = m.textSecondary,
             )
         }
     }
@@ -453,19 +461,18 @@ fun PrintersContent(ui: PrintersUi, a: PrintersActions) {
 @Composable
 private fun SectionTitle(text: String) {
     val m = Mine.colors
-    Column {
-        Text(text, Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = m.textSecondary)
-        HorizontalDivider(color = m.line)
-    }
+    GroupLabel(text, Modifier.padding(start = 16.dp))
 }
+
+/** Група рядків — біла картка 16 з відступами 16, як у прототипі. */
+@Composable
+private fun PrinterGroup(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) =
+    GroupCard(Modifier.padding(horizontal = 16.dp), content)
 
 @Composable
 private fun Empty(text: String) {
     val m = Mine.colors
-    Column(Modifier.fillMaxWidth().background(m.card)) {
-        Text(text, Modifier.padding(horizontal = 16.dp, vertical = 14.dp), fontSize = 16.sp, color = m.textSecondary)
-        HorizontalDivider(color = m.line)
-    }
+    PrinterGroup { Text(text, Modifier.padding(horizontal = 14.dp, vertical = 14.dp), fontSize = 15.sp, color = m.textSecondary) }
 }
 
 /** Рядок списку як у дизайні: іконка, назва, підпис, дія справа. */
@@ -479,25 +486,24 @@ private fun PrinterRow(
 ) {
     val m = Mine.colors
     Row(
-        Modifier.fillMaxWidth().background(m.card).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically,
+        Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .heightIn(min = 58.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(painterResource(icon), null, Modifier.size(26.dp), tint = m.textSecondary)
+        IconTile(icon)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.Medium, color = m.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(title, fontSize = 16.sp, lineHeight = 20.sp, color = m.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             sub()
         }
         trailing()
     }
-    HorizontalDivider(color = m.line)
 }
 
 @Composable
-private fun RowSub(text: String, color: Color = Mine.colors.textTertiary, dot: Color? = null) {
+private fun RowSub(text: String, color: Color = Mine.colors.textSecondary, dot: Color? = null) {
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         dot?.let { StatusDot(it, Modifier.size(10.dp)) }
-        Text(text, fontSize = 15.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = color)
+        Text(text, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = color)
     }
 }
 
@@ -506,14 +512,13 @@ private fun RowSub(text: String, color: Color = Mine.colors.textTertiary, dot: C
 private fun SmallButton(text: String, onClick: () -> Unit, enabled: Boolean = true, busy: Boolean = false, danger: Boolean = false) {
     val m = Mine.colors
     Surface(
-        onClick = onClick, enabled = enabled && !busy, modifier = Modifier.height(ua.chudo.scanner.ui.theme.ButtonHeight),
-        shape = RoundedCornerShape(50), color = if (danger) Color.Transparent else m.card,
-        contentColor = if (danger) m.danger else m.text,
-        border = if (danger) null else BorderStroke(1.dp, m.outline),
+        onClick = onClick, enabled = enabled && !busy, modifier = Modifier.height(44.dp),
+        shape = RoundedCornerShape(50), color = if (danger) m.danger else m.fill,
+        contentColor = if (danger) m.onDanger else m.text,
     ) {
         Box(Modifier.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
             if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = m.accent)
-            else Text(text, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+            else Text(text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -549,7 +554,7 @@ private fun RecordRow(r: PrinterRecord, ui: PrintersUi, a: PrintersActions) {
 @Composable
 private fun LinkRow(@DrawableRes icon: Int, title: String, sub: String, onClick: () -> Unit) {
     PrinterRow(icon, title, onClick, sub = { RowSub(sub) }) {
-        Icon(painterResource(R.drawable.ic_redesign_chevron_right), null, Modifier.size(24.dp), tint = Mine.colors.textTertiary)
+        RowChevron()
     }
 }
 
@@ -591,7 +596,7 @@ private fun EditSheet(r: PrinterRecord, vm: PrintersViewModel, onDismiss: () -> 
             } else if (canRename) {
                 MineButton("Перейменувати", { renaming = true }, Modifier.fillMaxWidth())
             }
-            if (r.lang == PrintLang.EZPL) {
+            if (r.lang == PrintLang.EZPL && !r.windowsDriver) {
                 Tuning("Щільність", r.density, 10, 0..19) { vm.setTuning(r, it, r.speed) }
                 Tuning("Швидкість, дюйм/с", r.speed, 3, 2..5) { vm.setTuning(r, r.density, it) }
                 Text(
@@ -667,8 +672,8 @@ private fun PcRow(pc: PcCard, onUnpair: ((PcCard) -> Unit)?) {
                 "ПК «${pc.pcName}» ${if (pc.online) "онлайн" else "немає зв'язку"} · у черзі ${pc.queue}",
                 dot = if (ok) m.success else m.warning,
             )
-            if (pc.printer == null) RowSub("Godex не знайдено", color = m.warningText)
-            else if (!pc.printerOk) RowSub(pc.printerText ?: "Godex не готовий", color = m.warningText)
+            if (pc.printer == null) RowSub("Принтерів не знайдено", color = m.warningText)
+            else if (!pc.printerOk) RowSub(pc.printerText ?: "Принтер не готовий", color = m.warningText)
             if (pc.lastError.isNotBlank()) RowSub("Остання помилка: ${pc.lastError}", color = m.warningText)
         },
     ) {
@@ -685,7 +690,7 @@ private fun PairDialog(busy: Boolean, error: String?, onDismiss: () -> Unit, onP
         title = { Text("Підключити комп'ютер") },
         text = {
             Column {
-                Text("Відкрий на комп'ютері з Godex програму «ЧудоСкан Друк» і введи код із синьої смуги.", fontSize = 15.sp, lineHeight = 20.sp)
+                Text("Відкрий «ЧудоСкан Друк» на комп’ютері з принтерами та введи код із синьої смуги.", fontSize = 15.sp, lineHeight = 20.sp)
                 OutlinedTextField(
                     code, { v -> code = v.filter(Char::isDigit).take(6) }, Modifier.padding(top = 12.dp).fillMaxWidth(),
                     label = { Text("Код, 6 цифр") }, singleLine = true,
@@ -709,7 +714,6 @@ private fun PairCodeRow(connected: Boolean, onClick: () -> Unit) {
     Surface(
         onClick = onClick, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
         shape = RoundedCornerShape(16.dp), color = if (connected) m.card else m.accentTone, contentColor = m.text,
-        border = if (connected) androidx.compose.foundation.BorderStroke(1.dp, m.line) else null,
     ) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(painterResource(R.drawable.ic_redesign_laptop), null, Modifier.size(26.dp), tint = m.link)

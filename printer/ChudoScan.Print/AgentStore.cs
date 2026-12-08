@@ -11,7 +11,7 @@ namespace ChudoScan.Print;
 /// <summary>Завдання друку для цього ПК (незалежно від сховища).</summary>
 public sealed record PrintJob(
     string Id, string Status, string? ShopId, string? Printer, byte[]? Data, int Attempts,
-    DateTimeOffset? At, DateTimeOffset? StartedAt, DateTimeOffset? DoneAt, string? Version);
+    DateTimeOffset? At, DateTimeOffset? StartedAt, DateTimeOffset? DoneAt, string? Version, string Language);
 
 /// <summary>Пульс ПК: що бачить картка ПК у застосунку.</summary>
 public sealed record AgentBeat(string ShopId, string PcName, bool Online, string Version, int Queue, string LastError, IReadOnlyList<GodexPrinter> Printers);
@@ -81,7 +81,8 @@ public sealed class FirestoreAgentStore(FirestoreGateway fs, AgentAuthClient aut
     {
         var printers = b.Printers.Select(p => FirestoreGateway.M(new JsonObject
         {
-            ["name"] = FirestoreGateway.S(p.Name), ["isDefault"] = FirestoreGateway.B(p.IsDefault), ["kind"] = FirestoreGateway.S("label_40x24"),
+            ["name"] = FirestoreGateway.S(p.Name), ["isDefault"] = FirestoreGateway.B(p.IsDefault), ["kind"] = FirestoreGateway.S(p.Kind),
+            ["windowsDriver"] = FirestoreGateway.B(p.WindowsDriver),
             ["state"] = FirestoreGateway.S(p.State.ToString().ToLowerInvariant()), ["text"] = FirestoreGateway.S(p.Text),
         }));
         var fields = new JsonObject
@@ -125,7 +126,7 @@ public sealed class FirestoreAgentStore(FirestoreGateway fs, AgentAuthClient aut
     }
 
     private static PrintJob ToJob(FsDoc d) => new(d.Id, d.Str("status") ?? "", d.Str("shopId"), d.Str("printer"), d.Bytes("data"),
-        (int)(d.Int("attempts") ?? 0), d.Time("at"), d.Time("startedAt"), d.Time("doneAt"), d.UpdateTime);
+        (int)(d.Int("attempts") ?? 0), d.Time("at"), d.Time("startedAt"), d.Time("doneAt"), d.UpdateTime, d.Str("lang") ?? "EZPL");
 }
 
 // ---------- Supabase (PostgREST + Realtime) ----------
@@ -195,7 +196,7 @@ public sealed class SupabaseAgentStore : IAgentStore, IDisposable
     {
         var printers = new JsonArray(b.Printers.Select(p => (JsonNode)new JsonObject
         {
-            ["name"] = p.Name, ["isDefault"] = p.IsDefault, ["kind"] = "label_40x24",
+            ["name"] = p.Name, ["isDefault"] = p.IsDefault, ["kind"] = p.Kind, ["windowsDriver"] = p.WindowsDriver,
             ["state"] = p.State.ToString().ToLowerInvariant(), ["text"] = p.Text,
         }).ToArray());
         var body = new JsonObject
@@ -283,7 +284,7 @@ public sealed class SupabaseAgentStore : IAgentStore, IDisposable
     private static PrintJob ToJob(JsonObject o) => new(
         o["id"]!.GetValue<string>(), o["status"]?.GetValue<string>() ?? "", o["shop_id"]?.GetValue<string>(), o["printer"]?.GetValue<string>(),
         SupabaseWire.Bytea(o["data"]?.GetValue<string>()), o["attempts"]?.GetValue<int>() ?? 0,
-        Time(o, "created_at"), Time(o, "started_at"), Time(o, "done_at"), null);
+        Time(o, "created_at"), Time(o, "started_at"), Time(o, "done_at"), null, o["lang"]?.GetValue<string>() ?? "EZPL");
 
     public void Dispose() => _realtime?.Dispose();
 }

@@ -43,6 +43,7 @@ data class UserRow(
     @SerialName("changed_at") val changedAt: String? = null,
     @SerialName("must_change_password") val mustChangePassword: Boolean = false,
     @SerialName("job_title") val jobTitle: String = "",
+    @SerialName("requested_job_title") val requestedJobTitle: String? = null,
     @SerialName("highlight_counts") val highlightCounts: Boolean = false,
 ) {
     fun employee(fallbackPhone: String) = Employee(
@@ -54,7 +55,8 @@ data class UserRow(
         highlightCounts = highlightCounts,
     )
 
-    fun staff() = StaffMember(uid, name, phone, shopId, shop, region, approved, admin, superAdmin, parseTime(changedAt), JobTitle.of(jobTitle))
+    fun staff() = StaffMember(uid, name, phone, shopId, shop, region, approved, admin, superAdmin, parseTime(changedAt),
+        JobTitle.of(jobTitle), requestedJob = JobTitle.of(requestedJobTitle))
 }
 
 @Serializable
@@ -104,9 +106,10 @@ object SupabaseUsers {
         db.postgrest.rpc("my_store_prices").decodeAs<Boolean>()
 
     /** Анкета під час реєстрації — завжди непідтверджена (ролі ставить RLS / Dashboard). Уже є — переписати (до підтвердження). */
-    suspend fun saveProfile(uid: String, name: String, phone: String, region: String, shop: String, shopId: String) {
+    suspend fun saveProfile(uid: String, name: String, phone: String, region: String, shop: String, shopId: String, requestedJob: JobTitle?) {
         val fields = buildJsonObject {
             put("name", name); put("phone", phone); put("region", region); put("shop", shop); put("shop_id", shopId)
+            requestedJob?.let { put("requested_job_title", it.code) }
         }
         try {
             db.from("users").insert(JsonObject(fields + ("uid" to JsonPrimitive(uid))))

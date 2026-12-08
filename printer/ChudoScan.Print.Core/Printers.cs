@@ -8,12 +8,17 @@ public sealed record WmiPrinter(
     bool Default = false,
     bool WorkOffline = false,
     int PrinterStatus = 3,
-    int DetectedErrorState = 2);
+    int DetectedErrorState = 2,
+    string Driver = "",
+    string Port = "",
+    bool LabelPaper = false);
 
 public enum PrinterState { Ok, Offline, Error }
 
 /// <summary>Godex на цьому ПК: ім'я для друку, стан і текст українською. Стан — лише підказка, друк не блокує.</summary>
-public sealed record GodexPrinter(string Name, bool IsDefault, bool Shared, PrinterState State, bool? Paper, string Text);
+public sealed record GodexPrinter(
+    string Name, bool IsDefault, bool Shared, PrinterState State, bool? Paper, string Text,
+    string Kind = "label_40x24", bool WindowsDriver = false);
 
 /// <summary>Принтери Windows → Godex для друку етикеток 40×24.</summary>
 public static partial class Printers
@@ -33,7 +38,27 @@ public static partial class Printers
     [GeneratedRegex(@"pdf|xps|onenote|fax", RegexOptions.IgnoreCase)]
     private static partial Regex Virtual();
 
+    [GeneratedRegex(@"\bzebra\b|\btsc\b|\bargox\b|\bdatamax\b|\bsato\b|\bbrady\b|\bdymo\b|labelwriter|label printer|labelprinter|thermal label|\bql-\d|\btd-\d|\bgk420|\bzd\d{3}|\bzt\d{3}", RegexOptions.IgnoreCase)]
+    private static partial Regex LabelDriver();
+
     public static bool IsGodex(string? name) => !string.IsNullOrWhiteSpace(name) && GodexName().IsMatch(name) && !Virtual().IsMatch(name);
+
+    public static bool IsWindowsQueue(WmiPrinter row) =>
+        !string.IsNullOrWhiteSpace(row.Name) && row.Name.Length <= 200 &&
+        !Virtual().IsMatch(row.Name + " " + row.Driver) &&
+        !row.Port.Equals("FILE:", StringComparison.OrdinalIgnoreCase) &&
+        !row.Port.Equals("PORTPROMPT:", StringComparison.OrdinalIgnoreCase);
+
+    public static IReadOnlyList<GodexPrinter> Windows(IEnumerable<WmiPrinter> rows) =>
+        rows.Where(IsWindowsQueue).DistinctBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(row =>
+            {
+                var raw = IsGodex(row.Name) || IsGodex(row.Driver);
+                var label = raw || row.LabelPaper || LabelDriver().IsMatch(row.Name + " " + row.Driver);
+                return ToGodex(row) with { Kind = label ? "label_40x24" : "a4", WindowsDriver = !raw };
+            })
+            .OrderByDescending(p => p.IsDefault).ThenBy(p => p.Shared)
+            .ThenBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToList();
 
     /// <summary>Розшарений принтер іншого ПК?</summary>
     public static bool IsShared(string name) => UncName().IsMatch(name) || OnHost().IsMatch(name);

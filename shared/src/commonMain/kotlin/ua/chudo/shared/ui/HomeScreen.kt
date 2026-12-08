@@ -4,6 +4,8 @@ import ua.chudo.shared.keyboardTarget
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,7 +47,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -163,13 +168,15 @@ fun HomeScreen(nav: Navigator) {
         // Невисокий екран — компактні плитки (іконка ліворуч), щоб над ними вмістились «Нещодавні».
         val compact = viewport < HOME_COMPACT_BELOW
         val withHighlights = graph.auth.hasHighlights
+        // Скільки рядків «Нещодавніх» уміщається (рахує Layout; читається лише під час малювання).
+        val shownRecent = remember { androidx.compose.runtime.mutableIntStateOf(0) }
         androidx.compose.ui.layout.Layout(
             modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
             content = {
         Column {
             if (greet.isNotBlank()) Text(
                 greet, Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp),
-                fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold, color = m.text, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp, color = m.text, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
             val activityRevision by graph.activity.revision.collectAsState()
             // Кошики від продавців (касиру) — з сервера, раз на 30 с, поки відкрита головна.
@@ -179,49 +186,70 @@ fun HomeScreen(nav: Navigator) {
                 handoffs.any { !it.read } ||
                     employee?.let { e -> ua.chudo.shared.data.hasUnreadNotifications(graph.activity.list(e.uid, e.shopId), graph.activity.readAt(e.uid, e.shopId)) } ?: false
             }
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            // Свій магазин — біла пігулка (тап — місто пошуку), поруч кругла кнопка «Сповіщення».
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(
-                    Modifier.weight(1f).heightIn(min = 56.dp).clickable(onClickLabel = "Змінити місто пошуку") { pickRegion = true },
-                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+                    Modifier.weight(1f).heightIn(min = 52.dp).clip(Mine.pillShape).background(m.card)
+                        .clickable(onClickLabel = "Змінити місто пошуку") { pickRegion = true }.padding(start = 8.dp, end = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    HomeIcon(Res.drawable.ic_redesign_store, 24)
-                    Text(
-                        employee?.shop?.ifBlank { null } ?: region.name, Modifier.weight(1f, fill = false),
-                        fontSize = 19.sp, fontWeight = FontWeight.Medium, color = m.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                    HomeIcon(Res.drawable.ic_redesign_chevron_down, 22)
-                }
-                IconButton(onClick = { nav.go(Screen.Notifications) }, modifier = Modifier.size(56.dp)) {
-                    Box {
-                        Icon(painterResource(Res.drawable.ic_redesign_bell), if (unread) "Сповіщення, є нові" else "Сповіщення", Modifier.size(28.dp), tint = m.textSecondary)
-                        if (unread) Box(Modifier.align(Alignment.TopEnd).size(10.dp).background(m.onDanger, CircleShape).border(1.5.dp, m.bg, CircleShape))
+                    Box(Modifier.size(32.dp).background(m.accentTone, CircleShape), contentAlignment = Alignment.Center) {
+                        HomeIcon(Res.drawable.ic_redesign_store, 18, m.link)
                     }
+                    Text(
+                        employee?.shop?.ifBlank { null } ?: region.name, Modifier.weight(1f),
+                        fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = m.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    HomeIcon(Res.drawable.ic_redesign_chevron_down, 18, m.textTertiary)
+                }
+                Box(
+                    Modifier.size(52.dp).clip(CircleShape).background(m.card).clickable(onClickLabel = "Відкрити сповіщення") { nav.go(Screen.Notifications) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(painterResource(Res.drawable.ic_redesign_bell), if (unread) "Сповіщення, є нові" else "Сповіщення", Modifier.size(22.dp), tint = m.text)
+                    if (unread) Box(Modifier.align(Alignment.TopEnd).padding(top = 11.dp, end = 12.dp).size(10.dp).background(m.onDanger, CircleShape).border(2.dp, m.card, CircleShape))
                 }
             }
-            Column(Modifier.padding(horizontal = 16.dp)) {
+            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(10.dp).background(if (stamp == null) m.outline else m.success, CircleShape))
-                    Text(stamp ?: "Час оновлення залишків невідомий", fontSize = 16.sp, color = m.textTertiary)
+                    val dot = if (stamp == null) m.outline else m.success
+                    // Зелена крапка з ореолом — залишки свіжі.
+                    Box(Modifier.size(14.dp).background(dot.copy(alpha = 0.22f), CircleShape), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(8.dp).background(dot, CircleShape))
+                    }
+                    Text(stamp ?: "Час оновлення залишків невідомий", fontSize = 14.sp, color = m.textSecondary)
                 }
                 OfflineBanner(Modifier.padding(vertical = 8.dp))
             }
         }
             // «Нещодавні»: заголовок і кожен рядок — окремо, щоб Layout узяв лише ті, що вміщаються над плитками.
             if (history.isNotEmpty()) {
-                Column {
-                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Нещодавні", Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = m.textSecondary)
-                        TextButton(onClick = { nav.go(Screen.Recent) }, modifier = Modifier.heightIn(min = 48.dp)) {
-                            Text("Історія", fontSize = 17.sp, fontWeight = FontWeight.Medium, color = m.link)
-                        }
+                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Нещодавні", Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = m.text)
+                    TextButton(onClick = { nav.go(Screen.Recent) }, modifier = Modifier.heightIn(min = 44.dp)) {
+                        Text("Історія", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = m.info)
                     }
-                    HorizontalDivider(color = m.line)
                 }
-                history.take(3).forEach { h ->
+                // Рядки — одна біла картка з кутами 16. Скільки рядків уміститься, знає лише Layout нижче
+                // ([shownRecent]), тому картку малюємо під час малювання: нижні кути — в останнього показаного.
+                val recent = history.take(3)
+                val card = m.card
+                val line = m.line
+                recent.forEachIndexed { i, h ->
                     androidx.compose.runtime.key(h.urlKey) {
-                        Column {
-                            RecentProductRow(h, compact = true) { ProductBrowse.ofKeys(history.take(3).map { it.urlKey }); nav.go(Screen.Product(h.urlKey, null)) }
-                            HorizontalDivider(color = m.line)
+                        Box(
+                            Modifier.padding(horizontal = 16.dp).drawBehind {
+                                val r = 16.dp.toPx()
+                                val last = i == shownRecent.intValue - 1
+                                val shape = RoundedCornerShape(
+                                    topStart = if (i == 0) r else 0f, topEnd = if (i == 0) r else 0f,
+                                    bottomStart = if (last) r else 0f, bottomEnd = if (last) r else 0f,
+                                )
+                                drawOutline(shape.createOutline(size, layoutDirection, this), card)
+                                if (i > 0) drawLine(line, androidx.compose.ui.geometry.Offset(66.dp.toPx(), 0f), androidx.compose.ui.geometry.Offset(size.width, 0f), 1.dp.toPx())
+                            },
+                        ) {
+                            RecentProductRow(h, compact = true) { ProductBrowse.ofKeys(recent.map { it.urlKey }); nav.go(Screen.Product(h.urlKey, null)) }
                         }
                     }
                 }
@@ -234,13 +262,14 @@ fun HomeScreen(nav: Navigator) {
             Column(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 TileRow(Modifier.weight(1f)) {
                     QuickAction(Res.drawable.ic_redesign_clipboard_list, "Замовлення", orderDetail(newOrders, graph.orders.demo), Modifier.weight(1f), accent = newOrders > 0, badge = newOrders, compact = compact) { nav.go(Screen.Orders) }
-                    QuickAction(Res.drawable.ic_redesign_shopping_cart, "Кошик", cartDetail(Cart.units(cartLines), cartTotal), Modifier.weight(1f), compact = compact) { nav.go(Screen.Cart) }
+                    QuickAction(Res.drawable.ic_redesign_shopping_cart, "Кошик", cartDetail(Cart.units(cartLines), cartTotal), Modifier.weight(1f), badge = Cart.units(cartLines), compact = compact) { nav.go(Screen.Cart) }
                 }
                 if (withHighlights) TileRow(Modifier.weight(1f)) {
                     // Кількість — лише кому ввімкнув адмін мережі («Бачить кількість новинок і акцій»).
                     val counts = employee?.seesHighlightCounts == true
-                    QuickAction(Res.drawable.ic_redesign_sparkles, "Новинки", newCount?.takeIf { counts }?.let { "$it товарів" }, Modifier.weight(1f), compact = compact) { nav.go(Screen.Highlights("new")) }
-                    QuickAction(Res.drawable.ic_redesign_badge_percent, "Акції", promoCount?.takeIf { counts }?.let { "$it акцій" }, Modifier.weight(1f), compact = compact) { nav.go(Screen.Highlights("promo")) }
+                    // «Новинки» відкривають лише новинки, «Акції» — лише акції свого магазину (окремі екрани, без перемикача).
+                    QuickAction(Res.drawable.ic_redesign_sparkles, "Новинки", newCount?.takeIf { counts }?.let { "$it товарів" }, Modifier.weight(1f), compact = compact, iconBg = m.infoTint, iconTint = m.info) { nav.go(Screen.Highlights("new")) }
+                    QuickAction(Res.drawable.ic_redesign_badge_percent, "Акції", promoCount?.takeIf { counts }?.let { "$it акцій" }, Modifier.weight(1f), compact = compact, iconBg = m.danger, iconTint = m.onDanger) { nav.go(Screen.Highlights("promo")) }
                 }
             }
             },
@@ -255,6 +284,7 @@ fun HomeScreen(nav: Navigator) {
                 tilesM.minIntrinsicHeight(constraints.maxWidth),
             )
             val history = fitHeights(measurables.subList(1, measurables.size - 1).map { it.measure(loose) }, { it.height }, viewport.roundToPx() - header.height - minTiles)
+            shownRecent.intValue = (history.size - 1).coerceAtLeast(0)
             val top = header.height + history.sumOf { it.height }
             val tilesHeight = maxOf(minTiles, viewport.roundToPx() - top)
             val tiles = tilesM.measure(androidx.compose.ui.unit.Constraints.fixed(constraints.maxWidth, tilesHeight))
@@ -270,7 +300,9 @@ fun HomeScreen(nav: Navigator) {
         // Пошук — унизу, над навігацією: туди дістає великий палець однією рукою. Тап — екран пошуку.
         Box(Modifier.fillMaxWidth().background(m.bg).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp)) {
             Row(
-                Modifier.fillMaxWidth().height(56.dp).clip(Mine.pillShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(start = 16.dp, end = 4.dp),
+                // Як у прототипі: біла пігулка 62 dp з рамкою, справа кругла кнопка сканера.
+                Modifier.fillMaxWidth().height(62.dp).clip(Mine.pillShape).background(m.card)
+                    .border(1.5.dp, m.outline, Mine.pillShape).padding(start = 18.dp, end = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(painterResource(Res.drawable.ic_redesign_search), null, Modifier.size(20.dp), tint = m.textSecondary)
@@ -288,8 +320,12 @@ fun HomeScreen(nav: Navigator) {
                         inner()
                     },
                 )
-                IconButton(onClick = { nav.go(Screen.Scan) }, modifier = Modifier.size(48.dp)) {
-                    Icon(painterResource(Res.drawable.ic_redesign_scan_barcode), "Сканувати штрихкод", Modifier.size(24.dp), tint = m.textSecondary)
+                Box(
+                    Modifier.size(50.dp).clip(CircleShape).background(m.surface).border(1.dp, m.line, CircleShape)
+                        .clickable(onClickLabel = "Сканувати штрихкод") { nav.go(Screen.Scan) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(painterResource(Res.drawable.ic_redesign_scan_barcode), "Сканувати штрихкод", Modifier.size(24.dp), tint = m.text)
                 }
             }
         }
@@ -313,8 +349,8 @@ internal fun <T> fitHeights(parts: List<T>, height: (T) -> Int, budget: Int): Li
     return if (rows.isEmpty()) emptyList() else listOf(parts[0]) + rows
 }
 
-/** Плитка: звичайна 132 dp, компактна 76 dp; висота над пошуком менша за [HOME_COMPACT_BELOW] — компактні. */
-private val HOME_TILE = 132.dp
+/** Плитка: звичайна 142 dp, компактна 76 dp; висота над пошуком менша за [HOME_COMPACT_BELOW] — компактні. */
+private val HOME_TILE = 142.dp
 private val HOME_TILE_COMPACT = 76.dp
 private val HOME_COMPACT_BELOW = 720.dp
 
@@ -327,33 +363,49 @@ private fun HomeIcon(icon: DrawableResource, size: Int, tint: Color = Mine.color
     Icon(painterResource(icon), null, Modifier.size(size.dp), tint = tint)
 }
 
-/** Плитка швидкої дії: картка 20 dp, велика іконка в тональному колі, назва й підпис. */
+/**
+ * Плитка швидкої дії як у прототипі: біла картка з кутами 22, іконка в колі 54 угорі, назва 21 жирним і підпис унизу.
+ * [accent] — помаранчева плитка (є нові замовлення) з чорним лічильником [badge] у куті.
+ */
 @Composable
 private fun QuickAction(
     icon: DrawableResource, title: String, detail: String?, modifier: Modifier,
-    accent: Boolean = false, badge: Int = 0, compact: Boolean = false, onClick: () -> Unit,
+    accent: Boolean = false, badge: Int = 0, compact: Boolean = false,
+    iconBg: Color = Mine.colors.accentTone, iconTint: Color = Mine.colors.link, onClick: () -> Unit,
 ) {
     val m = Mine.colors
-    Surface(onClick = onClick, modifier = modifier.fillMaxHeight().heightIn(min = if (compact) HOME_TILE_COMPACT else HOME_TILE), shape = RoundedCornerShape(20.dp), color = m.card, contentColor = m.text) {
-        // Компактна: іконка ліворуч, назва й підпис праворуч — плитка вдвічі нижча.
-        if (compact) Row(Modifier.padding(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box {
-                Box(Modifier.size(44.dp).background(m.accentTone, CircleShape), contentAlignment = Alignment.Center) { HomeIcon(icon, 24, m.link) }
-                if (badge > 0) androidx.compose.material3.Badge(Modifier.align(Alignment.TopEnd)) { Text("$badge") }
+    val bg = if (accent) m.accent else m.card
+    val fg = if (accent) m.onAccent else m.text
+    val sub = if (accent) m.onAccent else m.textSecondary
+    val circleBg = if (accent) Color.White.copy(alpha = 0.3f) else iconBg
+    val circleTint = if (accent) m.onAccent else iconTint
+    Surface(onClick = onClick, modifier = modifier.fillMaxHeight().heightIn(min = if (compact) HOME_TILE_COMPACT else HOME_TILE), shape = RoundedCornerShape(22.dp), color = bg, contentColor = fg) {
+        val counter: @Composable (Modifier) -> Unit = { mod ->
+            Box(
+                mod.heightIn(min = if (compact) 20.dp else 26.dp).widthIn(min = if (compact) 20.dp else 26.dp)
+                    .background(if (accent) Color(0xFF1C1C1E) else m.text, Mine.pillShape).padding(horizontal = if (compact) 5.dp else 7.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text("$badge", fontSize = if (compact) 12.sp else 14.sp, fontWeight = FontWeight.Bold, color = if (accent) Color.White else m.bg) }
+        }
+        Box {
+            // Компактна: іконка ліворуч, назва й підпис праворуч — плитка вдвічі нижча; лічильник — на іконці.
+            if (compact) Row(Modifier.fillMaxHeight().padding(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box {
+                    Box(Modifier.size(44.dp).background(circleBg, CircleShape), contentAlignment = Alignment.Center) { HomeIcon(icon, 22, circleTint) }
+                    if (badge > 0) counter(Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-4).dp))
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(title, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (detail != null) Text(detail, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = if (accent) FontWeight.SemiBold else FontWeight.Normal, color = sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            } else Column(Modifier.fillMaxHeight().padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                Box(Modifier.size(54.dp).background(circleBg, CircleShape), contentAlignment = Alignment.Center) { HomeIcon(icon, 24, circleTint) }
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(title, fontSize = 21.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (detail != null) Text(detail, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = if (accent) FontWeight.SemiBold else FontWeight.Normal, color = sub, maxLines = 2)
+                }
             }
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (detail != null) Text(detail, fontSize = 13.sp, lineHeight = 17.sp, color = if (accent) m.link else m.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        } else Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box {
-                Box(Modifier.size(56.dp).background(m.accentTone, CircleShape), contentAlignment = Alignment.Center) { HomeIcon(icon, 30, m.link) }
-                if (badge > 0) androidx.compose.material3.Badge(Modifier.align(Alignment.TopEnd)) { Text("$badge") }
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(title, fontSize = 21.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (detail != null) Text(detail, fontSize = 16.sp, lineHeight = 21.sp, color = if (accent) m.link else m.textTertiary, maxLines = 2)
-            }
+            if (badge > 0 && !compact) counter(Modifier.align(Alignment.TopEnd).padding(12.dp))
         }
     }
 }
@@ -363,18 +415,19 @@ private fun QuickAction(
 private fun RecentProductRow(product: HistoryItem, compact: Boolean = false, onClick: () -> Unit) {
     val m = Mine.colors
     Row(
-        Modifier.fillMaxWidth().background(m.card).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().then(if (compact) Modifier else Modifier.background(m.card)).clickable(onClick = onClick)
+            .padding(horizontal = if (compact) 12.dp else 16.dp, vertical = if (compact) 9.dp else 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        Surface(Modifier.size(48.dp), shape = RoundedCornerShape(12.dp), color = m.surface, border = BorderStroke(1.dp, m.line)) {
-            if (product.image.isNullOrBlank()) Box(contentAlignment = Alignment.Center) { HomeIcon(Res.drawable.ic_redesign_package, 24, m.textTertiary) }
+        Surface(Modifier.size(if (compact) 42.dp else 48.dp), shape = RoundedCornerShape(10.dp), color = m.surface, border = BorderStroke(1.dp, m.line)) {
+            if (product.image.isNullOrBlank()) Box(contentAlignment = Alignment.Center) { HomeIcon(Res.drawable.ic_redesign_package, 22, m.textTertiary) }
             else AsyncImage(product.image, null, Modifier.fillMaxSize().background(Color.White).padding(4.dp), contentScale = ContentScale.Fit)
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(product.name, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium, color = m.text, maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis)
-            product.article?.let { Text("арт. $it", fontSize = 15.sp, color = m.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(product.name, fontSize = if (compact) 15.sp else 17.sp, lineHeight = if (compact) 20.sp else 22.sp, fontWeight = FontWeight.Medium, color = m.text, maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis)
+            product.article?.let { Text("арт. $it", fontSize = if (compact) 13.sp else 15.sp, color = m.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
-        product.priceKop?.let { Text(Cart.money(it), fontSize = if (compact) 15.sp else 16.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.16).sp, color = m.text) }
+        product.priceKop?.let { Text(Cart.money(it), fontSize = if (compact) 15.sp else 16.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.16).sp, color = m.text) }
     }
 }
 
@@ -385,15 +438,12 @@ fun RecentScreen(nav: Navigator) {
     val m = Mine.colors
     val history by graph.prefs.history.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxSize().background(m.bg).safeDrawingPadding()) {
-        Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { nav.back() }, modifier = Modifier.size(48.dp)) {
-                Icon(painterResource(Res.drawable.ic_redesign_chevron_left), "Назад", Modifier.size(24.dp), tint = m.textSecondary)
-            }
-            Text("Нещодавні", Modifier.weight(1f).padding(start = 4.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = m.text)
-            if (history.isNotEmpty()) Box(Modifier.height(44.dp).clickable(onClick = graph.prefs::clearHistory).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
-                Text("Очистити", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = m.link)
+        ProtoTopBar(onBack = { nav.back() }) {
+            if (history.isNotEmpty()) Box(Modifier.height(44.dp).clip(Mine.pillShape).clickable(onClick = graph.prefs::clearHistory).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                Text("Очистити", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = m.onDanger)
             }
         }
+        LargeTitle("Нещодавні", if (history.isNotEmpty()) "${history.size} товарів · зберігається на цьому телефоні" else null)
         if (history.isEmpty()) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Surface(Modifier.size(48.dp), shape = CircleShape, color = m.surface, border = BorderStroke(1.dp, m.line)) {
@@ -401,11 +451,9 @@ fun RecentScreen(nav: Navigator) {
                 }
                 Text("Тут з’являться переглянуті товари", fontSize = 14.sp, color = m.textSecondary, textAlign = TextAlign.Center)
             }
-        } else LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
-            item { HorizontalDivider(color = m.line) }
-            items(history, key = { it.urlKey }) { h ->
-                RecentProductRow(h) { ProductBrowse.ofKeys(history.map { it.urlKey }); nav.go(Screen.Product(h.urlKey, null)) }
-                HorizontalDivider(color = m.line)
+        } else LazyColumn(contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp)) {
+            itemsIndexed(history, key = { _, it -> it.urlKey }) { i, h ->
+                GroupItem(i, history.size) { RecentProductRow(h, compact = true) { ProductBrowse.ofKeys(history.map { it.urlKey }); nav.go(Screen.Product(h.urlKey, null)) } }
             }
         }
     }

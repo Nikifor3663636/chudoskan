@@ -164,6 +164,9 @@ select ok(tests.no($$insert into users (uid, name, shop_id) values ('other', 'Я
 
 -- Сам: реєстрація, ім'я; ролі не змінює.
 select ok(tests.ok($$insert into users (uid, name, shop_id, region, shop) values ('fresh', 'Я', '22', 'Київ', 'ЧО 22')$$), 'реєстрація');
+select ok(tests.ok($$insert into users (uid, name, shop_id, requested_job_title) values ('fresh', 'Я', '22', 'manager')$$), 'анкета приймає вказану посаду');
+select ok(tests.no($$insert into users (uid, name, shop_id, requested_job_title) values ('fresh', 'Я', '22', 'unknown')$$), 'анкета відхиляє невідому посаду');
+select ok(tests.no($$insert into users (uid, name, shop_id, job_title) values ('fresh', 'Я', '22', 'manager')$$), 'анкета не призначає робочу посаду');
 select ok(tests.no($$insert into users (uid, name, shop_id, phone) values ('fresh', 'Я', '22', '+380961234567')$$), 'чужий телефон в анкеті — ні');
 select tests.login('fresh', 'chudoostriv', '{"email": "380961234567@tel.chudoostriv.app"}');
 select ok(tests.ok($$insert into users (uid, name, shop_id, phone) values ('fresh', 'Я', '22', '+380961234567')$$), 'телефон = логін — так');
@@ -171,7 +174,9 @@ select tests.login('emp22');
 select ok(tests.ok($$update users set name = 'Ольга' where uid = 'emp22'$$), 'emp22 змінює ім''я');
 select ok(tests.no($$update users set shop_id = '62' where uid = 'emp22'$$), 'підтверджений не змінює магазин');
 select ok(tests.no($$update users set admin = true where uid = 'emp22'$$), 'сам не стає адміном');
+select ok(tests.no($$update users set requested_job_title = 'manager' where uid = 'emp22'$$), 'підтверджений не змінює посаду в анкеті');
 select tests.login('new22');
+select ok(tests.ok($$update users set requested_job_title = 'cashier' where uid = 'new22'$$), 'непідтверджений може доповнити анкету');
 select ok(tests.no($$update users set approved = true where uid = 'new22'$$), 'сам не підтверджується');
 select ok(tests.ok($$update users set shop_id = '62' where uid = 'new22'$$), 'до підтвердження змінює магазин');
 select tests.login('sup');
@@ -898,7 +903,7 @@ select ok(tests.no($$update users set blocked = true, approved = false where uid
 select tests.login('emp22');
 select ok(tests.no($$update users set blocked = true, approved = false where uid = 'new22'$$), 'співробітник не блокує');
 select tests.login('sup');
-select ok(tests.ok($$update users set blocked = true, approved = false where uid = 'adm62'$$), 'адмін мережі блокує будь-кого');
+select ok(tests.no($$update users set blocked = true, approved = false where uid = 'adm62'$$), 'адмін мережі без посади не блокує');
 
 reset role;
 update users set blocked = true where uid = 'new22';
@@ -1029,26 +1034,21 @@ insert into users (uid, name, approved, shop_id, job_title) values
   ('cons22', 'Консультант 22', true, '22', 'seller'), ('cash22', 'Касир 22', true, '22', 'cashier'), ('boss', 'Керівництво', true, '1', ''), ('mgr22', 'Керуюча 22', true, '22', 'manager');
 select tests.login('cons22');
 select is(my_permissions() @> array['scan','cart','print_single','offline'], true, 'консультант: скан, кошик, цінник, офлайн');
-select is('cashier' = any(my_permissions()), false, 'консультант не працює з касою');
+select is('cashier' = any(my_permissions()), true, 'консультант працює з касою');
 select is('print_batch' = any(my_permissions()), false, 'консультант не друкує пакетом');
 select tests.login('cash22');
 select is(my_permissions() @> array['cashier','orders_issue'], true, 'касир: каса й видача замовлень');
 select tests.login('adm22');
-select is(my_permissions() @> array['shop_team','block_staff','print_batch'], true, 'адмін магазину — усе');
+select is(my_permissions() @> array['shop_team','block_staff'], true, 'керуючий має право блокувати');
 
--- Окрема позначка: адмін магазину дозволяє консультанту пакетний друк і забороняє офлайн.
-select set_staff_permission('cons22', 'print_batch', true);
-select set_staff_permission('cons22', 'offline', false);
+select ok(tests.no($$select set_staff_permission('cons22', 'print_batch', true)$$), 'індивідуальні зміни прав вимкнено');
 select tests.login('cons22');
-select is('print_batch' = any(my_permissions()), true, 'позначка «дозволено» додає право');
-select is('offline' = any(my_permissions()), false, 'позначка «заборонено» прибирає право посади');
-select ok(tests.no($$select set_staff_permission('cons22', 'cashier', true)$$), 'сам собі права не дає');
-select tests.login('adm62');
-select ok(tests.no($$select set_staff_permission('cons22', 'cashier', true)$$), 'адмін чужого магазину — ні');
-select tests.login('adm22');
-select set_staff_permission('cons22', 'offline', null);
-select tests.login('cons22');
-select is('offline' = any(my_permissions()), true, 'null — знову як у посади');
+select is('print_batch' = any(my_permissions()), false, 'пакетний друк вимкнено');
+select is('offline' = any(my_permissions()), true, 'офлайн доступний автоматично');
+select ok(tests.no($$select set_staff_blocked('mgr22', true)$$), 'консультант не блокує керуючого');
+select tests.login('mgr22');
+select lives_ok($$select set_staff_blocked('cons22', true)$$, 'керуючий блокує співробітника свого магазину');
+select lives_ok($$select set_staff_blocked('cons22', false)$$, 'керуючий відновлює доступ співробітнику');
 
 -- «Керівництво»: ставить лише адмін мережі; бачить усіх і журнали, але нічого не змінює.
 select tests.login('adm22');
@@ -1457,6 +1457,39 @@ select is((select count(*)::int from staff_feed() where source = 'app'), 0, 'а�
 select tests.login('boss');
 select is((select count(*)::int from staff_feed() where source = 'app'), 3, '«Керівництво» бачить усе');
 
+-- ===================== Сторінка керівництва (/team/) =====================
+select tests.login('boss');
+select is(team_access(), 'network', '«Керівництво» бачить усю мережу');
+select is((select actions::int from team_report(now() - interval '1 day', now() + interval '1 minute') where uid = 'cons22'), 2,
+  'зведення: дії співробітника за період');
+select is((select scans::int from team_report(now() - interval '1 day', now() + interval '1 minute') where uid = 'cons22'), 1, 'з них сканів');
+select ok((select ips from team_report(now() - interval '1 day', now() + interval '1 minute') where uid = 'cons22') like '%198.51.100.20%',
+  'IP за період');
+select ok((select devices from team_report(now() - interval '1 day', now() + interval '1 minute') where uid = 'cons22') is not null,
+  'пристрої за період');
+select is((select count(*)::int from team_report(now() - interval '1 day', now() + interval '1 minute') where uid = 'emp62'), 1,
+  'співробітники інших магазинів — теж');
+select is((select count(*)::int from team_report(now() - interval '200 days', now())), 0, 'період понад 93 дні — порожньо');
+select is((select count(*)::int from team_log(now() - interval '1 day', now() + interval '1 minute', 'cons22') where source = 'app'), 2,
+  'журнал співробітника за період');
+select is((select count(*)::int from team_log(now() - interval '1 day', now() + interval '1 minute', p_limit => 1)), 1, 'сторінками');
+select is((select count(*)::int from team_log(now() - interval '1 day', now() - interval '12 hours')), 0, 'поза періодом — нічого');
+select lives_ok($$select note_team_view()$$, 'перегляд звіту — у журнал');
+select tests.login('mgr22');
+select is(team_access(), 'shop', 'керуюча з дозволом — свій магазин');
+select is((select count(*)::int from team_report(now() - interval '1 day', now() + interval '1 minute') where shop_id = '62'), 0,
+  'чужого магазину — ні');
+select is((select count(*)::int from team_report(now() - interval '1 day', now() + interval '1 minute') where uid = 'cons22'), 1,
+  'свого — так');
+select tests.login('adm62');
+select is(team_access(), 'none', 'адмін магазину без дозволу журналу — немає доступу');
+select is((select count(*)::int from team_report(now() - interval '1 day', now() + interval '1 minute')), 0, 'і зведення порожнє');
+select is((select count(*)::int from team_log(now() - interval '1 day', now() + interval '1 minute')), 0, 'і журнал порожній');
+select tests.login('cons22');
+select is(team_access(), 'none', 'співробітнику — ні');
+select tests.anon();
+select ok(not has_function_privilege('anon', 'public.team_report(timestamptz, timestamptz)', 'execute'), 'аноніму — ні');
+
 reset role;
 insert into staff_activity (uid, shop_id, kind) select 'cash22', '22', 'scan' from generate_series(1, 600);
 select tests.login('cash22');
@@ -1550,17 +1583,21 @@ select ok(not has_function_privilege('anon', 'public.send_cart_to_cashier(jsonb,
 select ok(not has_function_privilege('anon', 'public.my_cart_handoffs()', 'execute'), 'анонім не читає кошики');
 reset role;
 
--- ---------- Нові співробітники — одразу з обов'язковою прив'язкою телефону ----------
+-- ---------- Нові співробітники — без обов'язкової прив'язки телефону (скасовано 07.12) ----------
 reset role;
 select tests.login('newbie');
 insert into users (uid, name, shop_id, region, shop) values ('newbie', 'Новенька', '22', 'Київ', 'ЧО 22');
 reset role;
-select ok(exists (select 1 from app.device_required where uid = 'newbie'), 'сам зареєструвався — прив''язка телефону обов''язкова');
-insert into users (uid, name, shop_id) values ('byadmin', 'Додано вручну', '22');
-select ok(not exists (select 1 from app.device_required where uid = 'byadmin'), 'додано не через анкету — без змін');
+select ok(not exists (select 1 from app.device_required where uid = 'newbie'), 'сам зареєструвався — прив''язка телефону не вмикається');
+select ok(not exists (select 1 from pg_trigger where tgname = 'users_bind_new_user'), 'тригера прив''язки нових немає');
 update users set approved = true where uid = 'newbie';
-select is(app.device_required_for('newbie'), true, 'підтвердили анкету — без прив''язаного телефону не пускає');
+select tests.login('newbie');
+select is((select count(*)::int from users where uid = 'newbie'), 1, 'підтверджена без телефону — входить і бачить свій профіль');
+reset role;
+insert into app.device_required values ('newbie');
+select tests.login('newbie');
+select is((select count(*)::int from users where uid = 'newbie'), 0, 'прив''язку ввімкнув адмін — без телефону рядок прихований');
+reset role;
 delete from app.device_required;
-
 select * from finish();
 rollback;

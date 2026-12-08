@@ -1,5 +1,6 @@
 package ua.chudo.scanner.ui.scan
 
+import ua.chudo.scanner.ui.common.*
 import androidx.compose.ui.text.withStyle
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
@@ -115,17 +116,18 @@ internal fun quickScanSummary(
 enum class ScanTab(val title: String) { PRODUCT("Товар"), CART("Кошик"), PRICE("Цінник") }
 
 /** Що сказати після скану в режимі «Цінник». */
-internal fun tagScanStatus(name: String?, barcode: String, already: Boolean): String = when {
+internal fun tagScanStatus(name: String?, barcode: String, already: Boolean, copies: Int = 1): String = when {
     name == null -> "Немає в залишках: $barcode"
-    already -> "Уже в цінниках: $name"
+    already -> "Ще один цінник: $name · $copies шт"
     else -> "До цінників: $name"
 }
 
 /** Кнопка «До цінників» на картці сканера. */
 internal data class TagButton(val label: String, val added: Boolean, val enabled: Boolean)
 
-internal fun tagButtonState(barcode: String, tagCodes: Set<String>, adding: Boolean, missing: Boolean): TagButton = when {
-    barcode in tagCodes -> TagButton("✓ У цінниках", added = true, enabled = false)
+internal fun tagButtonState(barcode: String, tagCodes: Set<String>, adding: Boolean, missing: Boolean, copies: Int = 1): TagButton = when {
+    // Уже в цінниках — натискання додає ще один цінник цього товару.
+    barcode in tagCodes -> TagButton("✓ У цінниках · $copies шт  +1", added = true, enabled = true)
     adding -> TagButton("Додаю…", added = false, enabled = false)
     missing -> TagButton("Немає в залишках", added = false, enabled = true)
     else -> TagButton("+ До цінників", added = false, enabled = true)
@@ -144,6 +146,10 @@ fun ProductScanScreen(
     /** «Цінник»: товари, набрані для друку (пакет «Друк цінників»). */
     tagCodes: Set<String> = emptySet(),
     onTagScanned: (ua.chudo.scanner.data.NetAvailability) -> Unit = {},
+    /** Скільки цінників кожного товару в пакеті (штрихкод → кількість; немає — 1). */
+    tagCopies: Map<String, Int> = emptyMap(),
+    /** Повторний скан чи «+1»: ще один цінник товару, який уже в пакеті. */
+    onTagAgain: (String) -> Unit = {},
     onOpenTags: () -> Unit = {},
 ) {
     val app = LocalContext.current.chudoApp
@@ -168,6 +174,7 @@ fun ProductScanScreen(
     val lastCartBarcode by app.cart.lastBarcode.collectAsStateWithLifecycle()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val currentTags by androidx.compose.runtime.rememberUpdatedState(tagCodes)
+    val currentCopies by androidx.compose.runtime.rememberUpdatedState(tagCopies)
     fun hideSheet() {
         code?.let { hold.hide(it, android.os.SystemClock.elapsedRealtime()) }
         code = null
@@ -176,7 +183,11 @@ fun ProductScanScreen(
     var tagAdding by remember { mutableStateOf<String?>(null) }
     var tagMissing by remember { mutableStateOf<Set<String>>(emptySet()) }
     fun addTag(barcode: String) {
-        if (barcode in currentTags) { tagStatus = tagScanStatus(barcode, barcode, already = true); return }
+        if (barcode in currentTags) {
+            onTagAgain(barcode)
+            tagStatus = tagScanStatus(barcode, barcode, already = true, copies = (currentCopies[barcode] ?: 1) + 1)
+            return
+        }
         if (tagAdding == barcode) return
         tagStatus = "Шукаю $barcode…"
         tagAdding = barcode
@@ -330,23 +341,11 @@ fun ProductScanScreen(
                         if (found?.loading == true) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 10.dp))
                         // Залишок у своєму магазині — головне на сканері: велике число, колір за кількістю.
                         ScanStock(found, Modifier.padding(top = 14.dp))
-                        found?.price?.let { price ->
-                            Row(
-                                Modifier.fillMaxWidth().padding(top = 12.dp),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom,
-                            ) {
-                                Text(highlightPrice(price), style = PriceStyle.copy(fontSize = 30.sp))
-                                found.oldPrice?.takeIf { it > price + 0.001 }?.let {
-                                    Text(highlightPrice(it), Modifier.padding(bottom = 4.dp), fontSize = 17.sp, color = m.textTertiary, textDecoration = TextDecoration.LineThrough)
-                                }
-                            }
-                        }
-                        // Ціна магазину (1С) поруч із ціною сайту.
-                        found?.storePrice?.let { sp ->
-                            Text(
-                                "У магазині " + highlightPrice(sp) + if (found.price != null && kotlin.math.abs(found.price - sp) >= 0.01) " · інша, ніж на сайті" else "",
-                                Modifier.padding(top = 6.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
-                            )
+                        // Немає в своєму магазині — цін не пишемо (рішення власника 07.12).
+                        val noStock = found?.own?.let { it <= 0.0 } == true
+                        // Лише ціна магазину (як на касі); ціну інтернет-магазину не показуємо (рішення власника 07.12).
+                        if (!noStock) found?.storePrice?.let { sp ->
+                            Text(highlightPrice(sp), Modifier.padding(top = 12.dp), style = PriceStyle.copy(fontSize = 30.sp))
                         }
                         // Кошик, Цінник і Картка — в одній картці. «Кошик» додає й лишає на сканері.
                         if (found?.loading != true || key != null) Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -361,7 +360,7 @@ fun ProductScanScreen(
                         }
                         // Список цінників: набрати кілька товарів і надрукувати разом («Цінники · N» — до друку).
                         if (found?.loading != true || key != null) Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            val state = tagButtonState(barcode, tagCodes, adding = tagAdding == barcode, missing = barcode in tagMissing)
+                            val state = tagButtonState(barcode, tagCodes, adding = tagAdding == barcode, missing = barcode in tagMissing, copies = tagCopies[barcode] ?: 1)
                             ScanSheetButton(state.label, null, Modifier.weight(1f), marked = state.added) { if (state.enabled) addTag(barcode) }
                             if (tagCodes.isNotEmpty()) ScanSheetButton("Цінники · ${tagCodes.size}", R.drawable.ic_redesign_printer, Modifier.weight(1f), primary = true, onClick = onOpenTags)
                         }
@@ -483,16 +482,12 @@ private fun ScanSheetButton(
     marked: Boolean = false,
     onClick: () -> Unit,
 ) {
+    // Як у прототипі: помаранчева головна, решта — сірі капсули без рамки (позначена — тональна).
     val m = Mine.colors
     Surface(
-        onClick = onClick, modifier = modifier.height(56.dp), shape = RoundedCornerShape(50),
-        color = if (primary) m.accent else m.card,
-        contentColor = if (primary) m.onAccent else if (marked) m.accent else m.text,
-        border = when {
-            primary -> null
-            marked -> BorderStroke(2.dp, m.accent)
-            else -> BorderStroke(1.dp, m.outline)
-        },
+        onClick = onClick, modifier = modifier.height(52.dp), shape = RoundedCornerShape(50),
+        color = when { primary -> m.accent; marked -> m.accentTone; else -> m.fill },
+        contentColor = when { primary -> m.onAccent; marked -> m.link; else -> m.text },
     ) {
         Row(
             Modifier.padding(horizontal = 6.dp),
@@ -500,7 +495,7 @@ private fun ScanSheetButton(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (icon != null) Icon(painterResource(icon), null, Modifier.size(22.dp))
-            Text(label, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+            Text(label, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
         }
     }
 }

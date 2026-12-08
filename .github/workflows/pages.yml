@@ -74,13 +74,14 @@ jobs:
           cp -r docs/. site/
           cp -r shared/build/dist/composeWebCompatibility/productionExecutable site/app
           rm -f site/app/*.map
-          # Номер версії: update-check.js порівнює його й одразу прибирає стару копію застосунку з кешу.
-          echo "{\"v\":\"$GITHUB_SHA\"}" > site/app/version.json
-          # Cloudflare: сторінку, код і номер версії браузер щоразу перевіряє; wasm з хешем у назві — назавжди.
-          cp web-host/headers.txt site/app/_headers
+          curl --fail --silent --show-error --location --retry 3 https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js -o site/app/zxing-0.21.3.js
+          test "$(openssl dgst -sha384 -binary site/app/zxing-0.21.3.js | openssl base64 -A)" = "BzBxP10ZE72aitqj5UMmUsbKFliP/DZqA8Wq+BNNhlIJDGoEd1tpkMYXOg9+n6sB"
           # Великі wasm (назви з хешем) — завантажувати одразу, паралельно з chudoscan.js, і лише ті, що потрібні обраній версії.
           # skiko.wasm без хешу жодна версія не вантажить на старті — не завантажуємо його наперед.
           node web-host/preload.mjs site/app
+          # Збірка в index.html: service worker за нею прибирає старий код із кешу, нова версія — з першого ж відкриття.
+          sed -i "s/__BUILD__/$GITHUB_SHA/" site/app/index.html
+          grep -q "content=\"$GITHUB_SHA\"" site/app/index.html
           mkdir -p site/stock
           cp web-stock/index.html web-stock/dist/app.js site/stock/
           # Version the admin scripts so browsers pick up new releases immediately.
@@ -93,6 +94,12 @@ jobs:
           fi
           # Де дані: firestore | supabase (змінна репозиторію BACKEND; повернутись — змінити її й перезапустити).
           echo "window.CHUDO_BACKEND='${BACKEND:-supabase}';" >> site/stock/config.js
+          # Звіт для керівництва (/team/): усі співробітники, входи, IP, пристрої, дії; експорт в Excel.
+          mkdir -p site/team
+          cp web-stock/team.html site/team/index.html
+          cp web-stock/dist/team.js site/team/
+          sed -i "s/src=\"team.js\"/src=\"team.js?v=$GITHUB_SHA\"/" site/team/index.html
+          grep -q "team.js?v=$GITHUB_SHA" site/team/index.html
         env:
           BACKEND: ${{ vars.BACKEND }}
 

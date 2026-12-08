@@ -1,0 +1,249 @@
+// Сторінка для керівництва (/team/): усі співробітники за період — входи, IP, пристрої, дії; експорт в Excel.
+// Тут — лише чисті функції (період за київським часом, відбір, сортування, аркуші Excel). Сторінка — teamPage.js.
+
+import { JOB_TITLES } from './admin.js';
+import { feedGroup, feedText } from './feed.js';
+
+export const TZ = 'Europe/Kyiv';
+/** Сервер не віддає період, довший за 93 дні (team_report / team_log). */
+export const MAX_DAYS = 93;
+/** Дії в застосунках сервер тримає 30 днів; входи й дії в адмінці — довше. */
+export const ACTIVITY_DAYS = 30;
+
+const DAY = 86_400_000;
+
+/** 'YYYY-MM-DD' за київським часом. */
+export const kyivDay = (date) => new Date(date).toLocaleDateString('sv-SE', { timeZone: TZ });
+
+/** Зсув Києва від UTC у хвилинах у мить [ms] (+120 взимку, +180 влітку). */
+export function kyivOffset(ms) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
+    timeZone: TZ, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
+  }).formatToParts(new Date(ms)).map(part => [part.type, part.value]));
+  const asUtc = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute, +parts.second);
+  return Math.round((asUtc - Math.floor(ms / 1000) * 1000) / 60_000);
+}
+
+/** Північ київського дня 'YYYY-MM-DD' → Date (UTC-мить). */
+export function kyivMidnight(day) {
+  const [y, m, d] = String(day).split('-').map(Number);
+  const guess = Date.UTC(y, m - 1, d);
+  let at = guess - kyivOffset(guess) * 60_000;
+  at = guess - kyivOffset(at) * 60_000;
+  return new Date(at);
+}
+
+/** 'YYYY-MM-DD' + n днів (календарних). */
+export function addDays(day, n) {
+  const [y, m, d] = String(day).split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+}
+
+export const PERIODS = [
+  ['today', 'Сьогодні'],
+  ['yesterday', 'Вчора'],
+  ['week', '7 днів'],
+  ['month', '30 днів'],
+  ['custom', 'Свій період'],
+];
+
+/**
+ * Період → { from, to } (Date, to — не включно) і підпис.
+ * custom: from/to — 'YYYY-MM-DD' включно. Помилка — { error }.
+ */
+export function periodRange(kind, now = new Date(), custom = {}) {
+  const today = kyivDay(now);
+  const end = new Date(now.getTime() + 60_000);
+  const label = (a, b) => (a === b ? dayText(a) : `${dayText(a)} – ${dayText(b)}`);
+  switch (kind) {
+    case 'today': return { from: kyivMidnight(today), to: end, label: `Сьогодні, ${dayText(today)}`, days: 1 };
+    case 'yesterday': {
+      const day = addDays(today, -1);
+      return { from: kyivMidnight(day), to: kyivMidnight(today), label: `Вчора, ${dayText(day)}`, days: 1 };
+    }
+    case 'week': return { from: kyivMidnight(addDays(today, -6)), to: end, label: label(addDays(today, -6), today), days: 7 };
+    case 'month': return { from: kyivMidnight(addDays(today, -29)), to: end, label: label(addDays(today, -29), today), days: 30 };
+    case 'custom': {
+      const ok = value => /^\d{4}-\d{2}-\d{2}$/.test(value ?? '');
+      if (!ok(custom.from) || !ok(custom.to)) return { error: 'Вкажіть дати «з» і «по».' };
+      if (custom.from > custom.to) return { error: 'Дата «з» пізніша за «по».' };
+      if (custom.from > today) return { error: 'Період ще не настав.' };
+      const days = Math.round((Date.parse(custom.to) - Date.parse(custom.from)) / DAY) + 1;
+      if (days > MAX_DAYS) return { error: `Найдовший період — ${MAX_DAYS} дні.` };
+      const to = custom.to >= today ? end : kyivMidnight(addDays(custom.to, 1));
+      return { from: kyivMidnight(custom.from), to, label: label(custom.from, custom.to), days };
+    }
+    default: return periodRange('today', now);
+  }
+}
+
+/** '2026-12-08' → '08.12.2026'. */
+export function dayText(day) {
+  const [y, m, d] = String(day).split('-');
+  return `${d}.${m}.${y}`;
+}
+
+/** Дата й час за Києвом: «08.12.2026 14:05»; із секундами — для журналу. */
+export function dateTime(at, seconds = false) {
+  if (!at) return '';
+  const date = new Date(at);
+  if (Number.isNaN(date.getTime())) return '';
+  const day = date.toLocaleDateString('uk-UA', { timeZone: TZ, day: '2-digit', month: '2-digit', year: 'numeric' });
+  const time = date.toLocaleTimeString('uk-UA', { timeZone: TZ, hour: '2-digit', minute: '2-digit', ...(seconds ? { second: '2-digit' } : {}) });
+  return `${day} ${time}`;
+}
+
+/** Коротко для таблиці: сьогодні — «14:05», цього року — «07.12 14:05», інакше — повна дата. */
+export function shortTime(at, now = new Date()) {
+  if (!at) return '';
+  const date = new Date(at);
+  if (Number.isNaN(date.getTime())) return '';
+  const time = date.toLocaleTimeString('uk-UA', { timeZone: TZ, hour: '2-digit', minute: '2-digit' });
+  if (kyivDay(date) === kyivDay(now)) return time;
+  if (kyivDay(date).slice(0, 4) === kyivDay(now).slice(0, 4)) {
+    return `${date.toLocaleDateString('uk-UA', { timeZone: TZ, day: '2-digit', month: '2-digit' })} ${time}`;
+  }
+  return dateTime(at);
+}
+
+export const jobText = job => JOB_TITLES[job] ?? '';
+// Назви магазинів (shops: перший рядок адреси) — ставить сторінка після завантаження; у журналі є лише shop_id.
+let shopNames = new Map();
+export function setShopNames(entries) { shopNames = new Map(entries); }
+/** Назва магазину: з довідника, потім users.shop, потім код («ЧО 22» для числового). */
+export function shopText(row) {
+  const id = row?.shop_id ? String(row.shop_id) : '';
+  return shopNames.get(id) || String(row?.shop ?? '').trim() || (id ? (/^\d+$/.test(id) ? `ЧО ${id}` : id) : '—');
+}
+
+export function statusText(row) {
+  if (row.blocked) return 'Заблоковано';
+  if (!row.approved) return 'Не підтверджено';
+  return '';
+}
+
+const num = value => Number(value ?? 0) || 0;
+/** Чи щось робив за період. */
+export const isActive = row => num(row.actions) + num(row.logins) + num(row.admin_actions) > 0;
+const list = value => String(value ?? '').split(';').map(item => item.trim()).filter(Boolean);
+export const deviceList = row => list(row.devices);
+export const ipList = row => list(row.ips);
+
+/** Відбір: магазин, пошук (ім'я, ЧО, IP, пристрій), лише активні. */
+export function filterTeam(rows, { shop = '', query = '', activeOnly = false } = {}) {
+  const q = String(query).trim().toLocaleLowerCase('uk');
+  return (rows ?? []).filter(row => (!shop || row.shop_id === shop)
+    && (!activeOnly || isActive(row))
+    && (!q || [row.name, row.shop_id && `чо ${row.shop_id}`, shopText(row), jobText(row.job_title), row.ips, row.devices, row.last_login_ip]
+      .some(value => String(value ?? '').toLocaleLowerCase('uk').includes(q))));
+}
+
+/** Колонки, за якими сортує клік по заголовку. Порожні значення — завжди внизу. */
+export const SORTS = {
+  name: row => String(row.name ?? '').toLocaleLowerCase('uk'),
+  shop: row => shopText(row).toLocaleLowerCase('uk'),
+  login: row => (row.last_login_at ? Date.parse(row.last_login_at) : null),
+  logins: row => num(row.logins),
+  actions: row => num(row.actions),
+  devices: row => deviceList(row).length,
+  last: row => (row.last_at ? Date.parse(row.last_at) : null),
+};
+
+export function sortTeam(rows, key = 'last', dir = 'desc') {
+  const get = SORTS[key] ?? SORTS.last;
+  const sign = dir === 'asc' ? 1 : -1;
+  return [...rows].sort((a, b) => {
+    const x = get(a);
+    const y = get(b);
+    if (x == null && y != null) return 1;
+    if (y == null && x != null) return -1;
+    const order = typeof x === 'string' ? x.localeCompare(y, 'uk') : (x ?? 0) - (y ?? 0);
+    if (order) return order * sign;
+    return String(a.name ?? '').localeCompare(String(b.name ?? ''), 'uk');
+  });
+}
+
+/** Підсумки для плиток над таблицею. */
+export function teamTotals(rows) {
+  const devices = new Set(rows.flatMap(deviceList));
+  const ips = new Set(rows.flatMap(ipList));
+  return {
+    people: rows.length,
+    active: rows.filter(isActive).length,
+    logins: rows.reduce((sum, row) => sum + num(row.logins), 0),
+    actions: rows.reduce((sum, row) => sum + num(row.actions) + num(row.admin_actions), 0),
+    devices: devices.size,
+    ips: ips.size,
+  };
+}
+
+/** Магазини для вибору: «ЧО 5», «ЧО 22» — за номером. */
+export function shopOptions(rows) {
+  const byId = new Map((rows ?? []).filter(row => row.shop_id).map(row => [String(row.shop_id), shopText(row)]));
+  return [...byId].map(([id, label]) => ({ id, label })).sort((a, b) => a.label.localeCompare(b.label, 'uk', { numeric: true }));
+}
+
+/** Рядки журналу без повторів за key, від нових до старих. */
+export function mergeLog(current, incoming) {
+  const seen = new Set((current ?? []).map(row => row.key));
+  return [...(current ?? []), ...(incoming ?? []).filter(row => row?.key && !seen.has(row.key) && seen.add(row.key))];
+}
+
+const SOURCE_TEXT = { app: 'Застосунок', security: 'Вхід / безпека', admin: 'Адмінка' };
+const GROUP_TEXT = { scan: 'Скан', search: 'Пошук і товари', cart: 'Кошик і замовлення', print: 'Друк', screen: 'Екран', security: 'Вхід', admin: 'Адмінка' };
+export const logKind = row => GROUP_TEXT[feedGroup(row)] ?? '';
+
+/** Аркуш «Зведення» для Excel. */
+export function summarySheet(rows) {
+  return {
+    name: 'Зведення',
+    rows,
+    columns: [
+      { label: 'Співробітник', get: row => row.name ?? row.uid },
+      { label: 'Посада', get: row => jobText(row.job_title) },
+      { label: 'Магазин', get: shopText },
+      { label: 'Стан', get: statusText },
+      { label: 'Останній вхід', get: row => dateTime(row.last_login_at) },
+      { label: 'IP останнього входу', get: row => row.last_login_ip ?? '' },
+      { label: 'Пристрій останнього входу', get: row => row.last_login_device ?? '' },
+      { label: 'Входів', get: row => num(row.logins) },
+      { label: 'Дій у застосунку', get: row => num(row.actions) },
+      { label: 'Скани', get: row => num(row.scans) },
+      { label: 'Пошук і товари', get: row => num(row.searches) },
+      { label: 'Кошик', get: row => num(row.carts) },
+      { label: 'Замовлення', get: row => num(row.orders) },
+      { label: 'Друк цінників', get: row => num(row.prints) },
+      { label: 'Дій в адмінці', get: row => num(row.admin_actions) },
+      { label: 'Перша активність', get: row => dateTime(row.first_at) },
+      { label: 'Остання активність', get: row => dateTime(row.last_at) },
+      { label: 'Усі пристрої', get: row => row.devices ?? '', width: 50 },
+      { label: 'Усі IP', get: row => row.ips ?? '', width: 40 },
+    ],
+  };
+}
+
+/** Аркуш «Дії» для Excel: кожна подія окремим рядком. */
+export function logSheet(rows, name = 'Дії') {
+  return {
+    name,
+    rows,
+    columns: [
+      { label: 'Дата й час', get: row => dateTime(row.at, true), width: 20 },
+      { label: 'Співробітник', get: row => row.name ?? row.uid ?? '' },
+      { label: 'Магазин', get: shopText },
+      { label: 'Джерело', get: row => SOURCE_TEXT[row.source] ?? row.source ?? '' },
+      { label: 'Вид', get: logKind },
+      { label: 'Дія', get: feedText, width: 60 },
+      { label: 'Пристрій', get: row => row.device ?? '', width: 40 },
+      { label: 'IP', get: row => row.ip ?? '', width: 18 },
+    ],
+  };
+}
+
+/** Назва файлу: «Співробітники 01.12.2026–08.12.2026.xlsx». */
+export function exportName(prefix, range) {
+  const from = dayText(kyivDay(range.from));
+  const to = dayText(kyivDay(new Date(range.to.getTime() - 1)));
+  const safe = String(prefix).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return `${safe} ${from === to ? from : `${from}–${to}`}.xlsx`;
+}

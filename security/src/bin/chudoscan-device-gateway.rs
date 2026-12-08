@@ -1,7 +1,7 @@
 use std::{
     env,
     net::IpAddr,
-    sync::{Arc, Mutex},
+    sync::{Arc, Condvar, Mutex},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
@@ -38,9 +38,104 @@ const PASSKEY_ORIGINS: &str = "https://chudoskan.pages.dev";
 
 type Cached<T> = Mutex<Option<(Instant, T)>>;
 
-struct Gateway {
-    database: Config,
+/// Скільки потоків обробляють запити (GATEWAY_WORKERS) і скільки з'єднань з базою тримаємо відкритими (GATEWAY_DB_POOL).
+/// Розраховано на ~500 співробітників: на початку зміни вхід іде хвилею, а нове TLS-з'єднання з Postgres — сотні мс.
+const DEFAULT_WORKERS: usize = 32;
+const DEFAULT_DB_POOL: usize = 10;
+/// Простояло довше — закриваємо: пулер Supabase і мережа Render рвуть старі з'єднання.
+const DB_IDLE: Duration = Duration::from_secs(60);
+
+/// Простий пул з'єднань Postgres: беремо вільне, після запиту повертаємо; з помилкою — викидаємо.
+/// Більше [`Pool::max`] одночасних з'єднань не відкриваємо: зайві запити чекають на [`Condvar`].
+struct Pool {
+    config: Config,
     tls: MakeTlsConnector,
+    max: usize,
+    state: Mutex<PoolState>,
+    freed: Condvar,
+}
+
+struct PoolState {
+    idle: Vec<(Instant, Client)>,
+    open: usize,
+}
+
+struct Lease<'a> {
+    pool: &'a Pool,
+    client: Option<Client>,
+    healthy: bool,
+}
+
+impl Pool {
+    fn get(&self) -> Result<Lease<'_>, Failure> {
+        let mut state = self.state.lock().map_err(|_| Failure::Upstream)?;
+        loop {
+            while let Some((since, client)) = state.idle.pop() {
+                if since.elapsed() < DB_IDLE && !client.is_closed() {
+                    return Ok(Lease {
+                        pool: self,
+                        client: Some(client),
+                        healthy: true,
+                    });
+                }
+                state.open -= 1;
+            }
+            if state.open < self.max {
+                state.open += 1;
+                break;
+            }
+            let (next, timeout) = self
+                .freed
+                .wait_timeout(state, Duration::from_secs(8))
+                .map_err(|_| Failure::Upstream)?;
+            state = next;
+            if timeout.timed_out() && state.idle.is_empty() && state.open >= self.max {
+                return Err(Failure::Upstream);
+            }
+        }
+        drop(state);
+        match self.config.connect(self.tls.clone()) {
+            Ok(client) => Ok(Lease {
+                pool: self,
+                client: Some(client),
+                healthy: true,
+            }),
+            Err(error) => {
+                self.release(None);
+                Err(error.into())
+            }
+        }
+    }
+
+    fn release(&self, client: Option<Client>) {
+        if let Ok(mut state) = self.state.lock() {
+            match client {
+                Some(client) => state.idle.push((Instant::now(), client)),
+                None => state.open -= 1,
+            }
+        }
+        self.freed.notify_one();
+    }
+}
+
+impl Lease<'_> {
+    fn client(&mut self) -> &mut Client {
+        self.client.as_mut().expect("leased client")
+    }
+}
+
+impl Drop for Lease<'_> {
+    fn drop(&mut self) {
+        let client = self
+            .client
+            .take()
+            .filter(|c| self.healthy && !c.is_closed());
+        self.pool.release(client);
+    }
+}
+
+struct Gateway {
+    db: Pool,
     http: HttpClient,
     firebase_keys: Cached<JwkSet>,
     supabase_keys: Cached<JwkSet>,
@@ -130,9 +225,18 @@ fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             "../supabase-prod-ca-2021.crt"
         ))?)
         .build()?;
+    let workers = env_usize("GATEWAY_WORKERS", DEFAULT_WORKERS);
     let state = Arc::new(Gateway {
-        database,
-        tls: MakeTlsConnector::new(tls),
+        db: Pool {
+            config: database,
+            tls: MakeTlsConnector::new(tls),
+            max: env_usize("GATEWAY_DB_POOL", DEFAULT_DB_POOL),
+            state: Mutex::new(PoolState {
+                idle: Vec::new(),
+                open: 0,
+            }),
+            freed: Condvar::new(),
+        },
         http: HttpClient::builder()
             .timeout(Duration::from_secs(8))
             .redirect(reqwest::redirect::Policy::none())
@@ -156,7 +260,7 @@ fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .parse::<u16>()?;
     let server = Arc::new(Server::http(("0.0.0.0", port))?);
     std::thread::scope(|scope| {
-        for _ in 0..8 {
+        for _ in 0..workers {
             let (server, state) = (Arc::clone(&server), Arc::clone(&state));
             scope.spawn(move || {
                 for mut request in server.incoming_requests() {
@@ -241,8 +345,13 @@ impl Gateway {
             return Err(Failure::BadRequest);
         }
         let data = serde_json::from_slice(&body).map_err(|_| Failure::BadRequest)?;
-        let mut db = self.database.connect(self.tls.clone())?;
-        route(self, &mut db, &uid, ip, data)
+        let mut lease = self.db.get()?;
+        let result = route(self, lease.client(), &uid, ip, data);
+        // Помилка бази могла лишити з'єднання в поганому стані — таке не повертаємо в пул.
+        if matches!(result, Err(Failure::Upstream)) {
+            lease.healthy = false;
+        }
+        result
     }
 
     /// Supabase Auth token (ES256) or a legacy Firebase ID token (RS256) until Firebase is switched off.
@@ -259,24 +368,14 @@ impl Gateway {
         let kid = kid
             .filter(|key| key.len() <= 128)
             .ok_or(Failure::Unauthorized)?;
-        let key = {
-            let mut cache = self.supabase_keys.lock().map_err(|_| Failure::Upstream)?;
-            if cache
-                .as_ref()
-                .is_none_or(|(expires, _)| *expires <= Instant::now())
-            {
-                let keys = self.fetch(&format!(
-                    "{}/auth/v1/.well-known/jwks.json",
-                    self.supabase_url
-                ))?;
-                *cache = Some((Instant::now() + Duration::from_secs(300), keys));
-            }
-            let jwk = cache
-                .as_ref()
-                .and_then(|(_, set)| set.find(&kid))
-                .ok_or(Failure::Unauthorized)?;
-            DecodingKey::from_jwk(jwk).map_err(|_| Failure::Unauthorized)?
-        };
+        let keys = cached(&self.supabase_keys, || {
+            self.fetch(&format!(
+                "{}/auth/v1/.well-known/jwks.json",
+                self.supabase_url
+            ))
+        })?;
+        let jwk = keys.find(&kid).ok_or(Failure::Unauthorized)?;
+        let key = DecodingKey::from_jwk(jwk).map_err(|_| Failure::Unauthorized)?;
         let mut validation = Validation::new(Algorithm::ES256);
         validation.leeway = 0;
         validation.set_required_spec_claims(&["exp", "iss", "aud", "sub"]);
@@ -302,21 +401,9 @@ impl Gateway {
         if header.alg != Algorithm::RS256 {
             return Err(Failure::Unauthorized);
         }
-        let key = {
-            let mut cache = self.firebase_keys.lock().map_err(|_| Failure::Upstream)?;
-            if cache
-                .as_ref()
-                .is_none_or(|(expires, _)| *expires <= Instant::now())
-            {
-                let keys = self.fetch(FIREBASE_KEYS)?;
-                *cache = Some((Instant::now() + Duration::from_secs(300), keys));
-            }
-            let jwk = cache
-                .as_ref()
-                .and_then(|(_, set)| set.find(&kid))
-                .ok_or(Failure::Unauthorized)?;
-            DecodingKey::from_jwk(jwk).map_err(|_| Failure::Unauthorized)?
-        };
+        let keys = cached(&self.firebase_keys, || self.fetch(FIREBASE_KEYS))?;
+        let jwk = keys.find(&kid).ok_or(Failure::Unauthorized)?;
+        let key = DecodingKey::from_jwk(jwk).map_err(|_| Failure::Unauthorized)?;
         let mut validation = Validation::new(Algorithm::RS256);
         validation.leeway = 0;
         validation.set_required_spec_claims(&["exp", "iss", "aud", "sub"]);
@@ -665,11 +752,7 @@ impl Gateway {
     }
 
     fn revoked_serials(&self) -> Result<Vec<Vec<u8>>, Failure> {
-        let mut cache = self.revocations.lock().map_err(|_| Failure::Upstream)?;
-        if cache
-            .as_ref()
-            .is_none_or(|(expires, _)| *expires <= Instant::now())
-        {
+        cached(&self.revocations, || {
             let list: Value = self.fetch(ANDROID_REVOCATIONS)?;
             let entries = list
                 .get("entries")
@@ -686,12 +769,8 @@ impl Gateway {
                     hex::decode(hex).map_err(|_| Failure::Upstream)
                 })
                 .collect::<Result<Vec<_>, _>>()?;
-            *cache = Some((Instant::now() + Duration::from_secs(300), serials));
-        }
-        cache
-            .as_ref()
-            .map(|(_, serials)| serials.clone())
-            .ok_or(Failure::Upstream)
+            Ok(serials)
+        })
     }
 }
 
@@ -754,6 +833,30 @@ fn device_label(data: &Value) -> Option<String> {
     gateway::device_label(data.get("device").and_then(Value::as_str))
 }
 
+/// Значення з кешу на 5 хв; оновлення качаємо поза замком, щоб решта потоків не стояла 8 с на мережі.
+fn cached<T: Clone>(
+    cache: &Cached<T>,
+    load: impl FnOnce() -> Result<T, Failure>,
+) -> Result<T, Failure> {
+    if let Some((expires, value)) = cache.lock().map_err(|_| Failure::Upstream)?.as_ref() {
+        if *expires > Instant::now() {
+            return Ok(value.clone());
+        }
+    }
+    let value = load()?;
+    *cache.lock().map_err(|_| Failure::Upstream)? =
+        Some((Instant::now() + Duration::from_secs(300), value.clone()));
+    Ok(value)
+}
+
+fn env_usize(name: &str, default: usize) -> usize {
+    env::var(name)
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .filter(|n| *n > 0)
+        .unwrap_or(default)
+}
+
 fn unix_now() -> Result<u64, Failure> {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -780,6 +883,37 @@ mod tests {
         assert_ne!(id, passkey_user_id("fbUid124"));
         assert!(!id.contains("fbUid123"));
         assert_eq!(URL_SAFE_NO_PAD.decode(&id).unwrap().len(), 32);
+    }
+
+    #[test]
+    fn cache_loads_once_until_expiry_and_keeps_failures_out() {
+        let cache: Cached<u32> = Mutex::new(None);
+        let mut calls = 0;
+        assert_eq!(
+            cached(&cache, || {
+                calls += 1;
+                Ok(7)
+            })
+            .ok(),
+            Some(7)
+        );
+        assert_eq!(
+            cached(&cache, || {
+                calls += 1;
+                Ok(8)
+            })
+            .ok(),
+            Some(7)
+        );
+        assert_eq!(calls, 1);
+        *cache.lock().unwrap() = Some((Instant::now() - Duration::from_secs(1), 7));
+        assert!(cached(&cache, || Err(Failure::Upstream)).is_err());
+        assert_eq!(cached(&cache, || Ok(9)).ok(), Some(9));
+    }
+
+    #[test]
+    fn worker_settings_fall_back_on_bad_values() {
+        assert_eq!(env_usize("GATEWAY_TEST_UNSET_VALUE", 32), 32);
     }
 
     #[test]

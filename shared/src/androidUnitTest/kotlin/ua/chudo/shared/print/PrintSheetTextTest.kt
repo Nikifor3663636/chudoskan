@@ -35,9 +35,10 @@ class PrintSheetTextTest {
             price = Price(649.0, 969.0, 33.0, "UAH"), images = emptyList(), description = "", categories = emptyList(),
         )
         val net = NetAvailability("5702016911114", NetItem("Duplo", "BOC022446", "10954, BOC022446.jpg", emptyMap()), "22", 3.0, emptyList(), null, null)
-        val t = productTag(p, net, "5702016911114")
+        val t = productTag(p, net, "5702016911114", storePrice = 599.0)
         assertEquals("LEGO Duplo Потяг", t.name)
-        assertEquals("649", t.price)
+        // Ціна — магазину; на сайті акція, звичайна ціна сайту вища — вона закреслена (акційний цінник).
+        assertEquals("599", t.price)
         assertEquals("969", t.oldPrice)
         assertEquals("BOC022446", t.code)
         assertEquals("10954", t.article)

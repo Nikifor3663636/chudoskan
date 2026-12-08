@@ -68,6 +68,7 @@ import ua.chudo.scanner.data.ShopEntry
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ua.chudo.scanner.ui.profile.ProfileScreen
+import ua.chudo.scanner.ui.profile.ChangesScreen
 import ua.chudo.scanner.ui.stock.LabelBatchScreen
 import ua.chudo.scanner.ui.stock.rememberStockViewModel
 import ua.chudo.scanner.ui.stock.StockScreen
@@ -137,17 +138,24 @@ private object Routes {
     const val CART = "cart"
     const val LABELS = "labels"
     const val PRINTERS = "printers"
+    const val CHANGES = "changes"
     const val NETWORK_STOCK = "network-stock"
     const val HIGHLIGHTS = "highlights?kind={kind}"
     fun highlights(kind: HighlightKind = HighlightKind.NEW) = "highlights?kind=${kind.key}"
     const val ADMIN = "admin"
     const val ADMIN_SHOPS = "admin-shops"
-    const val ADMIN_STAFF = "admin-staff?shop={shop}"
+    const val ADMIN_STAFF = "admin-staff?shop={shop}&pending={pending}"
+    const val ADMIN_PRODUCTS = "admin-products"
+    const val ADMIN_PASSWORDS = "admin-passwords"
+    const val ADMIN_PRINTERS = "admin-printers"
+    const val ADMIN_COMPUTERS = "admin-computers"
+    const val ADMIN_AUDIT = "admin-audit"
     const val ADMIN_HISTORY = "admin-history"
     const val ADMIN_SETTINGS = "admin-settings"
     const val MY_SHOP = "my-shop"
 
-    fun adminStaff(shop: String? = null) = "admin-staff" + (shop?.let { "?shop=" + Uri.encode(it) } ?: "")
+    fun adminStaff(shop: String? = null, pending: Boolean = false) = "admin-staff?" +
+        listOfNotNull(shop?.let { "shop=" + Uri.encode(it) }, "pending=$pending").joinToString("&")
 
     fun scan(price: Boolean = false) = if (price) "scan?mode=price" else "scan?mode=barcode"
     fun results(q: String) = if (q.isEmpty()) "results" else "results?q=${Uri.encode(q)}"
@@ -315,20 +323,53 @@ private fun AppNavHost(
                 onScannerSettings = { nav.navigate(Routes.SCANNER_SETTINGS) },
                 onOperations = { nav.navigate(Routes.OPERATIONS) },
                 onTeam = { nav.navigate(Routes.TEAM) },
+                onChanges = { nav.navigate(Routes.CHANGES) },
                 onPrinters = { nav.navigate(Routes.PRINTERS) },
-                // Анкети, паролі й колектив — лише адмін мережі (з 04.12). Адмін магазину працює як усі
-                // й підключає «ЧудоСкан Друк» («Принтери»); «Мій магазин» йому більше не показуємо.
+                // Анкети й колектив — лише адмін мережі (з 04.12). Адмін магазину підключає «ЧудоСкан Друк»
+                // і сам скидає пароль співробітникам свого магазину (з 07.12) — «Запити на пароль».
                 onNetworkAdmin = if (home.superAdmin) ({ nav.navigate(Routes.ADMIN) }) else null,
-                onMyShop = null,
+                onMyShop = if (home.admin && !home.superAdmin && Backend.isSupabase) ({ nav.navigate(Routes.MY_SHOP) }) else null,
             )
         }
         composable(Routes.ADMIN) {
-            if (home.superAdmin) NetworkAdminScreen(
+            // Адмінка мережі з телефона: огляд і всі розділи (ті самі дані, що у вебадмінці, — лише Supabase).
+            if (home.superAdmin && Backend.isSupabase) ua.chudo.scanner.ui.admin.AdminHomeScreen(home, onBack = { nav.popBackStack() }) { dest ->
+                nav.navigate(
+                    when (dest) {
+                        ua.chudo.scanner.ui.admin.AdminDest.PRODUCTS -> Routes.ADMIN_PRODUCTS
+                        ua.chudo.scanner.ui.admin.AdminDest.STOCK -> Routes.NETWORK_STOCK
+                        ua.chudo.scanner.ui.admin.AdminDest.SHOPS -> Routes.ADMIN_SHOPS
+                        ua.chudo.scanner.ui.admin.AdminDest.STAFF -> Routes.adminStaff()
+                        ua.chudo.scanner.ui.admin.AdminDest.STAFF_PENDING -> Routes.adminStaff(pending = true)
+                        ua.chudo.scanner.ui.admin.AdminDest.PASSWORDS -> Routes.ADMIN_PASSWORDS
+                        ua.chudo.scanner.ui.admin.AdminDest.PRINTERS -> Routes.ADMIN_PRINTERS
+                        ua.chudo.scanner.ui.admin.AdminDest.COMPUTERS -> Routes.ADMIN_COMPUTERS
+                        ua.chudo.scanner.ui.admin.AdminDest.AUDIT -> Routes.ADMIN_AUDIT
+                        ua.chudo.scanner.ui.admin.AdminDest.HISTORY -> Routes.ADMIN_HISTORY
+                        ua.chudo.scanner.ui.admin.AdminDest.SETTINGS -> Routes.ADMIN_SETTINGS
+                    },
+                )
+            } else if (home.superAdmin) NetworkAdminScreen(
                 home, onBack = { nav.popBackStack() },
                 onShops = { nav.navigate(Routes.ADMIN_SHOPS) }, onStaff = { nav.navigate(Routes.adminStaff()) },
                 onHistory = { nav.navigate(Routes.ADMIN_HISTORY) },
-                onSettings = if (Backend.isSupabase) ({ nav.navigate(Routes.ADMIN_SETTINGS) }) else null,
+                onSettings = null,
             ) else nav.popBackStack()
+        }
+        composable(Routes.ADMIN_PRODUCTS) {
+            if (home.superAdmin) ua.chudo.scanner.ui.admin.AdminProductsScreen(onBack = { nav.popBackStack() }) else nav.popBackStack()
+        }
+        composable(Routes.ADMIN_PASSWORDS) {
+            if (home.superAdmin) ua.chudo.scanner.ui.admin.AdminPasswordsScreen(home, onBack = { nav.popBackStack() }) else nav.popBackStack()
+        }
+        composable(Routes.ADMIN_PRINTERS) {
+            if (home.superAdmin) ua.chudo.scanner.ui.admin.AdminPrintersScreen(onBack = { nav.popBackStack() }) else nav.popBackStack()
+        }
+        composable(Routes.ADMIN_COMPUTERS) {
+            if (home.superAdmin) ua.chudo.scanner.ui.admin.AdminComputersScreen(onBack = { nav.popBackStack() }) else nav.popBackStack()
+        }
+        composable(Routes.ADMIN_AUDIT) {
+            if (home.superAdmin) ua.chudo.scanner.ui.admin.AdminAuditScreen(onBack = { nav.popBackStack() }) else nav.popBackStack()
         }
         composable(Routes.ADMIN_SETTINGS) {
             if (home.superAdmin) ua.chudo.scanner.ui.admin.NetworkSettingsScreen(onBack = { nav.popBackStack() }) else nav.popBackStack()
@@ -337,13 +378,27 @@ private fun AppNavHost(
             if (home.superAdmin) ShopsAdminScreen(home, onBack = { nav.popBackStack() }, onActAs = onActAs, onStaffOf = { nav.navigate(Routes.adminStaff(it)) })
             else nav.popBackStack()
         }
-        composable(Routes.ADMIN_STAFF, arguments = listOf(navArgument("shop") { type = NavType.StringType; nullable = true; defaultValue = null })) { entry ->
-            if (home.superAdmin) StaffAdminScreen(home, onBack = { nav.popBackStack() }, shopFilter = entry.arguments?.getString("shop"))
+        composable(
+            Routes.ADMIN_STAFF,
+            arguments = listOf(
+                navArgument("shop") { type = NavType.StringType; nullable = true; defaultValue = null },
+                navArgument("pending") { type = NavType.BoolType; defaultValue = false },
+            ),
+        ) { entry ->
+            if (home.superAdmin) StaffAdminScreen(
+                home, onBack = { nav.popBackStack() }, shopFilter = entry.arguments?.getString("shop"),
+                pendingFirst = entry.arguments?.getBoolean("pending") == true,
+            )
             else nav.popBackStack()
         }
         composable(Routes.ADMIN_HISTORY) { if (home.superAdmin) AdminHistoryScreen(home, onBack = { nav.popBackStack() }) else nav.popBackStack() }
         composable(Routes.MY_SHOP) {
-            if (home.superAdmin) StaffAdminScreen(home, onBack = { nav.popBackStack() }, ownShopOnly = true) else nav.popBackStack()
+            when {
+                home.superAdmin -> StaffAdminScreen(home, onBack = { nav.popBackStack() }, ownShopOnly = true)
+                // Адмін магазину — лише запити «Забули пароль?» свого магазину (база дозволяє лише їх: app.can_manage).
+                home.admin -> StaffAdminScreen(home, onBack = { nav.popBackStack() }, ownShopOnly = true, passwordsOnly = true)
+                else -> nav.popBackStack()
+            }
         }
         // «Залишки мережі» — лише stockAdmin / superAdmin (те саме перевіряють правила).
         composable(Routes.NETWORK_STOCK) {
@@ -366,6 +421,7 @@ private fun AppNavHost(
         // «Принтери» — только администратору: сотрудник принтер не выбирает и не настраивает.
         // «Профіль → Принтери»: підключає й налаштовує будь-який співробітник свого магазину.
         composable(Routes.PRINTERS) { PrintersScreen(employee, onBack = { nav.popBackStack() }) }
+        composable(Routes.CHANGES) { ChangesScreen(onBack = { nav.popBackStack() }) }
         composable(Routes.LABELS) { entry ->
             val homeEntry = remember(entry) { nav.getBackStackEntry(Routes.HOME) }
             LabelBatchScreen(
@@ -435,6 +491,7 @@ private fun AppNavHost(
                 val homeEntry = remember(entry) { nav.getBackStackEntry(Routes.HOME) }
                 val stockVm = rememberStockViewModel(employee, homeEntry)
                 val tags by stockVm.selected.collectAsStateWithLifecycle()
+                val tagCopies by stockVm.copies.collectAsStateWithLifecycle()
                 ProductScanScreen(
                     employee = employee,
                     onClose = { nav.popBackStack() },
@@ -455,6 +512,8 @@ private fun AppNavHost(
                     },
                     tagCodes = tags.map { it.barcode }.toSet(),
                     onTagScanned = stockVm::addSelected,
+                    tagCopies = tagCopies,
+                    onTagAgain = stockVm::addCopy,
                     onOpenTags = {
                         nav.navigate(Routes.LABELS) {
                             popUpTo(Routes.SCAN) { inclusive = true }

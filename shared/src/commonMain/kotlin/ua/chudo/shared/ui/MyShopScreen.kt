@@ -45,9 +45,12 @@ import ua.chudo.shared.data.StaffMember
 
 private data class MyShopData(val staff: List<StaffMember>, val requests: List<PasswordRequest>, val log: List<AdminLogEntry>)
 
-/** «Мій магазин» для адміна магазину: заявки й колектив, посади, запити на пароль, журнал дій. */
+/**
+ * «Мій магазин»: заявки й колектив, посади, запити на пароль, журнал дій.
+ * [passwordsOnly] — адмін магазину: лише запити «Забули пароль?» свого магазину (анкети веде адмін мережі).
+ */
 @Composable
-fun MyShopScreen(employee: Employee, nav: Navigator) {
+fun MyShopScreen(employee: Employee, nav: Navigator, passwordsOnly: Boolean = false) {
     val graph = LocalGraph.current
     val scope = rememberCoroutineScope()
     var data by remember { mutableStateOf<MyShopData?>(null) }
@@ -61,7 +64,7 @@ fun MyShopScreen(employee: Employee, nav: Navigator) {
         error = null
         try {
             val admin = graph.shopAdmin
-            data = MyShopData(
+            data = if (passwordsOnly) MyShopData(emptyList(), admin.passwordRequests(employee.shopId), emptyList()) else MyShopData(
                 ShopAdminRules.sorted(admin.staff(employee.shopId)),
                 optional { admin.passwordRequests(employee.shopId) }.orEmpty(),
                 optional { admin.history(employee.shopId) }.orEmpty(),
@@ -81,7 +84,7 @@ fun MyShopScreen(employee: Employee, nav: Navigator) {
     }
 
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        TopBar("Мій магазин", onBack = { nav.back() })
+        TopBar(if (passwordsOnly) "Запити на пароль" else "Мій магазин", onBack = { nav.back() })
         Text(employee.shop, Modifier.padding(horizontal = 16.dp), fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
         error?.let { Text(it, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error) }
@@ -93,6 +96,9 @@ fun MyShopScreen(employee: Employee, nav: Navigator) {
         }
         val names = d.staff.associate { it.uid to it.name }
         LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
+            if (passwordsOnly && d.requests.isEmpty()) item {
+                Text(NO_PASSWORD_REQUESTS, Modifier.padding(16.dp), fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             if (d.requests.isNotEmpty()) {
                 item { Section("Скидання пароля · ${d.requests.size}") }
                 items(d.requests, key = { "r" + it.id }) { r ->
@@ -111,7 +117,7 @@ fun MyShopScreen(employee: Employee, nav: Navigator) {
                 }
             }
             val pending = d.staff.count { it.pending }
-            item { Section("Колектив · ${d.staff.count { it.approved }}" + if (pending > 0) " · заявки: $pending" else "") }
+            if (!passwordsOnly) item { Section("Колектив · ${d.staff.count { it.approved }}" + if (pending > 0) " · заявки: $pending" else "") }
             items(d.staff.filter { it.approved || it.pending }, key = { "s" + it.uid }) { m ->
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 72.dp).clickable { member = m }.padding(horizontal = 16.dp, vertical = 10.dp),
@@ -122,7 +128,7 @@ fun MyShopScreen(employee: Employee, nav: Navigator) {
                         Text(
                             listOfNotNull(
                                 if (m.pending) "Чекає підтвердження" else null,
-                                m.job?.title, if (m.admin) "адмін" else null,
+                                m.job?.title ?: m.requestedJob?.let { "В анкеті: ${it.title}" }, if (m.admin) "адмін" else null,
                             ).joinToString(" · ").ifEmpty { "Без посади" },
                             fontSize = 15.sp,
                             color = if (m.pending) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -156,6 +162,9 @@ fun MyShopScreen(employee: Employee, nav: Navigator) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(formatPhone(m.phone), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    m.requestedJob?.let {
+                        Text("Посада в анкеті: ${it.title}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     if (m.approved && m.uid != employee.uid) {
                         Text("Посада", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleSmall)
                         (JobTitle.entries + listOf<JobTitle?>(null)).forEach { job ->
