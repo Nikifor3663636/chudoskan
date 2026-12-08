@@ -4,6 +4,8 @@ import ua.chudo.shared.keyboardTarget
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -157,33 +159,33 @@ fun PrintersScreen(employee: Employee, nav: Navigator) {
                 LargeTitle("Принтери", modifier = Modifier.padding(bottom = 4.dp))
                 if (loading) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth(), color = m.accent, trackColor = m.line)
             }
-            item(key = "h-net") { PrintersSection("У мережі магазину") }
+            item(key = "h-net") { PrintersSection(PRINTERS_NET) }
             item(key = "net") {
                 if (network.isEmpty()) { if (!loading) EmptyRow("У мережі принтерів не знайдено.") }
                 else GroupCard(Modifier.padding(horizontal = 16.dp)) {
                     network.forEachIndexed { i, p ->
                         if (i > 0) GroupDivider()
                         PrinterRow(Res.drawable.ic_redesign_printer, p.title, sub = { RowSub(p.ip) }) {
-                            if (canTest && p.phonePrintable) SmallButton("Тест", { test(p) }, enabled = testing == null, busy = testing == p.id)
+                            if (canTest && p.phonePrintable) SmallButton("Тест", { test(p) }, enabled = testing == null, busy = testing == p.id, tonal = true)
                         }
                     }
                 }
             }
 
             // Godex друкує лише через ПК з програмою «ЧудоСкан Друк»: підключаємо за 6-значним кодом із її вікна.
-            item(key = "h-pc") { PrintersSection("Через комп’ютер") }
-            item(key = "pair") { PairCodeRow(connected = pcs.isNotEmpty()) { pairing = true } }
+            item(key = "h-pc") { PrintersSection(PRINTERS_PC) }
             if (pcs.isNotEmpty() || viaPc.isNotEmpty()) item(key = "pcs") {
                 GroupCard(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
                     pcs.forEachIndexed { i, pc -> if (i > 0) GroupDivider(); PcRow(pc) }
                     viaPc.forEachIndexed { i, p ->
                         if (i > 0 || pcs.isNotEmpty()) GroupDivider()
                         PrinterRow(Res.drawable.ic_redesign_laptop, p.title, sub = { RowSub("${p.kind.title} · ${p.computerName}") }) {
-                            SmallButton("Тест", { test(p) }, enabled = testing == null, busy = testing == p.id)
+                            SmallButton("Тест", { test(p) }, enabled = testing == null, busy = testing == p.id, tonal = true)
                         }
                     }
                 }
             }
+            item(key = "pair") { PairCodeRow(connected = pcs.isNotEmpty()) { pairing = true } }
             item(key = "other") {
                 PrintersSection("Інше")
                 GroupCard(Modifier.padding(horizontal = 16.dp)) {
@@ -268,7 +270,7 @@ private fun PrinterRow(icon: DrawableResource, title: String, onClick: (() -> Un
     ) {
         IconTile(icon)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, fontSize = 16.sp, lineHeight = 20.sp, color = m.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(title, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium, color = m.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             sub()
         }
         trailing()
@@ -279,17 +281,17 @@ private fun PrinterRow(icon: DrawableResource, title: String, onClick: (() -> Un
 private fun RowSub(text: String, color: Color = Mine.colors.textSecondary, dot: Color? = null) {
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         dot?.let { Box(Modifier.size(10.dp).background(it, CircleShape)) }
-        Text(text, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = color)
+        Text(text, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = color)
     }
 }
 
 /** Мала кнопка «Тест». */
 @Composable
-private fun SmallButton(text: String, onClick: () -> Unit, enabled: Boolean = true, busy: Boolean = false) {
+private fun SmallButton(text: String, onClick: () -> Unit, enabled: Boolean = true, busy: Boolean = false, tonal: Boolean = false) {
     val m = Mine.colors
     Surface(
         onClick = onClick, enabled = enabled && !busy, modifier = Modifier.height(44.dp),
-        shape = RoundedCornerShape(50), color = m.fill, contentColor = m.text,
+        shape = RoundedCornerShape(50), color = if (tonal) m.accentTone else m.fill, contentColor = if (tonal) m.link else m.text,
     ) {
         Box(Modifier.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
             if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = m.accent)
@@ -318,24 +320,27 @@ private fun PcRow(pc: PcCard) {
     })
 }
 
-/** «Код підключення ПК» / «Підключити ще один ПК». */
+/** Як у прототипі: велика тональна кнопка «+ Підключити комп’ютер» під списком ПК. */
 @Composable
 private fun PairCodeRow(connected: Boolean, onClick: () -> Unit) {
     val m = Mine.colors
     Surface(
-        onClick = onClick, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-        shape = RoundedCornerShape(16.dp), color = if (connected) m.card else m.accentTone, contentColor = m.text,
+        onClick = onClick, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).heightIn(min = 56.dp),
+        shape = RoundedCornerShape(50), color = m.accentTone, contentColor = m.link,
     ) {
-        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(painterResource(Res.drawable.ic_redesign_laptop), null, Modifier.size(26.dp), tint = m.link)
-            Column(Modifier.weight(1f)) {
-                Text(if (connected) "Підключити ще один ПК" else "Код підключення ПК", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = m.text)
-                Text("6 цифр із програми «ЧудоСкан Друк» на ПК", fontSize = 15.sp, lineHeight = 20.sp, color = m.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-            Icon(painterResource(Res.drawable.ic_redesign_chevron_right), null, Modifier.size(24.dp), tint = m.textTertiary)
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(Res.drawable.ic_redesign_plus), null, Modifier.size(22.dp))
+            Text(pairTitle(connected), fontSize = 17.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
+
+/** Заголовки розділів, як у прототипі. */
+const val PRINTERS_NET = "Принтери в мережі"
+const val PRINTERS_PC = "Комп’ютери з «ЧудоСкан Друк»"
+
+/** Кнопка під списком ПК. */
+fun pairTitle(connected: Boolean) = if (connected) "Підключити ще один комп’ютер" else "Підключити комп’ютер"
 
 @Composable
 private fun ManualDialog(onDismiss: () -> Unit, onAdd: (String, LabelKind) -> Unit) {
@@ -360,31 +365,18 @@ private fun ManualDialog(onDismiss: () -> Unit, onAdd: (String, LabelKind) -> Un
 }
 
 /** «Підключити комп'ютер»: 6 цифр з вікна програми «ЧудоСкан Друк». */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PairDialog(onDismiss: () -> Unit, onPair: (String, (String) -> Unit) -> Unit) {
     var code by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Підключити комп'ютер") },
-        text = {
-            Column {
-                Text("Відкрий «ЧудоСкан Друк» на комп’ютері з принтерами та введи код із синьої смуги.", fontSize = 15.sp, lineHeight = 20.sp)
-                OutlinedTextField(
-                    code, { v -> code = v.filter(Char::isDigit).take(6); error = null }, Modifier.padding(top = 12.dp).fillMaxWidth().keyboardTarget(),
-                    label = { Text("Код, 6 цифр") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                )
-                error?.let { Text(it, Modifier.padding(top = 8.dp), fontSize = 14.sp, color = Mine.colors.warningText) }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { busy = true; onPair(code) { error = it; busy = false } }, enabled = !busy && code.length == 6) {
-                Text(if (busy) "Підключаю…" else "Підключити")
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Скасувати") } },
-    )
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Mine.colors.card, contentColor = Mine.colors.text) {
+        PairPad(code, busy, error) { k ->
+            code = pairKey(code, k); error = null
+            if (k != '⌫' && code.length == 6) { busy = true; onPair(code) { error = it; busy = false; code = "" } }
+        }
+    }
 }
 
 /** «Не друкує? Що перевірити» — як на Android. */
@@ -423,6 +415,49 @@ private fun GuideStep(n: Int, title: String, text: String) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, fontSize = 16.sp, fontWeight = FontWeight.Medium)
             Text(text, fontSize = 14.sp, lineHeight = 20.sp, color = m.textSecondary)
+        }
+    }
+}
+
+/** Клавіша на панелі коду: цифра додається (до 6), «⌫» стирає останню. */
+ fun pairKey(code: String, key: Char): String = when {
+    key == '⌫' -> code.dropLast(1)
+    key.isDigit() && code.length < 6 -> code + key
+    else -> code
+}
+
+/** Як у прототипі: шість клітинок коду і велика цифрова панель; шоста цифра — одразу «Підключити». */
+@Composable
+private fun PairPad(code: String, busy: Boolean, error: String?, onKey: (Char) -> Unit) {
+    val m = Mine.colors
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Підключити комп’ютер", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = m.text)
+        Text("Введіть шестизначний код із вікна «ЧудоСкан Друк». Один код підключає всі черги цього ПК.", fontSize = 15.sp, lineHeight = 20.sp, color = m.textSecondary)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            repeat(6) { i ->
+                val active = i == code.length && !busy
+                Box(
+                    Modifier.weight(1f).height(56.dp).clip(RoundedCornerShape(12.dp)).background(m.field)
+                        .border(2.dp, if (active) m.accent else Color.Transparent, RoundedCornerShape(12.dp)),
+                    contentAlignment = Alignment.Center,
+                ) { code.getOrNull(i)?.let { Text(it.toString(), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = m.text) } }
+            }
+        }
+        when {
+            busy -> Text("Підключаю…", fontSize = 15.sp, color = m.textSecondary)
+            error != null -> Text(error, fontSize = 15.sp, color = m.warningText)
+        }
+        listOf("123", "456", "789", " 0⌫").forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { k ->
+                    if (k == ' ') Box(Modifier.weight(1f))
+                    else Box(
+                        Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(50)).background(m.field)
+                            .clickable(enabled = !busy, onClickLabel = if (k == '⌫') "Стерти" else k.toString()) { onKey(k) },
+                        contentAlignment = Alignment.Center,
+                    ) { Text(k.toString(), fontSize = 22.sp, fontWeight = FontWeight.Medium, color = m.text) }
+                }
+            }
         }
     }
 }

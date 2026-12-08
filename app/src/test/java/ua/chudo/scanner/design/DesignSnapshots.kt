@@ -570,6 +570,10 @@ class DesignSnapshots {
         }
     }
 
+    @Test fun changesTimeline() = paparazzi.snapshot {
+        ChudoTheme(dark = false) { Surface(color = Mine.colors.bg) { ua.chudo.scanner.ui.profile.ChangesList(onBack = {}) } }
+    }
+
     @Test fun newProductsRedesign() = paparazzi.snapshot {
         ChudoTheme(dark = false) {
             Surface(color = Mine.colors.bg) {

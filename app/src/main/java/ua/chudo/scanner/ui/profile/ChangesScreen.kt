@@ -27,41 +27,6 @@ import ua.chudo.scanner.R
 import ua.chudo.scanner.ui.common.MineHeader
 import ua.chudo.scanner.ui.theme.Mine
 
-/**
- * Новинка: кольоровий значок, заголовок, опис і (необов'язково) кроки.
- * Тексти — лише символами, що є в шрифті: без «→» і нерозривного дефіса (на iPhone вони були квадратиками).
- * Той самий список — у shared/.../ui/ChangesScreen.kt (iPhone і веб).
- */
-private class Change(val icon: Int, val tint: Color, val title: String, val text: String, val steps: List<String> = emptyList())
-
-private val CHANGES = listOf(
-    Change(
-        R.drawable.ic_redesign_scan_barcode, Color(0xFF3E88F7), "Сканер читає будь-де",
-        "Дрібні й далекі штрихкоди, темрява, світлий код на темному тлі, коробки з ITF-14. Камера сама наближає, фокусується по центру й вмикає ліхтарик, коли темно.",
-    ),
-    Change(
-        R.drawable.ic_redesign_search, Color(0xFF34C759), "Пошук за кодом BOC і штрихкодом",
-        "Знайдеться кожен товар з 1С, навіть якщо його немає в магазинах чи на сайті. Тоді картка покаже «немає в наявності».",
-    ),
-    Change(
-        R.drawable.ic_redesign_package_search, Color(0xFFFF9500), "Усі коди на картці",
-        "Артикул, код BOC і штрихкод разом. Торкніться коду, щоб скопіювати.",
-    ),
-    Change(
-        R.drawable.ic_redesign_users, Color(0xFFAF52DE), "Посада в анкеті",
-        "Під час реєстрації виберіть свою посаду. Адміністратор одразу побачить її в анкеті й зможе призначити посаду та права.",
-    ),
-    Change(
-        R.drawable.ic_redesign_printer, Color(0xFF30B0C7), "Друк через принтери Windows",
-        "Цінники A4 і липкі етикетки 40 × 24 мм через комп’ютер магазину: USB, мережеві та спільні принтери Windows. Wi-Fi на принтері не потрібен, для GoDEX є друк EZPL.",
-        steps = listOf(
-            "Оновіть «ЧудоСкан Друк» на ПК і застосунок на телефоні.",
-            "У профілі відкрийте «Принтери», далі «Підключити комп’ютер», і введіть шестизначний код із вікна програми.",
-            "Під час друку виберіть чергу потрібного формату. Тест — кнопкою «Тест вибраного принтера» на ПК.",
-        ),
-    ),
-)
-
 /** «Що нового»: спершу історії, як у прототипі; «Уся історія» — список усіх змін. */
 @Composable
 fun ChangesScreen(onBack: () -> Unit) {
@@ -70,47 +35,56 @@ fun ChangesScreen(onBack: () -> Unit) {
 }
 
 @Composable
-private fun ChangesList(onBack: () -> Unit) {
+internal fun ChangesList(onBack: () -> Unit) {
     val m = Mine.colors
     Column(Modifier.fillMaxSize().background(m.bg).statusBarsPadding().navigationBarsPadding()) {
-        Box(Modifier.padding(horizontal = 16.dp)) { MineHeader("Що нового", onBack) }
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
-            // Як «Що нового» в Telegram: великий значок, заголовок, далі новинки однією карткою.
-            Column(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(
-                    Modifier.size(72.dp).clip(RoundedCornerShape(22.dp))
-                        .background(Brush.linearGradient(listOf(Color(0xFFFFA24C), Color(0xFFFF6A3D)))),
-                    contentAlignment = Alignment.Center,
-                ) { Icon(painterResource(R.drawable.ic_redesign_sparkles), null, Modifier.size(38.dp), tint = Color.White) }
-                Text("Що нового в ЧудоСкан", Modifier.padding(top = 14.dp), fontSize = 22.sp, fontWeight = FontWeight.Bold, color = m.text)
-                Text("Грудень 2026", Modifier.padding(top = 4.dp), fontSize = 14.sp, color = m.textTertiary)
-            }
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(m.card)) {
-                CHANGES.forEachIndexed { i, c ->
-                    if (i > 0) HorizontalDivider(Modifier.padding(start = 68.dp), color = m.line)
-                    ChangeRow(c)
+                // Як у прототипі: «Історія змін» — картка поточної версії й стрічка версій з мітками.
+        ua.chudo.scanner.ui.common.ProtoTopBar(onBack = onBack)
+        ua.chudo.scanner.ui.common.LargeTitle("Історія змін")
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 24.dp)) {
+            val current = ua.chudo.scanner.BuildConfig.VERSION_NAME
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(m.card).padding(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(m.accent), contentAlignment = Alignment.Center) {
+                    Icon(painterResource(R.drawable.ic_redesign_scan_barcode), null, Modifier.size(26.dp), tint = m.onAccent)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text("ЧудоСкан $current", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = m.text)
+                    Text("● Актуальна версія", fontSize = 14.sp, color = m.success)
                 }
             }
+            RELEASES.forEachIndexed { i, r -> ReleaseNode(r, releaseNote(r.version, current), first = i == 0, last = i == RELEASES.lastIndex) }
         }
+
     }
 }
 
+/** Вузол стрічки: крапка на лінії, версія жирним, під нею — картка з рядками «Мітка · текст». */
 @Composable
-private fun ChangeRow(c: Change) {
+private fun ReleaseNode(r: Release, note: String?, first: Boolean, last: Boolean) {
     val m = Mine.colors
-    Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(c.tint), contentAlignment = Alignment.Center) {
-            Icon(painterResource(c.icon), null, Modifier.size(22.dp), tint = Color.White)
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(top = if (first) 16.dp else 0.dp)) {
+        Box(Modifier.width(24.dp).fillMaxHeight()) {
+            if (!last) Box(Modifier.align(Alignment.TopCenter).padding(top = 10.dp).width(2.dp).fillMaxHeight().background(m.line))
+            Box(Modifier.align(Alignment.TopCenter).padding(top = 5.dp).size(12.dp).clip(CircleShape).background(if (note != null || first) m.accent else m.textTertiary))
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(c.title, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, color = m.text)
-            Text(c.text, fontSize = 14.sp, lineHeight = 19.sp, color = m.textSecondary)
-            c.steps.forEachIndexed { n, step ->
-                Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Box(Modifier.size(22.dp).clip(CircleShape).background(c.tint.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
-                        Text("${n + 1}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = c.tint)
-                    }
-                    Text(step, Modifier.weight(1f), fontSize = 14.sp, lineHeight = 19.sp, color = m.textSecondary)
+        Column(Modifier.weight(1f).padding(start = 8.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(r.version, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = m.text)
+                note?.let { Text(it, fontSize = 14.sp, color = m.textTertiary) }
+            }
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(m.card).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                r.items.forEach { (tag, text) ->
+                    val color = when (tag) { ChangeTag.NEW -> m.success; ChangeTag.BETTER -> m.warningText; ChangeTag.PRINT -> m.info }
+                    Text(
+                        androidx.compose.ui.text.buildAnnotatedString {
+                            pushStyle(androidx.compose.ui.text.SpanStyle(color = color, fontWeight = FontWeight.Bold)); append(tag.label); pop()
+                            append(" · "); append(text)
+                        },
+                        fontSize = 15.sp, lineHeight = 21.sp, color = m.text,
+                    )
                 }
             }
         }
