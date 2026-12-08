@@ -63,11 +63,16 @@ fun OrderPickContent(
 ) {
     val m = Mine.colors
     Column(Modifier.fillMaxSize().background(m.bg).statusBarsPadding()) {
-        ProtoTopBar(onBack = onBack)
-        LargeTitle(
-            "№${order.number}",
-            "${order.customer} · ${PriceFormat.tag(order.total).first} ₴ · ${if (order.paid) "оплачено" else "оплата при отриманні"}",
-        )
+        // Як у прототипі: стан оплати — праворуч угорі, під номером — покупець і сума.
+        ProtoTopBar(onBack = onBack) {
+            val (bg, fg) = if (order.paid) m.successTint to m.success else m.warningTint to m.warningText
+            Text(
+                if (order.paid) "Оплачено" else "Оплата при отриманні",
+                Modifier.background(bg, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 5.dp),
+                fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = fg, maxLines = 1,
+            )
+        }
+        LargeTitle("№ ${order.number}", "${order.customer} · ${PriceFormat.tag(order.total).first} ₴")
         Spacer(Modifier.height(12.dp))
         LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
             item {
@@ -85,10 +90,11 @@ fun OrderPickContent(
                     }
                 } else {
                     val share = if (order.items == 0) 0f else order.picked.toFloat() / order.items
-                    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp)) {
-                        Row(Modifier.padding(bottom = 6.dp)) {
-                            Text("${order.picked} з ${order.items} зібрано", Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = m.text)
-                            Text("${(share * 100).roundToInt()}%", fontSize = 14.sp, color = m.textTertiary)
+                    // Прогрес — у білій картці, як у прототипі.
+                    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp).fillMaxWidth().background(m.card, RoundedCornerShape(18.dp)).padding(16.dp)) {
+                        Row(Modifier.padding(bottom = 10.dp)) {
+                            Text("Зібрано ${order.picked} з ${order.items}", Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = m.text)
+                            Text("${(share * 100).roundToInt()}%", fontSize = 16.sp, color = m.textTertiary)
                         }
                         Box(Modifier.fillMaxWidth().height(8.dp).background(m.fill, RoundedCornerShape(4.dp))) {
                             Box(Modifier.fillMaxWidth(share).height(8.dp).background(m.accent, RoundedCornerShape(4.dp)))
@@ -98,6 +104,12 @@ fun OrderPickContent(
             }
             itemsIndexed(order.lines) { index, line ->
                 GroupItem(index, order.lines.size) { PickRow(line, enabled = order.stage == OrderStage.PICKING) { onToggle(index) } }
+            }
+            if (order.stage == OrderStage.PICKING) item {
+                Text(
+                    PICK_HINT, Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 14.dp),
+                    fontSize = 15.sp, lineHeight = 20.sp, color = m.textSecondary, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
             }
             item { Spacer(Modifier.height(16.dp)) }
         }
@@ -171,3 +183,6 @@ private fun PickRow(line: OrderLine, enabled: Boolean, onToggle: () -> Unit) {
         Text("${minOf(line.picked, line.qty)}/${line.qty}", fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = m.text)
     }
 }
+
+/** Підказка під списком збирання, як у прототипі. */
+internal const val PICK_HINT = "Скан додає одну штуку до потрібного рядка. Зайвий товар не рахується."

@@ -57,6 +57,7 @@ import ua.chudo.scanner.chudoApp
 import ua.chudo.scanner.data.ActivityKind
 import ua.chudo.scanner.data.Employee
 import ua.chudo.scanner.data.ShopActivity
+import androidx.compose.ui.text.style.TextOverflow
 import ua.chudo.scanner.ui.theme.Mine
 import java.time.Instant
 import java.time.LocalDate
@@ -134,8 +135,9 @@ fun ActivityContent(
     onOpenHandoff: (CartHandoff) -> Unit = {},
 ) {
     var filter by rememberSaveable { mutableStateOf<ActivityKind?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
     val m = Mine.colors
-    val visible = if (notifications) notificationEvents(events) else events.filter { filter == null || it.kind == filter }
+    val visible = if (notifications) notificationEvents(events) else events.filter { (filter == null || it.kind == filter) && activityMatches(it, query) }
     val unread = notifications && (visible.any { it.time > readAt } || handoffs.any { !it.read })
     LazyColumn(Modifier.fillMaxSize().background(m.bg).statusBarsPadding()) {
         item {
@@ -149,15 +151,19 @@ fun ActivityContent(
             }
             LargeTitle(
                 if (notifications) "Сповіщення" else "Історія операцій",
-                if (notifications) null else "${events.size} записів · друк, замовлення, скани",
+                if (notifications) null else "${events.size} записів · скани, цінники, кошик, замовлення",
+            )
+            if (!notifications) ua.chudo.scanner.ui.common.MineSearchField(
+                query, { query = it }, "Назва або артикул", onSubmit = {},
+                modifier = Modifier.padding(start = 16.dp, top = 6.dp, end = 16.dp, bottom = 4.dp),
             )
             if (!notifications) Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                listOf(null, ActivityKind.PRINT, ActivityKind.ORDER, ActivityKind.SCAN).forEach { option ->
+                HISTORY_FILTERS.forEach { option ->
                     val n = if (option == null) events.size else events.count { it.kind == option }
-                    ProtoChip("${option?.title ?: "Усі"} · $n", filter == option, { filter = option })
+                    ProtoChip("${option?.let(::historyFilterTitle) ?: "Усі"} · $n", filter == option, { filter = option })
                 }
             }
         }
@@ -172,8 +178,14 @@ fun ActivityContent(
                 ) {
                     IconTile(R.drawable.ic_redesign_shopping_cart, m.infoTint, m.info)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(h.title, fontSize = 16.sp, lineHeight = 20.sp, color = m.text)
-                        Text(h.detail, fontSize = 13.sp, lineHeight = 17.sp, color = m.textSecondary)
+                        Text(h.title, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, color = m.text)
+                        Text(h.detail, fontSize = 14.sp, lineHeight = 18.sp, color = m.textSecondary)
+                        // Як у прототипі: явна кнопка «Відкрити кошик».
+                        Box(
+                            Modifier.padding(top = 8.dp).heightIn(min = 44.dp).clip(Mine.pillShape).background(m.accent)
+                                .clickable(onClickLabel = "Відкрити кошик") { onOpenHandoff(h) }.padding(horizontal = 16.dp),
+                            contentAlignment = Alignment.Center,
+                        ) { Text(HANDOFF_ACTION, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = m.onAccent) }
                     }
                     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         if (h.at > 0) Text(Instant.ofEpochMilli(h.at).atZone(zone).format(DateTimeFormatter.ofPattern("HH:mm")), color = m.textTertiary, fontSize = 15.sp)
@@ -207,13 +219,27 @@ fun ActivityContent(
                         else -> m.fill to m.text
                     }
                     IconTile(activityIcon(event.kind), tileBg, tileInk)
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(event.title, fontSize = 16.sp, lineHeight = 20.sp, color = m.text)
-                        if (event.detail.isNotBlank()) Text(event.detail, fontSize = 13.sp, lineHeight = 17.sp, color = m.textSecondary)
-                    }
-                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(Instant.ofEpochMilli(event.time).atZone(zone).format(DateTimeFormatter.ofPattern("HH:mm")), color = m.textTertiary, fontSize = 15.sp)
-                        if (fresh) Box(Modifier.size(10.dp).background(m.info, CircleShape))
+                    val time = Instant.ofEpochMilli(event.time).atZone(zone).format(DateTimeFormatter.ofPattern("HH:mm"))
+                    if (notifications) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(event.title, fontSize = 16.sp, lineHeight = 20.sp, color = m.text)
+                            if (event.detail.isNotBlank()) Text(event.detail, fontSize = 14.sp, lineHeight = 18.sp, color = m.textSecondary)
+                        }
+                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(time, color = m.textTertiary, fontSize = 15.sp)
+                            if (fresh) Box(Modifier.size(10.dp).background(m.info, CircleShape))
+                        }
+                    } else {
+                        // Як у прототипі: назва, під нею «18:41 · подробиці», праворуч — мітка виду.
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(event.title, fontSize = 16.sp, lineHeight = 20.sp, color = m.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(historyLine(time, event.detail), fontSize = 14.sp, lineHeight = 18.sp, color = m.textSecondary)
+                        }
+                        Text(
+                            historyBadge(event.kind),
+                            Modifier.background(tileBg, Mine.pillShape).padding(horizontal = 10.dp, vertical = 5.dp),
+                            fontSize = 14.sp, fontWeight = FontWeight.Bold, color = tileInk, maxLines = 1,
+                        )
                     }
                 }
             } }
@@ -254,3 +280,33 @@ private fun FilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
         Text(label, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = if (selected) m.card else m.textSecondary)
     }
 }
+
+/** Фільтри історії, як у прототипі: «Усі · Скани · Цінники · Кошик» і ще «Замовлення». */
+internal val HISTORY_FILTERS: List<ActivityKind?> = listOf(null, ActivityKind.SCAN, ActivityKind.PRINT, ActivityKind.CART, ActivityKind.ORDER)
+
+internal fun historyFilterTitle(kind: ActivityKind): String = when (kind) {
+    ActivityKind.PRINT -> "Цінники"
+    else -> kind.title
+}
+
+/** Мітка праворуч у рядку історії. */
+internal fun historyBadge(kind: ActivityKind): String = when (kind) {
+    ActivityKind.SCAN -> "Скан"
+    ActivityKind.PRINT -> "Цінник"
+    ActivityKind.CART -> "Кошик"
+    ActivityKind.ORDER -> "Замовлення"
+    ActivityKind.STOCK -> "Залишки"
+    ActivityKind.PRINTER -> "Принтер"
+}
+
+/** «18:41 · 649 ₴ · 3 шт». */
+internal fun historyLine(time: String, detail: String): String = listOf(time, detail.trim()).filter(String::isNotEmpty).joinToString(" · ")
+
+/** Пошук «Назва або артикул»: у назві й подробицях, без регістру. */
+internal fun activityMatches(event: ShopActivity, query: String): Boolean {
+    val q = query.trim()
+    return q.isEmpty() || event.title.contains(q, ignoreCase = true) || event.detail.contains(q, ignoreCase = true)
+}
+
+/** Кнопка в кошику, пересланому касиру, як у прототипі. */
+internal const val HANDOFF_ACTION = "Відкрити кошик"

@@ -65,6 +65,7 @@ import ua.chudo.scanner.chudoApp
 import ua.chudo.scanner.data.Employee
 import ua.chudo.scanner.data.OrderStage
 import ua.chudo.scanner.data.PickupOrder
+import ua.chudo.scanner.data.OrderLine
 import ua.chudo.scanner.data.ScanResult
 import ua.chudo.scanner.print.PriceFormat
 import ua.chudo.scanner.ui.common.TabletPanes
@@ -181,9 +182,7 @@ fun OrdersContent(ui: OrdersUi, onBack: () -> Unit = {}, onTab: (OrderStage) -> 
         }
         if (list.isNotEmpty()) {
             item { Spacer(Modifier.height(16.dp)) }
-            itemsIndexed(list, key = { _, it -> it.number }) { i, o ->
-                GroupItem(i, list.size) { OrderRow(o, onClick = { onOrder(o) }) }
-            }
+            items(list, key = { it.number }) { o -> OrderCard(o, onClick = { onOrder(o) }) }
         } else item {
             Column(
                 Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 56.dp, bottom = 32.dp),
@@ -336,47 +335,78 @@ private fun OrderPill(text: String, tone: PillTone = PillTone.NEUTRAL) {
         PillTone.WARN -> m.warningTint to m.warningText
     }
     Box(
-        Modifier.height(22.dp).background(bg, RoundedCornerShape(8.dp))
+        Modifier.heightIn(min = 28.dp).background(bg, RoundedCornerShape(10.dp))
             .then(if (tone == PillTone.NEUTRAL) Modifier.border(1.dp, m.line, RoundedCornerShape(8.dp)) else Modifier)
-            .padding(horizontal = 8.dp),
+            .padding(horizontal = 10.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, fontSize = 12.sp, lineHeight = 12.sp, fontWeight = FontWeight.Medium, color = fg, maxLines = 1)
+        Text(text, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, color = fg, maxLines = 1)
     }
 }
 
 /** «1 позиції», «5 позицій». */
 private fun positions(n: Int) = "$n " + if (n % 10 == 1 && n % 100 != 11) "позиції" else "позицій"
 
+/** Кнопка на картці замовлення за етапом, як у прототипі. */
+internal fun orderAction(stage: OrderStage): String = when (stage) {
+    OrderStage.NEW -> "Почати збирання"
+    OrderStage.PICKING -> "Продовжити збирання"
+    OrderStage.READY -> "Видати покупцю"
+}
+
+/** Фото товарів на картці: до [max] штук і «+N» за рештою. */
+internal fun orderPhotoStrip(lines: List<OrderLine>, max: Int = 4): Pair<List<OrderLine>, Int> =
+    if (lines.size <= max) lines to 0 else lines.take(max - 1) to lines.size - (max - 1)
+
+/**
+ * Замовлення — окрема картка, як у прототипі: «№ 10482» і стан оплати, «оформлено о 18:40 · 4 товари · Ірина»,
+ * фото товарів і сума, велика кнопка «Почати збирання».
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun OrderRow(o: PickupOrder, onClick: () -> Unit) {
+private fun OrderCard(o: PickupOrder, onClick: () -> Unit) {
     val m = Mine.colors
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+    Column(
+        Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(m.card)
+            .clickable(onClick = onClick).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        val fresh = o.stage == OrderStage.NEW
-        IconTile(R.drawable.ic_redesign_clipboard_list, if (fresh) m.accent else m.accentTone, if (fresh) m.onAccent else m.link, 40.dp)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("№${o.number}", Modifier.weight(1f), fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, color = m.text)
-                Text(money(o.total), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = m.text)
-            }
-            Text(
-                "${o.customer} · оформлено о ${o.createdAt} · ${goods(o.items)}",
-                fontSize = 13.sp, color = m.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-            FlowRow(
-                Modifier.padding(top = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                if (o.paid) OrderPill("Оплачено", PillTone.OK) else OrderPill("Оплата при отриманні")
-                if (o.missing > 0) OrderPill("${positions(o.missing)} не вистачає", PillTone.WARN)
-                if (o.stage == OrderStage.PICKING) OrderPill("${o.picked} з ${o.items} зібрано")
-            }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("№ ${o.number}", Modifier.weight(1f), fontSize = 21.sp, lineHeight = 26.sp, fontWeight = FontWeight.ExtraBold, color = m.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (o.paid) OrderPill("Оплачено", PillTone.OK) else OrderPill("Оплата при отриманні", PillTone.WARN)
         }
-        RowChevron()
+        Text("оформлено о ${o.createdAt} · ${goods(o.items)} · ${o.customer}", fontSize = 15.sp, lineHeight = 20.sp, color = m.textSecondary)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val (shown, more) = orderPhotoStrip(o.lines)
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                shown.forEach { line -> OrderLinePhoto(line) }
+                if (more > 0) Box(Modifier.size(44.dp).background(m.field, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                    Text("+$more", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = m.textSecondary)
+                }
+            }
+            Text(money(o.total), fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = m.text, maxLines = 1)
+        }
+        if (o.missing > 0 || o.stage == OrderStage.PICKING) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (o.missing > 0) OrderPill("${positions(o.missing)} не вистачає", PillTone.WARN)
+            if (o.stage == OrderStage.PICKING) OrderPill("${o.picked} з ${o.items} зібрано")
+        }
+        ProtoButton(orderAction(o.stage), onClick, Modifier.fillMaxWidth())
+    }
+}
+
+/** Фото товару замовлення 44 dp: із сайту за штрихкодом / назвою; немає — значок коробки. */
+@Composable
+private fun OrderLinePhoto(line: OrderLine) {
+    val m = Mine.colors
+    // У знімках дизайну застосунку немає — тоді просто значок.
+    val images = (LocalContext.current.applicationContext as? ua.chudo.scanner.ChudoApp)?.siteImages
+    val image by androidx.compose.runtime.produceState(images?.cached(line.barcode, "", line.name), line.barcode) {
+        images?.let { value = it.image(line.barcode, "", line.name) }
+    }
+    val shape = RoundedCornerShape(12.dp)
+    Box(Modifier.size(44.dp).clip(shape).background(Color.White).border(1.dp, m.line, shape), contentAlignment = Alignment.Center) {
+        image?.let { ua.chudo.scanner.ui.common.ProductImage(it, Modifier.fillMaxSize()) }
+            ?: Icon(painterResource(R.drawable.ic_redesign_package), null, Modifier.size(20.dp), tint = m.textTertiary)
     }
 }
 

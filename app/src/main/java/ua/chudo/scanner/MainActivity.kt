@@ -291,7 +291,15 @@ private fun AppNavHost(
     }
     val wide by androidx.compose.runtime.rememberUpdatedState(tablet)
     var searchHistory by rememberSaveable(employee.uid) { mutableStateOf<List<String>>(arrayListOf()) }
-    NavHost(nav, startDestination = Routes.HOME, modifier = modifier) {
+    // Переходи як у прототипі: між вкладками — плавно, інші екрани виїжджають справа, «Назад» — навпаки.
+    val tabs = remember { setOf(Routes.HOME, Routes.CATALOG, Routes.STOCK, Routes.PROFILE) }
+    NavHost(
+        nav, startDestination = Routes.HOME, modifier = modifier,
+        enterTransition = { ua.chudo.scanner.ui.common.pushEnter(ua.chudo.scanner.ui.common.navMotion(initialState.destination.route, targetState.destination.route, tabs)) },
+        exitTransition = { ua.chudo.scanner.ui.common.pushExit(ua.chudo.scanner.ui.common.navMotion(initialState.destination.route, targetState.destination.route, tabs)) },
+        popEnterTransition = { ua.chudo.scanner.ui.common.popEnter(ua.chudo.scanner.ui.common.navMotion(initialState.destination.route, targetState.destination.route, tabs)) },
+        popExitTransition = { ua.chudo.scanner.ui.common.popExit(ua.chudo.scanner.ui.common.navMotion(initialState.destination.route, targetState.destination.route, tabs)) },
+    ) {
         composable(Routes.STOCK) { entry ->
             val homeEntry = remember(entry) { nav.getBackStackEntry(Routes.HOME) }
             val scanned by entry.savedStateHandle.getStateFlow<String?>(STOCK_CODE, null).collectAsStateWithLifecycle()

@@ -37,6 +37,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -66,6 +71,8 @@ private val BarHeight = 92.dp
 /** Нижня навігація: вкладки з пігулкою-індикатором, по центру — кнопка сканера фірмового кольору. */
 @Composable
 fun BottomBar(selected: MainTab?, onTab: (MainTab) -> Unit, onScan: () -> Unit, scanLabel: String = "Сканувати товар") {
+    // «Скан» — піднята кнопка над панеллю, як у прототипі (поверх панелі: панель обрізає свій вміст).
+    Box {
     Surface(color = MaterialTheme.colorScheme.surface) {
         Column {
             HorizontalDivider()
@@ -77,7 +84,7 @@ fun BottomBar(selected: MainTab?, onTab: (MainTab) -> Unit, onScan: () -> Unit, 
                 Tab(MainTab.CATALOG, selected, onTab)
                 Cell(
                     Modifier.clickable(role = Role.Button, onClickLabel = scanLabel, onClick = onScan),
-                    pill = MaterialTheme.colorScheme.primary, icon = painterResource(Res.drawable.ic_redesign_scan_barcode),
+                    pill = Color.Transparent, icon = null,
                     tint = MaterialTheme.colorScheme.onPrimary, label = "Скан", bold = false,
                     labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -85,6 +92,8 @@ fun BottomBar(selected: MainTab?, onTab: (MainTab) -> Unit, onScan: () -> Unit, 
                 Tab(MainTab.PROFILE, selected, onTab)
             }
         }
+    }
+    RaisedScan(scanLabel, onScan, Modifier.align(Alignment.TopCenter))
     }
 }
 
@@ -102,14 +111,14 @@ private fun RowScope.Tab(tab: MainTab, selected: MainTab?, onTab: (MainTab) -> U
 }
 
 @Composable
-private fun RowScope.Cell(modifier: Modifier, pill: Color, icon: androidx.compose.ui.graphics.painter.Painter, tint: Color, label: String, labelColor: Color, bold: Boolean) {
+private fun RowScope.Cell(modifier: Modifier, pill: Color, icon: androidx.compose.ui.graphics.painter.Painter?, tint: Color, label: String, labelColor: Color, bold: Boolean) {
     Column(
         Modifier.weight(1f).fillMaxHeight().then(modifier),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
     ) {
         Box(Modifier.size(width = 64.dp, height = 44.dp).clip(RoundedCornerShape(50)).background(pill), contentAlignment = Alignment.Center) {
-            Icon(icon, null, Modifier.size(28.dp), tint = tint)
+            if (icon != null) Icon(icon, null, Modifier.size(28.dp), tint = tint)
         }
         Text(label, maxLines = 1, softWrap = false, fontSize = 14.sp, fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium, color = labelColor)
     }
@@ -121,4 +130,24 @@ private fun MainTab.icon(): org.jetbrains.compose.resources.DrawableResource = w
     MainTab.CATALOG -> Res.drawable.ic_redesign_layout_grid
     MainTab.STOCK -> Res.drawable.ic_redesign_boxes
     MainTab.PROFILE -> Res.drawable.ic_redesign_user
+}
+
+/** Наскільки кнопка «Скан» піднята над панеллю і її розмір — як на Android. */
+internal val ScanRaise = 18.dp
+internal val ScanKeySize = 60.dp
+
+/** Піднята помаранчева кнопка «Скан» (60 dp, заокруглений квадрат), як у прототипі; натиск — легке стискання. */
+@Composable
+private fun RaisedScan(label: String, onScan: () -> Unit, modifier: Modifier) {
+    val c = MaterialTheme.colorScheme
+    val interaction = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by androidx.compose.animation.core.animateFloatAsState(if (pressed) 0.92f else 1f, androidx.compose.animation.core.tween(120), label = "scanKeyScale")
+    Box(
+        modifier.offset(y = -ScanRaise).graphicsLayer { scaleX = scale; scaleY = scale }.size(ScanKeySize)
+            .shadow(10.dp, RoundedCornerShape(20.dp), ambientColor = c.primary, spotColor = c.primary)
+            .clip(RoundedCornerShape(20.dp)).background(c.primary)
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClickLabel = label, onClick = onScan),
+        contentAlignment = Alignment.Center,
+    ) { Icon(painterResource(Res.drawable.ic_redesign_scan_barcode), label, Modifier.size(30.dp), tint = c.onPrimary) }
 }

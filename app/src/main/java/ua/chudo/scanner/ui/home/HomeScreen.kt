@@ -517,7 +517,6 @@ private fun QuickAction(
                     Box(Modifier.size(44.dp).background(circleBg, CircleShape), contentAlignment = Alignment.Center) {
                         HomeIcon(icon, 22, circleTint)
                     }
-                    if (badge > 0) counter(Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-4).dp))
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(title, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -532,7 +531,8 @@ private fun QuickAction(
                     if (detail != null) Text(detail, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = if (accent) FontWeight.SemiBold else FontWeight.Normal, color = sub, maxLines = 2)
                 }
             }
-            if (badge > 0 && !compact) counter(Modifier.align(Alignment.TopEnd).padding(12.dp))
+            // Лічильник — у правому верхньому куті плитки, як у прототипі (і в компактній теж).
+            if (badge > 0) counter(Modifier.align(Alignment.TopEnd).padding(if (compact) 8.dp else 12.dp))
         }
     }
 }

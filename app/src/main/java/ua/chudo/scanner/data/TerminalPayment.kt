@@ -15,3 +15,18 @@ data class TerminalPaymentDraft(val amountKop: Long, val currency: String = "UAH
         }
     }
 }
+
+/** Велика сума на екрані «Сума для термінала»: «739» або «739,50» і слово під нею («гривня / гривні / гривень»). */
+fun terminalAmount(kop: Long): Pair<String, String> {
+    val whole = kop / 100
+    val rest = kop % 100
+    val number = whole.toString().reversed().chunked(3).joinToString(" ").reversed() + if (rest != 0L) "," + rest.toString().padStart(2, '0') else ""
+    val word = when {
+        rest != 0L -> "гривні"
+        whole % 100 in 11..14 -> "гривень"
+        whole % 10 == 1L -> "гривня"
+        whole % 10 in 2..4 -> "гривні"
+        else -> "гривень"
+    }
+    return number to word
+}
