@@ -582,7 +582,7 @@ private fun RecentStrip(items: List<ua.chudo.shared.data.RecentScan>, onPick: (S
                 ) {
                     // Як картка товару: фото, назва, артикул (чи штрихкод).
                     Row(Modifier.width(232.dp).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        ScanThumb(r.image, 56.dp)
+                        ScanThumb(r.image, 56.dp, barcode = r.barcode, article = r.article, name = r.name)
                         Column(Modifier.weight(1f)) {
                             Text(r.name.ifBlank { r.barcode }, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text(recentSubtitle(r), fontSize = 12.sp, color = Color.White.copy(alpha = 0.6f), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -710,7 +710,7 @@ private fun ScanSheet(
                     .clickable(onClickLabel = "Відкрити картку") { nav.go(if (key != null) Screen.Product(key, null, code) else Screen.ScanResult(code)) },
                 horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
             ) {
-                ScanThumb(s.image, 72.dp)
+                ScanThumb(s.image, 72.dp, barcode = code, article = s.article.orEmpty(), name = s.title, code = s.net?.item?.code.orEmpty())
                 Column(Modifier.weight(1f)) {
                     Text(s.title, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     Text(listOfNotNull(s.article?.let { "арт. $it" }, code).joinToString(" · "), fontSize = 13.sp, color = Mine.colors.textSecondary, maxLines = 1)
@@ -756,15 +756,12 @@ private fun ScanSheet(
     }
 }
 
-/** Фото товару на білому квадраті (видно повністю); немає — «Без фото». */
+/** Фото товару на білому квадраті (видно повністю); адреси немає — шукаємо в копії сайту. */
 @Composable
-private fun ScanThumb(url: String?, size: androidx.compose.ui.unit.Dp) {
-    val shape = RoundedCornerShape(12.dp)
-    Box(Modifier.size(size).clip(shape).background(Color.White).border(1.dp, Color(0xFFE3E5E8), shape), contentAlignment = Alignment.Center) {
-        if (url != null) coil3.compose.AsyncImage(url, null, Modifier.fillMaxSize().padding(4.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
-        else Text("Без фото", fontSize = 11.sp, color = Color(0xFF9AA0A6), textAlign = TextAlign.Center)
-    }
-}
+private fun ScanThumb(
+    url: String?, size: androidx.compose.ui.unit.Dp,
+    barcode: String = "", article: String = "", name: String = "", code: String = "",
+) = ProductPhoto(url, size, barcode = barcode, article = article, name = name, code = code, radius = 12.dp)
 
 @Composable
 private fun SheetButton(

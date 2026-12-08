@@ -357,16 +357,7 @@ private fun ScanResultContent(code: String, summary: ScanSummary?, employee: Emp
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    if (s.image != null) AsyncImage(
-                        s.image, s.title,
-                        Modifier.size(104.dp).aspectRatio(1f).clip(RoundedCornerShape(14.dp)).background(Color.White).padding(6.dp),
-                        contentScale = ContentScale.Fit,
-                    ) else Box(
-                        Modifier.size(104.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(painterResource(Res.drawable.ic_redesign_image), null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                    ProductPhoto(s.image, 104.dp, barcode = code, article = s.article.orEmpty(), name = s.title, code = s.net?.item?.code.orEmpty(), radius = 14.dp)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(s.title, style = MaterialTheme.typography.titleLarge, maxLines = 4, overflow = TextOverflow.Ellipsis)
                         s.article?.let { Text("Артикул: $it", color = MaterialTheme.colorScheme.onSurfaceVariant) }

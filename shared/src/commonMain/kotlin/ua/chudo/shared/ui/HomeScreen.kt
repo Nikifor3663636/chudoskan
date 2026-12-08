@@ -419,10 +419,7 @@ private fun RecentProductRow(product: HistoryItem, compact: Boolean = false, onC
             .padding(horizontal = if (compact) 12.dp else 16.dp, vertical = if (compact) 9.dp else 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        Surface(Modifier.size(if (compact) 42.dp else 48.dp), shape = RoundedCornerShape(10.dp), color = m.surface, border = BorderStroke(1.dp, m.line)) {
-            if (product.image.isNullOrBlank()) Box(contentAlignment = Alignment.Center) { HomeIcon(Res.drawable.ic_redesign_package, 22, m.textTertiary) }
-            else AsyncImage(product.image, null, Modifier.fillMaxSize().background(Color.White).padding(4.dp), contentScale = ContentScale.Fit)
-        }
+        ProductPhoto(product.image, if (compact) 42.dp else 48.dp, article = product.article.orEmpty(), name = product.name)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text(product.name, fontSize = if (compact) 15.sp else 17.sp, lineHeight = if (compact) 20.sp else 22.sp, fontWeight = FontWeight.Medium, color = m.text, maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis)
             product.article?.let { Text("арт. $it", fontSize = if (compact) 13.sp else 15.sp, color = m.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis) }

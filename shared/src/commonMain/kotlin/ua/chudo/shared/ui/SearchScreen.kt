@@ -784,11 +784,7 @@ private fun ManyRow(item: ProductSummary, selected: Boolean, own: Map<String, Do
             .padding(horizontal = 12.dp, vertical = 9.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        val shape = RoundedCornerShape(10.dp)
-        Box(Modifier.size(52.dp).clip(shape).background(m.surface).border(1.dp, m.line, shape), contentAlignment = Alignment.Center) {
-            if (item.image.isNullOrBlank()) SearchIcon(Res.drawable.ic_redesign_package, 22)
-            else AsyncImage(item.image, null, Modifier.fillMaxSize().background(Color.White).padding(4.dp), contentScale = ContentScale.Fit)
-        }
+        ProductPhoto(item.image, 52.dp, article = item.article.orEmpty(), name = item.name)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(item.name, fontSize = 15.sp, lineHeight = 19.5.sp, fontWeight = FontWeight.Medium, color = m.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             item.article?.takeIf { it.isNotBlank() }?.let { Text("арт. $it", fontSize = 13.sp, color = m.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis) }

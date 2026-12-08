@@ -182,7 +182,7 @@ internal fun ProductCard(p: ProductSummary, onClick: () -> Unit) {
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        AsyncImage(p.image, null, Modifier.size(52.dp).clip(RoundedCornerShape(10.dp)).background(Color.White).border(1.dp, m.line, RoundedCornerShape(10.dp)).padding(3.dp), contentScale = ContentScale.Fit)
+        ProductPhoto(p.image, 52.dp, article = p.article.orEmpty(), name = p.name)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(p.name, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, color = m.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val (text, color) = when (p.stock) {
@@ -236,7 +236,7 @@ fun RegionPicker(selected: String, onPick: (String) -> Unit, onDismiss: () -> Un
 @Composable
 internal fun HistoryRow(h: HistoryItem, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(onClick = onClick).padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        AsyncImage(h.image, null, Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)).background(Color.White).padding(3.dp), contentScale = ContentScale.Fit)
+        ProductPhoto(h.image, 48.dp, article = h.article.orEmpty(), name = h.name, radius = 8.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(h.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
