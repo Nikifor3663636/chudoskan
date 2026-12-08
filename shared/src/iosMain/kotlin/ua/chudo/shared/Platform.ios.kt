@@ -28,6 +28,11 @@ import platform.AVFoundation.AVMetadataObjectTypeCode128Code
 import platform.AVFoundation.AVMetadataObjectTypeEAN13Code
 import platform.AVFoundation.AVMetadataObjectTypeEAN8Code
 import platform.AVFoundation.AVMetadataObjectTypeUPCECode
+import platform.AVFoundation.AVMetadataObjectTypeITF14Code
+import platform.AVFoundation.AVMetadataObjectTypeCode39Code
+import platform.AVFoundation.AVMetadataObjectTypeCode93Code
+import platform.AVFoundation.AVCaptureFocusModeContinuousAutoFocus
+import platform.AVFoundation.AVCaptureAutoFocusRangeRestrictionNear
 import platform.AVFoundation.authorizationStatusForMediaType
 import platform.AVFoundation.requestAccessForMediaType
 import platform.Foundation.NSDate
@@ -121,12 +126,19 @@ actual fun BarcodeScannerView(modifier: Modifier, onCode: (String) -> Unit, onUn
             if (input == null || !session.canAddInput(input)) { onUnavailable("Камера недоступна"); return }
             session.sessionPreset = AVCaptureSessionPresetHigh
             session.addInput(input)
+            // Штрихкод зазвичай близько: безперервний автофокус з обмеженням «зблизька» фокусується швидше.
+            device?.takeIf { it.lockForConfiguration(null) }?.let { d ->
+                if (d.isFocusModeSupported(AVCaptureFocusModeContinuousAutoFocus)) d.focusMode = AVCaptureFocusModeContinuousAutoFocus
+                if (d.autoFocusRangeRestrictionSupported) d.autoFocusRangeRestriction = AVCaptureAutoFocusRangeRestrictionNear
+                d.unlockForConfiguration()
+            }
             val output = AVCaptureMetadataOutput()
             if (!session.canAddOutput(output)) { onUnavailable("Камера недоступна"); return }
             session.addOutput(output)
             output.setMetadataObjectsDelegate(delegate, dispatch_get_main_queue())
             output.metadataObjectTypes = listOf(
                 AVMetadataObjectTypeEAN13Code, AVMetadataObjectTypeEAN8Code, AVMetadataObjectTypeUPCECode, AVMetadataObjectTypeCode128Code,
+                AVMetadataObjectTypeITF14Code, AVMetadataObjectTypeCode39Code, AVMetadataObjectTypeCode93Code,
             )
             dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT.toLong(), 0u)) { session.startRunning() }
         }
@@ -222,3 +234,7 @@ actual suspend fun passkeyCreate(rpId: String, userId: String, name: String, cha
 
 actual suspend fun passkeyGet(rpId: String, credentialId: String, challenge: String): ua.chudo.shared.data.PasskeyAsserted =
     throw UnsupportedOperationException("passkey")
+
+actual val installHintAvailable: Boolean = false
+
+actual fun showInstallHint() {}

@@ -29,6 +29,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -123,11 +124,11 @@ private fun PromoCard(c: PromoCampaign, today: Int, modifier: Modifier, onClick:
     Surface(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = m.card, contentColor = m.text) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-                Box(Modifier.size(40.dp).background(m.accentTone, CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(painterResource(Res.drawable.ic_redesign_badge_percent), null, Modifier.size(22.dp), tint = m.link)
+                Box(Modifier.size(40.dp).background(m.danger, RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) {
+                    Icon(painterResource(Res.drawable.ic_redesign_badge_percent), null, Modifier.size(22.dp), tint = m.onDanger)
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(c.title, style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    Text(c.title, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     if (who.isNotBlank()) Text(who, fontSize = 14.sp, color = m.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }

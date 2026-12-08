@@ -1,5 +1,7 @@
 package ua.chudo.scanner.ui.profile
 
+import androidx.compose.foundation.lazy.itemsIndexed
+import ua.chudo.scanner.ui.common.*
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -83,21 +85,11 @@ fun TeamContent(shop: String, meUid: String, ui: TeamUi, onBack: () -> Unit = {}
     val m = Mine.colors
     LazyColumn(Modifier.fillMaxSize().background(m.bg).statusBarsPadding()) {
         item {
-            Row(
-                Modifier.fillMaxWidth().height(72.dp).padding(horizontal = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onBack, modifier = Modifier.size(52.dp)) {
-                    Icon(painterResource(R.drawable.ic_redesign_chevron_left), "Назад", Modifier.size(28.dp), tint = m.textSecondary)
-                }
-                Column(Modifier.weight(1f).padding(start = 4.dp)) {
-                    Text(
-                        "Колектив" + ((ui as? TeamUi.Ready)?.count?.takeIf { it > 0 }?.let { " · $it" } ?: ""),
-                        fontSize = 21.sp, fontWeight = FontWeight.SemiBold, color = m.text,
-                    )
-                    if (shop.isNotBlank()) Text(shop, fontSize = 15.sp, lineHeight = 19.sp, color = m.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
+            ProtoTopBar(onBack = onBack)
+            LargeTitle(
+                "Колектив" + ((ui as? TeamUi.Ready)?.count?.takeIf { it > 0 }?.let { " · $it" } ?: ""),
+                shop.ifBlank { null },
+            )
         }
         when (ui) {
             TeamUi.Loading -> item {
@@ -119,7 +111,7 @@ fun TeamContent(shop: String, meUid: String, ui: TeamUi, onBack: () -> Unit = {}
                 }
                 ui.groups.forEach { g ->
                     item(key = "g-" + g.title) { Section(g.title + if (g.members.size > 1) " · ${g.members.size}" else "") }
-                    items(g.members, key = { "m-" + it.uid }) { p -> MemberRow(p, me = p.uid == meUid) }
+                    itemsIndexed(g.members, key = { _, it -> "m-" + it.uid }) { i, p -> GroupItem(i, g.members.size) { MemberRow(p, me = p.uid == meUid) } }
                 }
             }
         }
@@ -129,34 +121,29 @@ fun TeamContent(shop: String, meUid: String, ui: TeamUi, onBack: () -> Unit = {}
 @Composable
 private fun Section(text: String) {
     val m = Mine.colors
-    Column {
-        Text(text, Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = m.textSecondary)
-        HorizontalDivider(color = m.line)
-    }
+    GroupLabel(text, Modifier.padding(start = 16.dp))
 }
 
 @Composable
 private fun MemberRow(p: TeamMember, me: Boolean) {
     val m = Mine.colors
     Row(
-        Modifier.fillMaxWidth().background(m.card).heightIn(min = 68.dp).padding(horizontal = 16.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically,
+        Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         val lead = p.job == ua.chudo.scanner.data.JobTitle.MANAGER || p.job == ua.chudo.scanner.data.JobTitle.SENIOR
         Box(
-            Modifier.size(44.dp).background(if (lead) m.accentTone else m.surface, CircleShape)
-                .border(1.dp, if (lead) m.accentTone else m.line, CircleShape),
+            Modifier.size(40.dp).background(if (lead) m.accent else m.fill, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Text(initials(p.name), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = if (lead) m.link else m.textSecondary)
+            Text(initials(p.name), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = if (lead) m.onAccent else m.text)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 p.name.ifBlank { "Без імені" } + if (me) " (ви)" else "",
-                fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.Medium, color = m.text, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                fontSize = 16.sp, lineHeight = 20.sp, color = m.text, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
-            Text(Team.subtitle(p.job, p.admin), fontSize = 15.sp, lineHeight = 20.sp, color = if (lead) m.link else m.textTertiary, maxLines = 1)
+            Text(Team.subtitle(p.job, p.admin), fontSize = 13.sp, lineHeight = 17.sp, color = if (lead) m.link else m.textTertiary, maxLines = 1)
         }
     }
-    HorizontalDivider(color = m.line)
 }

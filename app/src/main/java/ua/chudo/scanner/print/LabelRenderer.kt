@@ -197,7 +197,7 @@ class LabelRenderer(context: Context) {
      * під ним, як у 1С: ліворуч бренд і «арт.…», праворуч «ТМ бренд, назва» до 3 рядків; унизу «1 259,00 грн».
      */
     private fun label40x24(c: Canvas, item: LabelItem, scale: Scale) {
-        // Штрихкод на всю ширину, як у 1С: модуль ~2,9 точки при 203 dpi (3 точки на Godex).
+        // Штрихкод по центру з тихими зонами за стандартом: модуль 2 точки на Godex 203 dpi (3 — впритул до краю, каса не читала).
         val k = Scale(scale.s, labelModule(scale.s))
         val w = k.d(320f)
         Ean13.normalize(item.barcode)?.let { code -> labelEan(c, code, k, barsX = labelBarsX(w, k.module, k.s), top = k.i(15f), barH = k.i(62f)) }
@@ -470,8 +470,12 @@ class LabelRenderer(context: Context) {
         }
 
         /** Ліва межа штрихів етикетки 40×24: символ разом з першою цифрою (~13 px макету ліворуч від штрихів) — по центру. */
-        /** Модуль штрихкоду етикетки 40×24: ~2,9 точки при 203 dpi, як у 1С (Godex — 3, 300 dpi — 4). */
-    internal fun labelModule(s: Float): Int = max(1, (2.9f * s).roundToInt())
+        /** Модуль штрихкоду етикетки 40×24: найбільший цілий, з яким уміщаються тихі зони (Godex 203 dpi — 2, 300 dpi — 4). */
+    internal fun labelModule(s: Float): Int = max(1, (320f * s / (Ean13.MODULES + LABEL_QUIET_LEFT + LABEL_QUIET_RIGHT)).toInt())
+
+    /** Тихі зони EAN-13 за стандартом (у модулях): без них каса не читає штрихкод, що впритул до краю етикетки. */
+    internal const val LABEL_QUIET_LEFT = 11
+    internal const val LABEL_QUIET_RIGHT = 7
 
     internal fun labelBarsX(w: Float, module: Int, s: Float): Int = ((w - Ean13.MODULES * module + 13f * s) / 2).roundToInt()
 

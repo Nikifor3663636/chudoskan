@@ -68,6 +68,14 @@ function staleCopy(message) {
     .test(String(message || ""));
 }
 
+/** Повторний запуск із сумісною збіркою, лише якщо запускалася WebAssembly-збірка. */
+function compatibilityUrl(href, startingWasm) {
+  const url = new URL(href);
+  if (!startingWasm || url.searchParams.has("debug") || url.searchParams.get("compat") === "js") return null;
+  url.searchParams.set("compat", "js");
+  return url.href;
+}
+
 /** Текст пояснення для екрана. */
 function explain(ua, reason, standalone) {
   const v = iosVersion(ua);
@@ -86,11 +94,11 @@ function explain(ua, reason, standalone) {
 }
 
 if (typeof module === "object" && module.exports) {
-  module.exports = { iosVersion, needsIosUpdate, fatal, explain, staleCopy, inAppBrowser, harmless, appCanvases, FAILED_BOOTS, EARLY_SECONDS };
+  module.exports = { iosVersion, needsIosUpdate, fatal, explain, staleCopy, compatibilityUrl, inAppBrowser, harmless, appCanvases, FAILED_BOOTS, EARLY_SECONDS };
 }
 
 if (typeof window === "object" && typeof document === "object") (function () {
-  const started = () => !document.getElementById("loading");
+  const started = () => !!document.body && !document.getElementById("loading");
   const standalone = navigator.standalone === true ||
     (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
   // Коли застосунок стартував (заставку прибрано): помилка в перші секунди — теж «не відкрився».
@@ -116,6 +124,10 @@ if (typeof window === "object" && typeof document === "object") (function () {
 
   function show(reason) {
     if (shown) return;
+    if (!document.body) {
+      document.addEventListener("DOMContentLoaded", () => show(reason), { once: true });
+      return;
+    }
     shown = true;
     const box = document.createElement("div");
     box.id = "startup-error";
@@ -154,6 +166,13 @@ if (typeof window === "object" && typeof document === "object") (function () {
   let reloading = false;
   function failed(reason) {
     if (reloading || shown) return;
+    const fallback = (!started() || startedAt === 0 || Date.now() - startedAt < EARLY_SECONDS * 1000)
+      ? compatibilityUrl(location.href, window.chudoStartingWasm) : null;
+    if (fallback) {
+      reloading = true;
+      location.replace(fallback);
+      return;
+    }
     // У режимі діагностики не перезапускаємо самі — інакше журнал зникне.
     if (!inAppBrowser(navigator.userAgent, standalone) && !/[?&]debug\b/.test(location.search)) {
       let fixed = true;
@@ -164,8 +183,14 @@ if (typeof window === "object" && typeof document === "object") (function () {
   }
 
   window.addEventListener("error", (e) => {
+    if (e.target && e.target.tagName === "SCRIPT") {
+      if (/\/(?:chudoscan|originWasmChudoscan|originJsChudoscan)\.js$/.test(e.target.src)) {
+        failed("Не вдалося завантажити ЧудоСкан.");
+      }
+      return;
+    }
     if (early(e.message) || fatal(e.error, e.message)) failed("ЧудоСкан не запустився: " + (e.message || "помилка завантаження"));
-  });
+  }, true);
   window.addEventListener("unhandledrejection", (e) => {
     const r = e.reason;
     if (early((r && r.message) || String(r)) || fatal(r)) failed("ЧудоСкан не запустився: " + ((r && r.message) || String(r)));
@@ -175,6 +200,8 @@ if (typeof window === "object" && typeof document === "object") (function () {
   const watch = () => {
     if (started()) {
       if (!startedAt) startedAt = Date.now();
+      // WebAssembly-збірка не зависла (таймер ще ходить через 3 с після старту) — знімаємо позначку з index.html.
+      if (Date.now() - startedAt >= 3000) { try { localStorage.removeItem("chudo_wasm_boot"); } catch (e) {} }
       if (Date.now() - startedAt >= EARLY_SECONDS * 1000) {
         try { sessionStorage.removeItem("chudo_boots"); sessionStorage.removeItem("chudo_autofix"); } catch (e) {}
         return;
@@ -187,7 +214,7 @@ if (typeof window === "object" && typeof document === "object") (function () {
     document.addEventListener("DOMContentLoaded", () => setTimeout(() => { if (!started()) show("ЧудоСкан кілька разів не зміг запуститися."); }, 8000));
   }
   // Завантаження надто довге (а не просто повільний Wi-Fi).
-  setTimeout(() => { if (!started()) show("Завантаження триває надто довго."); }, 60000);
+  setTimeout(() => { if (!started()) failed("Завантаження триває надто довго."); }, 60000);
 
   // iPhone забирає в сторінки WebGL (мало пам'яті, вкладка довго у фоні) — полотно Compose лишається білим
   // назавжди. Помічаємо це й перезапускаємо сторінку (не частіше разу на хвилину, щоб не зациклитись).
@@ -242,6 +269,8 @@ if (typeof window === "object" && typeof document === "object") (function () {
     log("iOS: " + (v ? v.join(".") : "—") + " · на «Додому»: " + standalone + " · вбудований браузер: " + inAppBrowser(navigator.userAgent, standalone));
     log("WebAssembly: " + (typeof WebAssembly === "object") + " · GC (швидка версія): " + gc + " · service worker: " +
       (navigator.serviceWorker ? (navigator.serviceWorker.controller ? "керує" : "є, не керує") : "немає"));
+    log("збірка: " + (window.chudoStartingWasm ? "WebAssembly" : "JavaScript (запасна)") +
+      (function () { try { var c = localStorage.getItem("chudo_compat"); return c === "js" ? " · після зависання WebAssembly" : c === "wasm" ? " · обрано вручну (?compat=wasm)" : ""; } catch (e) { return ""; } })());
     log("екран: " + innerWidth + "×" + innerHeight + " · dpr " + devicePixelRatio + " · пам'ять: " + (navigator.deviceMemory || "?"));
     window.addEventListener("error", (e) => {
       const el = e.target;

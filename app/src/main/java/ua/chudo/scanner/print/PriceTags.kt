@@ -110,7 +110,8 @@ fun requirePrices(items: List<LabelItem>) {
 /**
  * Дані цінника з двох джерел. 1С має пріоритет для штрихкоду, коду й артикула (як у 1С);
  * назва — з сайту, а якщо товару на сайті немає — з 1С.
- * Ціна — лише магазину (роздрібна 1С, [storePrice]); ціна сайту на цінник не йде.
+ * Ціна — лише магазину (роздрібна 1С, [storePrice]). Стара (закреслена) — звичайна ціна сайту, коли на сайті акція
+ * і вона вища за ціну магазину: тоді є «Акційний цінник».
  * Немає ціни магазину — ціна порожня, і такий цінник не друкується ([requirePrices]).
  * Артикул 1С — без назви файлу фото («42233, BOC354839.jpg» → «42233»).
  */
@@ -118,8 +119,13 @@ object TagData {
     data class Site(val name: String, val article: String?, val price: Double?, val oldPrice: Double?)
     data class OneC(val barcode: String, val name: String, val code: String, val article: String)
 
-    fun merge(site: Site?, oneC: OneC?, scannedBarcode: String? = null, storePrice: Double? = null): PriceTag =
-        mergeWith(site, oneC, scannedBarcode, price = storePrice?.takeIf { it > 0 }, oldPrice = null)
+    fun merge(site: Site?, oneC: OneC?, scannedBarcode: String? = null, storePrice: Double? = null): PriceTag {
+        val price = storePrice?.takeIf { it > 0 }
+        // Акційний цінник: на сайті акція — закреслюємо звичайну ціну сайту, якщо вона вища за ціну магазину.
+        val oldPrice = site?.takeIf { s -> s.price != null && s.oldPrice != null && s.oldPrice > s.price + 0.001 }?.oldPrice
+            ?.takeIf { price != null && it > price + 0.001 }
+        return mergeWith(site, oneC, scannedBarcode, price, oldPrice)
+    }
 
     private fun mergeWith(site: Site?, oneC: OneC?, scannedBarcode: String?, price: Double?, oldPrice: Double?) = PriceTag(
         name = site?.name?.trim()?.ifEmpty { null } ?: oneC?.name?.trim().orEmpty(),

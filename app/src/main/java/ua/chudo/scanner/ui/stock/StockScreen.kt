@@ -1,5 +1,7 @@
 package ua.chudo.scanner.ui.stock
 
+import ua.chudo.scanner.ui.common.*
+import androidx.compose.foundation.lazy.itemsIndexed
 import ua.chudo.scanner.R
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.background
@@ -683,10 +685,7 @@ fun StockScreen(
                     val chosen = order.firstOrNull { it.first == storeCode }
                     chosen?.let { (code, store) ->
                         item {
-                            Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) {
-                                Text(store.name.ifBlank { "ЧО $code" }, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = m.text, maxLines = 2)
-                            }
-                            HorizontalDivider(color = m.line)
+                            Text(store.name.ifBlank { "ЧО $code" }, Modifier.fillMaxWidth().padding(start = 32.dp, end = 16.dp, bottom = 8.dp), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = m.text, maxLines = 2)
                         }
                     }
                     val list = storeItems
@@ -698,7 +697,7 @@ fun StockScreen(
                         }
                         storeLoading || list == null -> item { StockListMessage(storeLoadingText(storeLoaded), loading = true) }
                         list.isEmpty() -> item { StockListMessage("У цьому магазині товарів із залишком немає.") }
-                        else -> items(list, key = { "store-" + storeCode + "-" + it.barcode }) { row ->
+                        else -> itemsIndexed(list, key = { _, it -> "store-" + storeCode + "-" + it.barcode }) { i, row ->
                             // Фото — з сайту за артикулом / штрихкодом, лише для видимих рядків.
                             val image by androidx.compose.runtime.produceState(app.siteImages.cached(row.barcode), row.barcode) {
                                 value = app.siteImages.image(row.barcode, row.item.article, row.item.name)
@@ -707,7 +706,7 @@ fun StockScreen(
                             val price by androidx.compose.runtime.produceState<RowPrice?>(null, row.barcode) {
                                 value = rowPrice(app, row.item.code, row.item.article)
                             }
-                            StoreItemRow(row, image, price) {
+                            StoreItemRow(row, image, price, i, list.size) {
                                 savedScroll = listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
                                 vm.openStoreItem(row)
                             }

@@ -141,7 +141,7 @@ fun ProductScreen(urlKey: String, barcode: String?, nav: Navigator, scanned: Str
     Box(Modifier.fillMaxSize().background(m.bg)) {
         Column(if (embedded) Modifier.fillMaxSize() else Modifier.fillMaxSize().safeDrawingPadding()) {
             // Верхня панель: «Назад», праворуч «Відкрити на сайті» і «Сканувати».
-            Row(Modifier.fillMaxWidth().background(m.bg).height(64.dp).padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().background(m.bg).height(64.dp).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (!embedded) ProductIconButton(Res.drawable.ic_redesign_chevron_left, "Назад", { nav.back() }, 24)
                 Spacer(Modifier.weight(1f))
                 ProductIconButton(Res.drawable.ic_redesign_external_link, "Відкрити на сайті", { openUrl(url) })
@@ -160,19 +160,26 @@ fun ProductScreen(urlKey: String, barcode: String?, nav: Navigator, scanned: Str
                         }
                         item { ProductGallery(p.images, p.price?.discountPercent ?: 0.0, ua.chudo.shared.data.cardLabels(p.labels, highlights.any { it.kind == "new" })) }
                         item {
-                            Column(Modifier.fillMaxWidth().background(m.card).padding(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 16.dp)) {
-                                p.categories.lastOrNull()?.let { Text(it, Modifier.padding(bottom = 6.dp), fontSize = 12.sp, color = m.textTertiary) }
-                                Text(p.name, fontSize = 18.sp, lineHeight = 23.4.sp, fontWeight = FontWeight.SemiBold, color = m.text)
+                            Column(Modifier.fillMaxWidth().padding(start = 16.dp, top = 14.dp, end = 16.dp)) {
+                                p.categories.lastOrNull()?.let { Text(it, Modifier.padding(bottom = 4.dp), fontSize = 13.sp, color = m.textSecondary) }
+                                Text(p.name, fontSize = 21.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold, color = m.text)
                                 ProductCodes(p.article, scanned ?: barcode ?: net?.barcode, net?.item?.code)
-                                ProductPrice(p, siteLabel = storePrice != null)
-                                storePrice?.let { StorePrice(it, p.price?.finalPrice) }
-                                highlights.firstOrNull { it.kind == "promo" }?.let { promo ->
-                                    promoLines(promo.endsOn, promo.promoPrice, p.price?.finalPrice).forEach { line ->
-                                        Text(line, Modifier.padding(top = 4.dp), fontSize = 13.sp, color = if (line.startsWith("Акція ·")) m.onDanger else m.textSecondary)
+                            }
+                            if (pricesHidden(net?.own, p.stock) || storePrice != null || highlights.any { it.kind == "promo" }) GroupCard(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) { Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 16.dp)) {
+                                if (pricesHidden(net?.own, p.stock)) {
+                                    // Немає в наявності — ціни не пишемо (рішення власника 07.12).
+                                    Text("Немає в наявності", Modifier.padding(top = 10.dp), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = m.textSecondary)
+                                } else {
+                                    // Лише ціна магазину (як на касі); ціну інтернет-магазину не показуємо (рішення власника 07.12).
+                                    storePrice?.let { StorePrice(it, null) }
+                                    highlights.firstOrNull { it.kind == "promo" }?.let { promo ->
+                                        promoLines(promo.endsOn, promo.promoPrice, p.price?.finalPrice).forEach { line ->
+                                            Text(line, Modifier.padding(top = 4.dp), fontSize = 13.sp, color = if (line.startsWith("Акція ·")) m.onDanger else m.textSecondary)
+                                        }
                                     }
                                 }
                             }
-                            HorizontalDivider(color = m.line)
+                            }
                         }
                         net?.own?.let { qty -> item { ProductOwnStock(qty) } } ?: item { SiteAvailability(p.stock) }
                         if (seesNetwork) net?.let { av -> item { NetworkStores(av, employee!!.shop) } }
@@ -231,8 +238,4 @@ fun ProductScreen(urlKey: String, barcode: String?, nav: Navigator, scanned: Str
 }
 
 @Composable
-private fun ProductIconButton(icon: DrawableResource, label: String, onClick: () -> Unit, iconSize: Int = 20) {
-    IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
-        Icon(painterResource(icon), label, Modifier.size(iconSize.dp), tint = Mine.colors.textSecondary)
-    }
-}
+private fun ProductIconButton(icon: DrawableResource, label: String, onClick: () -> Unit, @Suppress("UNUSED_PARAMETER") iconSize: Int = 20) = RoundButton(icon, label, onClick)

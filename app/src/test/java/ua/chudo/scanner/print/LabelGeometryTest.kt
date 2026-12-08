@@ -19,6 +19,19 @@ class LabelGeometryTest {
         }
     }
 
+    /** Каса не читала штрихкод Godex: модуль 3 точки не лишав тихих зон. Тепер 11 модулів ліворуч і 7 праворуч. */
+    @Test fun label40x24BarcodeKeepsQuietZones() {
+        assertEquals(2, LabelRenderer.labelModule(1f))
+        assertEquals(4, LabelRenderer.labelModule(300f / 203.2f))
+        for (s in listOf(1f, 300f / 203.2f)) {
+            val m = LabelRenderer.labelModule(s)
+            val w = 320f * s
+            val barsX = LabelRenderer.labelBarsX(w, m, s)
+            assertTrue("s $s: ліва тиха зона $barsX", barsX >= LabelRenderer.LABEL_QUIET_LEFT * m)
+            assertTrue("s $s: права тиха зона", w - (barsX + Ean13.MODULES * m) >= LabelRenderer.LABEL_QUIET_RIGHT * m)
+        }
+    }
+
     @Test fun verticalBarcodeCenteredOnTagHeight() {
         assertEquals(54, LabelRenderer.centeredTop(304f, 196)) // 68×38: 54 зверху, 54 знизу
         assertEquals(302, LabelRenderer.centeredTop(840f, 236)) // 148×105

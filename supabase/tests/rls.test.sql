@@ -1457,6 +1457,39 @@ select is((select count(*)::int from staff_feed() where source = 'app'), 0, 'а�
 select tests.login('boss');
 select is((select count(*)::int from staff_feed() where source = 'app'), 3, '«Керівництво» бачить усе');
 
+-- ===================== Сторінка керівництва (/team/) =====================
+select tests.login('boss');
+select is(team_access(), 'network', '«Керівництво» бачить усю мережу');
+select is((select actions::int from team_report(now() - interval '1 day', now() + interval '1 minute') where uid = 'cons22'), 2,
+  'зведення: дії співробітника за період');
+select is((select scans::int from team_report(now() - interval '1 day', now() + interval '1 minute') where uid = 'cons22'), 1, 'з них сканів');
+select ok((select ips from team_report(now() - interval '1 day', now() + interval '1 minute') where uid = 'cons22') like '%198.51.100.20%',
+  'IP за період');
+select ok((select devices from team_report(now() - interval '1 day', now() + interval '1 minute') where uid = 'cons22') is not null,
+  'пристрої за період');
+select is((select count(*)::int from team_report(now() - interval '1 day', now() + interval '1 minute') where uid = 'emp62'), 1,
+  'співробітники інших магазинів — теж');
+select is((select count(*)::int from team_report(now() - interval '200 days', now())), 0, 'період понад 93 дні — порожньо');
+select is((select count(*)::int from team_log(now() - interval '1 day', now() + interval '1 minute', 'cons22') where source = 'app'), 2,
+  'журнал співробітника за період');
+select is((select count(*)::int from team_log(now() - interval '1 day', now() + interval '1 minute', p_limit => 1)), 1, 'сторінками');
+select is((select count(*)::int from team_log(now() - interval '1 day', now() - interval '12 hours')), 0, 'поза періодом — нічого');
+select lives_ok($$select note_team_view()$$, 'перегляд звіту — у журнал');
+select tests.login('mgr22');
+select is(team_access(), 'shop', 'керуюча з дозволом — свій магазин');
+select is((select count(*)::int from team_report(now() - interval '1 day', now() + interval '1 minute') where shop_id = '62'), 0,
+  'чужого магазину — ні');
+select is((select count(*)::int from team_report(now() - interval '1 day', now() + interval '1 minute') where uid = 'cons22'), 1,
+  'свого — так');
+select tests.login('adm62');
+select is(team_access(), 'none', 'адмін магазину без дозволу журналу — немає доступу');
+select is((select count(*)::int from team_report(now() - interval '1 day', now() + interval '1 minute')), 0, 'і зведення порожнє');
+select is((select count(*)::int from team_log(now() - interval '1 day', now() + interval '1 minute')), 0, 'і журнал порожній');
+select tests.login('cons22');
+select is(team_access(), 'none', 'співробітнику — ні');
+select tests.anon();
+select ok(not has_function_privilege('anon', 'public.team_report(timestamptz, timestamptz)', 'execute'), 'аноніму — ні');
+
 reset role;
 insert into staff_activity (uid, shop_id, kind) select 'cash22', '22', 'scan' from generate_series(1, 600);
 select tests.login('cash22');
@@ -1550,17 +1583,21 @@ select ok(not has_function_privilege('anon', 'public.send_cart_to_cashier(jsonb,
 select ok(not has_function_privilege('anon', 'public.my_cart_handoffs()', 'execute'), 'анонім не читає кошики');
 reset role;
 
--- ---------- Нові співробітники — одразу з обов'язковою прив'язкою телефону ----------
+-- ---------- Нові співробітники — без обов'язкової прив'язки телефону (скасовано 07.12) ----------
 reset role;
 select tests.login('newbie');
 insert into users (uid, name, shop_id, region, shop) values ('newbie', 'Новенька', '22', 'Київ', 'ЧО 22');
 reset role;
-select ok(exists (select 1 from app.device_required where uid = 'newbie'), 'сам зареєструвався — прив''язка телефону обов''язкова');
-insert into users (uid, name, shop_id) values ('byadmin', 'Додано вручну', '22');
-select ok(not exists (select 1 from app.device_required where uid = 'byadmin'), 'додано не через анкету — без змін');
+select ok(not exists (select 1 from app.device_required where uid = 'newbie'), 'сам зареєструвався — прив''язка телефону не вмикається');
+select ok(not exists (select 1 from pg_trigger where tgname = 'users_bind_new_user'), 'тригера прив''язки нових немає');
 update users set approved = true where uid = 'newbie';
-select is(app.device_required_for('newbie'), true, 'підтвердили анкету — без прив''язаного телефону не пускає');
+select tests.login('newbie');
+select is((select count(*)::int from users where uid = 'newbie'), 1, 'підтверджена без телефону — входить і бачить свій профіль');
+reset role;
+insert into app.device_required values ('newbie');
+select tests.login('newbie');
+select is((select count(*)::int from users where uid = 'newbie'), 0, 'прив''язку ввімкнув адмін — без телефону рядок прихований');
+reset role;
 delete from app.device_required;
-
 select * from finish();
 rollback;

@@ -47,6 +47,12 @@ import androidx.compose.ui.unit.IntOffset
 import org.jetbrains.compose.resources.painterResource
 import ua.chudo.shared.res.Res
 import ua.chudo.shared.res.ic_redesign_chevron_left
+import ua.chudo.shared.res.ic_redesign_bell
+import ua.chudo.shared.res.ic_redesign_circle_dot
+import ua.chudo.shared.res.ic_redesign_scan_line
+import ua.chudo.shared.res.ic_redesign_database
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 
 /** «Сканер і офлайн» як на Android: звук, вібрація, підряд; залишки свого магазину без інтернету. */
 @Composable
@@ -69,40 +75,37 @@ fun ScannerSettingsScreen(employee: Employee, nav: Navigator) {
     }
     androidx.compose.runtime.LaunchedEffect(employee.shopId) { graph.offlineStock.load(employee.shopId) }
 
-    // Як ScannerSettingsContent на Android 3.3.28: шапка 72 dp, рядки на картках, свій перемикач 56×32.
+    // Як у прототипі: кругла «Назад», великий заголовок, групи-картки з синіми значками й зеленими перемикачами.
     val m = Mine.colors
     Column(Modifier.fillMaxSize().background(m.bg).safeDrawingPadding().verticalScroll(rememberScrollState())) {
-        Row(Modifier.fillMaxWidth().height(72.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { nav.back() }, modifier = Modifier.size(52.dp)) {
-                Icon(painterResource(Res.drawable.ic_redesign_chevron_left), "Назад", Modifier.size(28.dp), tint = m.textSecondary)
-            }
-            Text("Сканер і офлайн", Modifier.padding(start = 8.dp), fontSize = 21.sp, fontWeight = FontWeight.SemiBold, color = m.text)
+        ProtoTopBar(onBack = { nav.back() })
+        LargeTitle("Сканер і офлайн")
+        GroupLabel("Сканер", Modifier.padding(start = 16.dp))
+        GroupCard(Modifier.padding(horizontal = 16.dp)) {
+            Setting(Res.drawable.ic_redesign_bell, "Звук після скану", "Гучний «пік», як у сканера на касі", options.sound) { graph.prefs.setScanner(options.copy(sound = it)) }
+            GroupDivider()
+            Setting(Res.drawable.ic_redesign_circle_dot, "Вібрація", "Сильна, відчутно навіть у кишені", options.vibrate) { graph.prefs.setScanner(options.copy(vibrate = it)) }
+            GroupDivider()
+            Setting(Res.drawable.ic_redesign_scan_line, "Сканувати підряд", "Камера не закривається після скану", options.continuous) { graph.prefs.setScanner(options.copy(continuous = it)) }
         }
-        HorizontalDivider(color = m.line)
-        Setting("Звук при успішному скані", "Гучний «пік», як у сканера на касі", options.sound) { graph.prefs.setScanner(options.copy(sound = it)) }
-        Setting("Вібрація", "Сильна, відчутно навіть у кишені", options.vibrate) { graph.prefs.setScanner(options.copy(vibrate = it)) }
-        Setting("Сканувати підряд", "Камера не закривається після скану", options.continuous) { graph.prefs.setScanner(options.copy(continuous = it)) }
-        Row(Modifier.padding(start = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ProfileSection("Офлайн")
-            Box(Modifier.padding(top = 8.dp).background(m.infoTint, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 2.dp)) {
-                Text("Нове", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = m.info)
-            }
-        }
-        HorizontalDivider(color = m.line)
+        GroupLabel("Офлайн", Modifier.padding(start = 16.dp))
         val rows = snapshot?.rows?.size
-        Setting(
-            "Зберігати залишки свого магазину",
-            when {
-                loading -> "Завантаження…"
-                rows != null -> "$rows товарів · оновлюється сама, коли є інтернет"
-                else -> "Завантажте копію залишків для пошуку й сканування без мережі"
-            },
-            rows != null, enabled = !loading, onChange = ::offline,
-        )
-        if (rows != null) TextButton(onClick = { offline(true) }, enabled = !loading, modifier = Modifier.padding(horizontal = 8.dp)) {
-            Text("Оновити копію", fontSize = 17.sp, color = if (loading) m.textTertiary else m.link)
+        GroupCard(Modifier.padding(horizontal = 16.dp)) {
+            Setting(
+                Res.drawable.ic_redesign_database,
+                "Залишки без інтернету",
+                when {
+                    loading -> "Завантаження…"
+                    rows != null -> "Збережено $rows позицій · оновлюється сама, коли є інтернет"
+                    else -> "Завантажте копію залишків для пошуку й сканування без мережі"
+                },
+                rows != null, enabled = !loading, onChange = ::offline,
+            )
         }
-        error?.let { Text(it, Modifier.padding(16.dp), fontSize = 16.sp, color = m.warningText) }
+        if (rows != null) TextButton(onClick = { offline(true) }, enabled = !loading, modifier = Modifier.padding(horizontal = 16.dp)) {
+            Text("Оновити копію", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = if (loading) m.textTertiary else m.info)
+        }
+        error?.let { Text(it, Modifier.padding(16.dp), fontSize = 15.sp, color = m.warningText) }
         SiteCopyBlock()
     }
 }
@@ -119,9 +122,9 @@ private fun SiteCopyBlock() {
     var error by remember { mutableStateOf<String?>(null) }
     androidx.compose.runtime.LaunchedEffect(Unit) { status = runCatching { copy.status() }.getOrNull() }
     val (count, withDetails, at) = status ?: Triple(0, 0, 0L)
-    HorizontalDivider(color = m.line)
-    Column(Modifier.fillMaxWidth().background(m.card).padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Text("Копія сайту без інтернету", fontWeight = FontWeight.Medium, color = m.text, fontSize = 18.sp, lineHeight = 23.sp)
+    GroupLabel("Копія сайту", Modifier.padding(start = 16.dp))
+    Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(m.card).padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text("Копія сайту без інтернету", color = m.text, fontSize = 16.sp, lineHeight = 20.sp)
         Text(
             when {
                 busy && count == 0 -> "Завантаження… Перший раз — кілька десятків МБ, краще по Wi-Fi"
@@ -129,9 +132,9 @@ private fun SiteCopyBlock() {
                 count == 0 -> "Ще не завантажено. Натисніть «Оновити зараз» (краще по Wi-Fi), далі оновлюється сама"
                 else -> "$count товарів, з них $withDetails з описом · оновлено ${ua.chudo.shared.formatDateTime(at)}"
             },
-            color = m.textTertiary, fontSize = 15.sp, lineHeight = 20.sp,
+            color = m.textSecondary, fontSize = 13.sp, lineHeight = 17.sp,
         )
-        Text("Пошук, каталог і картки — по всіх товарах сайту; фото — лише ті, що вже відкривали", color = m.textTertiary, fontSize = 15.sp, lineHeight = 20.sp)
+        Text("Пошук, каталог і картки — по всіх товарах сайту; фото — лише ті, що вже відкривали", color = m.textSecondary, fontSize = 13.sp, lineHeight = 17.sp)
     }
     TextButton(
         onClick = {
@@ -145,32 +148,26 @@ private fun SiteCopyBlock() {
                 } finally { busy = false }
             }
         },
-        enabled = !busy, modifier = Modifier.padding(horizontal = 8.dp),
-    ) { Text("Оновити зараз", fontSize = 17.sp, color = if (busy) m.textTertiary else m.link) }
+        enabled = !busy, modifier = Modifier.padding(horizontal = 16.dp),
+    ) { Text("Оновити зараз", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = if (busy) m.textTertiary else m.info) }
     error?.let { Text(it, Modifier.padding(16.dp), fontSize = 16.sp, color = m.warningText) }
 }
 
 @Composable
-private fun Setting(title: String, detail: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+private fun Setting(icon: org.jetbrains.compose.resources.DrawableResource, title: String, detail: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
     val m = Mine.colors
     Row(
-        Modifier.fillMaxWidth().background(m.card).toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
-            .heightIn(min = 76.dp).padding(horizontal = 16.dp, vertical = 14.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        Modifier.fillMaxWidth().toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
+            .heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(title, fontWeight = FontWeight.Medium, color = m.text, fontSize = 18.sp, lineHeight = 23.sp)
-            Text(detail, color = m.textTertiary, fontSize = 15.sp, lineHeight = 20.sp)
+        IconTile(icon, m.infoTint, m.info)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(title, color = m.text, fontSize = 16.sp, lineHeight = 20.sp)
+            Text(detail, color = m.textSecondary, fontSize = 13.sp, lineHeight = 17.sp)
         }
-        val offset by animateDpAsState(if (checked) 27.dp else 3.dp, tween(200), label = "settingSwitch")
-        val track = if (checked) m.text else m.outline
-        Box(Modifier.size(width = 56.dp, height = 32.dp).background(track.copy(alpha = if (enabled) 1f else 0.5f), CircleShape)) {
-            Box(
-                Modifier.align(Alignment.CenterStart).offset { IntOffset(offset.roundToPx(), 0) }.size(26.dp)
-                    .shadow(1.dp, CircleShape).background(Color.White, CircleShape),
-            )
-        }
+        // Сам перемикач лише показує стан: натискається весь рядок.
+        Box(Modifier.alpha(if (enabled) 1f else 0.5f)) { ProtoSwitchLook(checked) }
     }
-    HorizontalDivider(color = m.line)
 }

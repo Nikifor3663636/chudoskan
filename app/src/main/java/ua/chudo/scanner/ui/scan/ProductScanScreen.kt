@@ -1,5 +1,6 @@
 package ua.chudo.scanner.ui.scan
 
+import ua.chudo.scanner.ui.common.*
 import androidx.compose.ui.text.withStyle
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
@@ -340,23 +341,11 @@ fun ProductScanScreen(
                         if (found?.loading == true) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 10.dp))
                         // Залишок у своєму магазині — головне на сканері: велике число, колір за кількістю.
                         ScanStock(found, Modifier.padding(top = 14.dp))
-                        found?.price?.let { price ->
-                            Row(
-                                Modifier.fillMaxWidth().padding(top = 12.dp),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom,
-                            ) {
-                                Text(highlightPrice(price), style = PriceStyle.copy(fontSize = 30.sp))
-                                found.oldPrice?.takeIf { it > price + 0.001 }?.let {
-                                    Text(highlightPrice(it), Modifier.padding(bottom = 4.dp), fontSize = 17.sp, color = m.textTertiary, textDecoration = TextDecoration.LineThrough)
-                                }
-                            }
-                        }
-                        // Ціна магазину (1С) поруч із ціною сайту.
-                        found?.storePrice?.let { sp ->
-                            Text(
-                                "У магазині " + highlightPrice(sp) + if (found.price != null && kotlin.math.abs(found.price - sp) >= 0.01) " · інша, ніж на сайті" else "",
-                                Modifier.padding(top = 6.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
-                            )
+                        // Немає в своєму магазині — цін не пишемо (рішення власника 07.12).
+                        val noStock = found?.own?.let { it <= 0.0 } == true
+                        // Лише ціна магазину (як на касі); ціну інтернет-магазину не показуємо (рішення власника 07.12).
+                        if (!noStock) found?.storePrice?.let { sp ->
+                            Text(highlightPrice(sp), Modifier.padding(top = 12.dp), style = PriceStyle.copy(fontSize = 30.sp))
                         }
                         // Кошик, Цінник і Картка — в одній картці. «Кошик» додає й лишає на сканері.
                         if (found?.loading != true || key != null) Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -493,16 +482,12 @@ private fun ScanSheetButton(
     marked: Boolean = false,
     onClick: () -> Unit,
 ) {
+    // Як у прототипі: помаранчева головна, решта — сірі капсули без рамки (позначена — тональна).
     val m = Mine.colors
     Surface(
-        onClick = onClick, modifier = modifier.height(56.dp), shape = RoundedCornerShape(50),
-        color = if (primary) m.accent else m.card,
-        contentColor = if (primary) m.onAccent else if (marked) m.accent else m.text,
-        border = when {
-            primary -> null
-            marked -> BorderStroke(2.dp, m.accent)
-            else -> BorderStroke(1.dp, m.outline)
-        },
+        onClick = onClick, modifier = modifier.height(52.dp), shape = RoundedCornerShape(50),
+        color = when { primary -> m.accent; marked -> m.accentTone; else -> m.fill },
+        contentColor = when { primary -> m.onAccent; marked -> m.link; else -> m.text },
     ) {
         Row(
             Modifier.padding(horizontal = 6.dp),
@@ -510,7 +495,7 @@ private fun ScanSheetButton(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (icon != null) Icon(painterResource(icon), null, Modifier.size(22.dp))
-            Text(label, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+            Text(label, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
         }
     }
 }

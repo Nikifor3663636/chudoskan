@@ -32,3 +32,20 @@ export function rpcError(status: number, code: string | undefined): { status: nu
   if (code === "P0001") return { status: 409, error: "closed" };
   return { status: 502, error: "db" };
 }
+
+/** Секрет телефону із запиту (як у міграції password_self_reset): 32–128 символів [A-Za-z0-9_-]. */
+export const CLAIM = /^[A-Za-z0-9_-]{32,128}$/;
+/** Мінімальна довжина пароля — як MIN_PASSWORD у застосунку. */
+export const MIN_PASSWORD = 6;
+
+/**
+ * Тіло `{claim, password}` — співробітник сам ставить пароль після дозволу адміна (без входу).
+ * Не той формат — null; закороткий пароль — "short".
+ */
+export function selfReset(body: unknown): { claim: string; password: string } | "short" | null {
+  if (typeof body !== "object" || body === null) return null;
+  const { claim, password } = body as Record<string, unknown>;
+  if (typeof claim !== "string" || !CLAIM.test(claim) || typeof password !== "string") return null;
+  if (password.length < MIN_PASSWORD || password.length > 72) return "short";
+  return { claim, password };
+}

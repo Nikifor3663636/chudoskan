@@ -515,7 +515,7 @@ async function homeView(note = '') {
 
 const STAFF_FILTERS = [['', 'Усі'], ['pending', 'Очікують'], ['approved', 'Активні']];
 const PRODUCT_FILTERS = [['', 'Усі'], ['promo', 'Акції'], ['new', 'Новинки']];
-const PASSWORD_FILTERS = [['', 'Нові'], ['done', 'Скинуто'], ['rejected', 'Відхилено']];
+const PASSWORD_FILTERS = [['', 'Нові'], ['allowed', 'Чекають нового пароля'], ['done', 'Скинуто'], ['rejected', 'Відхилено']];
 const STAFF_ACTION_LABELS = { unblock: 'Розблокувати', block: 'Заблокувати', makeAdmin: 'Зробити адміном магазину', dropAdmin: 'Зняти права адміна' };
 
 // Фільтр «Магазин» адміна мережі: один на всі розділи (співробітники, принтери, журнал, запити пароля).
@@ -609,7 +609,8 @@ async function adminView(key, search = '', offset = 0, status = '') {
           <div><strong>${esc(name)}</strong>${row.phone ? `<small>${esc(row.phone)}</small>` : ''}</div></button>`;
       }
       if (passwords && column.key === 'who') {
-        return row.uid ? `<strong class="cell-strong">${esc(value)}</strong>` : `<span class="muted">${esc(value)}</span>`;
+        return row.uid ? `<strong class="cell-strong">${esc(value)}</strong>`
+          : `<div class="cell-2"><span class="muted">${esc(value)}</span>${row.hint ? `<small>${esc(row.hint)}</small>` : ''}</div>`;
       }
       if (passwords && column.key === 'status') {
         return `<span class="status-pill ${{ new: 'pending', done: 'approved', rejected: 'replaced' }[row.status] ?? ''}">${esc(value)}</span>`;
@@ -743,6 +744,7 @@ async function adminView(key, search = '', offset = 0, status = '') {
           try {
             let changed = true;
             if (action.startsWith('staff:')) await runStaffAction(action.slice(6), row);
+            else if (action === 'password:reset' && row.self_service) await allowPassword(row);
             else if (action === 'password:reset') showTempPassword(row, await resetPassword(row));
             else if (action === 'password:reject') await rejectPassword(row);
             else if (action === 'printer:delete') {
@@ -799,7 +801,9 @@ async function adminView(key, search = '', offset = 0, status = '') {
       $('#bulk-clear').onclick = () => { boxes.forEach(box => { box.checked = false; }); sync(); };
       $('#bulk-approve').onclick = async () => {
         const rowsToApprove = boxes.filter(box => box.checked).map(box => page[Number(box.dataset.select)]);
-        if (!rowsToApprove.length || !await confirmDialog(`Підтвердити доступ для ${rowsToApprove.length} співробітників?`)) return;
+        const jobs = rowsToApprove.filter(row => !row.job_title && JOB_TITLES[row.requested_job_title])
+          .map(row => `${row.name || 'без імені'} — ${JOB_TITLES[row.requested_job_title]}`);
+        if (!rowsToApprove.length || !await confirmDialog(`Підтвердити доступ для ${rowsToApprove.length} співробітників?${jobs.length ? `\n\nПосади з анкет буде призначено:\n${jobs.join('\n')}` : ''}`)) return;
         bar.querySelectorAll('button').forEach(control => { control.disabled = true; });
         const failed = [];
         for (const row of rowsToApprove) {
@@ -849,7 +853,7 @@ async function adminView(key, search = '', offset = 0, status = '') {
 function staffQuestion(action, row) {
   const who = row.name || 'співробітника';
   return {
-    approve: `Підтвердити доступ для ${who}?`,
+    approve: `Підтвердити доступ для ${who}?${!row.job_title && JOB_TITLES[row.requested_job_title] ? `\nПосада з анкети: ${JOB_TITLES[row.requested_job_title]} — її буде призначено (змінити можна в картці).` : ''}`,
     unblock: `Розблокувати ${who}? Доступ відкриється знову.`,
     block: `Заблокувати ${who}? Вхід закриється на всіх пристроях одразу. Історію дій буде збережено.`,
     makeAdmin: `Зробити ${who} адміном магазину? З’явиться доступ до співробітників і принтерів магазину.`,
@@ -870,8 +874,11 @@ async function runStaffAction(action, row) {
 }
 
 function passwordQuestion(action, row) {
+  if (action === 'reset' && row.self_service) {
+    return `Скинути пароль для ${row.who} (${row.phone})? Співробітник одразу придумає новий пароль на своєму телефоні — нічого передавати не треба. Дозвіл діє 24 години.`;
+  }
   return action === 'reset'
-    ? `Скинути пароль для ${row.who} (${row.phone})? Буде створено тимчасовий пароль — передайте його особисто. Під час входу застосунок попросить придумати новий.`
+    ? `Скинути пароль для ${row.who} (${row.phone})? Запит зі старої версії застосунку — буде створено тимчасовий пароль, передайте його особисто. Під час входу застосунок попросить придумати новий.`
     : `Відхилити запит з номера ${row.phone}? Співробітник зможе надіслати новий.`;
 }
 
@@ -885,6 +892,13 @@ async function resetPassword(row) {
   }
   if (!data?.password) throw new Error(resetErrorText(0, null));
   return data.password;
+}
+
+/** Запит із телефона з секретом: дозволяємо, а пароль співробітник придумає сам (міграція password_self_reset). */
+async function allowPassword(row) {
+  const { error } = await timed(sb.rpc('password_reset_allow', { p_id: row.id }), WRITE_TIMEOUT, 'скидання пароля');
+  if (error) throw new Error(resetErrorText(error.code === '42501' ? 403 : 0, error.message));
+  toast(`Готово: ${row.who} придумає новий пароль у застосунку.`);
 }
 
 async function rejectPassword(row) {
@@ -1658,6 +1672,7 @@ function renderLive() {
         ${chip('online', 'Онлайн зараз', counts.online)}${chip('', 'Усі', counts.all)}${chip('nophone', 'Без телефону', counts.nophone)}
         ${chip('pending', 'Чекають підтвердження', counts.pending)}${chip('required', 'Обов’язкова й винятки', counts.required)}
       </div>
+      ${liveState.filter === 'pending' && rows.some(row => row.pending) ? `<button type="button" class="primary" id="approve-all-phones">Підтвердити всіх (${fmt(rows.filter(row => row.pending).length)})</button>` : ''}
     </div>
     ${rows.length ? `<div class="table-wrap" tabindex="0" role="region" aria-label="Співробітники зараз" id="live-table"><table>
       <thead><tr><th scope="col">Співробітник</th><th scope="col">Телефон</th><th scope="col">IP</th><th scope="col">Телефон на зв’язку</th><th scope="col">Вебадмінка</th><th scope="col">Прив’язка</th><th scope="col">Дії</th></tr></thead>
@@ -1682,6 +1697,8 @@ function renderLive() {
       : `<p class="admin-message muted">${liveState.filter === 'online' ? 'Зараз ніхто не працює.' : 'За цим відбором нікого немає.'}</p>`}`;
 
   box.querySelectorAll('[data-live]').forEach(button => { button.onclick = () => { liveState.filter = button.dataset.live; renderLive(); }; });
+  const approveAll = $('#approve-all-phones');
+  if (approveAll) approveAll.onclick = () => approveAllPhones(rows.filter(row => row.pending), approveAll);
   const query = $('#live-query');
   query.oninput = () => { liveState.query = query.value; renderLive(); };
   if (focused) { const q = $('#live-query'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
@@ -1731,6 +1748,45 @@ function renderLive() {
       } catch (error) { toast(errorText(error), 'error'); }
     };
   });
+}
+
+/**
+ * «Підтвердити всіх»: нові телефони людей зі списку — та сама decide_device_access, що й «Підтвердити» в «Доступ пристроїв».
+ * Телефон, уже прив’язаний до іншого співробітника, пропускаємо: там треба свідомо «Перенести сюди».
+ */
+async function approveAllPhones(people, button) {
+  const uids = [...new Set(people.map(row => row.uid).filter(Boolean))];
+  if (!uids.length) return;
+  if (!await confirmDialog(`Підтвердити нові телефони для ${uids.length} ${uids.length === 1 ? 'співробітника' : 'співробітників'}?\n\nКожен працюватиме з телефону, з якого подав запит; попередній телефон утратить доступ. Телефони, які вже прив’язані до інших людей, пропущу — їх переносять вручну в «Доступ пристроїв».`)) return;
+  button.disabled = true;
+  button.textContent = 'Підтверджую…';
+  const result = { ok: 0, owner: [], failed: [] };
+  try {
+    const requests = must(await timed(sb.from('device_access').select('id, uid, name, purpose, requested_at, device_owner')
+      .eq('status', 'pending').in('purpose', [1, 4]).in('uid', uids).order('requested_at', { ascending: false }), READ_TIMEOUT, 'запити телефонів')) ?? [];
+    // Лише найновіший запит людини на кожен тип телефону.
+    const seen = new Set();
+    for (const request of requests) {
+      const key = `${request.uid}:${request.purpose}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (request.device_owner) { result.owner.push(request.name || request.uid); continue; }
+      try {
+        const changed = must(await timed(sb.rpc('decide_device_access', { p_id: request.id, p_action: 'approve' }), WRITE_TIMEOUT, 'підтвердження доступу'));
+        if (changed) result.ok++; else result.failed.push(request.name || request.uid);
+      } catch { result.failed.push(request.name || request.uid); }
+    }
+  } catch (error) {
+    toast(errorText(error), 'error');
+  }
+  const notes = [
+    result.owner.length ? `пропущено (телефон іншої людини): ${result.owner.join(', ')}` : '',
+    result.failed.length ? `не вдалося: ${result.failed.join(', ')}` : '',
+  ].filter(Boolean).join('; ');
+  toast(`Підтверджено телефонів: ${result.ok}${notes ? ` · ${notes}` : ''}`, result.failed.length ? 'error' : undefined);
+  try { await loadCounts(); await loadLive(); } catch { /* показуємо, що є */ }
+  renderPolicy();
+  renderLive();
 }
 
 // ---------- Огляд: усе, що потребує уваги, на одному екрані ----------

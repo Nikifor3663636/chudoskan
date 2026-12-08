@@ -41,8 +41,8 @@ export const adminSections = {
     table: 'password_requests', search: 'phone', order: 'created_at', tie: 'id', descending: true,
     columns: [extra('who', 'Співробітник', row => row.who), by('phone', 'Телефон'),
       by('shop_id', 'Магазин', row => row.shop ?? row.shop_id), by('created_at', 'Надіслано'),
-      by('status', 'Стан', row => ({ new: 'Новий', done: 'Скинуто', rejected: 'Відхилено' })[row.status])],
-    fields: ['id'],
+      by('status', 'Стан', row => ({ new: 'Новий', allowed: 'Чекає новий пароль', done: 'Скинуто', rejected: 'Відхилено' })[row.status])],
+    fields: ['id', 'self_service'],
     shopField: 'shop_id',
   },
   printers: {
@@ -190,12 +190,12 @@ export function permissionRows(job, approved = true) {
 export const AUDIT_TITLES = {
   approve: 'Підтверджено анкету', reject: 'Відхилено анкету', makeAdmin: 'Призначено адміном', removeAdmin: 'Знято адміна',
   transfer: 'Переведено в інший магазин', disable: 'Вимкнено доступ', block: 'Заблоковано', unblock: 'Розблоковано',
-  passwordReset: 'Скинуто пароль', passwordReject: 'Відхилено запит пароля',
+  passwordReset: 'Скинуто пароль', passwordResetAllow: 'Дозволено придумати новий пароль', passwordSelfSet: 'Співробітник задав новий пароль', passwordReject: 'Відхилено запит пароля',
   pairPc: 'Підключено комп’ютер', devicePair: 'Підключено комп’ютер', unpairPc: 'Відключено комп’ютер',
   linkStore: 'Прив’язано склад 1С', printerRename: 'Перейменовано принтер', printerDelete: 'Видалено принтер', actAs: 'Адмін мережі працював у магазині', jobTitle: 'Змінено посаду',
   stockImport: 'Завантажено залишки', 'staff.permission': 'Змінено право', 'staff.access': 'Змінено доступ',
   'device.oneAccount': 'Один телефон — один обліковий запис', 'device.required': 'Лише з прив’язаного телефону', 'device.policy': 'Прив’язка телефонів для мережі', 'stock.counts': 'Кількість у залишках для співробітників', 'stock.storePrices': 'Ціна магазину для співробітників', 'staff.stockCounts': 'Кількість у залишках співробітнику', 'staff.highlightCounts': 'Кількість новинок і акцій співробітнику', 'device.exempt': 'Виняток для браузера',
-  'staff.name': 'Змінено ПІБ',
+  'staff.name': 'Змінено ПІБ', 'team.view': 'Відкрито звіт «Співробітники»',
 };
 
 export const auditTitle = action => AUDIT_TITLES[action] ?? action ?? '';
@@ -296,7 +296,7 @@ export function adminQuery(client, key, search, offset, status = '', shop = '', 
   if (key === 'staff' && status === 'pending') query = query.eq('approved', false).eq('blocked', false);
   if (key === 'staff' && status === 'blocked') query = query.eq('blocked', true);
   if (key === 'deviceAccess' && ['pending', 'approved', 'blocked'].includes(status)) query = query.eq('status', status);
-  if (key === 'passwords') query = query.eq('status', ['done', 'rejected'].includes(status) ? status : 'new');
+  if (key === 'passwords') query = query.eq('status', ['allowed', 'done', 'rejected'].includes(status) ? status : 'new');
   if (shop && section.shopField) query = query.eq(section.shopField, shop);
   if (sectionKey(key, status) === 'highlights') query = query.eq('kind', status);
   if (sort && sortable(section, sort.key)) query = query.order(sort.key, { ascending: !sort.desc, nullsFirst: false });
@@ -410,15 +410,19 @@ export async function enrichRows(client, key, rows, now = Date.now()) {
   }
   if (key === 'passwords' && rows.length) {
     const phones = [...new Set(rows.map(row => row.phone))];
-    const shopIds = [...new Set(rows.map(row => row.shop_id))];
-    const [users, shops] = await Promise.all([
-      client.from('users').select('uid,name,phone,shop_id').in('phone', phones).then(data, () => []).catch(() => []),
-      client.from('shops').select('id,address').in('id', shopIds).then(data, () => []).catch(() => []),
-    ]);
+    const users = await client.from('users').select('uid,name,phone,shop_id').in('phone', phones).then(data, () => []).catch(() => []);
+    // Магазини запитів і ті, де номер зареєстрований насправді, — щоб назвати «інший магазин».
+    const shopIds = [...new Set([...rows.map(row => row.shop_id), ...users.map(user => user.shop_id)].filter(Boolean))];
+    const shops = await client.from('shops').select('id,address').in('id', shopIds).then(data, () => []).catch(() => []);
     const shop = new Map(shops.map(item => [item.id, shopLines(item.address)[0]]));
     return rows.map(row => {
       const user = users.find(item => item.phone === row.phone && item.shop_id === row.shop_id);
-      return { ...row, who: user?.name || (user ? 'Без імені' : 'Немає в цьому магазині'), uid: user?.uid ?? null, shop: shop.get(row.shop_id) };
+      if (user) return { ...row, who: user.name || 'Без імені', uid: user.uid, shop: shop.get(row.shop_id) };
+      const elsewhere = users.find(item => item.phone === row.phone);
+      const hint = elsewhere
+        ? `Номер зареєстрований у магазині «${shop.get(elsewhere.shop_id) ?? elsewhere.shop_id ?? '—'}». Пароль скидається лише там: відхиліть запит і попросіть надіслати його, вибравши цей магазин.`
+        : 'Номер ще не реєструвався — скидати нічого. Відхиліть запит і попросіть пройти «Реєстрацію» (ім’я, телефон, свій пароль, магазин), потім підтвердіть анкету.';
+      return { ...row, who: elsewhere ? `${elsewhere.name || 'Без імені'} · інший магазин` : 'Не зареєстрований', hint, uid: null, shop: shop.get(row.shop_id) };
     });
   }
   if (key === 'devices' && rows.length) {

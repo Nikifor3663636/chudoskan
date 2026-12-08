@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -69,9 +70,11 @@ fun MineSearchField(
     val fieldStyle = if (homeStyle) MaterialTheme.typography.bodyLarge else TextStyle(fontSize = 17.sp)
     val hintColor = m.textSecondary
     Row(
-        modifier.fillMaxWidth().height(56.dp).clip(Mine.pillShape)
-            .background(androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerHigh)
-            .padding(start = 16.dp, end = 4.dp),
+        // На головній — як у прототипі: біла пігулка 62 dp з рамкою й кругла кнопка сканера.
+        if (homeStyle) modifier.fillMaxWidth().height(62.dp).clip(Mine.pillShape).background(m.card)
+            .border(1.5.dp, m.outline, Mine.pillShape).padding(start = 18.dp, end = 6.dp)
+        else modifier.fillMaxWidth().height(52.dp).clip(Mine.pillShape).background(m.card)
+            .border(1.dp, m.line, Mine.pillShape).padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
@@ -106,8 +109,12 @@ fun MineSearchField(
         }
         onScan?.let { open ->
             if (homeStyle) {
-                IconButton(onClick = open, modifier = Modifier.size(48.dp)) {
-                    Icon(painterResource(R.drawable.ic_redesign_scan_barcode), "Сканувати штрихкод", Modifier.size(24.dp), tint = m.textSecondary)
+                Box(
+                    Modifier.size(50.dp).clip(CircleShape).background(m.surface).border(1.dp, m.line, CircleShape)
+                        .clickable(onClickLabel = "Сканувати штрихкод", onClick = open),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(painterResource(R.drawable.ic_redesign_scan_barcode), "Сканувати штрихкод", Modifier.size(24.dp), tint = m.text)
                 }
             } else {
                 IconButton(onClick = open) { Icon(BarcodeScanIcon, "Сканувати штрихкод", tint = m.textSecondary) }

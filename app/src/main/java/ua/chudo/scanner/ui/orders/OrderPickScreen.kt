@@ -1,5 +1,7 @@
 package ua.chudo.scanner.ui.orders
 
+import androidx.compose.foundation.layout.Spacer
+import ua.chudo.scanner.ui.common.*
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -61,21 +63,12 @@ fun OrderPickContent(
 ) {
     val m = Mine.colors
     Column(Modifier.fillMaxSize().background(m.bg).statusBarsPadding()) {
-        Row(
-            Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                Icon(painterResource(R.drawable.ic_redesign_chevron_left), "Назад", Modifier.size(24.dp), tint = m.textSecondary)
-            }
-            Column(Modifier.weight(1f).padding(start = 4.dp)) {
-                Text("№${order.number}", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = m.text, maxLines = 1)
-                Text(
-                    "${order.customer} · ${PriceFormat.tag(order.total).first} ₴ · ${if (order.paid) "оплачено" else "оплата при отриманні"}",
-                    fontSize = 12.sp, lineHeight = 14.sp, color = m.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
+        ProtoTopBar(onBack = onBack)
+        LargeTitle(
+            "№${order.number}",
+            "${order.customer} · ${PriceFormat.tag(order.total).first} ₴ · ${if (order.paid) "оплачено" else "оплата при отриманні"}",
+        )
+        Spacer(Modifier.height(12.dp))
         LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
             item {
                 if (order.stage == OrderStage.NEW) {
@@ -97,19 +90,19 @@ fun OrderPickContent(
                             Text("${order.picked} з ${order.items} зібрано", Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = m.text)
                             Text("${(share * 100).roundToInt()}%", fontSize = 14.sp, color = m.textTertiary)
                         }
-                        Box(Modifier.fillMaxWidth().height(4.dp).background(m.line, RoundedCornerShape(2.dp))) {
-                            Box(Modifier.fillMaxWidth(share).height(4.dp).background(m.success, RoundedCornerShape(2.dp)))
+                        Box(Modifier.fillMaxWidth().height(8.dp).background(m.fill, RoundedCornerShape(4.dp))) {
+                            Box(Modifier.fillMaxWidth(share).height(8.dp).background(m.accent, RoundedCornerShape(4.dp)))
                         }
                     }
                 }
-                HorizontalDivider(color = m.line)
             }
             itemsIndexed(order.lines) { index, line ->
-                PickRow(line, enabled = order.stage == OrderStage.PICKING) { onToggle(index) }
+                GroupItem(index, order.lines.size) { PickRow(line, enabled = order.stage == OrderStage.PICKING) { onToggle(index) } }
             }
+            item { Spacer(Modifier.height(16.dp)) }
         }
         Column(Modifier.fillMaxWidth().background(m.card).navigationBarsPadding()) {
-            HorizontalDivider(color = m.line)
+            Box(Modifier.fillMaxWidth().height(0.5.dp).background(m.outline))
             Row(
                 Modifier.fillMaxWidth().padding(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -118,8 +111,8 @@ fun OrderPickContent(
                     OrderStage.NEW -> PickButton("Почати збирати", null, Modifier.weight(1f), onClick = onStart)
                     OrderStage.PICKING -> {
                         Surface(
-                            onClick = onManual, modifier = Modifier.size(width = 48.dp, height = 52.dp),
-                            shape = RoundedCornerShape(50), color = m.card, contentColor = m.text, border = BorderStroke(1.dp, m.outline),
+                            onClick = onManual, modifier = Modifier.size(54.dp),
+                            shape = RoundedCornerShape(50), color = m.fill, contentColor = m.text,
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(painterResource(R.drawable.ic_redesign_keyboard), "Ввести код", Modifier.size(20.dp))
@@ -137,33 +130,24 @@ fun OrderPickContent(
 @Composable
 private fun PickButton(text: String, @DrawableRes icon: Int?, modifier: Modifier, onClick: () -> Unit) {
     val m = Mine.colors
-    Surface(onClick = onClick, modifier = modifier.height(56.dp), shape = RoundedCornerShape(50), color = m.accent, contentColor = m.onAccent) {
-        Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            icon?.let {
-                Icon(painterResource(it), null, Modifier.size(20.dp))
-                Box(Modifier.width(8.dp))
-            }
-            Text(text, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-        }
-    }
+    ProtoButton(text, onClick, modifier, icon = icon)
 }
 
 @Composable
 private fun PickRow(line: OrderLine, enabled: Boolean, onToggle: () -> Unit) {
     val m = Mine.colors
     val done = line.done
-    val background = if (done) m.success.copy(alpha = 0.06f).compositeOver(m.card) else m.card
     Row(
-        Modifier.fillMaxWidth().background(background).padding(horizontal = 16.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.size(28.dp).background(if (done) m.success else Color.Transparent, CircleShape)
-                .border(1.5.dp, if (done) m.success else m.outline, CircleShape)
+            Modifier.size(28.dp).background(if (done) m.accent else Color.Transparent, CircleShape)
+                .border(2.dp, if (done) m.accent else m.outline, CircleShape)
                 .toggleable(done, enabled = enabled, role = Role.Checkbox, onValueChange = { onToggle() }),
             contentAlignment = Alignment.Center,
         ) {
-            if (done) Icon(painterResource(R.drawable.ic_redesign_check), "Зібрано", Modifier.size(16.dp), tint = Color.White)
+            if (done) Icon(painterResource(R.drawable.ic_redesign_check), "Зібрано", Modifier.size(16.dp), tint = m.onAccent)
         }
         Box(
             Modifier.size(48.dp).background(m.surface, RoundedCornerShape(12.dp)).border(1.dp, m.line, RoundedCornerShape(12.dp)),
@@ -184,7 +168,6 @@ private fun PickRow(line: OrderLine, enabled: Boolean, onToggle: () -> Unit) {
                 fontSize = 13.sp, color = m.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
-        Text("${minOf(line.picked, line.qty)}/${line.qty}", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = m.text)
+        Text("${minOf(line.picked, line.qty)}/${line.qty}", fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = m.text)
     }
-    HorizontalDivider(color = m.line)
 }

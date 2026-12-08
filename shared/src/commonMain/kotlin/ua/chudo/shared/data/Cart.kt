@@ -17,7 +17,7 @@ import kotlin.math.roundToLong
 
 /**
  * Рядок кошика. Гроші — у копійках (Long), щоб сума збігалася до копійки.
- * Назва й ціна — із сайту (як на цінниках), код 1С, артикул і залишок — із залишків мережі.
+ * Ціна — магазину (як на касі й на цінниках), без неї — із сайту; назва — із сайту; код 1С, артикул і залишок — із залишків мережі.
  */
 @Serializable
 data class CartLine(
@@ -27,7 +27,7 @@ data class CartLine(
     val code1C: String = "",
     val image: String? = null,
     val urlKey: String? = null,
-    /** Ціна з сайту з урахуванням акції; `null` — сайт не знає ціни. */
+    /** Ціна магазину (1С), а без неї — з сайту з урахуванням акції; `null` — ціни немає. */
     val priceKop: Long? = null,
     /** Звичайна ціна (без акції), якщо вона більша за [priceKop]. */
     val regularKop: Long? = null,
@@ -47,6 +47,16 @@ object Cart {
     const val SITE = "site:"
 
     fun kop(uah: Double?): Long? = uah?.takeIf { it.isFinite() && it > 0 }?.let { (it * 100).roundToLong() }
+
+    /**
+     * Ціна рядка — як проб'є каса: магазину (роздрібна 1С, без «старої» ціни); немає — з сайту з акцією.
+     * Повертає ціну й звичайну ціну (для закресленої), обидві в копійках.
+     */
+    fun prices(store: Double?, siteFinal: Double?, siteRegular: Double?): Pair<Long?, Long?> {
+        kop(store)?.let { return it to null }
+        val p = kop(siteFinal)
+        return p to kop(siteRegular)?.takeIf { p != null && it > p }
+    }
 
     fun lineSum(l: CartLine): Long? = l.priceKop?.let { it * l.qty }
 
@@ -182,6 +192,25 @@ class CartRepository(
         save()
         trail?.add("cart_add", "code" to line.ean.ifBlank { barcode ?: p.urlKey }, "name" to p.name)
         if (Cart.isSiteKey(key)) findEan(key, line.code1C, line.article)
+        applyStorePrice(key, line.code1C)
+    }
+
+    /** Ціна магазину знайшлася — замінює ціну сайту в рядку (каса проб'є саме її). */
+    private fun applyStorePrice(key: String, code1C: String) {
+        if (code1C.isBlank() || !stock.available) return
+        scope.launch {
+            val kop = Cart.kop(storePrice(code1C)) ?: return@launch
+            _lines.update { cur -> cur.map { if (it.barcode == key) it.copy(priceKop = kop, regularKop = null) else it } }
+            save()
+        }
+    }
+
+    private suspend fun storePrice(code1C: String): Double? = try {
+        code1C.trim().ifEmpty { null }?.let { stock.storePrice(it) }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
     }
 
     /** Товар з сайту без штрихкоду: справжній штрихкод — з довідника номенклатури 1С (за кодом 1С, інакше артикулом). */
@@ -235,10 +264,11 @@ class CartRepository(
             } catch (_: Exception) {
                 siteFailed = true; null
             }
+            val store = av?.item?.code?.let { storePrice(it) }
             _lines.update { cur ->
                 cur.map { l ->
                     if (l.barcode != bc) l else {
-                        val price = Cart.kop(site?.price?.finalPrice)
+                        val (price, regular) = Cart.prices(store, site?.price?.finalPrice, site?.price?.regularPrice)
                         l.copy(
                             name = site?.name ?: av?.item?.name?.ifBlank { null } ?: "Невідомий товар $bc",
                             article = site?.article ?: av?.item?.article?.let(::cleanArticle).orEmpty(),
@@ -246,7 +276,7 @@ class CartRepository(
                             image = site?.images?.firstOrNull(),
                             urlKey = site?.urlKey,
                             priceKop = price,
-                            regularKop = Cart.kop(site?.price?.regularPrice)?.takeIf { price != null && it > price },
+                            regularKop = regular,
                             inShop = av?.own,
                             loading = false,
                             // Ні сайт, ні залишки не відповіли — швидше за все, немає інтернету.

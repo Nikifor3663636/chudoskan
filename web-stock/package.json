@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test",
-    "build": "esbuild src/main.js --bundle --format=esm --minify --target=es2020 --outfile=dist/app.js"
+    "build": "esbuild src/main.js --bundle --format=esm --minify --target=es2020 --outfile=dist/app.js && esbuild src/teamPage.js --bundle --format=esm --minify --target=es2020 --outfile=dist/team.js"
   },
   "engines": {
     "node": ">=20"

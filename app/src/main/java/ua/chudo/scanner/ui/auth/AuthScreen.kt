@@ -58,6 +58,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -98,6 +99,8 @@ import ua.chudo.scanner.ui.theme.ThemeMode
 import ua.chudo.scanner.data.AuthRepository
 import ua.chudo.scanner.data.Backend
 import ua.chudo.scanner.data.PasswordRequests
+import ua.chudo.scanner.data.ResetClaim
+import ua.chudo.scanner.data.ResetFailed
 import ua.chudo.scanner.data.ResetRequestResult
 import ua.chudo.scanner.data.problem
 import ua.chudo.scanner.data.resetPhone
@@ -301,6 +304,8 @@ fun TemporaryPasswordForm(
     onRepeat: (String) -> Unit,
     onSave: () -> Unit,
     onSignOut: () -> Unit,
+    subtitle: String? = null,
+    leaveLabel: String = "Вийти",
 ) {
     val m = Mine.colors
     AuthPage {
@@ -308,8 +313,8 @@ fun TemporaryPasswordForm(
             AuthLogo(132.dp, Modifier.padding(top = 12.dp, bottom = 28.dp))
             Text("Придумайте новий пароль", fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, color = m.text)
             Text(
-                ua.chudo.scanner.ui.home.vocativeName(name).let { if (it.isBlank()) "Ви" else "$it, ви" } +
-                    " увійшли з тимчасовим паролем від адміна. Задайте свій — його знатимете лише ви.",
+                subtitle ?: (ua.chudo.scanner.ui.home.vocativeName(name).let { if (it.isBlank()) "Ви" else "$it, ви" } +
+                    " увійшли з тимчасовим паролем від адміна. Задайте свій — його знатимете лише ви."),
                 Modifier.padding(top = 6.dp), fontSize = 15.sp, lineHeight = 22.sp, color = m.textSecondary,
             )
             Column(Modifier.padding(top = 26.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -317,7 +322,7 @@ fun TemporaryPasswordForm(
                 AuthField("Повторіть пароль", error = error) { MinePasswordField(repeat, !busy, isError = error != null, onChange = onRepeat) }
             }
             AuthPrimaryButton("Зберегти й увійти", busy, Modifier.padding(top = 24.dp), onSave)
-            AuthGhostButton("Вийти", Modifier.padding(top = 6.dp), onClick = onSignOut)
+            AuthGhostButton(leaveLabel, Modifier.padding(top = 6.dp), onClick = onSignOut)
         }
     }
 }
@@ -445,7 +450,7 @@ internal fun PendingPage(shop: String, onSignOut: () -> Unit) {
     }
 }
 
-private enum class SignedOutPage { LOGIN, FORGOT, REGISTER }
+private enum class SignedOutPage { LOGIN, FORGOT, REGISTER, NEW_PASSWORD }
 
 @Composable
 private fun SignedOutFlow(vm: AuthViewModel) {
@@ -455,6 +460,17 @@ private fun SignedOutFlow(vm: AuthViewModel) {
     var digits by rememberSaveable { mutableStateOf(prefs.lastPhone) }
     val open = { p: SignedOutPage -> vm.clearError(); page = p }
     if (page != SignedOutPage.LOGIN) androidx.activity.compose.BackHandler { open(SignedOutPage.LOGIN) }
+    // Запит «Забув пароль» з цього телефону: щойно адмін натисне «Скинути пароль» — екран нового пароля.
+    val context = LocalContext.current
+    val claim = remember { ResetClaim(context) }
+    LaunchedEffect(page) {
+        if (page == SignedOutPage.NEW_PASSWORD || page == SignedOutPage.REGISTER) return@LaunchedEffect
+        while (claim.claim != null) {
+            val state = try { PasswordRequests.state(claim) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+            if (state == "allowed") { open(SignedOutPage.NEW_PASSWORD); return@LaunchedEffect }
+            kotlinx.coroutines.delay(5_000)
+        }
+    }
     when (page) {
         SignedOutPage.LOGIN -> {
             var password by rememberSaveable { mutableStateOf("") }
@@ -471,7 +487,48 @@ private fun SignedOutFlow(vm: AuthViewModel) {
         }
         SignedOutPage.FORGOT -> ForgotPage(vm, digits) { open(SignedOutPage.LOGIN) }
         SignedOutPage.REGISTER -> ProfileFlow(vm, needsAccount = true, sub = "Крок 1 з 2", onBack = { open(SignedOutPage.LOGIN) })
+        SignedOutPage.NEW_PASSWORD -> NewPasswordPage(vm, claim) { open(SignedOutPage.LOGIN) }
     }
+}
+
+/** Адмін дозволив скидання: новий пароль двічі — і одразу вхід. Тимчасового пароля немає. */
+@Composable
+private fun NewPasswordPage(vm: AuthViewModel, claim: ResetClaim, onBack: () -> Unit) {
+    val prefs = LocalContext.current.chudoApp.prefs
+    val scope = rememberCoroutineScope()
+    var new by rememberSaveable { mutableStateOf("") }
+    var repeat by rememberSaveable { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val signingIn by vm.busy.collectAsStateWithLifecycle()
+    val signInError by vm.error.collectAsStateWithLifecycle()
+    val phone = remember { claim.phone.orEmpty() }
+    TemporaryPasswordForm(
+        "", new, repeat, busy || signingIn, error ?: signInError,
+        onNew = { new = it; error = null }, onRepeat = { repeat = it; error = null },
+        onSave = {
+            error = Passwords(new, repeat).problem()
+            if (error == null && !busy) scope.launch {
+                busy = true
+                try {
+                    val digits = PasswordRequests.setOwn(claim, new)
+                    prefs.lastPhone = digits
+                    vm.signIn(digits, new)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: ResetFailed) {
+                    error = e.message
+                } catch (e: Exception) {
+                    error = e.authMessage()
+                } finally {
+                    busy = false
+                }
+            }
+        },
+        onSignOut = { claim.clear(); onBack() },
+        subtitle = "Адмін скинув пароль для $phone. Придумайте новий — і застосунок одразу увійде.",
+        leaveLabel = "Скасувати",
+    )
 }
 
 /** Відновлення пароля: запит адміну магазину (Supabase) або пояснення (резервне сховище Firestore). */
@@ -518,7 +575,7 @@ private fun ForgotPage(vm: AuthViewModel, phone: String, onBack: () -> Unit) {
             } else if (!busy) scope.launch {
                 busy = true
                 error = try {
-                    PasswordRequests.send(digits, AuthRepository.shopId(region, shop)).problem().also { if (it == null) sent = true }
+                    PasswordRequests.send(digits, AuthRepository.shopId(region, shop), ResetClaim(app)).problem().also { if (it == null) sent = true }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -542,7 +599,7 @@ fun ForgotForm(ui: ForgotUi, onDigits: (String) -> Unit, onPickShop: () -> Unit,
             Column(Modifier.padding(horizontal = 16.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 AuthStateBlock(
                     R.drawable.ic_redesign_circle_check, "Запит надіслано",
-                    "Адмін застосунку побачить запит і передасть тимчасовий пароль особисто.",
+                    "Щойно адмін натисне «Скинути пароль», тут відкриється «Придумайте новий пароль». Можна закрити застосунок — екран з’явиться при наступному відкритті.",
                 )
                 AuthPrimaryButton("Повернутися до входу", busy = false, onClick = onBack)
             }
@@ -557,7 +614,7 @@ fun ForgotForm(ui: ForgotUi, onDigits: (String) -> Unit, onPickShop: () -> Unit,
             AuthField("Магазин", error = ui.error) { ShopField(ui.shop, !ui.busy, isError = ui.error != null, onClick = onPickShop) }
             AuthPrimaryButton("Надіслати запит", ui.busy, onClick = onSend)
             Text(
-                "Після скидання адмін передасть тимчасовий пароль особисто. При вході застосунок попросить змінити його.",
+                "Новий пароль ви придумаєте самі на цьому телефоні — передавати нічого не треба.",
                 fontSize = 13.sp, lineHeight = 18.sp, color = m.textTertiary,
             )
         }
@@ -605,19 +662,7 @@ private fun ProfileFlow(vm: AuthViewModel, needsAccount: Boolean, sub: String?, 
 
     LaunchedEffect(region) { vm.loadShops(region) }
 
-    if (pickingJob) {
-        androidx.activity.compose.BackHandler { pickingJob = false }
-        AuthNavPage("Посада", { pickingJob = false }) {
-            ua.chudo.scanner.data.JobTitle.entries.forEach { job ->
-                PickerRow(job.title, requestedJob == job) {
-                    requestedJob = job
-                    pickingJob = false
-                    vm.clearError()
-                }
-            }
-        }
-        return
-    }
+    var tried by rememberSaveable { mutableStateOf(false) }
 
     if (picking) {
         androidx.activity.compose.BackHandler { picking = false }
@@ -630,50 +675,111 @@ private fun ProfileFlow(vm: AuthViewModel, needsAccount: Boolean, sub: String?, 
         )
         return
     }
-    AuthNavPage("Анкета співробітника", onBack, sub = sub) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            // Клавіатура веде полями: ім'я → телефон → пароль; «Готово» на паролі — одразу вибір магазину.
-            AuthField("Ім’я та прізвище") {
-                AuthTextInput(
-                    name, { name = it }, enabled = !busy, imeAction = if (needsAccount) ImeAction.Next else ImeAction.Done,
-                    onIme = { if (needsAccount) phoneFocus.requestFocus() else if (shop.isBlank() && !manualShop) picking = true },
-                    capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Words,
-                )
-            }
-            if (needsAccount) {
-                AuthField("Телефон", hint = "Він же буде логіном") {
-                    MinePhoneField(
-                        digits, !busy, imeAction = ImeAction.Next, onIme = { passwordFocus.requestFocus() },
-                        modifier = Modifier.focusRequester(phoneFocus),
-                    ) { digits = it }
-                }
-                AuthField("Пароль", hint = "Щонайменше $MIN_PASSWORD символів") {
-                    MinePasswordField(
-                        password, !busy, modifier = Modifier.focusRequester(passwordFocus), imeAction = ImeAction.Done,
-                        onIme = { if (shop.isBlank() && !manualShop) picking = true },
-                    ) { password = it }
-                }
-            }
-            AuthField("Магазин") {
-                if (manualShop) {
-                    AuthTextInput(shop, { shop = it }, enabled = !busy, placeholder = "Адреса магазину", leading = R.drawable.ic_redesign_store)
-                } else ShopField(shop, !busy) { picking = true }
-            }
-            AuthField("Посада", hint = "Адміністратор побачить її в анкеті") {
-                AuthInputBox(focused = false, modifier = Modifier.clickable(enabled = !busy) { pickingJob = true }) {
-                    Text(requestedJob?.title ?: "Оберіть посаду", Modifier.weight(1f), fontSize = 16.sp, color = m.text)
-                    Icon(painterResource(R.drawable.ic_redesign_chevron_right), null, Modifier.size(18.dp), tint = m.textTertiary)
-                }
-            }
-            error?.let { Text(it, fontSize = 13.sp, lineHeight = 18.sp, color = m.danger) }
-            AuthPrimaryButton(if (needsAccount) "Надіслати анкету" else "Зберегти", busy, Modifier.padding(top = 8.dp)) {
+    // Помилки — під кожним полем, лише після першої спроби надіслати (як у прототипі).
+    val errors = profileFieldErrors(name, digits, password, shop, requestedJob, needsAccount).takeIf { tried }.orEmpty()
+    AuthStepPage(
+        step = sub, onBack = onBack,
+        bottom = {
+            AuthPrimaryButton(if (needsAccount) "Надіслати анкету" else "Зберегти", busy) {
+                tried = true
+                if (profileFieldErrors(name, digits, password, shop, requestedJob, needsAccount).isNotEmpty()) return@AuthPrimaryButton
                 if (needsAccount) app.prefs.lastPhone = digits
                 val profile = NewProfile(name, region, shop, requestedJob)
                 if (needsAccount) vm.register(digits, Passwords(password, password), profile)
                 else vm.completeProfile(profile)
             }
+        },
+    ) {
+        AuthTitle(if (needsAccount) "Реєстрація" else "Анкета", "Анкету підтвердить адмін вашого магазину.")
+        // Клавіатура веде полями: ім'я → телефон → пароль; «Готово» на паролі — одразу вибір магазину.
+        AuthField("Ім’я та прізвище", error = errors[ProfileField.NAME]) {
+            AuthTextInput(
+                name, { name = it }, enabled = !busy, placeholder = "Андрій Коваль", isError = ProfileField.NAME in errors,
+                imeAction = if (needsAccount) ImeAction.Next else ImeAction.Done,
+                onIme = { if (needsAccount) phoneFocus.requestFocus() else if (shop.isBlank() && !manualShop) picking = true },
+                capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Words,
+            )
+        }
+        if (needsAccount) {
+            AuthField("Телефон — це ваш логін", error = errors[ProfileField.PHONE]) {
+                MinePhoneField(
+                    digits, !busy, isError = ProfileField.PHONE in errors, imeAction = ImeAction.Next,
+                    onIme = { passwordFocus.requestFocus() }, modifier = Modifier.focusRequester(phoneFocus),
+                ) { digits = it }
+            }
+            AuthField("Пароль", error = errors[ProfileField.PASSWORD]) {
+                MinePasswordField(
+                    password, !busy, modifier = Modifier.focusRequester(passwordFocus), isError = ProfileField.PASSWORD in errors,
+                    imeAction = ImeAction.Done, onIme = { if (shop.isBlank() && !manualShop) picking = true },
+                ) { password = it }
+            }
+        }
+        AuthField("Магазин", error = errors[ProfileField.SHOP]) {
+            if (manualShop) {
+                AuthTextInput(
+                    shop, { shop = it }, enabled = !busy, placeholder = "Адреса магазину",
+                    leading = R.drawable.ic_redesign_store, isError = ProfileField.SHOP in errors,
+                )
+            } else AuthPickBox(shop.ifBlank { null }, "Виберіть магазин", !busy, isError = ProfileField.SHOP in errors) { picking = true }
+        }
+        AuthField("Посада", error = errors[ProfileField.JOB]) {
+            AuthPickBox(requestedJob?.title, "Виберіть посаду", !busy, isError = ProfileField.JOB in errors) { pickingJob = true }
+        }
+        error?.let { Text(it, fontSize = 14.sp, lineHeight = 19.sp, color = m.onDanger) }
+    }
+    if (pickingJob) {
+        JobSheet(requestedJob, onPick = { requestedJob = it; pickingJob = false; vm.clearError() }, onDismiss = { pickingJob = false })
+    }
+}
+
+/** Шторка «Посада»: назви посад із застосунку, позначка вибраної. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun JobSheet(selected: ua.chudo.scanner.data.JobTitle?, onPick: (ua.chudo.scanner.data.JobTitle) -> Unit, onDismiss: () -> Unit) {
+    val m = Mine.colors
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss, containerColor = m.sheet, contentColor = m.text) {
+        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 30.dp)) {
+            Text("Посада", Modifier.padding(start = 4.dp, bottom = 10.dp), fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            val shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+            Column(Modifier.fillMaxWidth().clip(shape).background(m.bg, shape)) {
+                ua.chudo.scanner.data.JobTitle.entries.forEachIndexed { i, job ->
+                    if (i > 0) HorizontalDivider(Modifier.padding(start = 16.dp), color = m.line)
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .selectable(selected == job, role = androidx.compose.ui.semantics.Role.RadioButton) { onPick(job) }
+                            .heightIn(min = 54.dp).padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(job.title, Modifier.weight(1f), fontSize = 17.sp, color = m.text)
+                        if (selected == job) Icon(painterResource(R.drawable.ic_redesign_check), "Вибрано", Modifier.size(20.dp), tint = m.accent)
+                    }
+                }
+            }
+            Text(
+                "Права остаточно призначає адмін.", Modifier.padding(start = 4.dp, top = 10.dp),
+                fontSize = 13.sp, color = m.textTertiary,
+            )
         }
     }
+}
+
+/** Поле анкети, під яким показуємо помилку. */
+enum class ProfileField { NAME, PHONE, PASSWORD, SHOP, JOB }
+
+/** Помилки анкети для кожного поля окремо; порожньо — усе заповнено. */
+fun profileFieldErrors(
+    name: String,
+    digits: String,
+    password: String,
+    shop: String,
+    job: ua.chudo.scanner.data.JobTitle?,
+    needsAccount: Boolean,
+): Map<ProfileField, String> = buildMap {
+    if (name.isBlank()) put(ProfileField.NAME, "Вкажіть ім’я та прізвище")
+    if (needsAccount && digits.length != 9) put(ProfileField.PHONE, "9 цифр після +380")
+    if (needsAccount && password.length < MIN_PASSWORD) put(ProfileField.PASSWORD, "Мінімум $MIN_PASSWORD символів")
+    if (shop.isBlank()) put(ProfileField.SHOP, "Виберіть магазин")
+    if (job == null) put(ProfileField.JOB, "Виберіть посаду")
 }
 
 /** Поле «Магазин» — однакове в анкеті й у «Забули пароль?»: значок магазину, назва, стрілка до списку. */
