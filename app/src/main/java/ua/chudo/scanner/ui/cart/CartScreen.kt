@@ -1,5 +1,9 @@
 package ua.chudo.scanner.ui.cart
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.draw.shadow
+import ua.chudo.scanner.ui.common.*
 import android.view.WindowManager
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
@@ -165,19 +169,27 @@ fun CartContent(
         if (lines.isEmpty()) {
             EmptyCart(onScan, Modifier.weight(1f))
         } else {
+            // Як у прототипі: кожен товар — окрема картка 18, під ними пунктирна «Сканувати товари».
             LazyColumn(
                 Modifier.weight(1f),
-                contentPadding = PaddingValues(bottom = 16.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                item { HorizontalDivider(color = m.line) }
-                items(lines, key = { it.barcode }) { line ->
-                    CartProductRow(line, onQty, onRemove, onRetry)
-                    HorizontalDivider(color = m.line)
+                items(lines, key = { it.barcode }) { line -> CartProductRow(line, onQty, onRemove, onRetry) }
+                item {
+                    Row(
+                        Modifier.fillMaxWidth().height(54.dp).clip(Mine.pillShape).border(1.5.dp, m.outline, Mine.pillShape)
+                            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onScan),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(painterResource(R.drawable.ic_redesign_scan_barcode), null, Modifier.size(20.dp), tint = m.text)
+                        Text("Сканувати товари", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = m.text)
+                    }
                 }
                 item { CartTotals(lines) }
             }
             CartActionBar(
-                onScan, onCashier = { onShowCashier(); cashier = true },
+                lines, onCashier = { onShowCashier(); cashier = true },
                 cashierReady = lines.any { !it.loading }, onTerminal = onTerminal, terminalReady = terminalReady,
                 onSend = onSend, sendReady = !sending && lines.any { !it.loading && !it.failed }, sending = sending,
             )
@@ -198,57 +210,35 @@ fun CartContent(
 @Composable
 private fun CartHeader(units: Int, onBack: () -> Unit, onClear: (() -> Unit)?, onHistory: (() -> Unit)? = null) {
     val m = Mine.colors
-    Row(
-        Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-            Icon(painterResource(R.drawable.ic_redesign_chevron_left), "Назад", Modifier.size(24.dp), tint = m.textSecondary)
+    ProtoTopBar(onBack = onBack) {
+        if (onHistory != null) Box(Modifier.heightIn(min = 44.dp).clip(Mine.pillShape).clickable(onClick = onHistory).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+            Text("Історія", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = m.info)
         }
-        Column(Modifier.weight(1f).padding(start = 4.dp)) {
-            Text("Кошик покупця", fontSize = 17.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = m.text)
-            if (units > 0) Text("$units шт", fontSize = 12.sp, lineHeight = 14.4.sp, color = m.textTertiary)
-        }
-        if (onHistory != null) {
-            Box(Modifier.height(ua.chudo.scanner.ui.theme.ChipHeight).clickable(onClick = onHistory).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-                Text("Історія", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = m.link)
-            }
-        }
-        if (onClear != null) {
-            Box(Modifier.height(ua.chudo.scanner.ui.theme.ChipHeight).clickable(onClick = onClear).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-                Text("Очистити", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = m.link)
-            }
+        if (onClear != null) Box(Modifier.heightIn(min = 44.dp).clip(Mine.pillShape).clickable(onClick = onClear).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+            Text("Очистити", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = m.onDanger)
         }
     }
+    LargeTitle("Кошик покупця", if (units > 0) "$units шт" else null)
 }
 
 @Composable
 private fun EmptyCart(onScan: () -> Unit, modifier: Modifier = Modifier) {
     val m = Mine.colors
-    // Порожній кошик — по центру екрана, великий текст і велика кнопка під палець.
+    // Порожній кошик — по центру екрана, велика кнопка під палець.
     Column(
-        modifier.fillMaxWidth().padding(horizontal = 24.dp),
+        modifier.fillMaxWidth().padding(horizontal = 30.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+        verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
     ) {
-        Box(Modifier.size(96.dp).background(m.accentTone, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(painterResource(R.drawable.ic_redesign_shopping_cart), null, Modifier.size(44.dp), tint = m.link)
+        Box(Modifier.size(80.dp).background(m.accentTone, RoundedCornerShape(28.dp)), contentAlignment = Alignment.Center) {
+            Icon(painterResource(R.drawable.ic_redesign_shopping_cart), null, Modifier.size(40.dp), tint = m.link)
         }
-        Text("Кошик порожній", fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, color = m.text, textAlign = TextAlign.Center)
+        Text("Кошик порожній", Modifier.padding(top = 8.dp), fontSize = 21.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, color = m.text, textAlign = TextAlign.Center)
         Text(
             "Скануйте товари підряд — сума порахується сама, ще до каси.",
-            Modifier.widthIn(max = 320.dp), textAlign = TextAlign.Center, fontSize = 18.sp, lineHeight = 25.sp, color = m.textSecondary,
+            Modifier.widthIn(max = 320.dp), textAlign = TextAlign.Center, fontSize = 16.sp, lineHeight = 22.sp, color = m.textSecondary,
         )
-        Surface(
-            onClick = onScan, modifier = Modifier.padding(top = 8.dp).fillMaxWidth().widthIn(max = 360.dp).height(64.dp),
-            shape = RoundedCornerShape(50), color = m.accent, contentColor = m.onAccent,
-        ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
-                Icon(painterResource(R.drawable.ic_redesign_scan_barcode), null, Modifier.size(28.dp))
-                Text("Сканувати товари", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-            }
-        }
+        ProtoButton("Сканувати товари", onScan, Modifier.padding(top = 10.dp).widthIn(max = 360.dp), icon = R.drawable.ic_redesign_scan_barcode)
         // Оптичний центр трохи вище середини.
         Spacer(Modifier.height(48.dp))
     }
@@ -258,12 +248,12 @@ private fun EmptyCart(onScan: () -> Unit, modifier: Modifier = Modifier) {
 private fun CartProductRow(line: CartLine, onQty: (String, Int) -> Unit, onRemove: (String) -> Unit, onRetry: (String) -> Unit) {
     val m = Mine.colors
     Row(
-        Modifier.fillMaxWidth().background(m.card).padding(horizontal = 16.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(m.card).padding(12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.Top,
     ) {
         val shape = RoundedCornerShape(12.dp)
-        Surface(Modifier.size(48.dp), shape = shape, color = m.surface, border = BorderStroke(1.dp, m.line)) {
+        Surface(Modifier.size(56.dp), shape = shape, color = m.surface, border = BorderStroke(1.dp, m.line)) {
             if (!line.image.isNullOrBlank()) ProductImage(line.image, Modifier.fillMaxSize())
             else Box(contentAlignment = Alignment.Center) {
                 Icon(painterResource(R.drawable.ic_redesign_package), null, Modifier.size(22.dp), tint = m.textTertiary)
@@ -278,13 +268,13 @@ private fun CartProductRow(line: CartLine, onQty: (String, Int) -> Unit, onRemov
                     }
                 } else {
                     Text(
-                        line.name, Modifier.padding(end = 28.dp), fontSize = 15.sp, lineHeight = 19.5.sp,
+                        line.name, Modifier.padding(end = 28.dp), fontSize = 15.sp, lineHeight = 19.sp,
                         fontWeight = FontWeight.Medium, color = m.text, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         listOf(ids(line), line.priceKop?.let { "${cartPrice(it)} / шт" }.orEmpty())
                             .filter(String::isNotBlank).joinToString(" · "),
-                        fontSize = 13.sp, lineHeight = 19.5.sp, color = m.textTertiary,
+                        fontSize = 13.sp, lineHeight = 17.sp, color = m.textSecondary,
                     )
                     if (Cart.overStock(line)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -293,16 +283,16 @@ private fun CartProductRow(line: CartLine, onQty: (String, Int) -> Unit, onRemov
                         }
                     }
                     Row(
-                        Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         CartQuantity(line.qty) { onQty(line.barcode, it) }
                         val sum = Cart.lineSum(line)
                         Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
                             if (sum != null) {
-                                Text(cartPrice(sum), style = PriceStyle.copy(fontSize = 16.sp), color = m.text, textAlign = TextAlign.End)
+                                Text(cartPrice(sum), fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = m.text, textAlign = TextAlign.End)
                                 line.regularKop?.takeIf { it > (line.priceKop ?: Long.MAX_VALUE) }?.let {
-                                    Text(cartPrice(it * line.qty), fontSize = 13.sp, color = m.textTertiary, textDecoration = TextDecoration.LineThrough)
+                                    Text(cartPrice(it * line.qty), fontSize = 12.sp, color = m.textSecondary, textDecoration = TextDecoration.LineThrough)
                                 }
                             } else if (!line.failed) Text("Немає ціни", fontSize = 13.sp, color = m.warningText, textAlign = TextAlign.End)
                         }
@@ -313,22 +303,20 @@ private fun CartProductRow(line: CartLine, onQty: (String, Int) -> Unit, onRemov
                     }
                 }
             }
-            IconButton(onClick = { onRemove(line.barcode) }, modifier = Modifier.align(Alignment.TopEnd).size(44.dp)) {
-                Icon(painterResource(R.drawable.ic_redesign_x), "Прибрати", Modifier.size(18.dp), tint = m.textSecondary)
+            IconButton(onClick = { onRemove(line.barcode) }, modifier = Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-10).dp).size(44.dp)) {
+                Icon(painterResource(R.drawable.ic_redesign_x), "Прибрати", Modifier.size(18.dp), tint = m.textTertiary)
             }
         }
     }
 }
 
+/** Степер як у прототипі: сіра капсула «− 2 +». */
 @Composable
 private fun CartQuantity(quantity: Int, onChange: (Int) -> Unit) {
     val m = Mine.colors
-    Row(
-        Modifier.height(ua.chudo.scanner.ui.theme.ChipHeight).border(1.dp, m.outline, RoundedCornerShape(50)),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    Row(Modifier.height(44.dp).clip(RoundedCornerShape(22.dp)).background(m.fill), verticalAlignment = Alignment.CenterVertically) {
         QuantityButton(R.drawable.ic_redesign_minus, "Менше", quantity > 1) { onChange(quantity - 1) }
-        Text(quantity.toString(), Modifier.widthIn(min = 36.dp), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = m.text, textAlign = TextAlign.Center)
+        Text(quantity.toString(), Modifier.widthIn(min = 22.dp), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = m.text, textAlign = TextAlign.Center)
         QuantityButton(R.drawable.ic_redesign_plus, "Більше", quantity < Cart.MAX_QTY) { onChange(quantity + 1) }
     }
 }
@@ -337,7 +325,7 @@ private fun CartQuantity(quantity: Int, onChange: (Int) -> Unit) {
 private fun QuantityButton(@DrawableRes icon: Int, label: String, enabled: Boolean, onClick: () -> Unit) {
     IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(44.dp)) {
         val m = Mine.colors
-        Icon(painterResource(icon), label, Modifier.size(20.dp), tint = if (enabled) m.text else m.textTertiary)
+        Icon(painterResource(icon), label, Modifier.size(18.dp), tint = if (enabled) m.text else m.textTertiary)
     }
 }
 
@@ -349,6 +337,7 @@ private fun ids(line: CartLine) = listOfNotNull(
 
 private fun cartPrice(kop: Long): String = Cart.money(kop)
 
+/** Розбивка суми — пояснення під списком; сама сума — на нижній панелі. */
 @Composable
 private fun CartTotals(lines: List<CartLine>) {
     val m = Mine.colors
@@ -357,7 +346,7 @@ private fun CartTotals(lines: List<CartLine>) {
     val unpriced = Cart.unpriced(lines)
     val loading = lines.count { it.loading }
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+        Modifier.fillMaxWidth().padding(top = 4.dp).clip(RoundedCornerShape(16.dp)).background(m.card).padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -368,12 +357,7 @@ private fun CartTotals(lines: List<CartLine>) {
             Text("Знижка", fontSize = 15.sp, color = m.textSecondary)
             Text("−${cartPrice(savings)}", fontSize = 15.sp, color = m.onDanger)
         }
-        HorizontalDivider(Modifier.padding(top = 4.dp), color = m.line)
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Разом", Modifier.alignByBaseline(), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = m.text)
-            Text(Cart.money(total), Modifier.alignByBaseline(), style = PriceStyle.copy(fontSize = 26.sp), color = m.text)
-        }
-        Text("Ціни магазину, а без них — з сайту. Остаточна сума — на касі.", fontSize = 13.sp, color = m.textTertiary)
+        Text("Ціни магазину, а без них — з сайту. Остаточна сума — на касі.", fontSize = 13.sp, color = m.textSecondary)
         when {
             loading > 0 -> Text("Шукаю ціну ще для $loading товар(ів)…", fontSize = 13.sp, color = m.textSecondary)
             unpriced > 0 -> Text("У сумі не враховано товари без ціни: $unpriced", fontSize = 13.sp, color = m.warningText)
@@ -381,9 +365,10 @@ private fun CartTotals(lines: List<CartLine>) {
     }
 }
 
+/** Нижня панель як у прототипі: «Разом · N шт», сума великим і кнопки-капсули. */
 @Composable
 private fun CartActionBar(
-    onScan: () -> Unit,
+    lines: List<CartLine>,
     onCashier: () -> Unit,
     cashierReady: Boolean,
     onTerminal: (() -> Unit)?,
@@ -393,21 +378,25 @@ private fun CartActionBar(
     sending: Boolean = false,
 ) {
     val m = Mine.colors
-    Column(Modifier.fillMaxWidth().background(m.card).navigationBarsPadding()) {
-        HorizontalDivider(color = m.line)
-        Column(
-            Modifier.padding(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                CartButton("Сканувати ще", onScan, Modifier.weight(1f), icon = R.drawable.ic_redesign_scan_barcode)
-                CartButton("Показати касиру", onCashier, Modifier.weight(1f), primary = true, enabled = cashierReady)
+    val top = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
+    Column(
+        Modifier.fillMaxWidth().shadow(12.dp, top).background(m.card, top).navigationBarsPadding()
+            .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.Bottom) {
+            Column(Modifier.weight(1f)) {
+                Text("Разом · ${Cart.units(lines)} шт", fontSize = 14.sp, color = m.textSecondary)
+                val savings = Cart.savings(lines)
+                if (savings > 0) Text("Економія ${cartPrice(savings)}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = m.success)
             }
-            if (onTerminal != null || onSend != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (onTerminal != null) CartButton("Сума для термінала", onTerminal, Modifier.weight(1f), enabled = terminalReady)
-                if (onSend != null) CartButton(if (sending) "Надсилаю…" else "Переслати касиру", onSend, Modifier.weight(1f), enabled = sendReady)
-            }
+            Text(cartPrice(Cart.total(lines)), fontSize = 32.sp, lineHeight = 36.sp, fontWeight = FontWeight.ExtraBold, color = m.text, maxLines = 1)
         }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ProtoButton("Показати касиру", onCashier, Modifier.weight(1f), bg = m.fill, color = m.text, enabled = cashierReady)
+            if (onTerminal != null) ProtoButton("Сума для термінала", onTerminal, Modifier.weight(1f), enabled = terminalReady)
+        }
+        if (onSend != null) ProtoButton(if (sending) "Надсилаю…" else "Переслати касиру", onSend, bg = m.accentTone, color = m.link, enabled = sendReady)
     }
 }
 
@@ -416,33 +405,6 @@ fun handoffResult(n: Int): String = when {
     n <= 0 -> "У магазині немає касира в застосунку. Покажіть кошик касиру з екрана («Показати касиру»)."
     n == 1 -> "Кошик надіслано касиру. Він побачить його в «Сповіщеннях»."
     else -> "Кошик надіслано касирам магазину ($n). Вони побачать його в «Сповіщеннях»."
-}
-
-@Composable
-private fun CartButton(
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    @DrawableRes icon: Int? = null,
-    primary: Boolean = false,
-    enabled: Boolean = true,
-) {
-    val m = Mine.colors
-    Surface(
-        onClick = onClick, enabled = enabled, modifier = modifier.heightIn(min = ua.chudo.scanner.ui.theme.ButtonHeight),
-        shape = RoundedCornerShape(50), color = if (primary && enabled) m.accent else m.card,
-        contentColor = if (!enabled) m.textTertiary else if (primary) m.onAccent else m.text,
-        border = if (primary && enabled) null else BorderStroke(1.dp, m.outline),
-    ) {
-        Row(
-            Modifier.heightIn(min = ua.chudo.scanner.ui.theme.ButtonHeight).padding(horizontal = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (icon != null) Icon(painterResource(icon), null, Modifier.size(20.dp))
-            Text(label, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
-        }
-    }
 }
 
 /**

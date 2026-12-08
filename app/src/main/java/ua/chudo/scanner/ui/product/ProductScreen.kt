@@ -1,5 +1,7 @@
 package ua.chudo.scanner.ui.product
 
+import androidx.compose.foundation.lazy.itemsIndexed
+import ua.chudo.scanner.ui.common.*
 import android.content.ClipData
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.border
@@ -315,15 +317,18 @@ fun ProductPage(
     val new = highlights.any { it.kind == HighlightKind.NEW.key }
     val labels = ua.chudo.scanner.data.cardLabels(p.labels, new)
     val details: @Composable (Modifier) -> Unit = { modifier ->
-        Column(modifier.background(m.card).padding(start = H, top = 14.dp, end = H, bottom = 16.dp)) {
+        Column(modifier.padding(start = H, top = 14.dp, end = H, bottom = 4.dp)) {
             p.categories.lastOrNull()?.let {
-                Text(it, Modifier.padding(bottom = 6.dp), fontSize = 12.sp, color = m.textTertiary)
+                Text(it, Modifier.padding(bottom = 6.dp), fontSize = 13.sp, color = m.textSecondary)
             }
-            Text(p.name, fontSize = 18.sp, lineHeight = 23.4.sp, fontWeight = FontWeight.SemiBold, color = m.text)
+            Text(p.name, fontSize = 21.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold, color = m.text)
             ProductCodes(p.article, barcode ?: net?.barcode ?: own?.barcode, net?.item?.code)
+            val promoLine = highlights.firstOrNull { it.kind == HighlightKind.PROMO.key }
+            val hidden = pricesHidden(net?.own ?: own?.qty, p.stock)
+            if (hidden || storePrice != null || promoLine != null) GroupCard(Modifier.padding(top = 12.dp)) { Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             if (pricesHidden(net?.own ?: own?.qty, p.stock)) {
                 // Немає в наявності — ціни не пишемо (рішення власника 07.12).
-                Text("Немає в наявності", Modifier.padding(top = 14.dp), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = m.textSecondary)
+                Text("Немає в наявності", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = m.textSecondary)
             } else {
                 // Лише ціна магазину (як на касі); ціну інтернет-магазину не показуємо (рішення власника 07.12).
                 storePrice?.let { StorePrice(it, null) }
@@ -337,6 +342,7 @@ fun ProductPage(
                     }
                 }
             }
+            } }
         }
     }
     LazyColumn(
@@ -363,10 +369,7 @@ fun ProductPage(
             }
         } else {
             item { Gallery(p.images, p.price?.discountPercent ?: 0.0, labels) }
-            item {
-                details(Modifier.fillMaxWidth().then(swipe))
-                HorizontalDivider(color = m.line)
-            }
+            item { details(Modifier.fillMaxWidth().then(swipe)) }
         }
         if (printPanel != null) {
             item {
@@ -427,11 +430,11 @@ private val H = 16.dp
 @Composable
 private fun TopBar(onBack: () -> Unit, onShare: () -> Unit, onScan: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().background(Mine.colors.bg).statusBarsPadding().height(64.dp).padding(horizontal = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        Modifier.fillMaxWidth().background(Mine.colors.bg).statusBarsPadding().height(64.dp).padding(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ProductIconButton(R.drawable.ic_redesign_chevron_left, "Назад", onBack, 24)
+        ProductIconButton(R.drawable.ic_redesign_arrow_left, "Назад", onBack)
         Spacer(Modifier.weight(1f))
         ProductIconButton(R.drawable.ic_redesign_external_link, "Відкрити на сайті", onShare)
         ProductIconButton(R.drawable.ic_redesign_scan_barcode, "Сканувати", onScan)
@@ -440,15 +443,16 @@ private fun TopBar(onBack: () -> Unit, onShare: () -> Unit, onScan: () -> Unit) 
 
 @Composable
 private fun ProductIconButton(@DrawableRes icon: Int, label: String, onClick: () -> Unit, iconSize: Int = 20) {
-    IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
-        Icon(painterResource(icon), label, Modifier.size(iconSize.dp), tint = Mine.colors.textSecondary)
-    }
+    RoundButton(icon, label, onClick)
 }
 
 @Composable
 private fun Gallery(images: List<String>, discount: Double, labels: List<ua.chudo.scanner.data.CardLabel>, compact: Boolean = false) {
     val m = Mine.colors
-    Box(Modifier.fillMaxWidth().height(if (compact) 150.dp else 250.dp).background(if (compact) m.surface else m.card)) {
+    Box(
+        if (compact) Modifier.fillMaxWidth().height(150.dp).background(m.surface)
+        else Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(260.dp).clip(RoundedCornerShape(20.dp)).background(Color.White),
+    ) {
         if (images.isEmpty()) {
             Icon(painterResource(R.drawable.ic_redesign_image), null, Modifier.align(Alignment.Center).size(28.dp), tint = m.textTertiary)
         } else {
@@ -479,7 +483,6 @@ private fun Gallery(images: List<String>, discount: Double, labels: List<ua.chud
             if (discount >= 1) ProductBadge("−${discount.toInt()}%", m.danger, m.onDanger)
         }
     }
-    if (!compact) HorizontalDivider(color = m.line)
 }
 
 @Composable
@@ -551,9 +554,9 @@ internal fun pricesHidden(own: Double?, site: StockStatus): Boolean =
 @Composable
 private fun StorePrice(price: Double, site: Double?) {
     val m = Mine.colors
-    Text("У магазині", Modifier.padding(top = 10.dp), fontSize = 12.sp, color = m.textTertiary)
+    Text("Ціна в магазині · проб'є каса", fontSize = 13.sp, color = m.textSecondary)
     Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(productPrice(price), Modifier.alignByBaseline(), fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = m.text)
+        Text(productPrice(price), Modifier.alignByBaseline(), fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.ExtraBold, color = m.text)
         if (site != null && kotlin.math.abs(site - price) >= 0.01) {
             Text("інша, ніж на сайті", Modifier.alignByBaseline(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = m.onDanger)
         }
@@ -565,23 +568,10 @@ internal fun ProductActions(onPrint: () -> Unit, onCart: () -> Unit) {
     val m = Mine.colors
     Surface(color = m.card, contentColor = m.text) {
         Column(Modifier.navigationBarsPadding()) {
-            HorizontalDivider(color = m.line)
+            Box(Modifier.fillMaxWidth().height(0.5.dp).background(m.outline))
             Row(Modifier.fillMaxWidth().padding(start = H, end = H, top = 10.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Surface(
-                    onClick = onCart, modifier = Modifier.weight(1f).height(56.dp), shape = RoundedCornerShape(50),
-                    color = m.accentTone, contentColor = m.link,
-                ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(painterResource(R.drawable.ic_redesign_shopping_cart), null, Modifier.size(22.dp))
-                        Text("У кошик", style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
-                    }
-                }
-                Surface(onClick = onPrint, modifier = Modifier.weight(1.4f).height(56.dp), shape = RoundedCornerShape(50), color = m.accent, contentColor = m.onAccent) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(painterResource(R.drawable.ic_redesign_printer), null, Modifier.size(22.dp))
-                        Text("Друкувати цінник", style = androidx.compose.material3.MaterialTheme.typography.titleMedium, maxLines = 1)
-                    }
-                }
+                ProtoButton("У кошик", onCart, Modifier.weight(1f), icon = R.drawable.ic_redesign_shopping_cart, bg = m.fill, color = m.text)
+                ProtoButton("Цінник", onPrint, Modifier.weight(1f), icon = R.drawable.ic_redesign_printer)
             }
         }
     }
@@ -611,19 +601,13 @@ private fun OwnStock(quantity: Double) {
         StockLevel.NONE -> m.surface to m.textTertiary
     }
     StockCard {
-        Column(
-            Modifier.size(72.dp).background(tone, RoundedCornerShape(16.dp)),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-        ) {
-            Text(ua.chudo.scanner.data.stockBig(quantity, counts, ::qtyText), style = PriceStyle.copy(fontSize = 28.sp, lineHeight = 30.sp), color = ink, maxLines = 1)
-            if (counts) Text("шт", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = ink)
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("У вашому магазині", fontSize = 13.sp, color = m.textTertiary)
-            Text(
-                ownStockText(level),
-                style = androidx.compose.material3.MaterialTheme.typography.titleMedium, color = m.text,
-            )
+        // Як у прототипі: велике число кольором стану, під ним підпис і стан.
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(ua.chudo.scanner.data.stockBig(quantity, counts, ::qtyText), Modifier.alignByBaseline(), fontSize = 40.sp, lineHeight = 44.sp, fontWeight = FontWeight.ExtraBold, color = if (level == StockLevel.NONE) m.textSecondary else ink, maxLines = 1)
+                Text(if (counts) "шт у вашому магазині" else "у вашому магазині", Modifier.alignByBaseline(), fontSize = 15.sp, color = m.textSecondary)
+            }
+            Text(ownStockText(level), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = if (level == StockLevel.NONE) m.textSecondary else ink)
         }
     }
 }
@@ -633,7 +617,7 @@ private fun OwnStock(quantity: Double) {
 private fun StockCard(content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
     val m = Mine.colors
     Surface(
-        Modifier.fillMaxWidth().padding(start = H, end = H, top = 16.dp), shape = RoundedCornerShape(16.dp),
+        Modifier.fillMaxWidth().padding(start = H, end = H, top = 12.dp), shape = RoundedCornerShape(16.dp),
         color = m.card, contentColor = m.text,
     ) {
         Row(
@@ -776,8 +760,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.shopsSection(
             if (shops.isEmpty()) {
                 item { Text("У цьому місті немає даних про магазини.", Modifier.padding(horizontal = H, vertical = 8.dp), fontSize = 15.sp, color = Mine.colors.textSecondary) }
             } else {
-                items(shops, key = { it.address }) { shop ->
-                    ShopRow(shop, mineQty = if (shop in mine) own?.qty?.toInt() else null, isMine = shop in mine) { onMap(shop.address) }
+                itemsIndexed(shops, key = { _, it -> it.address }) { i, shop ->
+                    GroupItem(i, shops.size) { ShopRow(shop, mineQty = if (shop in mine) own?.qty?.toInt() else null, isMine = shop in mine) { onMap(shop.address) } }
                 }
             }
         }
@@ -787,15 +771,14 @@ private fun androidx.compose.foundation.lazy.LazyListScope.shopsSection(
 @Composable
 private fun ShopRow(shop: ShopAvailability, mineQty: Int?, isMine: Boolean, onClick: () -> Unit) {
     val m = Mine.colors
-    HorizontalDivider(color = m.line)
     Row(
-        Modifier.fillMaxWidth().background(m.card).clickable(onClick = onClick).padding(horizontal = H, vertical = 10.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             Text(shop.address, fontSize = 15.sp, color = m.text)
-            if (isMine) Text("Ваш магазин", fontSize = 13.sp, color = m.textTertiary)
+            if (isMine) Text("Ваш магазин", fontSize = 13.sp, color = m.link)
         }
         val available = mineQty?.let { it > 0 } ?: shop.available
         Text(
@@ -810,10 +793,7 @@ private fun Description(text: String) {
     val m = Mine.colors
     var expanded by rememberSaveable(text) { mutableStateOf(false) }
     val long = text.length > 320
-    Text(
-        "Опис", Modifier.padding(start = H, top = 24.dp, bottom = 8.dp),
-        fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = m.textSecondary,
-    )
+    GroupLabel("Опис", Modifier.padding(start = H, top = 6.dp))
     Surface(Modifier.fillMaxWidth().padding(horizontal = H), shape = RoundedCornerShape(16.dp), color = m.card, contentColor = m.text) {
         Column(Modifier.padding(16.dp)) {
             Text(
@@ -843,12 +823,12 @@ private fun ProductCodes(article: String?, barcode: String?, code1C: String?) {
     ) {
         values.forEach { (label, value) ->
             Text(
-                if (label == "Штрихкод") value else "$label $value",
-                Modifier.clickable(onClickLabel = "Скопіювати $label") {
+                if (label == "Штрихкод") value else "${label.lowercase()} $value",
+                Modifier.clip(Mine.pillShape).background(Mine.colors.card).clickable(onClickLabel = "Скопіювати $label") {
                     scope.launch { clipboard.setClipEntry(ClipData.newPlainText(label, value).toClipEntry()) }
-                },
-                style = if (label == "Штрихкод") CodeStyle.copy(fontSize = 12.sp) else androidx.compose.material3.MaterialTheme.typography.bodySmall,
-                color = Mine.colors.textTertiary,
+                }.padding(horizontal = 12.dp, vertical = 6.dp),
+                fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                color = Mine.colors.textSecondary,
             )
         }
     }

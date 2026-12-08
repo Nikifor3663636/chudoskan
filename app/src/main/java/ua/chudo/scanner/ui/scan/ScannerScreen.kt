@@ -534,9 +534,8 @@ private fun CameraButton(@DrawableRes icon: Int, label: String, onClick: () -> U
         onClick = onClick,
         modifier = Modifier.size(44.dp).then(if (active == null) Modifier else Modifier.semantics { selected = active }),
         shape = CircleShape,
-        color = if (active == true) Color.White else CameraInk.copy(alpha = 0.6f),
+        color = if (active == true) Color.White else Color.White.copy(alpha = 0.14f),
         contentColor = if (active == true) Color(0xFF111111) else Color.White,
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
     ) {
         Box(contentAlignment = Alignment.Center) { Icon(painterResource(icon), label, Modifier.size(20.dp)) }
     }
@@ -548,9 +547,8 @@ private fun CameraTextButton(text: String, label: String, onClick: () -> Unit, a
         onClick = onClick,
         modifier = Modifier.size(44.dp).semantics { contentDescription = label; selected = active },
         shape = CircleShape,
-        color = if (active) Color.White else CameraInk.copy(alpha = 0.6f),
+        color = if (active) Color.White else Color.White.copy(alpha = 0.14f),
         contentColor = if (active) Color(0xFF111111) else Color.White,
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
     ) {
         Box(contentAlignment = Alignment.Center) { Text(text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
     }
@@ -566,16 +564,16 @@ private fun CameraAction(
 ) {
     Surface(
         onClick = onClick, modifier = modifier.height(ua.chudo.scanner.ui.theme.ButtonHeight), shape = RoundedCornerShape(50),
-        color = if (light) Color.White else CameraInk.copy(alpha = 0.72f),
+        color = if (light) Color.White else Color.White.copy(alpha = 0.14f),
         contentColor = if (light) Color(0xFF111111) else Color.White,
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+        border = if (light) null else BorderStroke(1.5.dp, Color.White.copy(alpha = 0.5f)),
     ) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (icon != null) Icon(painterResource(icon), null, Modifier.size(20.dp))
-            Text(title, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+            Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -616,8 +614,8 @@ private fun ScanOverlay(modifier: Modifier, hit: Boolean) {
 
         clipPath(hole, ClipOp.Difference) { drawRect(Color.Black.copy(alpha = 0.42f)) }
 
-        val len = 26.dp.toPx()
-        val stroke = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
+        val len = 34.dp.toPx()
+        val stroke = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round)
         val corners = Path().apply {
             moveTo(rect.left, rect.top + len); lineTo(rect.left, rect.top + r)
             quadraticTo(rect.left, rect.top, rect.left + r, rect.top); lineTo(rect.left + len, rect.top)
@@ -628,7 +626,8 @@ private fun ScanOverlay(modifier: Modifier, hit: Boolean) {
             moveTo(rect.left + len, rect.bottom); lineTo(rect.left + r, rect.bottom)
             quadraticTo(rect.left, rect.bottom, rect.left, rect.bottom - r); lineTo(rect.left, rect.bottom - len)
         }
-        drawPath(corners, if (hit) Color(0xFF5AD08D) else Color.White, style = stroke)
+        // Як у прототипі: помаранчеві кути; щойно зчитано — зелені.
+        drawPath(corners, if (hit) Color(0xFF5AD08D) else accent, style = stroke)
 
         if (!hit) {
             val y = rect.center.y + (2f * p - 1f) * minOf(52.dp.toPx(), h / 3)

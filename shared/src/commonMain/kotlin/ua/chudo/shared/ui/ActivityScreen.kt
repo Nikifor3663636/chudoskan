@@ -33,6 +33,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -110,83 +113,77 @@ fun ActivityScreen(employee: Employee, nav: Navigator, notifications: Boolean) {
     val offset = ua.chudo.shared.localOffsetMinutes()
     LazyColumn(Modifier.fillMaxSize().background(m.bg).safeDrawingPadding()) {
         item {
-            Row(Modifier.fillMaxWidth().height(72.dp).padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { nav.back() }, modifier = Modifier.size(52.dp)) {
-                    Icon(painterResource(Res.drawable.ic_redesign_chevron_left), "Назад", Modifier.size(28.dp), tint = m.textSecondary)
-                }
-                Text(if (notifications) "Сповіщення" else "Історія операцій", Modifier.weight(1f).padding(start = 4.dp), fontSize = 21.sp, fontWeight = FontWeight.SemiBold, color = m.text, maxLines = 1)
+            ProtoTopBar(onBack = { nav.back() }) {
                 if (notifications) Box(
-                    Modifier.height(48.dp).clickable(enabled = unread) {
+                    Modifier.height(48.dp).clip(Mine.pillShape).clickable(enabled = unread) {
                         graph.activity.readAll(employee.uid, employee.shopId, now)
                         scope.launch { graph.handoffs.markRead(shownHandoffs.filter { !it.read }.map { it.id }) }
                     }.padding(horizontal = 12.dp),
                     contentAlignment = Alignment.Center,
-                ) { Text("Прочитати всі", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = if (unread) m.text else m.textTertiary) }
+                ) { Text("Прочитати всі", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = if (unread) m.info else m.textTertiary) }
             }
+            LargeTitle(if (notifications) "Сповіщення" else "Історія операцій", if (notifications) null else "${events.size} записів · друк, замовлення, скани")
             if (!notifications) Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 12.dp),
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 listOf(null, ActivityKind.PRINT, ActivityKind.ORDER, ActivityKind.SCAN).forEach { option ->
-                    ActivityChip(option?.title ?: "Усе", filter == option) { filter = option }
+                    val n = events.count { option == null || it.kind == option }
+                    ProtoChip("${option?.title ?: "Усі"} · $n", filter == option, { filter = option })
                 }
             }
         }
         if (shownHandoffs.isNotEmpty()) {
             item {
-                Text("Кошики для каси", Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp), color = m.textSecondary, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                HorizontalDivider(color = m.line)
+                GroupLabel("Кошики для каси", Modifier.padding(start = 16.dp))
             }
-            items(shownHandoffs, key = { "h-" + it.id }) { h ->
+            itemsIndexed(shownHandoffs, key = { _, it -> "h-" + it.id }) { i, h -> GroupItem(i, shownHandoffs.size) {
                 // Тап — кошик продавця відкривається в мене (замість поточного) і стає прочитаним.
                 Row(
-                    Modifier.fillMaxWidth().background(if (!h.read) m.info.copy(alpha = 0.05f).compositeOver(m.card) else m.card)
+                    Modifier.fillMaxWidth().background(if (!h.read) m.info.copy(alpha = 0.06f).compositeOver(m.card) else Color.Transparent)
                         .clickable(onClickLabel = "Відкрити кошик") {
                             graph.cart.load(h.lines)
                             scope.launch { graph.handoffs.markRead(listOf(h.id)) }
                             nav.go(Screen.Cart)
                         }
-                        .heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top,
+                        .heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top,
                 ) {
-                    Icon(painterResource(Res.drawable.ic_redesign_shopping_cart), null, Modifier.size(26.dp), tint = m.text)
+                    IconTile(Res.drawable.ic_redesign_shopping_cart, m.infoTint, m.info)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(h.title, fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.Medium, color = m.text)
-                        Text(h.detail, fontSize = 15.sp, lineHeight = 20.sp, color = m.textTertiary)
+                        Text(h.title, fontSize = 16.sp, lineHeight = 20.sp, color = m.text)
+                        Text(h.detail, fontSize = 13.sp, lineHeight = 17.sp, color = m.textSecondary)
                     }
                     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(if (h.at > 0) activityTime(h.at, offset) else "", color = m.textTertiary, fontSize = 15.sp)
+                        Text(if (h.at > 0) activityTime(h.at, offset) else "", color = m.textSecondary, fontSize = 13.sp)
                         if (!h.read) Box(Modifier.size(10.dp).background(m.info, CircleShape))
                     }
                 }
-                HorizontalDivider(color = m.line)
-            }
+            } }
         }
         visible.groupBy { activityDay(it.time, now, offset) }.forEach { (day, rows) ->
             item {
-                Text(day, Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp), color = m.textSecondary, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                HorizontalDivider(color = m.line)
+                GroupLabel(day, Modifier.padding(start = 16.dp))
             }
-            items(rows) { event ->
+            itemsIndexed(rows) { i, event -> GroupItem(i, rows.size) {
                 val fresh = notifications && event.time > readAt
                 Row(
-                    Modifier.fillMaxWidth().background(if (fresh) m.info.copy(alpha = 0.05f).compositeOver(m.card) else m.card)
-                        .heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    Modifier.fillMaxWidth().background(if (fresh) m.info.copy(alpha = 0.06f).compositeOver(m.card) else Color.Transparent)
+                        .heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = if (notifications) Alignment.Top else Alignment.CenterVertically,
                 ) {
-                    Icon(painterResource(activityIcon(event.kind)), null, Modifier.size(26.dp), tint = m.text)
+                    IconTile(activityIcon(event.kind), if (event.kind == ActivityKind.PRINT) m.accentTone else if (event.kind == ActivityKind.CART) m.infoTint else m.fill, if (event.kind == ActivityKind.PRINT) m.link else if (event.kind == ActivityKind.CART) m.info else m.text)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(event.title, fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.Medium, color = m.text)
-                        if (event.detail.isNotBlank()) Text(event.detail, fontSize = 15.sp, lineHeight = 20.sp, color = m.textTertiary)
+                        Text(event.title, fontSize = 16.sp, lineHeight = 20.sp, color = m.text)
+                        if (event.detail.isNotBlank()) Text(event.detail, fontSize = 13.sp, lineHeight = 17.sp, color = m.textSecondary)
                     }
                     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(activityTime(event.time, offset), color = m.textTertiary, fontSize = 15.sp)
+                        Text(activityTime(event.time, offset), color = m.textSecondary, fontSize = 13.sp)
                         if (fresh) Box(Modifier.size(10.dp).background(m.info, CircleShape))
                     }
                 }
-                HorizontalDivider(color = m.line)
-            }
+            } }
         }
         if (visible.isEmpty() && shownHandoffs.isEmpty()) item {
             Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -200,15 +197,4 @@ fun ActivityScreen(employee: Employee, nav: Navigator, notifications: Boolean) {
             }
         }
     }
-}
-
-@Composable
-private fun ActivityChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    val m = Mine.colors
-    val shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
-    Box(
-        Modifier.height(ChipHeight).background(if (selected) m.text else m.card, shape).border(1.dp, if (selected) m.text else m.outline, shape)
-            .clickable(onClick = onClick).padding(horizontal = 16.dp),
-        contentAlignment = Alignment.Center,
-    ) { Text(label, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = if (selected) m.card else m.textSecondary) }
 }

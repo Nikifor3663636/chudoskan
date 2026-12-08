@@ -14,7 +14,7 @@ import androidx.compose.ui.unit.dp
 fun ChangesScreen(onBack: () -> Unit) {
     val colors = Mine.colors
     Column(Modifier.fillMaxSize().background(colors.bg).safeDrawingPadding()) {
-        Box(Modifier.padding(horizontal = 16.dp)) { HighlightsHeader("Зміни", onBack) }
+        HighlightsHeader("Що нового", onBack)
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),

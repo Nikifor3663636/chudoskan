@@ -1,5 +1,6 @@
 package ua.chudo.scanner.ui.scan
 
+import ua.chudo.scanner.ui.common.*
 import androidx.compose.ui.text.withStyle
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
@@ -481,16 +482,12 @@ private fun ScanSheetButton(
     marked: Boolean = false,
     onClick: () -> Unit,
 ) {
+    // Як у прототипі: помаранчева головна, решта — сірі капсули без рамки (позначена — тональна).
     val m = Mine.colors
     Surface(
-        onClick = onClick, modifier = modifier.height(56.dp), shape = RoundedCornerShape(50),
-        color = if (primary) m.accent else m.card,
-        contentColor = if (primary) m.onAccent else if (marked) m.accent else m.text,
-        border = when {
-            primary -> null
-            marked -> BorderStroke(2.dp, m.accent)
-            else -> BorderStroke(1.dp, m.outline)
-        },
+        onClick = onClick, modifier = modifier.height(52.dp), shape = RoundedCornerShape(50),
+        color = when { primary -> m.accent; marked -> m.accentTone; else -> m.fill },
+        contentColor = when { primary -> m.onAccent; marked -> m.link; else -> m.text },
     ) {
         Row(
             Modifier.padding(horizontal = 6.dp),
@@ -498,7 +495,7 @@ private fun ScanSheetButton(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (icon != null) Icon(painterResource(icon), null, Modifier.size(22.dp))
-            Text(label, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+            Text(label, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
         }
     }
 }

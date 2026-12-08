@@ -70,6 +70,7 @@ import ua.chudo.shared.data.PickupOrder
 import ua.chudo.shared.data.ScanResult
 import ua.chudo.shared.print.PriceFormat
 import ua.chudo.shared.res.Res
+import ua.chudo.shared.res.ic_redesign_clipboard_list
 import ua.chudo.shared.res.ic_redesign_check
 import ua.chudo.shared.res.ic_redesign_chevron_left
 import ua.chudo.shared.res.ic_redesign_chevron_right
@@ -182,23 +183,15 @@ private fun OrdersList(
     val list = orders.filter { it.stage == tab }
     LazyColumn(Modifier.fillMaxSize().background(c.background).safeDrawingPadding()) {
         item {
-            // Стрілка «Назад» на головну — як у відкритого замовлення (панелі вкладок тут немає).
-            Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                    Icon(painterResource(Res.drawable.ic_redesign_chevron_left), "Назад", Modifier.size(24.dp), tint = c.onSurfaceVariant)
-                }
-            }
-            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 12.dp)) {
-                Text("Замовлення", fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.39).sp)
-                Text("Самовивіз · ${shop.substringBefore(" · ").ifBlank { "Мій магазин" }}, сьогодні", Modifier.padding(top = 2.dp), fontSize = 14.sp, color = c.onSurfaceVariant)
-            }
+            // Кругла «Назад» на головну — як у відкритого замовлення (панелі вкладок тут немає).
+            ProtoTopBar(onBack = onBack)
+            LargeTitle("Замовлення", "Самовивіз · ${shop.substringBefore(" · ").ifBlank { "Мій магазин" }}, сьогодні", Modifier.padding(bottom = 12.dp))
             Box(Modifier.padding(horizontal = 16.dp)) { Segments(orders, tab, onTab) }
         }
         if (list.isNotEmpty()) {
-            item { Spacer(Modifier.height(12.dp)); HorizontalDivider(color = c.outlineVariant) }
-            items(list, key = { it.number }) { o ->
-                OrderRow(o) { onOrder(o) }
-                HorizontalDivider(color = c.outlineVariant)
+            item { Spacer(Modifier.height(12.dp)) }
+            itemsIndexed(list, key = { _, it -> it.number }) { i, o ->
+                GroupItem(i, list.size) { OrderRow(o) { onOrder(o) } }
             }
         } else item {
             Column(
@@ -229,27 +222,8 @@ private fun OrdersList(
 /** Перемикач «Нові 3 · Збираю 1 · Готові 2». */
 @Composable
 private fun Segments(orders: List<PickupOrder>, tab: OrderStage, onTab: (OrderStage) -> Unit) {
-    val c = MaterialTheme.colorScheme
-    Row(
-        Modifier.fillMaxWidth().background(c.surfaceVariant, RoundedCornerShape(50))
-            .border(1.dp, c.outlineVariant, RoundedCornerShape(50)).selectableGroup().padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        OrderStage.entries.forEach { s ->
-            val selected = s == tab
-            Surface(
-                Modifier.weight(1f).height(ChipHeight).selectable(selected, role = Role.Tab, onClick = { onTab(s) }),
-                shape = RoundedCornerShape(50), border = if (selected) BorderStroke(1.dp, c.outlineVariant) else null,
-                color = if (selected) c.surface else Color.Transparent,
-            ) {
-                Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                    Text(s.title, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = if (selected) c.onSurface else c.onSurfaceVariant)
-                    Spacer(Modifier.width(6.dp))
-                    Text("${orders.count { it.stage == s }}", fontSize = 14.sp, color = c.onSurfaceVariant)
-                }
-            }
-        }
-    }
+    val stages = OrderStage.entries
+    Segmented(stages.map { s -> "${s.title} ${orders.count { it.stage == s }}" }, stages.indexOf(tab), { onTab(stages[it]) })
 }
 
 private enum class PillTone { NEUTRAL, OK, WARN }
@@ -274,11 +248,12 @@ private fun OrderPill(text: String, tone: PillTone = PillTone.NEUTRAL) {
 @Composable
 private fun OrderRow(o: PickupOrder, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().background(c.surface).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconTile(Res.drawable.ic_redesign_clipboard_list, if (o.stage == OrderStage.NEW) Mine.colors.accent else Mine.colors.accentTone, if (o.stage == OrderStage.NEW) Mine.colors.onAccent else Mine.colors.link, 40.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("№${o.number}", Modifier.weight(1f), fontSize = 15.sp, lineHeight = 19.5.sp, fontWeight = FontWeight.Medium)
-                Text(money(o.total), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.15).sp)
+                Text("№${o.number}", Modifier.weight(1f), fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
+                Text(money(o.total), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
             }
             Text("${o.customer} · оформлено о ${o.createdAt} · ${goods(o.items)}", fontSize = 13.sp, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             FlowRow(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -287,7 +262,7 @@ private fun OrderRow(o: PickupOrder, onClick: () -> Unit) {
                 if (o.stage == OrderStage.PICKING) OrderPill("${o.picked} з ${o.items} зібрано")
             }
         }
-        Icon(painterResource(Res.drawable.ic_redesign_chevron_right), null, Modifier.size(18.dp), tint = c.onSurfaceVariant)
+        RowChevron()
     }
 }
 
@@ -299,18 +274,8 @@ private fun OrderPick(
 ) {
     val c = MaterialTheme.colorScheme
     Column(Modifier.fillMaxSize().background(c.background).safeDrawingPadding()) {
-        Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                Icon(painterResource(Res.drawable.ic_redesign_chevron_left), "Назад", Modifier.size(24.dp), tint = c.onSurfaceVariant)
-            }
-            Column(Modifier.weight(1f).padding(start = 4.dp)) {
-                Text("№${order.number}", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                Text(
-                    "${order.customer} · ${PriceFormat.tag(order.total).first} грн · ${if (order.paid) "оплачено" else "оплата при отриманні"}",
-                    fontSize = 12.sp, lineHeight = 14.sp, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
+        ProtoTopBar(onBack = onBack)
+        LargeTitle("№${order.number}", "${order.customer} · ${PriceFormat.tag(order.total).first} грн · ${if (order.paid) "оплачено" else "оплата при отриманні"}", Modifier.padding(bottom = 12.dp))
         LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
             item {
                 if (order.stage == OrderStage.NEW) {
@@ -329,18 +294,17 @@ private fun OrderPick(
                             Text("${order.picked} з ${order.items} зібрано", Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                             Text("${(share * 100).roundToInt()}%", fontSize = 14.sp, color = c.onSurfaceVariant)
                         }
-                        Box(Modifier.fillMaxWidth().height(4.dp).background(c.outlineVariant, RoundedCornerShape(2.dp))) {
-                            Box(Modifier.fillMaxWidth(share).height(4.dp).background(InStockGreen, RoundedCornerShape(2.dp)))
+                        Box(Modifier.fillMaxWidth().height(8.dp).background(Mine.colors.fill, RoundedCornerShape(4.dp))) {
+                            Box(Modifier.fillMaxWidth(share).height(8.dp).background(Mine.colors.accent, RoundedCornerShape(4.dp)))
                         }
                     }
                 }
-                HorizontalDivider(color = c.outlineVariant)
             }
-            itemsIndexed(order.lines) { index, line -> PickRow(line, enabled = order.stage == OrderStage.PICKING) { onToggle(index) } }
+            itemsIndexed(order.lines) { index, line -> GroupItem(index, order.lines.size) { PickRow(line, enabled = order.stage == OrderStage.PICKING) { onToggle(index) } } }
         }
         Column(Modifier.fillMaxWidth().background(c.surface)) {
-            HorizontalDivider(color = c.outlineVariant)
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.fillMaxWidth().height(0.5.dp).background(Mine.colors.outline))
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 when (order.stage) {
                     OrderStage.NEW -> PickButton("Почати збирати", null, Modifier.weight(1f), onStart)
                     OrderStage.PICKING -> {
@@ -359,12 +323,7 @@ private fun OrderPick(
 @Composable
 private fun PickButton(text: String, icon: DrawableResource?, modifier: Modifier, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
-    Surface(onClick = onClick, modifier = modifier.height(ButtonHeight), shape = RoundedCornerShape(50), color = c.primary, contentColor = c.onPrimary) {
-        Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            icon?.let { Icon(painterResource(it), null, Modifier.size(20.dp)); Box(Modifier.width(8.dp)) }
-            Text(text, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-        }
-    }
+    ProtoButton(text, onClick, modifier, icon = icon)
 }
 
 @Composable
@@ -372,15 +331,15 @@ private fun PickRow(line: OrderLine, enabled: Boolean, onToggle: () -> Unit) {
     val c = MaterialTheme.colorScheme
     val done = line.done
     Row(
-        Modifier.fillMaxWidth().background(if (done) InStockGreen.copy(alpha = 0.06f).compositeOver(c.surface) else c.surface).padding(horizontal = 16.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.size(28.dp).background(if (done) InStockGreen else Color.Transparent, CircleShape)
-                .border(1.5.dp, if (done) InStockGreen else c.outline, CircleShape)
+            Modifier.size(28.dp).background(if (done) Mine.colors.accent else Color.Transparent, CircleShape)
+                .border(2.dp, if (done) Mine.colors.accent else c.outline, CircleShape)
                 .toggleable(done, enabled = enabled, role = Role.Checkbox, onValueChange = { onToggle() }),
             contentAlignment = Alignment.Center,
-        ) { if (done) Icon(painterResource(Res.drawable.ic_redesign_check), "Зібрано", Modifier.size(16.dp), tint = Color.White) }
+        ) { if (done) Icon(painterResource(Res.drawable.ic_redesign_check), "Зібрано", Modifier.size(16.dp), tint = Mine.colors.onAccent) }
         Box(Modifier.size(48.dp).background(c.surfaceVariant, RoundedCornerShape(12.dp)).border(1.dp, c.outlineVariant, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
             Icon(painterResource(Res.drawable.ic_redesign_package), null, Modifier.size(22.dp), tint = c.onSurfaceVariant)
         }
@@ -397,9 +356,8 @@ private fun PickRow(line: OrderLine, enabled: Boolean, onToggle: () -> Unit) {
                 fontSize = 13.sp, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
-        Text("${minOf(line.picked, line.qty)}/${line.qty}", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        Text("${minOf(line.picked, line.qty)}/${line.qty}", fontSize = 17.sp, fontWeight = FontWeight.Bold)
     }
-    HorizontalDivider(color = c.outlineVariant)
 }
 
 @Composable

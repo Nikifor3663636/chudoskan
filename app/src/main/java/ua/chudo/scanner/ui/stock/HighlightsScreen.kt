@@ -1,5 +1,8 @@
 package ua.chudo.scanner.ui.stock
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.lazy.itemsIndexed
+import ua.chudo.scanner.ui.common.*
 import androidx.annotation.DrawableRes
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -206,15 +209,14 @@ fun HighlightsScreen(
                     else -> "Активних новинок поки немає."
                 })
             }
-            if (rows.isNotEmpty()) item { HorizontalDivider(color = Mine.colors.line) }
-            items(rows) { row ->
+            itemsIndexed(rows) { i, row ->
                 // Одразу відкриваємо картку товару, без проміжного вікна.
                 // Фото — із сайту за артикулом / штрихкодом / назвою (кеш спільний із «Залишками»).
                 val images = ctx.chudoApp.siteImages
                 val image by androidx.compose.runtime.produceState(images.cached(row.barcode, row.article, row.name), row.barcode, row.article) {
                     value = images.image(row.barcode, row.article, row.name)
                 }
-                HighlightProductRow(row, kind, image) { if (!working) selected = row }
+                HighlightProductRow(row, kind, image, i, rows.size) { if (!working) selected = row }
             }
             if (loading) item { HighlightLoading() }
             if (more && !loading) item {
@@ -320,19 +322,15 @@ fun HighlightsScreen(
 @Composable
 internal fun HighlightsHeader(kind: HighlightKind, onBack: () -> Unit) {
     val m = Mine.colors
-    Row(
-        Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-            Icon(painterResource(R.drawable.ic_redesign_chevron_left), "Назад", Modifier.size(24.dp), tint = m.text)
-        }
-        Text(kind.title, Modifier.padding(start = 4.dp), style = androidx.compose.material3.MaterialTheme.typography.titleLarge, color = m.text)
+    // Як у прототипі: кругла «Назад», під нею великий заголовок.
+    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+        ProtoTopBar(onBack = onBack)
+        LargeTitle(kind.title)
     }
 }
 
 @Composable
-internal fun HighlightProductRow(product: ProductHighlight, kind: HighlightKind, image: String? = null, onClick: () -> Unit) {
+internal fun HighlightProductRow(product: ProductHighlight, kind: HighlightKind, image: String? = null, index: Int = 0, count: Int = 1, onClick: () -> Unit) = GroupItem(index, count) {
     val m = Mine.colors
     val codes = listOfNotNull(
         product.article.takeIf { it.isNotBlank() }?.let { "арт. $it" },
@@ -344,11 +342,11 @@ internal fun HighlightProductRow(product: ProductHighlight, kind: HighlightKind,
         else Column(horizontalAlignment = Alignment.End) {
             product.promoPrice?.let {
                 Text(
-                    highlightPrice(it), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = m.text,
+                    highlightPrice(it), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = m.text,
                 )
             }
             product.endsOn?.takeIf(String::isNotBlank)?.let {
-                Text("До $it", fontSize = 13.sp, color = m.textTertiary)
+                Text("До $it", fontSize = 12.sp, color = m.textSecondary)
             }
             if (product.promoPrice == null && product.endsOn.isNullOrBlank()) HighlightBadge(kind.badge, m.danger, m.onDanger)
         }
@@ -367,11 +365,9 @@ internal fun PromoCampaignRow(campaign: PromoCampaign, modifier: Modifier = Modi
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-                Box(Modifier.size(40.dp).background(m.accentTone, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(painterResource(R.drawable.ic_redesign_badge_percent), null, Modifier.size(22.dp), tint = m.link)
-                }
+                IconTile(R.drawable.ic_redesign_badge_percent, m.danger, m.onDanger, 40.dp)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(campaign.title, style = androidx.compose.material3.MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    Text(campaign.title, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     if (who.isNotBlank()) Text(who, fontSize = 14.sp, color = m.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -405,14 +401,14 @@ private fun HighlightListRow(
 ) {
     val m = Mine.colors
     Row(
-        Modifier.fillMaxWidth().background(m.card).clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 9.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val shape = RoundedCornerShape(12.dp)
+        val shape = RoundedCornerShape(10.dp)
         Box(
-            Modifier.size(48.dp).background(m.surface, shape).border(1.dp, m.line, shape),
+            Modifier.size(52.dp).clip(shape).background(Color.White, shape).border(1.dp, m.line, shape),
             contentAlignment = Alignment.Center,
         ) {
             if (image != null) ua.chudo.scanner.ui.common.ProductImage(image, Modifier.fillMaxSize())
@@ -424,13 +420,12 @@ private fun HighlightListRow(
                 maxLines = 2, overflow = TextOverflow.Ellipsis, color = m.text,
             )
             if (detail.isNotBlank()) Text(
-                detail, fontSize = 13.sp, color = m.textTertiary,
+                detail, fontSize = 13.sp, color = m.textSecondary,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
         trailing()
     }
-    HorizontalDivider(color = m.line)
 }
 
 @Composable
