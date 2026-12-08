@@ -171,11 +171,13 @@ fun CartScreen(nav: Navigator) {
         dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Скасувати") } },
     )
     terminal?.let { amount ->
-        AlertDialog(
-            onDismissRequest = { terminal = null },
-            title = { Text("Сума для термінала") },
-            text = { Text("${Cart.money(amount)} · очікує оплати\nПроведіть оплату на терміналі магазину.") },
-            confirmButton = { TextButton(onClick = { terminal = null }) { Text("Закрити") } },
+        TerminalPay(
+            amount, onClose = { terminal = null },
+            onPaid = {
+                graph.logActivity(employee, ua.chudo.shared.data.ActivityKind.CART, "Оплачено на терміналі", "${Cart.units(lines)} шт · ${Cart.money(amount)}")
+                graph.cart.clear()
+            },
+            onDone = { terminal = null; nav.back() },
         )
     }
     sent?.let { text ->

@@ -102,7 +102,8 @@ fun ActivityScreen(employee: Employee, nav: Navigator, notifications: Boolean) {
     val events = remember(employee, revision) { graph.activity.list(employee.uid, employee.shopId) }
     val readAt = remember(employee, revision) { graph.activity.readAt(employee.uid, employee.shopId) }
     var filter by remember { mutableStateOf<ActivityKind?>(null) }
-    val visible = if (notifications) notificationEvents(events) else events.filter { filter == null || it.kind == filter }
+    var query by remember { mutableStateOf("") }
+    val visible = if (notifications) notificationEvents(events) else events.filter { (filter == null || it.kind == filter) && activityMatches(it.title, it.detail, query) }
     // Кошики, переслані касиру: «прочитано» — на сервері, однаково на всіх пристроях.
     val handoffs by graph.handoffs.list.collectAsState()
     if (notifications) PollHandoffs(employee)
@@ -122,14 +123,17 @@ fun ActivityScreen(employee: Employee, nav: Navigator, notifications: Boolean) {
                     contentAlignment = Alignment.Center,
                 ) { Text("Прочитати всі", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = if (unread) m.info else m.textTertiary) }
             }
-            LargeTitle(if (notifications) "Сповіщення" else "Історія операцій", if (notifications) null else "${events.size} записів · друк, замовлення, скани")
+            LargeTitle(if (notifications) "Сповіщення" else "Історія операцій", if (notifications) null else "${events.size} записів · скани, цінники, кошик, замовлення")
+            if (!notifications) Box(Modifier.padding(start = 16.dp, top = 6.dp, end = 16.dp, bottom = 4.dp)) {
+                MineSearchField(query, { query = it }, "Назва або артикул", {})
+            }
             if (!notifications) Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                listOf(null, ActivityKind.PRINT, ActivityKind.ORDER, ActivityKind.SCAN).forEach { option ->
+                HISTORY_FILTERS.forEach { option ->
                     val n = events.count { option == null || it.kind == option }
-                    ProtoChip("${option?.title ?: "Усі"} · $n", filter == option, { filter = option })
+                    ProtoChip("${option?.let(::historyFilterTitle) ?: "Усі"} · $n", filter == option, { filter = option })
                 }
             }
         }
@@ -173,14 +177,25 @@ fun ActivityScreen(employee: Employee, nav: Navigator, notifications: Boolean) {
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = if (notifications) Alignment.Top else Alignment.CenterVertically,
                 ) {
-                    IconTile(activityIcon(event.kind), if (event.kind == ActivityKind.PRINT) m.accentTone else if (event.kind == ActivityKind.CART) m.infoTint else m.fill, if (event.kind == ActivityKind.PRINT) m.link else if (event.kind == ActivityKind.CART) m.info else m.text)
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(event.title, fontSize = 16.sp, lineHeight = 20.sp, color = m.text)
-                        if (event.detail.isNotBlank()) Text(event.detail, fontSize = 13.sp, lineHeight = 17.sp, color = m.textSecondary)
-                    }
-                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(activityTime(event.time, offset), color = m.textSecondary, fontSize = 13.sp)
-                        if (fresh) Box(Modifier.size(10.dp).background(m.info, CircleShape))
+                    val tileBg = when (event.kind) { ActivityKind.PRINT -> m.accentTone; ActivityKind.CART, ActivityKind.ORDER -> m.infoTint; else -> m.fill }
+                    val tileInk = when (event.kind) { ActivityKind.PRINT -> m.link; ActivityKind.CART, ActivityKind.ORDER -> m.info; else -> m.text }
+                    IconTile(activityIcon(event.kind), tileBg, tileInk)
+                    if (notifications) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(event.title, fontSize = 16.sp, lineHeight = 20.sp, color = m.text)
+                            if (event.detail.isNotBlank()) Text(event.detail, fontSize = 14.sp, lineHeight = 18.sp, color = m.textSecondary)
+                        }
+                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(activityTime(event.time, offset), color = m.textSecondary, fontSize = 14.sp)
+                            if (fresh) Box(Modifier.size(10.dp).background(m.info, CircleShape))
+                        }
+                    } else {
+                        // Як у прототипі: назва, під нею «18:41 · подробиці», праворуч — мітка виду.
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(event.title, fontSize = 16.sp, lineHeight = 20.sp, color = m.text, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            Text(historyLine(activityTime(event.time, offset), event.detail), fontSize = 14.sp, lineHeight = 18.sp, color = m.textSecondary)
+                        }
+                        Text(historyBadge(event.kind), Modifier.background(tileBg, Mine.pillShape).padding(horizontal = 10.dp, vertical = 5.dp), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = tileInk, maxLines = 1)
                     }
                 }
             } }
@@ -197,4 +212,27 @@ fun ActivityScreen(employee: Employee, nav: Navigator, notifications: Boolean) {
             }
         }
     }
+}
+
+/** Фільтри історії, як у прототипі: «Усі · Скани · Цінники · Кошик» і ще «Замовлення». */
+val HISTORY_FILTERS: List<ActivityKind?> = listOf(null, ActivityKind.SCAN, ActivityKind.PRINT, ActivityKind.CART, ActivityKind.ORDER)
+
+fun historyFilterTitle(kind: ActivityKind): String = if (kind == ActivityKind.PRINT) "Цінники" else kind.title
+
+/** Мітка праворуч у рядку історії. */
+fun historyBadge(kind: ActivityKind): String = when (kind) {
+    ActivityKind.SCAN -> "Скан"
+    ActivityKind.PRINT -> "Цінник"
+    ActivityKind.CART -> "Кошик"
+    ActivityKind.ORDER -> "Замовлення"
+    else -> kind.title
+}
+
+/** «18:41 · 649 ₴ · 3 шт». */
+fun historyLine(time: String, detail: String): String = listOf(time, detail.trim()).filter(String::isNotEmpty).joinToString(" · ")
+
+/** Пошук «Назва або артикул»: у назві й подробицях, без регістру. */
+fun activityMatches(title: String, detail: String, query: String): Boolean {
+    val q = query.trim()
+    return q.isEmpty() || title.contains(q, ignoreCase = true) || detail.contains(q, ignoreCase = true)
 }

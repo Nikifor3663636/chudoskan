@@ -128,11 +128,14 @@ fun CartScreen(employee: ua.chudo.scanner.data.Employee, onBack: () -> Unit, onS
         )
     }
     payment?.let { draft ->
-        AlertDialog(
-            onDismissRequest = { payment = null },
-            title = { Text("Сума для термінала") },
-            text = { Text("${Cart.money(draft.amountKop)} · очікує оплати\nПроведіть оплату на терміналі магазину.") },
-            confirmButton = { TextButton(onClick = { payment = null }) { Text("Закрити") } },
+        TerminalPay(
+            draft.amountKop, onClose = { payment = null },
+            onPaid = {
+                app.prefs.addActivity(employee, ua.chudo.scanner.data.ActivityKind.CART, "Оплачено на терміналі",
+                    "${Cart.units(lines)} шт · ${Cart.money(draft.amountKop)}")
+                cart.clear()
+            },
+            onDone = { payment = null; onBack() },
         )
     }
 }
