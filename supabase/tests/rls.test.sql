@@ -1348,6 +1348,10 @@ select is((select device from security_events where by_uid = 'emp22' and action 
   'iPhone · iOS 18.1 · Safari', 'пристрій записано');
 select is((select host(ip) from security_events where by_uid = 'emp22' and action = 'session.app' order by id desc limit 1),
   '198.51.100.4', 'cf-connecting-ip має перевагу');
+select is((select app_ip from security_live() where uid = 'emp22'), '198.51.100.4', '«Онлайн» показує IP останнього входу з вебу');
+select is((select app_device from security_live() where uid = 'emp22'), 'iPhone', '«Онлайн» показує пристрій входу з вебу');
+select ok((select app_seen_at from security_live() where uid = 'emp22') is not null, '«Онлайн» показує час входу з вебу');
+select is((select app_seen_at from security_live() where uid = 'adm62'), null::timestamptz, 'хто не входив з вебу — порожньо');
 select set_config('request.headers', '{"x-real-ip": "192.0.2.9"}', true);
 select note_web_login('Chrome 140, Windows');
 select is((select host(ip) from security_events where by_uid = 'sup' and action = 'session.web' order by id desc limit 1),
