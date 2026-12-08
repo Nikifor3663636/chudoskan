@@ -170,7 +170,8 @@ private val CameraInk = Color(0xFF14161A)
 @Composable
 fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab.PRODUCT) {
     val graph = LocalGraph.current
-    val tab = initial
+    // Режим — перемикачем угорі сканера, як у прототипі: «Товар / У цінники / У кошик».
+    var tab by remember { mutableStateOf(initial) }
     var code by remember { mutableStateOf<String?>(null) }
     var summary by remember { mutableStateOf<ScanSummary?>(null) }
     var cartStatus by remember { mutableStateOf<String?>(null) }
@@ -303,7 +304,11 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
                 horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
             ) {
                 CameraRound("Закрити", onClick = { nav.back() }) { Icon(Icons.Rounded.Close, null, tint = it) }
-                Spacer(Modifier.weight(1f))
+                // Заголовок за режимом, як у прототипі; не вміщається — переноситься, кнопки не зсуває.
+                Text(
+                    scanTitle(tab), Modifier.weight(1f), color = Color.White, fontSize = 18.sp, lineHeight = 22.sp,
+                    fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
                 if (caps.maxZoom >= 2f) CameraRound("Зум ${zoomLabel(zoom)}", active = zoom > 1f, onClick = {
                     zoom = ScannerCamera.nextZoom(zoom, caps.maxZoom)
                     ScannerCamera.setZoom(zoom)
@@ -313,6 +318,10 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
                     ScannerCamera.setTorch(torch)
                 }) { Icon(Icons.Rounded.FlashlightOn, null, tint = it) }
                 CameraRound("Налаштування сканера", onClick = { settings = true }) { Icon(Icons.Rounded.Settings, null, tint = it) }
+            }
+            if (!searching) ScanModeChips(tab) {
+                tab = it
+                code = null; summary = null; tagStatus = null; cartStatus = null
             }
             if (tab == ScanTab.CART) CameraPill("У кошику ${Cart.units(lines)} шт", Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp))
             val c = code
@@ -332,6 +341,7 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
                     c, summary, nav, Modifier.heightIn(max = sheetMax),
                     inCart = inCart, tagged = tags.any { it.barcode == c }, canTag = tag != null, tagCount = tagCopies[c] ?: 1,
                     tagsTotal = tags.size, onOpenTags = { nav.go(Screen.Labels) },
+                    continuous = options.continuous,
                     onNext = { code = null; summary = null },
                     onCart = { graph.cart.add(c) },
                     // Уже в цінниках — ще один цінник цього товару.
@@ -677,6 +687,8 @@ private fun ScanSheet(
     inCart: Int, tagged: Boolean, canTag: Boolean, tagCount: Int = 1,
     /** Скільки товарів у списку цінників («Цінники · N»). */
     tagsTotal: Int = 0, onOpenTags: () -> Unit = {},
+    /** «Сканувати підряд»: наступний код сам оновлює картку — кнопка «Сканувати далі» не потрібна. */
+    continuous: Boolean = false,
     onNext: () -> Unit, onCart: () -> Unit, onTag: () -> Unit, onHide: () -> Unit,
 ) {
     // Жест «вниз»: картка їде за пальцем; відпустили нижче порогу чи швидко змахнули — прибираємо, інакше повертаємо.
@@ -715,31 +727,20 @@ private fun ScanSheet(
                     Text(s.title, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     Text(listOfNotNull(s.article?.let { "арт. $it" }, code).joinToString(" · "), fontSize = 13.sp, color = Mine.colors.textSecondary, maxLines = 1)
                 }
-                RowChevron()
             }
             // Картку показали одразу з даних на телефоні — тонка смужка, поки догружаємо сайт.
             if (s.loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 10.dp))
-            // Немає в своєму магазині — цін не пишемо (рішення власника 07.12).
-            val noStock = s.net?.own?.let { it <= 0 } == true
-            // Лише ціна магазину (як на касі); ціну інтернет-магазину не показуємо (рішення власника 07.12).
-            if (!noStock) storePrice?.let { StorePrice(it, null) }
-            s.net?.own?.let { OwnStockCard(it, Modifier.padding(top = 14.dp)) }
-            // Як на Android: «Кошик» і «Цінник» (одразу вікно друку з кількістю); нижче — список цінників:
-            // «+ До цінників» (повторно — ще один цінник) і «Цінники · N». «Картки» немає — її відкриває дотик до товару.
+            // Ціна магазину ліворуч і залишок праворуч — великими, як у прототипі.
+            ScanPriceStock(storePrice, s.net?.own, Modifier.padding(top = 14.dp))
+            // Три кнопки, як у прототипі: «Цінник · У кошик · Детальніше»; не вміщаються — «Детальніше» нижче.
             var printing by remember(code) { mutableStateOf(false) }
-            if (!s.loading || key != null) Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SheetButton(if (inCart > 0) "Кошик · $inCart" else "Кошик", Modifier.weight(1f), marked = inCart > 0, onClick = onCart)
-                if (storePrice != null) {
-                    SheetButton("Цінник", Modifier.weight(1f), primary = true) { printing = true }
-                } else {
-                    SheetButton("Шукати", Modifier.weight(1f), primary = true) {
-                        nav.go(Screen.Results(s.article ?: ua.chudo.shared.data.NameMatch.query(s.title) ?: code))
-                    }
-                }
-            }
-            if (!s.loading || key != null) Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SheetButton(if (tagged) "У цінниках · $tagCount +1" else "+ До цінників", Modifier.weight(1f), marked = tagged, check = tagged, enabled = canTag || tagged, onClick = onTag)
-                if (tagsTotal > 0) SheetButton("Цінники · $tagsTotal", Modifier.weight(1f), primary = true, onClick = onOpenTags)
+            if (!s.loading || key != null) {
+                val open = { nav.go(if (key != null) Screen.Product(key, null, code) else Screen.ScanResult(code)) }
+                ScanCardButtons(
+                    tag = if (storePrice != null) ({ printing = true }) else null,
+                    cartLabel = if (inCart > 0) "У кошику · $inCart" else "У кошик", inCart = inCart > 0, onCart = onCart,
+                    detailsLabel = "Детальніше", onDetails = open, modifier = Modifier.padding(top = 16.dp),
+                )
             }
             if (printing) {
                 val tag = ua.chudo.shared.print.TagData.merge(
@@ -749,8 +750,10 @@ private fun ScanSheet(
                 )
                 PrintSheet(listOf(tag), onDismiss = { printing = false }, onDone = { printing = false })
             }
-            Spacer(Modifier.height(10.dp))
-            SheetButton("Сканувати далі", Modifier.fillMaxWidth(), onClick = onNext)
+            if (!continuous) {
+                Spacer(Modifier.height(10.dp))
+                SheetButton("Сканувати далі", Modifier.fillMaxWidth(), onClick = onNext)
+            }
             s.stamp?.let { Text(it, Modifier.fillMaxWidth().padding(top = 10.dp), fontSize = 15.sp, textAlign = TextAlign.Center) }
         }
     }
