@@ -13,3 +13,10 @@ class OrderCardTest {
         assertEquals("Видати покупцю", orderAction(OrderStage.READY))
     }
 }
+
+/** Підказка на екрані збирання (веб) — та сама, що на Android. */
+class PickHintTest {
+    @org.junit.Test fun hint() = org.junit.Assert.assertEquals(
+        "Скан додає одну штуку до потрібного рядка. Зайвий товар не рахується.", ua.chudo.shared.ui.PICK_HINT,
+    )
+}

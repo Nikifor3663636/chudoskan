@@ -19,3 +19,10 @@ class OrderCardTest {
         assertEquals(4 to 0, orderPhotoStrip(lines.take(4)).let { it.first.size to it.second })
     }
 }
+
+/** Підказка на екрані збирання, як у прототипі. */
+class PickHintTest {
+    @org.junit.Test fun hint() = org.junit.Assert.assertEquals(
+        "Скан додає одну штуку до потрібного рядка. Зайвий товар не рахується.", PICK_HINT,
+    )
+}

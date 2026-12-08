@@ -302,8 +302,13 @@ private fun OrderPick(
 ) {
     val c = MaterialTheme.colorScheme
     Column(Modifier.fillMaxSize().background(c.background).safeDrawingPadding()) {
-        ProtoTopBar(onBack = onBack)
-        LargeTitle("№${order.number}", "${order.customer} · ${PriceFormat.tag(order.total).first} грн · ${if (order.paid) "оплачено" else "оплата при отриманні"}", Modifier.padding(bottom = 12.dp))
+        // Як у прототипі: стан оплати — праворуч угорі, під номером — покупець і сума.
+        ProtoTopBar(onBack = onBack) {
+            val m = Mine.colors
+            val (bg, fg) = if (order.paid) m.successTint to m.success else m.warningTint to m.warningText
+            Text(if (order.paid) "Оплачено" else "Оплата при отриманні", Modifier.background(bg, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 5.dp), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = fg, maxLines = 1)
+        }
+        LargeTitle("№ ${order.number}", "${order.customer} · ${PriceFormat.tag(order.total).first} ₴", Modifier.padding(bottom = 12.dp))
         LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
             item {
                 if (order.stage == OrderStage.NEW) {
@@ -317,10 +322,11 @@ private fun OrderPick(
                     }
                 } else {
                     val share = if (order.items == 0) 0f else order.picked.toFloat() / order.items
-                    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp)) {
-                        Row(Modifier.padding(bottom = 6.dp)) {
-                            Text("${order.picked} з ${order.items} зібрано", Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                            Text("${(share * 100).roundToInt()}%", fontSize = 14.sp, color = c.onSurfaceVariant)
+                    // Прогрес — у білій картці, як у прототипі.
+                    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp).fillMaxWidth().background(Mine.colors.card, RoundedCornerShape(18.dp)).padding(16.dp)) {
+                        Row(Modifier.padding(bottom = 10.dp)) {
+                            Text("Зібрано ${order.picked} з ${order.items}", Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                            Text("${(share * 100).roundToInt()}%", fontSize = 16.sp, color = c.onSurfaceVariant)
                         }
                         Box(Modifier.fillMaxWidth().height(8.dp).background(Mine.colors.fill, RoundedCornerShape(4.dp))) {
                             Box(Modifier.fillMaxWidth(share).height(8.dp).background(Mine.colors.accent, RoundedCornerShape(4.dp)))
@@ -329,6 +335,9 @@ private fun OrderPick(
                 }
             }
             itemsIndexed(order.lines) { index, line -> GroupItem(index, order.lines.size) { PickRow(line, enabled = order.stage == OrderStage.PICKING) { onToggle(index) } } }
+            if (order.stage == OrderStage.PICKING) item {
+                Text(PICK_HINT, Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 14.dp, bottom = 16.dp), fontSize = 15.sp, lineHeight = 20.sp, color = c.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            }
         }
         Column(Modifier.fillMaxWidth().background(c.surface)) {
             Box(Modifier.fillMaxWidth().height(0.5.dp).background(Mine.colors.outline))
@@ -397,3 +406,6 @@ private fun ManualCode(onDismiss: () -> Unit, onSubmit: (String) -> Unit) {
         dismissButton = { TextButton(onClick = onDismiss) { Text("Скасувати") } },
     )
 }
+
+/** Підказка під списком збирання, як у прототипі. */
+const val PICK_HINT = "Скан додає одну штуку до потрібного рядка. Зайвий товар не рахується."
