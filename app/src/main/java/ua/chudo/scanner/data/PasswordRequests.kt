@@ -1,5 +1,6 @@
 package ua.chudo.scanner.data
 
+import androidx.core.content.edit
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.postgrest
 import kotlinx.coroutines.Dispatchers
@@ -59,8 +60,8 @@ class ResetClaim(context: android.content.Context) {
     val claim: String? get() = prefs.getString("claim", null)
     /** +380XXXXXXXXX; null — запиту немає. */
     val phone: String? get() = claim?.let { prefs.getString("phone", null) }
-    fun save(claim: String, phone: String) = prefs.edit().putString("claim", claim).putString("phone", phone).apply()
-    fun clear() = prefs.edit().clear().apply()
+    fun save(claim: String, phone: String) = prefs.edit { putString("claim", claim).putString("phone", phone) }
+    fun clear() = prefs.edit { clear() }
 
     companion object {
         /** 32 випадкові байти → 43 символи base64url. */
