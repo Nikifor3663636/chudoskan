@@ -88,6 +88,7 @@ fun Throwable.authMessage(): String = when (this) {
     is AuthException -> when {
         code.startsWith("INVALID_LOGIN_CREDENTIALS") || code.startsWith("INVALID_PASSWORD") || code.startsWith("EMAIL_NOT_FOUND") -> "Невірний номер або пароль."
         code.startsWith("EMAIL_EXISTS") -> "Цей номер уже зареєстровано. Увійди з паролем або попроси адміністратора скинути пароль."
+        code.startsWith("RESET_NOT_ALLOWED") -> "Дозвіл на новий пароль закінчився або його скасовано. Надішліть запит ще раз."
         code.startsWith("WEAK_PASSWORD") -> "Пароль закороткий — щонайменше 6 символів."
         code.startsWith("TOO_MANY_ATTEMPTS") -> "Забагато спроб. Зачекай кілька хвилин."
         code.startsWith("USER_DISABLED") -> "Акаунт вимкнено. Звернись до адміністратора."
@@ -214,16 +215,65 @@ class AuthRepository(private val http: HttpClient, private val kv: KeyValueStore
     /**
      * «Забув пароль»: запит адміну магазину без входу (rpc request_password_reset від імені anon;
      * сервер обмежує частоту). Повертає код відповіді: ok, too_soon, too_many, bad_phone, bad_shop.
+     *
+     * Разом із запитом — випадковий секрет цього телефону (міграція password_self_reset): коли адмін
+     * натисне «Скинути пароль», саме тут співробітник придумає новий пароль. База без цієї міграції —
+     * запит без секрету, як раніше (тимчасовий пароль від адміна).
      */
+    @OptIn(kotlin.uuid.ExperimentalUuidApi::class)
     suspend fun requestPasswordReset(phone: String, shopId: String): String {
-        val r = http.post("${FirebaseConfig.SUPABASE_URL}/rest/v1/rpc/request_password_reset") {
-            header("apikey", FirebaseConfig.SUPABASE_KEY)
-            header("Authorization", "Bearer ${FirebaseConfig.SUPABASE_KEY}")
-            header("Content-Type", "application/json")
-            setBody(buildJsonObject { put("p_phone", phone); put("p_shop", shopId) }.toString())
-        }
+        val claim = kotlin.uuid.Uuid.random().toHexString() + kotlin.uuid.Uuid.random().toHexString()
+        val r = anonRpc("request_password_reset", buildJsonObject { put("p_phone", phone); put("p_shop", shopId); put("p_claim", claim) })
+        if (r.status.value == 404) return requestPasswordResetOld(phone, shopId)
+        if (r.status.value !in 200..299) throw AuthException("HTTP_${r.status.value}")
+        val answer = r.bodyAsText().trim().trim('"')
+        if (answer == "ok") { kv.put(K_RESET_CLAIM, claim); kv.put(K_RESET_PHONE, phone) }
+        return answer
+    }
+
+    private suspend fun requestPasswordResetOld(phone: String, shopId: String): String {
+        val r = anonRpc("request_password_reset", buildJsonObject { put("p_phone", phone); put("p_shop", shopId) })
         if (r.status.value !in 200..299) throw AuthException("HTTP_${r.status.value}")
         return r.bodyAsText().trim().trim('"')
+    }
+
+    private suspend fun anonRpc(name: String, body: JsonObject) = http.post("${FirebaseConfig.SUPABASE_URL}/rest/v1/rpc/$name") {
+        header("apikey", FirebaseConfig.SUPABASE_KEY)
+        header("Authorization", "Bearer ${FirebaseConfig.SUPABASE_KEY}")
+        header("Content-Type", "application/json")
+        setBody(body.toString())
+    }
+
+    /** Номер (+380…) із запиту на скидання, надісланого з цього телефону; null — запиту немає. */
+    val pendingResetPhone: String? get() = kv.get(K_RESET_CLAIM)?.let { kv.get(K_RESET_PHONE) }
+
+    /**
+     * Стан запиту з цього телефону: new, allowed (можна придумати пароль), done, rejected, expired;
+     * null — запиту немає або сервер його не знає. Закриті запити забуваємо.
+     */
+    suspend fun pendingResetState(): String? {
+        val claim = kv.get(K_RESET_CLAIM) ?: return null
+        val r = anonRpc("password_request_state", buildJsonObject { put("p_claim", claim) })
+        if (r.status.value !in 200..299) throw AuthException("HTTP_${r.status.value}")
+        val state = r.bodyAsText().trim().trim('"').takeUnless { it == "null" || it.isEmpty() }
+        if (state == null || state in setOf("done", "rejected", "expired")) forgetPasswordReset()
+        return state
+    }
+
+    fun forgetPasswordReset() { kv.put(K_RESET_CLAIM, null); kv.put(K_RESET_PHONE, null) }
+
+    /** Адмін дозволив: ставимо свій пароль (функція reset-password за секретом) і одразу входимо з ним. */
+    suspend fun setOwnPassword(new: String) {
+        val claim = kv.get(K_RESET_CLAIM) ?: throw AuthException("RESET_NOT_ALLOWED")
+        val phone = kv.get(K_RESET_PHONE) ?: throw AuthException("RESET_NOT_ALLOWED")
+        val (code, _) = sbFunction("reset-password", buildJsonObject { put("claim", claim); put("password", new) })
+        when (code) {
+            in 200..299 -> Unit
+            403 -> { forgetPasswordReset(); throw AuthException("RESET_NOT_ALLOWED") }
+            else -> throw AuthException("HTTP_$code")
+        }
+        forgetPasswordReset()
+        signIn(phone.removePrefix("+380"), new)
     }
 
     suspend fun updateName(name: String) {
@@ -689,6 +739,8 @@ class AuthRepository(private val http: HttpClient, private val kv: KeyValueStore
         private const val K_EXP = "auth_exp"
         private const val K_PROFILE = "auth_profile"
         private const val K_PROVIDER = "auth_provider"
+        private const val K_RESET_CLAIM = "reset_claim"
+        private const val K_RESET_PHONE = "reset_phone"
         private const val PROVIDER_SUPABASE = "supabase"
 
         /** uid співробітника в базі: перенесений з Firebase — його старий uid (app_metadata.fb_uid), новий — id Supabase. */

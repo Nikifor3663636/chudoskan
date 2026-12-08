@@ -99,6 +99,8 @@ import ua.chudo.scanner.ui.theme.ThemeMode
 import ua.chudo.scanner.data.AuthRepository
 import ua.chudo.scanner.data.Backend
 import ua.chudo.scanner.data.PasswordRequests
+import ua.chudo.scanner.data.ResetClaim
+import ua.chudo.scanner.data.ResetFailed
 import ua.chudo.scanner.data.ResetRequestResult
 import ua.chudo.scanner.data.problem
 import ua.chudo.scanner.data.resetPhone
@@ -302,6 +304,8 @@ fun TemporaryPasswordForm(
     onRepeat: (String) -> Unit,
     onSave: () -> Unit,
     onSignOut: () -> Unit,
+    subtitle: String? = null,
+    leaveLabel: String = "Вийти",
 ) {
     val m = Mine.colors
     AuthPage {
@@ -309,8 +313,8 @@ fun TemporaryPasswordForm(
             AuthLogo(132.dp, Modifier.padding(top = 12.dp, bottom = 28.dp))
             Text("Придумайте новий пароль", fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, color = m.text)
             Text(
-                ua.chudo.scanner.ui.home.vocativeName(name).let { if (it.isBlank()) "Ви" else "$it, ви" } +
-                    " увійшли з тимчасовим паролем від адміна. Задайте свій — його знатимете лише ви.",
+                subtitle ?: (ua.chudo.scanner.ui.home.vocativeName(name).let { if (it.isBlank()) "Ви" else "$it, ви" } +
+                    " увійшли з тимчасовим паролем від адміна. Задайте свій — його знатимете лише ви."),
                 Modifier.padding(top = 6.dp), fontSize = 15.sp, lineHeight = 22.sp, color = m.textSecondary,
             )
             Column(Modifier.padding(top = 26.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -318,7 +322,7 @@ fun TemporaryPasswordForm(
                 AuthField("Повторіть пароль", error = error) { MinePasswordField(repeat, !busy, isError = error != null, onChange = onRepeat) }
             }
             AuthPrimaryButton("Зберегти й увійти", busy, Modifier.padding(top = 24.dp), onSave)
-            AuthGhostButton("Вийти", Modifier.padding(top = 6.dp), onClick = onSignOut)
+            AuthGhostButton(leaveLabel, Modifier.padding(top = 6.dp), onClick = onSignOut)
         }
     }
 }
@@ -446,7 +450,7 @@ internal fun PendingPage(shop: String, onSignOut: () -> Unit) {
     }
 }
 
-private enum class SignedOutPage { LOGIN, FORGOT, REGISTER }
+private enum class SignedOutPage { LOGIN, FORGOT, REGISTER, NEW_PASSWORD }
 
 @Composable
 private fun SignedOutFlow(vm: AuthViewModel) {
@@ -456,6 +460,17 @@ private fun SignedOutFlow(vm: AuthViewModel) {
     var digits by rememberSaveable { mutableStateOf(prefs.lastPhone) }
     val open = { p: SignedOutPage -> vm.clearError(); page = p }
     if (page != SignedOutPage.LOGIN) androidx.activity.compose.BackHandler { open(SignedOutPage.LOGIN) }
+    // Запит «Забув пароль» з цього телефону: щойно адмін натисне «Скинути пароль» — екран нового пароля.
+    val context = LocalContext.current
+    val claim = remember { ResetClaim(context) }
+    LaunchedEffect(page) {
+        if (page == SignedOutPage.NEW_PASSWORD || page == SignedOutPage.REGISTER) return@LaunchedEffect
+        while (claim.claim != null) {
+            val state = try { PasswordRequests.state(claim) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+            if (state == "allowed") { open(SignedOutPage.NEW_PASSWORD); return@LaunchedEffect }
+            kotlinx.coroutines.delay(5_000)
+        }
+    }
     when (page) {
         SignedOutPage.LOGIN -> {
             var password by rememberSaveable { mutableStateOf("") }
@@ -472,7 +487,48 @@ private fun SignedOutFlow(vm: AuthViewModel) {
         }
         SignedOutPage.FORGOT -> ForgotPage(vm, digits) { open(SignedOutPage.LOGIN) }
         SignedOutPage.REGISTER -> ProfileFlow(vm, needsAccount = true, sub = "Крок 1 з 2", onBack = { open(SignedOutPage.LOGIN) })
+        SignedOutPage.NEW_PASSWORD -> NewPasswordPage(vm, claim) { open(SignedOutPage.LOGIN) }
     }
+}
+
+/** Адмін дозволив скидання: новий пароль двічі — і одразу вхід. Тимчасового пароля немає. */
+@Composable
+private fun NewPasswordPage(vm: AuthViewModel, claim: ResetClaim, onBack: () -> Unit) {
+    val prefs = LocalContext.current.chudoApp.prefs
+    val scope = rememberCoroutineScope()
+    var new by rememberSaveable { mutableStateOf("") }
+    var repeat by rememberSaveable { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val signingIn by vm.busy.collectAsStateWithLifecycle()
+    val signInError by vm.error.collectAsStateWithLifecycle()
+    val phone = remember { claim.phone.orEmpty() }
+    TemporaryPasswordForm(
+        "", new, repeat, busy || signingIn, error ?: signInError,
+        onNew = { new = it; error = null }, onRepeat = { repeat = it; error = null },
+        onSave = {
+            error = Passwords(new, repeat).problem()
+            if (error == null && !busy) scope.launch {
+                busy = true
+                try {
+                    val digits = PasswordRequests.setOwn(claim, new)
+                    prefs.lastPhone = digits
+                    vm.signIn(digits, new)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: ResetFailed) {
+                    error = e.message
+                } catch (e: Exception) {
+                    error = e.authMessage()
+                } finally {
+                    busy = false
+                }
+            }
+        },
+        onSignOut = { claim.clear(); onBack() },
+        subtitle = "Адмін скинув пароль для $phone. Придумайте новий — і застосунок одразу увійде.",
+        leaveLabel = "Скасувати",
+    )
 }
 
 /** Відновлення пароля: запит адміну магазину (Supabase) або пояснення (резервне сховище Firestore). */
@@ -519,7 +575,7 @@ private fun ForgotPage(vm: AuthViewModel, phone: String, onBack: () -> Unit) {
             } else if (!busy) scope.launch {
                 busy = true
                 error = try {
-                    PasswordRequests.send(digits, AuthRepository.shopId(region, shop)).problem().also { if (it == null) sent = true }
+                    PasswordRequests.send(digits, AuthRepository.shopId(region, shop), ResetClaim(app)).problem().also { if (it == null) sent = true }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -543,7 +599,7 @@ fun ForgotForm(ui: ForgotUi, onDigits: (String) -> Unit, onPickShop: () -> Unit,
             Column(Modifier.padding(horizontal = 16.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 AuthStateBlock(
                     R.drawable.ic_redesign_circle_check, "Запит надіслано",
-                    "Адмін вашого магазину або адмін застосунку побачить запит і передасть тимчасовий пароль особисто.",
+                    "Щойно адмін натисне «Скинути пароль», тут відкриється «Придумайте новий пароль». Можна закрити застосунок — екран з’явиться при наступному відкритті.",
                 )
                 AuthPrimaryButton("Повернутися до входу", busy = false, onClick = onBack)
             }
@@ -558,7 +614,7 @@ fun ForgotForm(ui: ForgotUi, onDigits: (String) -> Unit, onPickShop: () -> Unit,
             AuthField("Магазин", error = ui.error) { ShopField(ui.shop, !ui.busy, isError = ui.error != null, onClick = onPickShop) }
             AuthPrimaryButton("Надіслати запит", ui.busy, onClick = onSend)
             Text(
-                "Після скидання адмін передасть тимчасовий пароль особисто. При вході застосунок попросить змінити його.",
+                "Новий пароль ви придумаєте самі на цьому телефоні — передавати нічого не треба.",
                 fontSize = 13.sp, lineHeight = 18.sp, color = m.textTertiary,
             )
         }

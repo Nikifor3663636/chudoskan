@@ -1,7 +1,7 @@
 // Запуск: node --test supabase/functions/reset-password/password.test.ts (або deno test).
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { ALPHABET, LENGTH, requestId, rpcError, tempPassword } from "./password.ts";
+import { ALPHABET, LENGTH, requestId, rpcError, selfReset, tempPassword } from "./password.ts";
 
 test("тимчасовий пароль: 10 символів з алфавіту без схожих", () => {
   for (let i = 0; i < 200; i++) {
@@ -41,4 +41,14 @@ test("помилки бази → коди відповіді", () => {
   assert.deepEqual(rpcError(400, "P0002"), { status: 404, error: "no_employee" });
   assert.deepEqual(rpcError(400, "P0001"), { status: 409, error: "closed" });
   assert.deepEqual(rpcError(500, "XX000"), { status: 502, error: "db" });
+});
+
+test("співробітник сам ставить пароль: {claim, password}", () => {
+  const claim = "Ab_-".repeat(10);
+  assert.deepEqual(selfReset({ claim, password: "secret1" }), { claim, password: "secret1" });
+  assert.equal(selfReset({ claim, password: "12345" }), "short");
+  assert.equal(selfReset({ claim: "short", password: "secret1" }), null);
+  assert.equal(selfReset({ claim: claim + "!", password: "secret1" }), null);
+  assert.equal(selfReset({ request_id: "00000000-0000-0000-0000-000000000000" }), null, "запит адміна — не сюди");
+  assert.equal(selfReset(null), null);
 });
