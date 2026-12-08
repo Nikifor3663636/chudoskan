@@ -241,7 +241,15 @@ private fun Screens(nav: Navigator, employee: Employee) {
     // «Назад» браузера (кнопка, жест Safari) — на попередній екран, а не геть із застосунку.
     ua.chudo.shared.SystemBack(nav.backDepth, canGoBack = nav::canSystemBack, onBack = nav::systemBack)
     androidx.compose.foundation.layout.Column(Modifier.fillMaxSize().edgeSwipeBack(nav::systemBack)) {
-    AnimatedContent(nav.current, Modifier.weight(1f), transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "nav") { screen ->
+    // Переходи як у прототипі: глибина стеку до й після зміни задає напрям.
+    val depth = nav.stack.size
+    val lastDepth = androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(depth) }
+    androidx.compose.runtime.SideEffect { lastDepth.intValue = depth }
+    AnimatedContent(
+        nav.current, Modifier.weight(1f),
+        transitionSpec = { navTransform(navMotion(lastDepth.intValue, depth, MainTab.of(initialState) != null && MainTab.of(targetState) != null)) },
+        label = "nav",
+    ) { screen ->
         when (screen) {
             Screen.Home -> HomeScreen(nav)
             Screen.Scan -> ScanHubScreen(employee, nav)
