@@ -801,7 +801,9 @@ async function adminView(key, search = '', offset = 0, status = '') {
       $('#bulk-clear').onclick = () => { boxes.forEach(box => { box.checked = false; }); sync(); };
       $('#bulk-approve').onclick = async () => {
         const rowsToApprove = boxes.filter(box => box.checked).map(box => page[Number(box.dataset.select)]);
-        if (!rowsToApprove.length || !await confirmDialog(`Підтвердити доступ для ${rowsToApprove.length} співробітників?`)) return;
+        const jobs = rowsToApprove.filter(row => !row.job_title && JOB_TITLES[row.requested_job_title])
+          .map(row => `${row.name || 'без імені'} — ${JOB_TITLES[row.requested_job_title]}`);
+        if (!rowsToApprove.length || !await confirmDialog(`Підтвердити доступ для ${rowsToApprove.length} співробітників?${jobs.length ? `\n\nПосади з анкет буде призначено:\n${jobs.join('\n')}` : ''}`)) return;
         bar.querySelectorAll('button').forEach(control => { control.disabled = true; });
         const failed = [];
         for (const row of rowsToApprove) {
@@ -851,7 +853,7 @@ async function adminView(key, search = '', offset = 0, status = '') {
 function staffQuestion(action, row) {
   const who = row.name || 'співробітника';
   return {
-    approve: `Підтвердити доступ для ${who}?`,
+    approve: `Підтвердити доступ для ${who}?${!row.job_title && JOB_TITLES[row.requested_job_title] ? `\nПосада з анкети: ${JOB_TITLES[row.requested_job_title]} — її буде призначено (змінити можна в картці).` : ''}`,
     unblock: `Розблокувати ${who}? Доступ відкриється знову.`,
     block: `Заблокувати ${who}? Вхід закриється на всіх пристроях одразу. Історію дій буде збережено.`,
     makeAdmin: `Зробити ${who} адміном магазину? З’явиться доступ до співробітників і принтерів магазину.`,
