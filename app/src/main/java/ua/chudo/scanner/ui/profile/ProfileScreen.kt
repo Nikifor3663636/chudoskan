@@ -289,7 +289,7 @@ fun ProfileContent(
 
         ui.message?.let { Text(it, Modifier.padding(top = 12.dp), fontSize = 16.sp, color = m.textSecondary) }
         // «Вийти» — окремо й унизу, щоб не натиснути випадково.
-        ProtoButton("Вийти", onLogout, Modifier.padding(top = 20.dp).fillMaxWidth(), bg = m.card, color = m.logout)
+        ProtoButton("Вийти", onLogout, Modifier.padding(top = 20.dp).fillMaxWidth(), icon = R.drawable.ic_redesign_log_out, bg = m.card, color = m.logout)
         Text(
             listOfNotNull(ui.version.takeIf(String::isNotEmpty)?.let { "ЧудоСкан $it" }, "магазин і місто змінює адміністратор").joinToString(" · "),
             Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 16.dp),

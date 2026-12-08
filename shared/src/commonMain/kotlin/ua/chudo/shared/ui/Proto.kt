@@ -145,7 +145,7 @@ internal fun ProtoSwitchLook(checked: Boolean) {
     val track by animateColorAsState(if (checked) Color(0xFF34C759) else if (m.dark) Color(0xFF39393D) else Color(0xFFE9E9EB))
     val x by animateDpAsState(if (checked) 22.dp else 2.dp)
     Box(Modifier.size(51.dp, 31.dp).clip(RoundedCornerShape(16.dp)).background(track)) {
-        Box(Modifier.offset(x = x, y = 2.dp).size(27.dp).shadow(2.dp, CircleShape).background(Color.White, CircleShape))
+        Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(x.roundToPx(), 2.dp.roundToPx()) }.size(27.dp).shadow(2.dp, CircleShape).background(Color.White, CircleShape))
     }
 }
 
@@ -156,7 +156,7 @@ internal fun Segmented(items: List<String>, selected: Int, onSelect: (Int) -> Un
     BoxWithConstraints(modifier.fillMaxWidth().clip(RoundedCornerShape(25.dp)).background(m.fill).padding(3.dp)) {
         val w = maxWidth / items.size
         val x by animateDpAsState(w * selected)
-        Box(Modifier.offset(x = x).width(w).height(44.dp).shadow(1.dp, RoundedCornerShape(22.dp)).background(m.card, RoundedCornerShape(22.dp)))
+        Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(x.roundToPx(), 0) }.width(w).height(44.dp).shadow(1.dp, RoundedCornerShape(22.dp)).background(m.card, RoundedCornerShape(22.dp)))
         Row(Modifier.fillMaxWidth().selectableGroup()) {
             items.forEachIndexed { i, t ->
                 Box(
