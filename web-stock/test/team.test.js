@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { unzipSync, strFromU8 } from 'fflate';
 import {
-  addDays, dateTime, exportName, filterTeam, kyivMidnight, logSheet, mergeLog, periodRange, shopOptions, sortTeam, summarySheet, teamTotals,
+  addDays, dateTime, exportName, filterTeam, kyivMidnight, logSheet, mergeLog, periodRange, setShopNames, shopOptions, shopText, sortTeam, summarySheet, teamTotals,
 } from '../src/team.js';
 import { columnName, sheetName, workbookBytes, xmlText } from '../src/xlsxWrite.js';
 
@@ -59,7 +59,13 @@ test('відбір і сортування', () => {
   assert.deepEqual(sortTeam(rows, 'last', 'asc').map(r => r.uid), ['Оля', 'Іра', 'Тарас'], 'без активності — внизу');
   assert.deepEqual(sortTeam(rows, 'login', 'desc').map(r => r.uid)[0], 'Іра');
   assert.deepEqual(sortTeam(rows, 'name', 'asc').map(r => r.uid), ['Іра', 'Оля', 'Тарас']);
-  assert.deepEqual(shopOptions([...rows, person('x', { shop_id: '101' })]), ['5', '22', '101']);
+  assert.deepEqual(shopOptions([...rows, person('x', { shop_id: '101' })]).map(item => item.id), ['5', '22', '101']);
+  setShopNames([['odesa_7a9', 'Одеса, Дерибасівська 1']]);
+  assert.equal(shopText({ shop_id: 'odesa_7a9' }), 'Одеса, Дерибасівська 1', 'назва з довідника');
+  assert.equal(shopText({ shop_id: 'kyiv_1', shop: 'Київ, Хрещатик 5' }), 'Київ, Хрещатик 5', 'або з анкети');
+  assert.equal(shopText({ shop_id: '22' }), 'ЧО 22');
+  assert.equal(shopText({}), '—');
+  setShopNames([]);
   assert.deepEqual(teamTotals(rows), { people: 3, active: 2, logins: 1, actions: 3, devices: 1, ips: 1 });
 });
 

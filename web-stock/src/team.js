@@ -107,7 +107,14 @@ export function shortTime(at, now = new Date()) {
 }
 
 export const jobText = job => JOB_TITLES[job] ?? '';
-export const shopText = row => (row.shop_id ? `ЧО ${row.shop_id}` : '—');
+// Назви магазинів (shops: перший рядок адреси) — ставить сторінка після завантаження; у журналі є лише shop_id.
+let shopNames = new Map();
+export function setShopNames(entries) { shopNames = new Map(entries); }
+/** Назва магазину: з довідника, потім users.shop, потім код («ЧО 22» для числового). */
+export function shopText(row) {
+  const id = row?.shop_id ? String(row.shop_id) : '';
+  return shopNames.get(id) || String(row?.shop ?? '').trim() || (id ? (/^\d+$/.test(id) ? `ЧО ${id}` : id) : '—');
+}
 
 export function statusText(row) {
   if (row.blocked) return 'Заблоковано';
@@ -127,14 +134,14 @@ export function filterTeam(rows, { shop = '', query = '', activeOnly = false } =
   const q = String(query).trim().toLocaleLowerCase('uk');
   return (rows ?? []).filter(row => (!shop || row.shop_id === shop)
     && (!activeOnly || isActive(row))
-    && (!q || [row.name, row.shop_id && `чо ${row.shop_id}`, row.shop, jobText(row.job_title), row.ips, row.devices, row.last_login_ip]
+    && (!q || [row.name, row.shop_id && `чо ${row.shop_id}`, shopText(row), jobText(row.job_title), row.ips, row.devices, row.last_login_ip]
       .some(value => String(value ?? '').toLocaleLowerCase('uk').includes(q))));
 }
 
 /** Колонки, за якими сортує клік по заголовку. Порожні значення — завжди внизу. */
 export const SORTS = {
   name: row => String(row.name ?? '').toLocaleLowerCase('uk'),
-  shop: row => Number(row.shop_id) || 0,
+  shop: row => shopText(row).toLocaleLowerCase('uk'),
   login: row => (row.last_login_at ? Date.parse(row.last_login_at) : null),
   logins: row => num(row.logins),
   actions: row => num(row.actions),
@@ -172,8 +179,8 @@ export function teamTotals(rows) {
 
 /** Магазини для вибору: «ЧО 5», «ЧО 22» — за номером. */
 export function shopOptions(rows) {
-  return [...new Set((rows ?? []).map(row => row.shop_id).filter(Boolean))]
-    .sort((a, b) => (Number(a) || 0) - (Number(b) || 0) || String(a).localeCompare(String(b)));
+  const byId = new Map((rows ?? []).filter(row => row.shop_id).map(row => [String(row.shop_id), shopText(row)]));
+  return [...byId].map(([id, label]) => ({ id, label })).sort((a, b) => a.label.localeCompare(b.label, 'uk', { numeric: true }));
 }
 
 /** Рядки журналу без повторів за key, від нових до старих. */
