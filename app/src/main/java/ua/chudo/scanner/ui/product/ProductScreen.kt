@@ -480,7 +480,7 @@ private fun Gallery(images: List<String>, discount: Double, labels: List<ua.chud
         // Мітки як на сайті («Новинка», «Хіт», «Акція») і відсоток знижки.
         Column(Modifier.padding(horizontal = 12.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             CardLabels(labels, small = compact)
-            if (discount >= 1) ProductBadge("−${discount.toInt()}%", m.danger, m.onDanger)
+            discountBadge(discount)?.let { ProductBadge(it, Color(0xFFB42620), Color.White) }
         }
     }
 }
@@ -488,9 +488,9 @@ private fun Gallery(images: List<String>, discount: Double, labels: List<ua.chud
 @Composable
 private fun ProductBadge(text: String, background: Color, color: Color) {
     Box(
-        Modifier.height(22.dp).background(background, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp),
+        Modifier.heightIn(min = 30.dp).background(background, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(text, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = color) }
+    ) { Text(text, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = color) }
 }
 
 @Composable
@@ -807,6 +807,12 @@ private fun Description(text: String) {
     }
 }
 
+/** Підпис коду на пігулці, як у прототипі: «арт. 10954», «BOC022446», «5702016911541». */
+internal fun codeChipText(label: String, value: String): String = if (label == "Арт.") "арт. $value" else value
+
+/** Мітка знижки на фото, як у прототипі: «Акція −33%». */
+internal fun discountBadge(discount: Double): String? = if (discount >= 1) "Акція −${discount.toInt()}%" else null
+
 /** Коди для звірки товару. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
@@ -820,20 +826,22 @@ internal fun ProductCodes(article: String?, barcode: String?, code1C: String?) {
     if (values.isEmpty()) return
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
+    // Як у прототипі: пігулки з кодом і значком «копіювати»; великі — під палець, переносяться на новий рядок.
     androidx.compose.foundation.layout.FlowRow(
-        Modifier.padding(top = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        Modifier.padding(top = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         values.forEach { (label, value) ->
-            Text(
-                if (label == "Штрихкод") value else "${label.lowercase()} $value",
-                Modifier.clip(Mine.pillShape).background(Mine.colors.card).clickable(onClickLabel = "Скопіювати $label") {
+            Row(
+                Modifier.heightIn(min = 44.dp).clip(Mine.pillShape).background(Mine.colors.card).clickable(onClickLabel = "Скопіювати $label") {
                     scope.launch { clipboard.setClipEntry(ClipData.newPlainText(label, value).toClipEntry()) }
-                }.padding(horizontal = 12.dp, vertical = 6.dp),
-                fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                color = Mine.colors.textSecondary,
-            )
+                }.padding(horizontal = 14.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(codeChipText(label, value), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Mine.colors.text)
+                Icon(painterResource(R.drawable.ic_redesign_copy), null, Modifier.size(18.dp), tint = Mine.colors.textTertiary)
+            }
         }
     }
 }
