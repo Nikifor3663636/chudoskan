@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { auditTitle } from '../src/admin.js';
-import { bindingState, browserLabel, liveCounts, liveFilter, onlineState, outcomeText, securityTitle } from '../src/security.js';
+import { appLogin, bindingState, browserLabel, liveCounts, liveFilter, onlineState, outcomeText, securityTitle } from '../src/security.js';
 
 const now = Date.parse('2026-11-30T12:00:00Z');
 
@@ -48,4 +48,16 @@ test('назви подій і журналу безпеки', () => {
   assert.equal(outcomeText('awaiting_device_approval'), 'чекає підтвердження телефону');
   assert.equal(auditTitle('device.policy'), 'Прив’язка телефонів для мережі');
   assert.equal(auditTitle('device.required'), 'Лише з прив’язаного телефону');
+});
+
+test('«Онлайн»: вхід з iPhone / вебу — час, пристрій і IP; пошук за ними', () => {
+  const now = Date.parse('2026-12-08T12:00:00Z');
+  const row = { name: 'Оля', app_seen_at: '2026-12-08T11:30:00Z', app_device: 'iPhone · iOS 18.1 · Safari', app_ip: '198.51.100.4' };
+  const web = appLogin(row, now);
+  assert.equal(web.device, 'iPhone · iOS 18.1 · Safari');
+  assert.equal(web.ip, '198.51.100.4');
+  assert.ok(web.when.length > 0);
+  assert.equal(appLogin({ name: 'Іра' }, now), null);
+  assert.deepEqual(liveFilter([row, { name: 'Іра' }], '', '198.51', now).map(r => r.name), ['Оля']);
+  assert.deepEqual(liveFilter([row, { name: 'Іра' }], '', 'safari', now).map(r => r.name), ['Оля']);
 });

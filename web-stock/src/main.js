@@ -16,7 +16,7 @@ import { nomenclatureReport } from './nomenclature.js';
 import { storePricesReport } from './storePrices.js';
 import { dayText, highlightReport, highlightSummary } from './highlights.js';
 import { readXlsx } from './xlsx.js';
-import { bindingState, browserLabel, liveCounts, liveFilter, onlineState, outcomeText, securityTitle } from './security.js';
+import { appLogin as appLoginOf, bindingState, browserLabel, liveCounts, liveFilter, onlineState, outcomeText, securityTitle } from './security.js';
 import { FEED_GROUPS, feedGroup, feedSince, feedText, feedTime, filterFeed, mergeFeed } from './feed.js';
 import {
   filterPromos, kyivToday, normalizeStoreCode, parsePromoRows, parsePromoSheet, promoCounts, PROMO_SHEET_CSV, PROMO_SHEET_TAB, PROMO_SHEET_URL,
@@ -1675,15 +1675,17 @@ function renderLive() {
       ${liveState.filter === 'pending' && rows.some(row => row.pending) ? `<button type="button" class="primary" id="approve-all-phones">Підтвердити всіх (${fmt(rows.filter(row => row.pending).length)})</button>` : ''}
     </div>
     ${rows.length ? `<div class="table-wrap" tabindex="0" role="region" aria-label="Співробітники зараз" id="live-table"><table>
-      <thead><tr><th scope="col">Співробітник</th><th scope="col">Телефон</th><th scope="col">IP</th><th scope="col">Телефон на зв’язку</th><th scope="col">Вебадмінка</th><th scope="col">Прив’язка</th><th scope="col">Дії</th></tr></thead>
+      <thead><tr><th scope="col">Співробітник</th><th scope="col">Телефон</th><th scope="col">IP</th><th scope="col">Телефон на зв’язку</th><th scope="col">iPhone / веб</th><th scope="col">Вебадмінка</th><th scope="col">Прив’язка</th><th scope="col">Дії</th></tr></thead>
       <tbody>${rows.map((row, index) => {
         const state = onlineState(row.last_seen_at, now);
         const [pill, text] = bindingState(row, enforce);
+        const web = appLoginOf(row, now);
         return `<tr class="${row.blocked ? 'muted-row' : ''}">
           <td><button type="button" class="row-link" data-person="${index}"><span class="cell-2"><span>${esc(row.name || 'Без імені')}</span><small>${esc(shopLines(row.shop)[0] || '—')}${row.blocked ? ' · заблоковано' : !row.approved ? ' · не підтверджено' : ''}</small></span></button></td>
           <td>${esc(row.device || '—')}${row.shared_with ? `<small class="shared">Також на цьому телефоні: ${esc(row.shared_with)}</small>` : ''}</td>
           <td class="mono">${esc(row.last_ip || '—')}</td>
           <td><span class="seen ${state.online ? 'on' : ''}"><span class="dot ${state.online ? 'ok pulse' : 'off'}"></span>${esc(state.text)}</span></td>
+          <td>${web ? `<span class="cell-2"><span>${esc(web.when)}</span>${web.device ? `<small>${esc(web.device)}</small>` : ''}${web.ip ? `<small class="mono">IP ${esc(web.ip)}</small>` : ''}</span>` : '—'}</td>
           <td>${row.web_seen_at ? esc(lastSeenText(row.web_seen_at, now)) : '—'}</td>
           <td>${pill || text ? `<span class="status-pill ${pill}">${esc(text)}</span>` : ''}</td>
           <td><details class="row-menu"><summary aria-label="Дії: ${esc(row.name || '')}" title="Дії">⋯</summary><div class="menu">

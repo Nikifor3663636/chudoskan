@@ -48,7 +48,7 @@ export function liveFilter(rows, filter = '', query = '', now = Date.now()) {
     if (filter === 'nophone' && (row.bound || !row.approved)) return false;
     if (filter === 'pending' && !row.pending) return false;
     if (filter === 'required' && !(row.required || row.exempt)) return false;
-    return !term || [row.name, row.shop, row.device, row.last_ip].some(value => String(value ?? '').toLowerCase().includes(term));
+    return !term || [row.name, row.shop, row.device, row.last_ip, row.app_device, row.app_ip].some(value => String(value ?? '').toLowerCase().includes(term));
   });
 }
 
@@ -82,4 +82,10 @@ export function outcomeText(outcome) {
     awaiting_device_approval: 'чекає підтвердження телефону', web_admin: 'браузер', web_app: '', blocked: 'заблоковано',
     device_required: 'потрібен прив’язаний телефон', done: 'готово', failed: 'помилка',
   })[text] ?? text;
+}
+
+/** Вхід з iPhone / веб-версії для «Онлайн»: час, пристрій і IP; не входив — null. */
+export function appLogin(row, now = Date.now()) {
+  if (!row?.app_seen_at || !Number.isFinite(Date.parse(row.app_seen_at))) return null;
+  return { when: lastSeenText(row.app_seen_at, now), device: row.app_device || '', ip: row.app_ip || '' };
 }
