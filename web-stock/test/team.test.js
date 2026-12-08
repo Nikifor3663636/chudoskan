@@ -1,0 +1,107 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { unzipSync, strFromU8 } from 'fflate';
+import {
+  addDays, dateTime, exportName, filterTeam, kyivMidnight, logSheet, mergeLog, periodRange, shopOptions, sortTeam, summarySheet, teamTotals,
+} from '../src/team.js';
+import { columnName, sheetName, workbookBytes, xmlText } from '../src/xlsxWrite.js';
+
+const person = (uid, extra = {}) => ({
+  uid, name: uid, shop_id: '22', job_title: 'seller', approved: true, blocked: false, logins: 0, actions: 0, admin_actions: 0, ...extra,
+});
+
+test('північ за Києвом — взимку UTC+2, влітку UTC+3', () => {
+  assert.equal(kyivMidnight('2026-12-08').toISOString(), '2026-12-07T22:00:00.000Z');
+  assert.equal(kyivMidnight('2026-07-01').toISOString(), '2026-06-30T21:00:00.000Z');
+  assert.equal(kyivMidnight('2026-03-29').toISOString(), '2026-03-28T22:00:00.000Z', 'день переходу на літній час');
+  assert.equal(addDays('2026-12-31', 1), '2027-01-01');
+  assert.equal(addDays('2026-03-01', -1), '2026-02-28');
+});
+
+test('періоди за київським часом', () => {
+  const now = new Date('2026-12-08T10:00:00Z'); // 12:00 у Києві
+  const today = periodRange('today', now);
+  assert.equal(today.from.toISOString(), '2026-12-07T22:00:00.000Z');
+  assert.ok(today.to > now);
+  const yesterday = periodRange('yesterday', now);
+  assert.equal(yesterday.from.toISOString(), '2026-12-06T22:00:00.000Z');
+  assert.equal(yesterday.to.toISOString(), '2026-12-07T22:00:00.000Z');
+  assert.equal(periodRange('week', now).from.toISOString(), '2026-12-01T22:00:00.000Z');
+  assert.equal(periodRange('month', now).days, 30);
+  const late = new Date('2026-12-07T23:30:00Z'); // уже 8 грудня в Києві
+  assert.equal(periodRange('today', late).from.toISOString(), '2026-12-07T22:00:00.000Z');
+});
+
+test('свій період: включно, перевірки', () => {
+  const now = new Date('2026-12-08T10:00:00Z');
+  const range = periodRange('custom', now, { from: '2026-12-01', to: '2026-12-03' });
+  assert.equal(range.from.toISOString(), '2026-11-30T22:00:00.000Z');
+  assert.equal(range.to.toISOString(), '2026-12-03T22:00:00.000Z');
+  assert.equal(range.days, 3);
+  assert.equal(range.label, '01.12.2026 – 03.12.2026');
+  assert.ok(periodRange('custom', now, { from: '2026-12-05', to: '2026-12-01' }).error);
+  assert.ok(periodRange('custom', now, { from: '2026-01-01', to: '2026-12-01' }).error, 'понад 93 дні');
+  assert.ok(periodRange('custom', now, { from: '', to: '2026-12-01' }).error);
+  assert.ok(periodRange('custom', now, { from: '2026-12-01', to: '2026-12-08' }).to > now, 'по сьогодні — до цієї миті');
+});
+
+test('відбір і сортування', () => {
+  const rows = [
+    person('Оля', { shop_id: '5', actions: 3, last_at: '2026-12-08T09:00:00Z', ips: '10.0.0.1', devices: 'iPhone 13' }),
+    person('Іра', { shop_id: '22', logins: 1, last_at: '2026-12-08T10:00:00Z', last_login_at: '2026-12-08T10:00:00Z' }),
+    person('Тарас', { shop_id: '22' }),
+  ];
+  assert.deepEqual(filterTeam(rows, { shop: '22' }).map(r => r.uid), ['Іра', 'Тарас']);
+  assert.deepEqual(filterTeam(rows, { activeOnly: true }).map(r => r.uid), ['Оля', 'Іра']);
+  assert.deepEqual(filterTeam(rows, { query: 'iphone' }).map(r => r.uid), ['Оля']);
+  assert.deepEqual(filterTeam(rows, { query: 'чо 5' }).map(r => r.uid), ['Оля']);
+  assert.deepEqual(sortTeam(rows, 'last', 'desc').map(r => r.uid), ['Іра', 'Оля', 'Тарас']);
+  assert.deepEqual(sortTeam(rows, 'last', 'asc').map(r => r.uid), ['Оля', 'Іра', 'Тарас'], 'без активності — внизу');
+  assert.deepEqual(sortTeam(rows, 'login', 'desc').map(r => r.uid)[0], 'Іра');
+  assert.deepEqual(sortTeam(rows, 'name', 'asc').map(r => r.uid), ['Іра', 'Оля', 'Тарас']);
+  assert.deepEqual(shopOptions([...rows, person('x', { shop_id: '101' })]), ['5', '22', '101']);
+  assert.deepEqual(teamTotals(rows), { people: 3, active: 2, logins: 1, actions: 3, devices: 1, ips: 1 });
+});
+
+test('журнал без повторів між сторінками', () => {
+  const a = [{ key: 'a1' }, { key: 's2' }];
+  assert.deepEqual(mergeLog(a, [{ key: 's2' }, { key: 'l3' }]).map(r => r.key), ['a1', 's2', 'l3']);
+});
+
+test('аркуші Excel', () => {
+  const summary = summarySheet([person('Іра', { logins: 2, last_login_at: '2026-12-08T10:05:00Z', last_login_ip: '1.2.3.4' })]);
+  const row = summary.columns.map(column => column.get(summary.rows[0]));
+  assert.equal(row[0], 'Іра');
+  assert.equal(row[1], 'Продавець-консультант');
+  assert.equal(row[2], 'ЧО 22');
+  assert.equal(row[4], '08.12.2026 12:05');
+  assert.equal(row[5], '1.2.3.4');
+  assert.equal(row[7], 2);
+  const log = logSheet([{ key: 'a1', at: '2026-12-08T10:05:07Z', source: 'app', kind: 'scan', name: 'Іра', shop_id: '22',
+    detail: { code: '482' }, ip: '1.2.3.4', device: 'Pixel 7' }]);
+  assert.deepEqual(log.columns.map(column => column.get(log.rows[0])),
+    ['08.12.2026 12:05:07', 'Іра', 'ЧО 22', 'Застосунок', 'Скан', 'Скан 482', 'Pixel 7', '1.2.3.4']);
+  assert.equal(dateTime(null), '');
+});
+
+test('назва файлу', () => {
+  const now = new Date('2026-12-08T10:00:00Z');
+  assert.equal(exportName('Співробітники', periodRange('week', now)), 'Співробітники 02.12.2026–08.12.2026.xlsx');
+  assert.equal(exportName('Іра / ЧО', periodRange('yesterday', now)), 'Іра ЧО 07.12.2026.xlsx');
+});
+
+test('xlsx: файли книги, рядки й числа', () => {
+  assert.equal(columnName(0), 'A');
+  assert.equal(columnName(25), 'Z');
+  assert.equal(columnName(26), 'AA');
+  assert.equal(sheetName('a/b:c', 0), 'a b c');
+  assert.equal(xmlText('<a & "b">\u0001'), '&lt;a &amp; &quot;b&quot;&gt;');
+  const files = unzipSync(workbookBytes([{ name: 'Зведення', rows: [{ n: 'Іра', k: 5 }],
+    columns: [{ label: 'Ім’я', get: r => r.n }, { label: 'Дій', get: r => r.k }] }]));
+  assert.ok(files['[Content_Types].xml'] && files['xl/workbook.xml'] && files['xl/styles.xml']);
+  const sheet = strFromU8(files['xl/worksheets/sheet1.xml']);
+  assert.match(sheet, /<c r="A2" t="inlineStr"><is><t xml:space="preserve">Іра<\/t><\/is><\/c>/);
+  assert.match(sheet, /<c r="B2"><v>5<\/v><\/c>/);
+  assert.match(sheet, /<autoFilter ref="A1:B2"\/>/);
+  assert.match(strFromU8(files['xl/workbook.xml']), /name="Зведення"/);
+});
