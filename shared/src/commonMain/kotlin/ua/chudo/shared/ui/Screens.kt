@@ -20,6 +20,9 @@ import ua.chudo.shared.res.ic_redesign_history
 import ua.chudo.shared.res.ic_redesign_store
 import ua.chudo.shared.res.ic_redesign_settings
 import ua.chudo.shared.res.ic_redesign_lock
+import ua.chudo.shared.res.ic_redesign_moon
+import ua.chudo.shared.res.ic_redesign_sun
+import androidx.compose.ui.graphics.graphicsLayer
 import ua.chudo.shared.res.ic_redesign_check
 import ua.chudo.shared.res.ic_redesign_log_out
 import ua.chudo.shared.res.ic_redesign_chevron_right
@@ -182,7 +185,7 @@ internal fun ProductCard(p: ProductSummary, onClick: () -> Unit) {
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        AsyncImage(p.image, null, Modifier.size(52.dp).clip(RoundedCornerShape(10.dp)).background(Color.White).border(1.dp, m.line, RoundedCornerShape(10.dp)).padding(3.dp), contentScale = ContentScale.Fit)
+        ProductPhoto(p.image, 52.dp, article = p.article.orEmpty(), name = p.name)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(p.name, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, color = m.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val (text, color) = when (p.stock) {
@@ -236,7 +239,7 @@ fun RegionPicker(selected: String, onPick: (String) -> Unit, onDismiss: () -> Un
 @Composable
 internal fun HistoryRow(h: HistoryItem, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(onClick = onClick).padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        AsyncImage(h.image, null, Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)).background(Color.White).padding(3.dp), contentScale = ContentScale.Fit)
+        ProductPhoto(h.image, 48.dp, article = h.article.orEmpty(), name = h.name, radius = 8.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(h.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -287,6 +290,25 @@ fun productTag(p: ProductDetails, net: ua.chudo.shared.data.NetAvailability?, ba
 
 // ---------- Профиль ----------
 
+/** Тема одним дотиком: зараз темна — стане світла, і навпаки (з «як у системі» — протилежна до того, що видно). */
+fun nextTheme(darkNow: Boolean): ThemePreference = if (darkNow) ThemePreference.LIGHT else ThemePreference.DARK
+
+/** Кругла кнопка теми праворуч від заголовка: місяць — увімкнути темну, сонце — світлу; значок повертається при зміні. */
+@Composable
+private fun ThemeToggle(dark: Boolean, onClick: () -> Unit) {
+    val m = Mine.colors
+    val turn by androidx.compose.animation.core.animateFloatAsState(if (dark) 180f else 0f, androidx.compose.animation.core.tween(350), label = "theme")
+    Surface(onClick = onClick, modifier = Modifier.size(48.dp), shape = CircleShape, color = m.card) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                painterResource(if (dark) Res.drawable.ic_redesign_sun else Res.drawable.ic_redesign_moon),
+                if (dark) "Світла тема" else "Темна тема",
+                Modifier.size(24.dp).graphicsLayer { rotationZ = turn }, tint = m.text,
+            )
+        }
+    }
+}
+
 @Composable
 fun ProfileScreen(employee: Employee, nav: Navigator) {
     val graph = LocalGraph.current
@@ -295,12 +317,14 @@ fun ProfileScreen(employee: Employee, nav: Navigator) {
     var changePassword by remember { mutableStateOf(false) }
     var confirmLogout by remember { mutableStateOf(false) }
     var editName by remember { mutableStateOf(false) }
-    val theme by graph.prefs.theme.collectAsStateWithLifecycle()
     val m = Mine.colors
     Column(
         Modifier.fillMaxSize().background(m.bg).safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
     ) {
-        LargeTitle("Профіль", modifier = Modifier.padding(top = 8.dp), inset = 0.dp)
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            LargeTitle("Профіль", modifier = Modifier.weight(1f), inset = 0.dp)
+            ThemeToggle(m.dark) { graph.prefs.setTheme(nextTheme(m.dark)) }
+        }
         // Хто я: ініціали в помаранчевому колі, ім'я, посада й телефон; натискання — змінити ім'я.
         val shop = employee.shop.ifBlank { graph.prefs.allRegions.firstOrNull { it.code == employee.region }?.name.orEmpty() }
         GroupCard(Modifier.padding(top = 12.dp)) {
@@ -365,14 +389,6 @@ fun ProfileScreen(employee: Employee, nav: Navigator) {
                 message = "У вас остання версія."
                 reloadApp()
             }, trailing = {})
-        }
-        GroupLabel("Вигляд")
-        GroupCard {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Тема", fontSize = 16.sp, color = m.text)
-                val modes = ThemePreference.entries
-                Segmented(modes.map { it.title }, modes.indexOf(theme), { graph.prefs.setTheme(modes[it]) })
-            }
         }
         message?.let { Text(it, Modifier.padding(top = 12.dp, start = 16.dp), fontSize = 15.sp, color = m.textSecondary) }
         // «Вийти» — окремо й унизу, щоб не натиснути випадково.

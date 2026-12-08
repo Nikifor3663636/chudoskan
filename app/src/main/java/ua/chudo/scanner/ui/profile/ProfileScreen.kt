@@ -51,6 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -199,6 +200,25 @@ data class ProfileUi(
     val role: String = "",
 )
 
+/** Тема одним дотиком: зараз темна — стане світла, і навпаки (з «як у системі» — протилежна до того, що видно). */
+fun nextTheme(darkNow: Boolean): ThemeMode = if (darkNow) ThemeMode.LIGHT else ThemeMode.DARK
+
+/** Кругла кнопка теми праворуч від заголовка: місяць — увімкнути темну, сонце — світлу; значок повертається при зміні. */
+@Composable
+private fun ThemeToggle(dark: Boolean, onClick: () -> Unit) {
+    val m = Mine.colors
+    val turn by androidx.compose.animation.core.animateFloatAsState(if (dark) 180f else 0f, androidx.compose.animation.core.tween(350), label = "theme")
+    Surface(onClick = onClick, modifier = Modifier.size(48.dp), shape = CircleShape, color = m.card) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                painterResource(if (dark) R.drawable.ic_redesign_sun else R.drawable.ic_redesign_moon),
+                if (dark) "Світла тема" else "Темна тема",
+                Modifier.size(24.dp).graphicsLayer { rotationZ = turn }, tint = m.text,
+            )
+        }
+    }
+}
+
 /** Профиль (ThemeMine): кто я, тема, магазин и действия одним списком. */
 @Composable
 fun ProfileContent(
@@ -222,7 +242,10 @@ fun ProfileContent(
         Modifier.fillMaxSize().background(m.bg).statusBarsPadding().verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp),
     ) {
-        LargeTitle("Профіль", inset = 0.dp)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { LargeTitle("Профіль", inset = 0.dp) }
+            ThemeToggle(m.dark) { onTheme(nextTheme(m.dark)) }
+        }
         Spacer(Modifier.height(8.dp))
         GroupCard {
             Row(
@@ -276,15 +299,6 @@ fun ProfileContent(
                 if (ui.checking) "Перевіряємо…" else ui.version.takeIf(String::isNotEmpty)?.let { "Версія $it" },
                 R.drawable.ic_redesign_download, iconBg = m.infoTint, iconTint = m.info, trailing = {}, onClick = onCheckUpdate,
             )
-        }
-
-        ProfileSection("Вигляд")
-        GroupCard {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Тема", fontSize = 16.sp, color = m.text)
-                val modes = listOf(ThemeMode.SYSTEM, ThemeMode.LIGHT, ThemeMode.DARK)
-                Segmented(modes.map { it.title }, modes.indexOf(ui.theme).coerceAtLeast(0), { onTheme(modes[it]) }, Modifier.fillMaxWidth())
-            }
         }
 
         ui.message?.let { Text(it, Modifier.padding(top = 12.dp), fontSize = 16.sp, color = m.textSecondary) }

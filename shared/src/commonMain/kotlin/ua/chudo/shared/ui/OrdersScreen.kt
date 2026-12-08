@@ -70,14 +70,12 @@ import ua.chudo.shared.data.PickupOrder
 import ua.chudo.shared.data.ScanResult
 import ua.chudo.shared.print.PriceFormat
 import ua.chudo.shared.res.Res
-import ua.chudo.shared.res.ic_redesign_clipboard_list
 import ua.chudo.shared.res.ic_redesign_check
 import ua.chudo.shared.res.ic_redesign_chevron_left
 import ua.chudo.shared.res.ic_redesign_chevron_right
 import ua.chudo.shared.res.ic_redesign_circle_alert
 import ua.chudo.shared.res.ic_redesign_inbox
 import ua.chudo.shared.res.ic_redesign_keyboard
-import ua.chudo.shared.res.ic_redesign_package
 import ua.chudo.shared.res.ic_redesign_scan_barcode
 import kotlin.math.roundToInt
 
@@ -249,7 +247,6 @@ private fun OrderPill(text: String, tone: PillTone = PillTone.NEUTRAL) {
 private fun OrderRow(o: PickupOrder, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconTile(Res.drawable.ic_redesign_clipboard_list, if (o.stage == OrderStage.NEW) Mine.colors.accent else Mine.colors.accentTone, if (o.stage == OrderStage.NEW) Mine.colors.onAccent else Mine.colors.link, 40.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("№${o.number}", Modifier.weight(1f), fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
@@ -261,8 +258,28 @@ private fun OrderRow(o: PickupOrder, onClick: () -> Unit) {
                 if (o.missing > 0) OrderPill("${positions(o.missing)} не вистачає", PillTone.WARN)
                 if (o.stage == OrderStage.PICKING) OrderPill("${o.picked} з ${o.items} зібрано")
             }
+            OrderPhotos(o.lines)
         }
         RowChevron()
+    }
+}
+
+/** Перші [max] позицій замовлення для фото в рядку і скільки ще лишилось («+N»). */
+fun orderPhotoStrip(lines: List<OrderLine>, max: Int = 4): Pair<List<OrderLine>, Int> {
+    val shown = if (lines.size > max) lines.take(max - 1) else lines
+    return shown to (lines.size - shown.size)
+}
+
+/** Фото товарів замовлення в рядку, як у прототипі; більше чотирьох — «+N». */
+@Composable
+private fun OrderPhotos(lines: List<OrderLine>) {
+    val (shown, more) = orderPhotoStrip(lines)
+    if (shown.isEmpty()) return
+    Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        shown.forEach { ProductPhoto(null, 40.dp, barcode = it.barcode, name = it.name) }
+        if (more > 0) Box(Modifier.size(40.dp).background(Mine.colors.fill, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+            Text("+$more", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Mine.colors.textSecondary)
+        }
     }
 }
 
@@ -340,9 +357,7 @@ private fun PickRow(line: OrderLine, enabled: Boolean, onToggle: () -> Unit) {
                 .toggleable(done, enabled = enabled, role = Role.Checkbox, onValueChange = { onToggle() }),
             contentAlignment = Alignment.Center,
         ) { if (done) Icon(painterResource(Res.drawable.ic_redesign_check), "Зібрано", Modifier.size(16.dp), tint = Mine.colors.onAccent) }
-        Box(Modifier.size(48.dp).background(c.surfaceVariant, RoundedCornerShape(12.dp)).border(1.dp, c.outlineVariant, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-            Icon(painterResource(Res.drawable.ic_redesign_package), null, Modifier.size(22.dp), tint = c.onSurfaceVariant)
-        }
+        ProductPhoto(null, 48.dp, barcode = line.barcode, name = line.name, radius = 12.dp)
         Column(Modifier.weight(1f)) {
             Text(line.name, fontSize = 15.sp, lineHeight = 19.5.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(

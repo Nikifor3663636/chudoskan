@@ -224,10 +224,7 @@ private fun EmptyCart(onScan: () -> Unit, modifier: Modifier) {
 private fun CartProductRow(line: CartLine, onQty: (String, Int) -> Unit, onRemove: (String) -> Unit, onRetry: (String) -> Unit) {
     val m = Mine.colors
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(m.card).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-        Surface(Modifier.size(56.dp), shape = RoundedCornerShape(12.dp), color = m.surface, border = BorderStroke(1.dp, m.line)) {
-            if (!line.image.isNullOrBlank()) AsyncImage(line.image, null, Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)).background(Color.White).padding(4.dp), contentScale = ContentScale.Fit)
-            else Box(contentAlignment = Alignment.Center) { Icon(painterResource(Res.drawable.ic_redesign_package), null, Modifier.size(22.dp), tint = m.textTertiary) }
-        }
+        ProductPhoto(line.image, 56.dp, barcode = line.barcode, article = line.article, name = line.name, code = line.code1C, radius = 12.dp)
         Box(Modifier.weight(1f)) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (line.loading) {
