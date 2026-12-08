@@ -12,6 +12,7 @@ package ua.chudo.shared.ui
         listOf(
             ChangeTag.PRINT to "«Принтери»: стан «онлайн» у кожному рядку, кнопка «Підключити комп’ютер».",
             ChangeTag.NEW to "«Історія змін» — стрічка версій.",
+            ChangeTag.PRINT to "Код підключення ПК — шість клітинок і велика цифрова панель.",
         ),
     ),
     Release(

@@ -16,6 +16,8 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.hardware.usb.UsbManager
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -684,26 +686,18 @@ private fun PcRow(pc: PcCard, onUnpair: ((PcCard) -> Unit)?) {
 }
 
 /** «Підключити комп'ютер»: 6 цифр з вікна програми «ЧудоСкан Друк». */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PairDialog(busy: Boolean, error: String?, onDismiss: () -> Unit, onPair: (String) -> Unit) {
     var code by rememberSaveable { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Підключити комп'ютер") },
-        text = {
-            Column {
-                Text("Відкрий «ЧудоСкан Друк» на комп’ютері з принтерами та введи код із синьої смуги.", fontSize = 15.sp, lineHeight = 20.sp)
-                OutlinedTextField(
-                    code, { v -> code = v.filter(Char::isDigit).take(6) }, Modifier.padding(top = 12.dp).fillMaxWidth(),
-                    label = { Text("Код, 6 цифр") }, singleLine = true,
-                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword),
-                )
-                error?.let { Text(it, Modifier.padding(top = 8.dp), fontSize = 14.sp, color = Mine.colors.warningText) }
-            }
-        },
-        confirmButton = { TextButton(onClick = { onPair(code) }, enabled = !busy && code.length == 6) { Text(if (busy) "Підключаю…" else "Підключити") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Скасувати") } },
-    )
+    // Код не підійшов — клітинки порожні, можна вводити знову.
+    androidx.compose.runtime.LaunchedEffect(error) { if (error != null) code = "" }
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Mine.colors.sheet, contentColor = Mine.colors.text) {
+        PairPad(code, busy, error) { k ->
+            code = pairKey(code, k)
+            if (k != '⌫' && code.length == 6) onPair(code)
+        }
+    }
 }
 
 /**
@@ -734,3 +728,46 @@ internal fun onlineLine(kind: LabelKind) = "онлайн · ${kindShort(kind)}"
 
 /** Кнопка під списком ПК. */
 internal fun pairTitle(connected: Boolean) = if (connected) "Підключити ще один комп’ютер" else "Підключити комп’ютер"
+
+/** Клавіша на панелі коду: цифра додається (до 6), «⌫» стирає останню. */
+internal fun pairKey(code: String, key: Char): String = when {
+    key == '⌫' -> code.dropLast(1)
+    key.isDigit() && code.length < 6 -> code + key
+    else -> code
+}
+
+/** Як у прототипі: шість клітинок коду і велика цифрова панель; шоста цифра — одразу «Підключити». */
+@Composable
+private fun PairPad(code: String, busy: Boolean, error: String?, onKey: (Char) -> Unit) {
+    val m = Mine.colors
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Підключити комп’ютер", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = m.text)
+        Text("Введіть шестизначний код із вікна «ЧудоСкан Друк». Один код підключає всі черги цього ПК.", fontSize = 15.sp, lineHeight = 20.sp, color = m.textSecondary)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            repeat(6) { i ->
+                val active = i == code.length && !busy
+                Box(
+                    Modifier.weight(1f).height(56.dp).clip(RoundedCornerShape(12.dp)).background(m.field)
+                        .border(2.dp, if (active) m.accent else Color.Transparent, RoundedCornerShape(12.dp)),
+                    contentAlignment = Alignment.Center,
+                ) { code.getOrNull(i)?.let { Text(it.toString(), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = m.text) } }
+            }
+        }
+        when {
+            busy -> Text("Підключаю…", fontSize = 15.sp, color = m.textSecondary)
+            error != null -> Text(error, fontSize = 15.sp, color = m.warningText)
+        }
+        listOf("123", "456", "789", " 0⌫").forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { k ->
+                    if (k == ' ') Box(Modifier.weight(1f))
+                    else Box(
+                        Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(50)).background(m.field)
+                            .clickable(enabled = !busy, onClickLabel = if (k == '⌫') "Стерти" else k.toString()) { onKey(k) },
+                        contentAlignment = Alignment.Center,
+                    ) { Text(k.toString(), fontSize = 22.sp, fontWeight = FontWeight.Medium, color = m.text) }
+                }
+            }
+        }
+    }
+}
