@@ -50,6 +50,7 @@ import org.jetbrains.compose.resources.painterResource
 import ua.chudo.shared.auth.ProductHighlight
 import ua.chudo.shared.data.LookupResult
 import ua.chudo.shared.res.Res
+import androidx.compose.foundation.lazy.itemsIndexed
 import ua.chudo.shared.res.ic_redesign_chevron_left
 import ua.chudo.shared.res.ic_redesign_package
 import ua.chudo.shared.res.ic_redesign_package_search
@@ -131,9 +132,9 @@ private fun NewProductsList(nav: Navigator) {
         } else if (!loading && rows.isEmpty()) item {
             HighlightState(if (query.isNotBlank()) "За цим запитом товарів немає." else "Активних новинок поки немає.")
         }
-        if (rows.isNotEmpty()) item { HorizontalDivider(color = Mine.colors.line) }
+
         // Одразу відкриваємо картку товару, без проміжного вікна.
-        items(rows) { row -> HighlightProductRow(row) { if (openProduct == null) openProduct = row } }
+        itemsIndexed(rows) { i, row -> GroupItem(i, rows.size) { HighlightProductRow(row) { if (openProduct == null) openProduct = row } } }
         if (loading) item { HighlightLoading() }
         if (failure && rows.isNotEmpty()) item {
             Text("Не вдалося завантажити наступні товари.", Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
@@ -148,12 +149,9 @@ private fun NewProductsList(nav: Navigator) {
 /** Заголовок як M3 Top App Bar: «Назад» 48 dp і назва — «Новинки» або «Акції», без перемикача між ними. */
 @Composable
 internal fun HighlightsHeader(title: String, onBack: () -> Unit) {
-    val m = Mine.colors
-    Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-            Icon(painterResource(Res.drawable.ic_redesign_chevron_left), "Назад", Modifier.size(24.dp), tint = m.text)
-        }
-        Text(title, Modifier.padding(start = 4.dp), style = MaterialTheme.typography.titleLarge, color = m.text)
+    Column(Modifier.padding(bottom = 10.dp)) {
+        ProtoTopBar(onBack = onBack)
+        LargeTitle(title)
     }
 }
 
@@ -179,12 +177,12 @@ private fun HighlightProductRow(product: ProductHighlight, onClick: () -> Unit) 
 private fun HighlightListRow(title: String, detail: String, icon: DrawableResource, onClick: () -> Unit, image: String? = null, trailing: @Composable () -> Unit) {
     val m = Mine.colors
     Row(
-        Modifier.fillMaxWidth().background(m.card).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 9.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val shape = RoundedCornerShape(12.dp)
-        Box(Modifier.size(48.dp).background(m.surface, shape).border(1.dp, m.line, shape), contentAlignment = Alignment.Center) {
+        val shape = RoundedCornerShape(10.dp)
+        Box(Modifier.size(52.dp).background(m.surface, shape).border(1.dp, m.line, shape), contentAlignment = Alignment.Center) {
             if (image != null) coil3.compose.AsyncImage(image, null, Modifier.fillMaxSize().clip(shape).background(androidx.compose.ui.graphics.Color.White).padding(4.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
             else Icon(painterResource(icon), null, Modifier.size(22.dp), tint = m.textTertiary)
         }
@@ -194,7 +192,6 @@ private fun HighlightListRow(title: String, detail: String, icon: DrawableResour
         }
         trailing()
     }
-    HorizontalDivider(color = m.line)
 }
 
 @Composable

@@ -133,10 +133,14 @@ fun StatusDot(color: Color, modifier: Modifier = Modifier) {
 /** Заголовок екрана як M3 Top App Bar (small): 64 dp, «Назад», назва titleLarge, дія справа. */
 @Composable
 fun MineHeader(title: String, onBack: () -> Unit, action: @Composable () -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Назад", tint = Mine.colors.text) }
-        Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge, color = Mine.colors.text, maxLines = 1)
-        action()
+    // Як у прототипі: кругла «Назад» і дія, під ними великий заголовок (відступи дає екран).
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            RoundButton(ua.chudo.scanner.R.drawable.ic_redesign_arrow_left, "Назад", onBack)
+            Box(Modifier.weight(1f))
+            action()
+        }
+        LargeTitle(title, modifier = Modifier.semantics { heading() }, inset = 0.dp)
     }
 }
 

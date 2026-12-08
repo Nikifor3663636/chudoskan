@@ -284,11 +284,11 @@ fun PrintSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = m.sheet, contentColor = m.text, shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp),
+        containerColor = m.sheet, contentColor = m.text, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
             Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp)) {
-                Text("Друк цінника", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = m.text)
+                Text("Друк цінника", fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, color = m.text)
                 Text(
                     if (single) listOfNotNull(tags[0].name.ifBlank { null }, first.price?.let { "${PriceFormat.tag(it).first} грн" }).joinToString(", ")
                     else "Товарів: ${tags.size} · цінників: ${expanded.size}" + if (qty > 1) " × $qty" else "",
@@ -316,13 +316,7 @@ fun PrintSheet(
                             Text("Акційний цінник", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = m.text)
                             Text(promoNote(oldPrice), fontSize = 13.sp, lineHeight = 19.5.sp, color = m.textTertiary)
                         }
-                        Switch(
-                            promo, { promo = it }, enabled = !busy,
-                            colors = SwitchDefaults.colors(
-                                checkedTrackColor = m.text, checkedThumbColor = m.card, checkedBorderColor = m.text,
-                                uncheckedTrackColor = m.surface, uncheckedThumbColor = m.textSecondary, uncheckedBorderColor = m.outline,
-                            ),
-                        )
+                        ProtoSwitch(promo, { promo = it }, enabled = !busy)
                     }
                     HorizontalDivider(color = m.line)
                 }
@@ -337,8 +331,8 @@ fun PrintSheet(
             HorizontalDivider(color = m.line)
             Surface(
                 onClick = ::print, enabled = !busy,
-                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 28.dp).heightIn(min = ButtonHeight),
-                shape = RoundedCornerShape(50), color = if (busy) m.surface else m.accent, contentColor = if (busy) m.textSecondary else m.onAccent,
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 28.dp).heightIn(min = 54.dp),
+                shape = RoundedCornerShape(50), color = if (busy) m.fill else m.accent, contentColor = if (busy) m.textSecondary else m.onAccent,
             ) {
                 Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
                     if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = m.accent)
@@ -351,7 +345,7 @@ fun PrintSheet(
                             labels -> labelButtonText(qty * expanded.size)
                             else -> printButtonText(qty * expanded.size)
                         },
-                        fontSize = 16.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center,
+                        fontSize = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
                     )
                 }
             }
@@ -377,21 +371,21 @@ fun PrintSheet(
 @Composable
 private fun PrintChip(label: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val m = Mine.colors
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(22.dp)
     Box(
-        Modifier.height(ChipHeight).clip(shape).background(if (selected) m.text else m.card).border(1.dp, if (selected) m.text else m.outline, shape)
+        Modifier.height(ChipHeight).clip(shape).background(if (selected) m.accentTone else m.card).border(1.dp, if (selected) m.accentTone else m.outline, shape)
             .toggleable(selected, enabled = enabled, role = Role.Checkbox, onValueChange = { onClick() }).padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = if (selected) m.card else m.textSecondary)
+        Text(label, fontSize = 15.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, color = if (selected) m.link else m.text)
     }
 }
 
 @Composable
 private fun PrintCopies(quantity: Int, enabled: Boolean, onQty: (Int) -> Unit) {
     val m = Mine.colors
-    val shape = RoundedCornerShape(12.dp)
-    Row(Modifier.height(ChipHeight).clip(shape).background(m.card).border(1.dp, m.outline, shape), verticalAlignment = Alignment.CenterVertically) {
+    val shape = RoundedCornerShape(22.dp)
+    Row(Modifier.height(ChipHeight).clip(shape).background(m.fill), verticalAlignment = Alignment.CenterVertically) {
         PrintCopyButton(Res.drawable.ic_redesign_minus, "Менше", enabled && quantity > 1) { onQty(quantity - 1) }
         Text(quantity.toString(), Modifier.widthIn(min = 36.dp), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = m.text, textAlign = TextAlign.Center)
         PrintCopyButton(Res.drawable.ic_redesign_plus, "Більше", enabled && quantity < 99) { onQty(quantity + 1) }
@@ -512,7 +506,7 @@ private fun PrinterStatusLine(p: PrinterLine, enabled: Boolean, onClick: () -> U
 @Composable
 private fun PrinterPicker(printers: List<ShopPrinter>?, preferred: String?, labels: Boolean, airPrintOption: Boolean, onDismiss: () -> Unit, onSelect: (String) -> Unit) {
     val m = Mine.colors
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = m.sheet, contentColor = m.text, shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = m.sheet, contentColor = m.text, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
         LazyColumn(Modifier.fillMaxWidth()) {
             item {
                 Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
