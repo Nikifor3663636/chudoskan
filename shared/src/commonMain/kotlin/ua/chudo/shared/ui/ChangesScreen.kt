@@ -10,6 +10,10 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,8 +67,15 @@ private val CHANGES = listOf(
     ),
 )
 
+/** «Що нового»: спершу історії, як у прототипі; «Уся історія» — список усіх змін. */
 @Composable
 fun ChangesScreen(onBack: () -> Unit) {
+    var all by rememberSaveable { mutableStateOf(false) }
+    if (all) ChangesList(onBack = { all = false }) else WhatsNewStories(onClose = onBack, onAll = { all = true })
+}
+
+@Composable
+private fun ChangesList(onBack: () -> Unit) {
     val m = Mine.colors
     Column(Modifier.fillMaxSize().background(m.bg).safeDrawingPadding()) {
         HighlightsHeader("Що нового", onBack)
