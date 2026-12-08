@@ -1,5 +1,6 @@
 package ua.chudo.scanner.ui.print
 
+import ua.chudo.scanner.ui.common.*
 import androidx.annotation.DrawableRes
 import androidx.compose.material3.AlertDialog
 import androidx.compose.foundation.border
@@ -258,7 +259,7 @@ fun PrintSheet(
         val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
             onDismissRequest = onDismiss, sheetState = sheet, containerColor = Mine.colors.sheet, contentColor = Mine.colors.text,
-            shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp),
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         ) { content() }
     }
     if (choosing) PrinterPicker(svc, format.kind, preferred, onDismiss = { choosing = false }) { id ->
@@ -288,7 +289,7 @@ fun PrintSheetContent(
     val m = Mine.colors
     Column(Modifier.fillMaxWidth().then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier)) {
         Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp)) {
-            Text("Друк цінника", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = m.text)
+            Text("Друк цінника", fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, color = m.text)
             Text(
                 ui.subtitle, Modifier.padding(top = 2.dp), fontSize = 14.sp, lineHeight = 21.sp,
                 color = m.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -323,13 +324,7 @@ fun PrintSheetContent(
                             fontSize = 13.sp, lineHeight = 19.5.sp, color = m.textTertiary,
                         )
                     }
-                    Switch(
-                        ui.promo, onPromo, enabled = !ui.busy,
-                        colors = SwitchDefaults.colors(
-                            checkedTrackColor = m.text, checkedThumbColor = m.card, checkedBorderColor = m.text,
-                            uncheckedTrackColor = m.surface, uncheckedThumbColor = m.textSecondary, uncheckedBorderColor = m.outline,
-                        ),
-                    )
+                    ProtoSwitch(ui.promo, onPromo, enabled = !ui.busy)
                 }
                 HorizontalDivider(color = m.line)
             }
@@ -351,8 +346,8 @@ fun PrintSheetContent(
         HorizontalDivider(color = m.line)
         Surface(
             onClick = onPrint, enabled = !ui.busy && !ui.preparing,
-            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 28.dp).heightIn(min = ua.chudo.scanner.ui.theme.ButtonHeight),
-            shape = RoundedCornerShape(50), color = if (ui.busy || ui.preparing) m.surface else m.accent,
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 28.dp).heightIn(min = 54.dp),
+            shape = RoundedCornerShape(50), color = if (ui.busy || ui.preparing) m.fill else m.accent,
             contentColor = if (ui.busy || ui.preparing) m.textSecondary else m.onAccent,
         ) {
             Row(
@@ -368,7 +363,7 @@ fun PrintSheetContent(
                         ui.error != null -> "Спробувати ще"
                         else -> printButtonText(ui.format, ui.qty * ui.items)
                     },
-                    fontSize = 16.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center,
+                    fontSize = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
                 )
             }
         }
@@ -378,24 +373,24 @@ fun PrintSheetContent(
 @Composable
 private fun PrintChip(label: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val m = Mine.colors
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(22.dp)
     Box(
-        Modifier.height(ua.chudo.scanner.ui.theme.ChipHeight).clip(shape).background(if (selected) m.text else m.card)
-            .border(1.dp, if (selected) m.text else m.outline, shape)
+        Modifier.height(ua.chudo.scanner.ui.theme.ChipHeight).clip(shape).background(if (selected) m.accentTone else m.card)
+            .border(1.dp, if (selected) m.accentTone else m.outline, shape)
             .toggleable(selected, enabled = enabled, role = Role.Checkbox, onValueChange = { onClick() })
             .padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = if (selected) m.card else m.textSecondary)
+        Text(label, fontSize = 15.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, color = if (selected) m.link else m.text)
     }
 }
 
 @Composable
 private fun PrintCopies(quantity: Int, enabled: Boolean, onQty: (Int) -> Unit) {
     val m = Mine.colors
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(22.dp)
     Row(
-        Modifier.height(ua.chudo.scanner.ui.theme.ChipHeight).clip(shape).background(m.card).border(1.dp, m.outline, shape),
+        Modifier.height(ua.chudo.scanner.ui.theme.ChipHeight).clip(shape).background(m.fill),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PrintCopyButton(R.drawable.ic_redesign_minus, "Менше", enabled && quantity > 1) { onQty(quantity - 1) }
@@ -547,7 +542,7 @@ private fun PrinterPicker(
     }
     ModalBottomSheet(
         onDismissRequest = onDismiss, containerColor = m.sheet, contentColor = m.text,
-        shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
         LazyColumn(Modifier.fillMaxWidth()) {
             item {

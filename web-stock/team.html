@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Співробітники · ЧудоСкан</title>
+  <link rel="icon" href="../apple-touch-icon.png">
+  <style>
+    :root {
+      color-scheme: light dark;
+      --accent: #FF7500; --accent-ink: #1C0D00; --tone: #FFF0E3; --tone-line: #FFD2AD;
+      --text: #15171C; --muted: #545B67; --bg: #F3F4F6; --card: #FFFFFF; --surface: #F7F8F9;
+      --line: #E1E3E8; --strong: #C9CDD4; --focus: #1F5BC2; --hover: rgba(21,23,28,.05); --err: #B42620;
+      --mono: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --accent: #FF7A0A; --tone: #2A1A0C; --tone-line: #5A3413;
+        --text: #ECEEF1; --muted: #A3AAB5; --bg: #0F1114; --card: #171A1E; --surface: #1C2025;
+        --line: #2A2F36; --strong: #3A4049; --focus: #7BA7F5; --hover: rgba(255,255,255,.05); --err: #FF7A70;
+      }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 14px/1.45 Roboto, system-ui, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); }
+    main { max-width: 1440px; margin: 0 auto; padding: 16px; }
+    h1, h2, h3 { margin: 0 0 8px; font-weight: 600; }
+    h1 { font-size: 22px; } h2 { font-size: 18px; } h3 { font-size: 15px; }
+    .muted { color: var(--muted); }
+    .error { color: var(--err); }
+    .mono { font-family: var(--mono); font-size: 13px; white-space: nowrap; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .between { justify-content: space-between; }
+    button, input, select { font: inherit; color: inherit; }
+    button { cursor: pointer; border-radius: 999px; border: 1px solid var(--strong); background: var(--card); padding: 7px 16px; }
+    button:hover { background: var(--hover); }
+    button:disabled { opacity: .55; cursor: default; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+    button.tonal { background: var(--tone); border-color: var(--tone-line); }
+    button.text { border-color: transparent; background: none; }
+    :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+    input, select { border: 1px solid var(--strong); border-radius: 8px; background: var(--card); padding: 7px 10px; }
+
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand b { display: block; font-size: 16px; } .brand small { color: var(--muted); }
+    .logo { width: 36px; height: 36px; border-radius: 10px; background: var(--accent); color: var(--accent-ink);
+      display: grid; place-items: center; font-weight: 700; }
+
+    .login { max-width: 380px; margin: 10vh auto; display: grid; gap: 10px; }
+    .login form { display: grid; gap: 8px; }
+    .login .brand { margin-bottom: 8px; }
+    .phone { display: flex; align-items: center; border: 1px solid var(--strong); border-radius: 8px; background: var(--card); }
+    .phone span { padding: 0 4px 0 10px; color: var(--muted); }
+    .phone input { border: 0; flex: 1; background: none; }
+
+    .top { position: sticky; top: 0; z-index: 2; display: flex; justify-content: space-between; align-items: center;
+      padding: 10px 16px; background: var(--card); border-bottom: 1px solid var(--line); }
+    .who { margin-right: 4px; }
+    .controls { display: grid; gap: 12px; }
+    .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+    .chips button[aria-pressed="true"] { background: var(--tone); border-color: var(--accent); font-weight: 600; }
+    .custom { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .custom[hidden] { display: none; }
+    .filters { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .filters input[type="search"] { min-width: 260px; }
+    .filters select[hidden] { display: none; }
+    .check { display: flex; align-items: center; gap: 6px; }
+    .grow { flex: 1; }
+    .period { margin: 14px 2px 8px; font-weight: 600; }
+
+    .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .tile { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+    .tile b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
+    .tile span { color: var(--muted); }
+
+    .table-wrap { overflow: auto; max-height: calc(100vh - 330px); min-height: 200px; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    thead th { position: sticky; top: 0; background: var(--surface); z-index: 1; font-weight: 600; white-space: nowrap; }
+    th button { border: 0; background: none; padding: 0; font-weight: 600; border-radius: 4px; }
+    th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; }
+    td.num .two { align-items: flex-end; }
+    tbody tr { cursor: pointer; }
+    tbody tr:hover { background: var(--hover); }
+    tr.idle { color: var(--muted); }
+    .two { display: flex; flex-direction: column; }
+    .two small { color: var(--muted); }
+    td.device { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .note { margin-top: 12px; }
+
+    .scrim { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 5; }
+    .panel { position: fixed; top: 0; right: 0; bottom: 0; width: min(760px, 100vw); z-index: 6; background: var(--card);
+      border-left: 1px solid var(--line); padding: 18px; overflow: auto; display: grid; gap: 12px; align-content: start; }
+    .panel header { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
+    .panel header small { color: var(--muted); }
+    .facts { display: grid; grid-template-columns: 170px 1fr; gap: 6px 12px; margin: 0; }
+    .facts dt { color: var(--muted); } .facts dd { margin: 0; }
+    .log tbody tr { cursor: default; }
+
+    @media (max-width: 700px) {
+      main { padding: 10px; }
+      .filters input[type="search"] { min-width: 0; flex: 1 1 100%; }
+      .who { display: none; }
+      .facts { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app"><main class="login card"><p class="muted">Завантаження…</p></main></div>
+  <script type="module" src="team.js"></script>
+</body>
+</html>
