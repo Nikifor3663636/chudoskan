@@ -35,6 +35,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -345,18 +346,7 @@ private fun ProfileFlow(needsAccount: Boolean, sub: String?, onBack: () -> Unit)
     var pickingJob by rememberSaveable { mutableStateOf(false) }
     val (shops, reload) = rememberShops(region)
 
-    if (pickingJob) {
-        AuthNavPage("Посада", { pickingJob = false }) {
-            ua.chudo.shared.auth.JobTitle.entries.forEach { job ->
-                PickerRow(job.title, requestedJob == job) {
-                    requestedJob = job
-                    pickingJob = false
-                    submit.error = null
-                }
-            }
-        }
-        return
-    }
+    var tried by rememberSaveable { mutableStateOf(false) }
 
     if (picking) {
         ShopPickerPage(
@@ -369,45 +359,103 @@ private fun ProfileFlow(needsAccount: Boolean, sub: String?, onBack: () -> Unit)
         return
     }
     val busy = submit.busy
-    AuthNavPage("Анкета співробітника", onBack, sub = sub) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            AuthField("Ім’я та прізвище") { AuthTextInput(name, { name = it }, enabled = !busy) }
-            if (needsAccount) {
-                AuthField("Телефон", hint = "Він же буде логіном") { MinePhoneField(digits, !busy) { digits = it } }
-                AuthField("Пароль", hint = "Щонайменше $MIN_PASSWORD символів") { MinePasswordField(password, !busy) { password = it } }
-            }
-            AuthField("Магазин") {
-                if (manualShop) {
-                    AuthTextInput(shop, { shop = it }, enabled = !busy, placeholder = "Адреса магазину", leading = Res.drawable.ic_redesign_store)
-                } else {
-                    AuthInputBox(focused = false, modifier = Modifier.clickable(enabled = !busy) { picking = true }) {
-                        Icon(painterResource(Res.drawable.ic_redesign_store), null, Modifier.size(18.dp), tint = m.textTertiary)
-                        Text(
-                            shop.ifBlank { "Оберіть магазин" }, Modifier.weight(1f), fontSize = 16.sp,
-                            color = if (shop.isBlank()) m.textTertiary else m.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        )
-                        Icon(painterResource(Res.drawable.ic_redesign_chevron_right), null, Modifier.size(18.dp), tint = m.textTertiary)
-                    }
-                }
-            }
-            AuthField("Посада", hint = "Адміністратор побачить її в анкеті") {
-                AuthInputBox(focused = false, modifier = Modifier.clickable(enabled = !busy) { pickingJob = true }) {
-                    Text(requestedJob?.title ?: "Оберіть посаду", Modifier.weight(1f), fontSize = 16.sp, color = m.text)
-                    Icon(painterResource(Res.drawable.ic_redesign_chevron_right), null, Modifier.size(18.dp), tint = m.textTertiary)
-                }
-            }
-            submit.error?.let { Text(it, fontSize = 13.sp, lineHeight = 18.sp, color = m.onDanger) }
-            AuthPrimaryButton(if (needsAccount) "Надіслати анкету" else "Зберегти", busy, Modifier.padding(top = 8.dp)) {
+    // Помилки — під кожним полем, лише після першої спроби надіслати (як у прототипі).
+    val errors = profileFieldErrors(name, digits, password, shop, requestedJob, needsAccount).takeIf { tried }.orEmpty()
+    AuthStepPage(
+        step = sub, onBack = onBack,
+        bottom = {
+            AuthPrimaryButton(if (needsAccount) "Надіслати анкету" else "Зберегти", busy) {
+                tried = true
                 val problem = profileProblem(name, shop, needsAccount, digits, password)
                     ?: if (requestedJob == null) "Оберіть посаду." else null
-                if (problem != null) submit.error = problem
+                if (problem != null) submit.error = null
                 else submit.run {
                     val p = NewProfile(name, region, shop, requestedJob)
                     if (needsAccount) graph.auth.register(digits, password, p) else graph.auth.completeProfile(p)
                 }
             }
+        },
+    ) {
+        if (needsAccount) InstallHintBanner()
+        AuthTitle(if (needsAccount) "Реєстрація" else "Анкета", "Анкету підтвердить адмін вашого магазину.")
+        AuthField("Ім’я та прізвище", error = errors[ProfileField.NAME]) {
+            AuthTextInput(name, { name = it }, enabled = !busy, placeholder = "Андрій Коваль", isError = ProfileField.NAME in errors)
+        }
+        if (needsAccount) {
+            AuthField("Телефон — це ваш логін", error = errors[ProfileField.PHONE]) {
+                MinePhoneField(digits, !busy, isError = ProfileField.PHONE in errors) { digits = it }
+            }
+            AuthField("Пароль", error = errors[ProfileField.PASSWORD]) {
+                MinePasswordField(password, !busy, isError = ProfileField.PASSWORD in errors) { password = it }
+            }
+        }
+        AuthField("Магазин", error = errors[ProfileField.SHOP]) {
+            if (manualShop) {
+                AuthTextInput(
+                    shop, { shop = it }, enabled = !busy, placeholder = "Адреса магазину",
+                    leading = Res.drawable.ic_redesign_store, isError = ProfileField.SHOP in errors,
+                )
+            } else {
+                AuthPickBox(shop.ifBlank { null }, "Виберіть магазин", !busy, isError = ProfileField.SHOP in errors) { picking = true }
+            }
+        }
+        AuthField("Посада", error = errors[ProfileField.JOB]) {
+            AuthPickBox(requestedJob?.title, "Виберіть посаду", !busy, isError = ProfileField.JOB in errors) { pickingJob = true }
+        }
+        submit.error?.let { Text(it, fontSize = 14.sp, lineHeight = 19.sp, color = m.onDanger) }
+    }
+    if (pickingJob) {
+        JobSheet(requestedJob, onPick = { requestedJob = it; pickingJob = false; submit.error = null }, onDismiss = { pickingJob = false })
+    }
+}
+
+/** Шторка «Посада»: назви посад із застосунку, позначка вибраної. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun JobSheet(selected: ua.chudo.shared.auth.JobTitle?, onPick: (ua.chudo.shared.auth.JobTitle) -> Unit, onDismiss: () -> Unit) {
+    val m = Mine.colors
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss, containerColor = m.sheet, contentColor = m.text) {
+        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 30.dp)) {
+            Text("Посада", Modifier.padding(start = 4.dp, bottom = 10.dp), fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            val shape = RoundedCornerShape(16.dp)
+            Column(Modifier.fillMaxWidth().clip(shape).background(m.bg, shape)) {
+                ua.chudo.shared.auth.JobTitle.entries.forEachIndexed { i, job ->
+                    if (i > 0) HorizontalDivider(Modifier.padding(start = 16.dp), color = m.line)
+                    Row(
+                        Modifier.fillMaxWidth().selectable(selected == job, role = Role.RadioButton) { onPick(job) }
+                            .heightIn(min = 54.dp).padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(job.title, Modifier.weight(1f), fontSize = 17.sp, color = m.text)
+                        if (selected == job) Icon(painterResource(Res.drawable.ic_redesign_check), "Вибрано", Modifier.size(20.dp), tint = m.accent)
+                    }
+                }
+            }
+            Text(
+                "Права остаточно призначає адмін.", Modifier.padding(start = 4.dp, top = 10.dp),
+                fontSize = 13.sp, color = m.textTertiary,
+            )
         }
     }
+}
+
+/** Поле анкети, під яким показуємо помилку. */
+enum class ProfileField { NAME, PHONE, PASSWORD, SHOP, JOB }
+
+/** Помилки анкети для кожного поля окремо; порожньо — усе заповнено. */
+fun profileFieldErrors(
+    name: String,
+    digits: String,
+    password: String,
+    shop: String,
+    job: ua.chudo.shared.auth.JobTitle?,
+    needsAccount: Boolean,
+): Map<ProfileField, String> = buildMap {
+    if (name.isBlank()) put(ProfileField.NAME, "Вкажіть ім’я та прізвище")
+    if (needsAccount && digits.length != 9) put(ProfileField.PHONE, "9 цифр після +380")
+    if (needsAccount && password.length < MIN_PASSWORD) put(ProfileField.PASSWORD, "Мінімум $MIN_PASSWORD символів")
+    if (shop.isBlank()) put(ProfileField.SHOP, "Виберіть магазин")
+    if (job == null) put(ProfileField.JOB, "Виберіть посаду")
 }
 
 /** «Ваш магазин»: пошук, магазини міста, позначка вибраного. */

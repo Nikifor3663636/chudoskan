@@ -142,3 +142,12 @@ expect suspend fun passkeyCreate(rpId: String, userId: String, name: String, cha
 
 /** `navigator.credentials.get` (Face ID) для ключа [credentialId]. */
 expect suspend fun passkeyGet(rpId: String, credentialId: String, challenge: String): ua.chudo.shared.data.PasskeyAsserted
+
+/**
+ * Сторінка відкрита в браузері (не з іконки на екрані «Додому»): на вході й в анкеті — банер
+ * «iPhone: відкрили з месенджера?». У застосунках Android та iOS — false.
+ */
+expect val installHintAvailable: Boolean
+
+/** Підказка «Відкрити в Safari» → «На екран „Додому“» (install-hint.js); поза браузером нічого не робить. */
+expect fun showInstallHint()

@@ -245,3 +245,6 @@ globalThis.cw_jsPreparePrint = (joined) => {
 
 // ua/chudo/shared/print/Send.web.kt
 globalThis.cw_jsOpenPrint = () => { window.print(); };
+
+// ua/chudo/shared/Platform.web.kt
+globalThis.cw_jsInstallHint = () => { if (globalThis.chudoInstallHint) globalThis.chudoInstallHint(); };

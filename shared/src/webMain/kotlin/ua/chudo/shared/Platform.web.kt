@@ -430,3 +430,12 @@ actual suspend fun passkeyGet(rpId: String, credentialId: String, challenge: Str
             { client, auth, sig -> if (c.isActive) c.resumeWith(Result.success(ua.chudo.shared.data.PasskeyAsserted(client, auth, sig))) },
             { e -> if (c.isActive) c.resumeWith(Result.failure(passkeyError(e))) })
     }
+
+@JsName("cw_jsInstallHint")
+private external fun jsInstallHint()
+
+actual val installHintAvailable: Boolean = !standalone
+
+actual fun showInstallHint() {
+    runCatching { jsInstallHint() }
+}

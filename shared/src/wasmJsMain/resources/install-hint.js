@@ -53,12 +53,10 @@ if (typeof module === "object" && module.exports) {
 
 if (typeof window === "object" && typeof document === "object") (function () {
   const standalone = navigator.standalone === true || (!!window.matchMedia && matchMedia("(display-mode: standalone)").matches);
-  const mode = installMode(navigator.userAgent, standalone, navigator.platform, navigator.maxTouchPoints);
-  if (mode === "app") return;
-  let seen = false;
-  try { seen = localStorage.getItem("chudo_install_seen") === "1"; } catch (e) {}
-  if (seen) return;
-  const show = () => {
+  const detected = installMode(navigator.userAgent, standalone, navigator.platform, navigator.maxTouchPoints);
+  const show = (mode) => {
+    const old = document.getElementById("install");
+    if (old) old.remove();
     const box = document.createElement("div");
     box.id = "install";
     box.setAttribute("role", "dialog");
@@ -85,5 +83,13 @@ if (typeof window === "object" && typeof document === "object") (function () {
     });
     document.body.appendChild(box);
   };
-  if (document.body) show(); else document.addEventListener("DOMContentLoaded", show);
+  // Банер «iPhone: відкрили з месенджера?» на вході й в анкеті — показати підказку ще раз будь-коли.
+  // Не на iPhone — як для месенджера: «Відкрити в Safari», потім «На екран „Додому“».
+  globalThis.chudoInstallHint = () => show(detected === "app" ? "inapp" : detected);
+  if (detected === "app") return;
+  let seen = false;
+  try { seen = localStorage.getItem("chudo_install_seen") === "1"; } catch (e) {}
+  if (seen) return;
+  const first = () => show(detected);
+  if (document.body) first(); else document.addEventListener("DOMContentLoaded", first);
 })();

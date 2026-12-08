@@ -234,3 +234,7 @@ actual suspend fun passkeyCreate(rpId: String, userId: String, name: String, cha
 
 actual suspend fun passkeyGet(rpId: String, credentialId: String, challenge: String): ua.chudo.shared.data.PasskeyAsserted =
     throw UnsupportedOperationException("passkey")
+
+actual val installHintAvailable: Boolean = false
+
+actual fun showInstallHint() {}
