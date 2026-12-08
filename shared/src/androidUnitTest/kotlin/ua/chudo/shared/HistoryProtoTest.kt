@@ -22,3 +22,8 @@ class HistoryProtoTest {
         assertFalse(activityMatches("Скан: LEGO", "", "барбі"))
     }
 }
+
+/** Сповіщення (веб) за прототипом: кнопка в пересланому кошику. */
+class HandoffActionTest {
+    @Test fun label() = assertEquals("Відкрити кошик", ua.chudo.shared.ui.HANDOFF_ACTION)
+}

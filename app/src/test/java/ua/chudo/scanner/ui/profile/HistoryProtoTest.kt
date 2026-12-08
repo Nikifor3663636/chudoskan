@@ -28,3 +28,8 @@ class HistoryProtoTest {
         assertFalse(activityMatches(e, "барбі"))
     }
 }
+
+/** Сповіщення за прототипом: кнопка в пересланому кошику. */
+class HandoffActionTest {
+    @Test fun label() = assertEquals("Відкрити кошик", HANDOFF_ACTION)
+}

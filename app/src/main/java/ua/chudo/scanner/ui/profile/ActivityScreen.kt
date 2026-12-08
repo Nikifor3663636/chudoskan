@@ -178,8 +178,14 @@ fun ActivityContent(
                 ) {
                     IconTile(R.drawable.ic_redesign_shopping_cart, m.infoTint, m.info)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(h.title, fontSize = 16.sp, lineHeight = 20.sp, color = m.text)
-                        Text(h.detail, fontSize = 13.sp, lineHeight = 17.sp, color = m.textSecondary)
+                        Text(h.title, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, color = m.text)
+                        Text(h.detail, fontSize = 14.sp, lineHeight = 18.sp, color = m.textSecondary)
+                        // Як у прототипі: явна кнопка «Відкрити кошик».
+                        Box(
+                            Modifier.padding(top = 8.dp).heightIn(min = 44.dp).clip(Mine.pillShape).background(m.accent)
+                                .clickable(onClickLabel = "Відкрити кошик") { onOpenHandoff(h) }.padding(horizontal = 16.dp),
+                            contentAlignment = Alignment.Center,
+                        ) { Text(HANDOFF_ACTION, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = m.onAccent) }
                     }
                     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         if (h.at > 0) Text(Instant.ofEpochMilli(h.at).atZone(zone).format(DateTimeFormatter.ofPattern("HH:mm")), color = m.textTertiary, fontSize = 15.sp)
@@ -301,3 +307,6 @@ internal fun activityMatches(event: ShopActivity, query: String): Boolean {
     val q = query.trim()
     return q.isEmpty() || event.title.contains(q, ignoreCase = true) || event.detail.contains(q, ignoreCase = true)
 }
+
+/** Кнопка в кошику, пересланому касиру, як у прототипі. */
+internal const val HANDOFF_ACTION = "Відкрити кошик"
