@@ -39,11 +39,12 @@ const PASSKEY_ORIGINS: &str = "https://chudoskan.pages.dev";
 type Cached<T> = Mutex<Option<(Instant, T)>>;
 
 /// Скільки потоків обробляють запити (GATEWAY_WORKERS) і скільки з'єднань з базою тримаємо відкритими (GATEWAY_DB_POOL).
-/// Розраховано на ~500 співробітників: на початку зміни вхід іде хвилею, а нове TLS-з'єднання з Postgres — сотні мс.
-const DEFAULT_WORKERS: usize = 32;
-const DEFAULT_DB_POOL: usize = 10;
-/// Простояло довше — закриваємо: пулер Supabase і мережа Render рвуть старі з'єднання.
-const DB_IDLE: Duration = Duration::from_secs(60);
+/// База Supabase маленька (60 з'єднань на все: PostgREST, Auth, Realtime, cron), тому шлюз бере мало:
+/// 3 з'єднання й 8 потоків. Вхід хвилею на початку зміни просто чекає в черзі (до 8 с), а не навантажує базу.
+const DEFAULT_WORKERS: usize = 8;
+const DEFAULT_DB_POOL: usize = 3;
+/// Простояло довше — закриваємо: не тримаємо зайві з'єднання з базою, а пулер Supabase і мережа Render рвуть старі.
+const DB_IDLE: Duration = Duration::from_secs(30);
 
 /// Простий пул з'єднань Postgres: беремо вільне, після запиту повертаємо; з помилкою — викидаємо.
 /// Більше [`Pool::max`] одночасних з'єднань не відкриваємо: зайві запити чекають на [`Condvar`].
