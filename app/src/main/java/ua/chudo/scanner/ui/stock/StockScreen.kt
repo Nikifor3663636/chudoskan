@@ -278,6 +278,45 @@ class StockViewModel(
         if (_selected.value.none { it.barcode == av.barcode }) _copies.value = _copies.value - av.barcode
     }
 
+    /** Штрихкоди, які зараз додаються до пакета (читаємо товар зі залишків). */
+    private val _checking = MutableStateFlow<Set<String>>(emptySet())
+    val checking = _checking.asStateFlow()
+
+    /** Позначка в списку вкладки «Залишків»: зняти, а немає — прочитати товар і додати до пакета цінників. */
+    fun toggleBarcode(barcode: String) {
+        if (barcode.isBlank() || barcode in _checking.value) return
+        if (_selected.value.any { it.barcode == barcode }) {
+            _selected.value = _selected.value.filter { it.barcode != barcode }
+            _copies.value = _copies.value - barcode
+            return
+        }
+        val n = net ?: return
+        _checking.value = _checking.value + barcode
+        viewModelScope.launch {
+            try {
+                val av = n.byBarcode(employee.shopId, barcode)
+                if (av != null && _selected.value.none { it.barcode == barcode }) _selected.value = _selected.value + av
+                else if (av == null) _batchNote.value = "Товару немає у залишках — цінник не надрукувати."
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _batchNote.value = e.authMessage()
+            } finally {
+                _checking.value = _checking.value - barcode
+            }
+        }
+    }
+
+    /** «Вибрати всі» на вкладці; усі вже вибрані — зняти всі. */
+    fun toggleAll(barcodes: List<String>) {
+        val codes = barcodes.filter(String::isNotBlank).distinct()
+        val have = _selected.value.map { it.barcode }.toSet()
+        if (codes.isNotEmpty() && codes.all { it in have }) {
+            _selected.value = _selected.value.filter { it.barcode !in codes }
+            _copies.value = _copies.value - codes.toSet()
+        } else codes.filter { it !in have }.forEach(::toggleBarcode)
+    }
+
     /** «Змінені з минулого завантаження» — додати до вибраних ті, що є у своєму магазині. */
     fun addChanged() {
         val n = net ?: return
@@ -651,10 +690,36 @@ fun StockScreen(
         value = try { app.networkLookup.stores() } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyMap() }
     }
 
+    // Вкладки як у прототипі: «Магазин · Акції · Новинки · Закінчуються»; позначені товари — пакет цінників.
+    val tabs = stockTabs(ua.chudo.scanner.data.StockCounts.visible)
+    var tab by rememberSaveable { mutableStateOf(StockTab.STORE) }
+    if (tab !in tabs) tab = StockTab.STORE
+    val checking by vm.checking.collectAsStateWithLifecycle()
+    val labelsBusy by vm.labelsProgress.collectAsStateWithLifecycle()
+    val batchNote by vm.batchNote.collectAsStateWithLifecycle()
+    val pickedCodes = selected.map { it.barcode }.toSet()
+    var highlights by remember(tab) { mutableStateOf<List<ua.chudo.scanner.data.ProductHighlight>?>(null) }
+    var highlightsError by remember(tab) { mutableStateOf(false) }
+    LaunchedEffect(tab) {
+        val kind = when (tab) {
+            StockTab.PROMO -> ua.chudo.scanner.data.HighlightKind.PROMO
+            StockTab.NEW -> ua.chudo.scanner.data.HighlightKind.NEW
+            else -> return@LaunchedEffect
+        }
+        highlights = try {
+            ua.chudo.scanner.data.ProductHighlights.page(kind, "", 0)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            highlightsError = true; null
+        }
+    }
+
+    Box(Modifier.fillMaxSize()) {
     LazyColumn(
         Modifier.fillMaxSize().background(m.bg).statusBarsPadding(),
         state = listState,
-        contentPadding = PaddingValues(bottom = 32.dp),
+        contentPadding = PaddingValues(bottom = if (selected.isNotEmpty()) 110.dp else 32.dp),
     ) {
         item { StockTitle(employee.shop) }
         item { StockBanner(info, allStores.size, Modifier.padding(horizontal = 16.dp)) }
@@ -668,6 +733,59 @@ fun StockScreen(
         }
         when (val st = s) {
             StockState.Idle -> {
+                item {
+                    StockTabsBar(tab, { picked ->
+                        tab = picked
+                        // «Закінчуються» — товари свого магазину.
+                        if (picked == StockTab.LOW) ownCode?.takeIf { it != storeCode }?.let(vm::pickStore)
+                    }, Modifier.padding(top = 14.dp), tabs = tabs)
+                }
+                batchNote?.takeIf { selected.isNotEmpty() || labelsBusy != null }?.let { note -> item { Text(note, Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp), fontSize = 15.sp, color = m.warningText) } }
+                if (tab == StockTab.PROMO || tab == StockTab.NEW) {
+                    val list = highlights
+                    item { StockPickHeader(list.orEmpty().all { it.barcode in pickedCodes } && !list.isNullOrEmpty(), !list.isNullOrEmpty()) { vm.toggleAll(list.orEmpty().map { it.barcode }) } }
+                    when {
+                        highlightsError -> item { StockListMessage(if (tab == StockTab.PROMO) "Не вдалося завантажити акційні товари." else "Не вдалося завантажити новинки.") }
+                        list == null -> item { StockListMessage("", loading = true) }
+                        list.isEmpty() -> item { StockListMessage(if (tab == StockTab.PROMO) "Акційні товари ще не опубліковано." else "Активних новинок поки немає.") }
+                        else -> itemsIndexed(list, key = { i, it -> "hl-${tab.name}-$i-${it.barcode}" }) { i, row ->
+                            val images = app.siteImages
+                            val image by androidx.compose.runtime.produceState(images.cached(row.barcode, row.article, row.name), row.barcode, row.article) {
+                                value = images.image(row.barcode, row.article, row.name)
+                            }
+                            HighlightProductRow(
+                                row, if (tab == StockTab.PROMO) ua.chudo.scanner.data.HighlightKind.PROMO else ua.chudo.scanner.data.HighlightKind.NEW,
+                                image, i, list.size,
+                                check = { StockCheck(row.barcode in pickedCodes, row.barcode in checking) { vm.toggleBarcode(row.barcode) } },
+                            ) { if (row.barcode.isNotBlank()) { query = row.barcode; vm.scanned(row.barcode) } }
+                        }
+                    }
+                    return@LazyColumn
+                }
+                if (tab == StockTab.LOW) {
+                    val own = storeItems?.takeIf { storeCode == ownCode }?.let(::lowStock)
+                    item { StockPickHeader(!own.isNullOrEmpty() && own.all { it.barcode in pickedCodes }, !own.isNullOrEmpty()) { vm.toggleAll(own.orEmpty().map { it.barcode }) } }
+                    when {
+                        ownCode == null -> item { StockListMessage("Ваш магазин ще не прив'язано до складу. Зверніться до адміна мережі.") }
+                        storeFailed -> item { StockListMessage("Не вдалося завантажити товари магазину. Перевірте інтернет.") }
+                        own == null -> item { StockListMessage(storeLoadingText(storeLoaded), loading = true) }
+                        own.isEmpty() -> item { StockListMessage("Товарів, що закінчуються, немає.") }
+                        else -> itemsIndexed(own, key = { _, it -> "low-" + it.barcode }) { i, row ->
+                            val image by androidx.compose.runtime.produceState(app.siteImages.cached(row.barcode), row.barcode) {
+                                value = app.siteImages.image(row.barcode, row.item.article, row.item.name)
+                            }
+                            val price by androidx.compose.runtime.produceState<RowPrice?>(null, row.barcode) {
+                                value = rowPrice(app, row.item.code, row.item.article)
+                            }
+                            StoreItemRow(row, image, price, i, own.size,
+                                check = { StockCheck(row.barcode in pickedCodes, row.barcode in checking) { vm.toggleBarcode(row.barcode) } }) {
+                                savedScroll = listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
+                                vm.openStoreItem(row)
+                            }
+                        }
+                    }
+                    return@LazyColumn
+                }
                 // Залишки по магазинах: свій першим, далі місто, далі решта мережі.
                 item { StockSection("Залишки по магазинах") }
                 val order = visibleStores(storeOrder(stores, ownCode), ownCode, employee.seesAllStores)
@@ -706,7 +824,8 @@ fun StockScreen(
                             val price by androidx.compose.runtime.produceState<RowPrice?>(null, row.barcode) {
                                 value = rowPrice(app, row.item.code, row.item.article)
                             }
-                            StoreItemRow(row, image, price, i, list.size) {
+                            StoreItemRow(row, image, price, i, list.size,
+                                check = { StockCheck(row.barcode in pickedCodes, row.barcode in checking) { vm.toggleBarcode(row.barcode) } }) {
                                 savedScroll = listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
                                 vm.openStoreItem(row)
                             }
@@ -735,6 +854,10 @@ fun StockScreen(
                 StockLinkRow(R.drawable.ic_redesign_file_spreadsheet, "Завантажити звіт 1С", "Залишки свого магазину, .xlsx або .csv") { picker.launch(FILE_TYPES) }
             }
         }
+    }
+    if (selected.isNotEmpty() && s is StockState.Idle) {
+        StockPrintBar(selected.size, labelsBusy, { vm.prepareLabels(pickedCodes) }, Modifier.align(Alignment.BottomCenter))
+    }
     }
 
     ImportDialog(vm, employee)

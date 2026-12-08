@@ -142,13 +142,19 @@ fun StoreChips(stores: List<Pair<String, StoreDoc>>, own: String?, selected: Str
 
 /** Товар у вибраному магазині: назва, артикул; праворуч ціна (магазину, а без неї — на сайті) і кількість. */
 @Composable
-fun StoreItemRow(item: StoreItem, image: String? = null, price: RowPrice? = null, index: Int = 0, count: Int = 1, onClick: () -> Unit) = GroupItem(index, count) {
+fun StoreItemRow(
+    item: StoreItem, image: String? = null, price: RowPrice? = null, index: Int = 0, count: Int = 1,
+    /** Позначка для пакета цінників; `null` — без неї. */
+    check: (@Composable () -> Unit)? = null,
+    onClick: () -> Unit,
+) = GroupItem(index, count) {
     val m = Mine.colors
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 68.dp)
             .padding(horizontal = 12.dp, vertical = 9.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
+        check?.invoke()
         Box(
             Modifier.size(52.dp).clip(RoundedCornerShape(10.dp)).background(Color.White, RoundedCornerShape(10.dp)).border(1.dp, m.line, RoundedCornerShape(10.dp)),
             contentAlignment = Alignment.Center,
