@@ -8,6 +8,13 @@ internal class Release(val version: String, val items: List<Pair<ChangeTag, Stri
 /** Історія змін — від нової до старої. Нова версія — додати зверху. */
 internal val RELEASES = listOf(
     Release(
+        "3.3.97",
+        listOf(
+            ChangeTag.BETTER to "Оновлення не зависає: завантаження не зупиняється, коли застосунок згорнули, і докачується після обриву.",
+            ChangeTag.BETTER to "Нова версія приходить швидше — перевірка кожні 2 хвилини.",
+        ),
+    ),
+    Release(
         "3.3.96",
         listOf(
             ChangeTag.PRINT to "«Принтери»: стан «онлайн» у кожному рядку, кнопка «Підключити комп’ютер».",
