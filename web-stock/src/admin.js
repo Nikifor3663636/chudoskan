@@ -195,7 +195,7 @@ export const AUDIT_TITLES = {
   linkStore: 'Прив’язано склад 1С', printerRename: 'Перейменовано принтер', printerDelete: 'Видалено принтер', actAs: 'Адмін мережі працював у магазині', jobTitle: 'Змінено посаду',
   stockImport: 'Завантажено залишки', 'staff.permission': 'Змінено право', 'staff.access': 'Змінено доступ',
   'device.oneAccount': 'Один телефон — один обліковий запис', 'device.required': 'Лише з прив’язаного телефону', 'device.policy': 'Прив’язка телефонів для мережі', 'stock.counts': 'Кількість у залишках для співробітників', 'stock.storePrices': 'Ціна магазину для співробітників', 'staff.stockCounts': 'Кількість у залишках співробітнику', 'staff.highlightCounts': 'Кількість новинок і акцій співробітнику', 'device.exempt': 'Виняток для браузера',
-  'staff.name': 'Змінено ПІБ',
+  'staff.name': 'Змінено ПІБ', 'team.view': 'Відкрито звіт «Співробітники»',
 };
 
 export const auditTitle = action => AUDIT_TITLES[action] ?? action ?? '';

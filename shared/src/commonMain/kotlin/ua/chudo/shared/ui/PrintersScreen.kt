@@ -151,38 +151,46 @@ fun PrintersScreen(employee: Employee, nav: Navigator) {
     Box(Modifier.fillMaxSize().background(m.bg)) {
         LazyColumn(Modifier.fillMaxSize().safeDrawingPadding()) {
             item {
-                Row(Modifier.fillMaxWidth().height(72.dp).padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { nav.back() }, modifier = Modifier.size(52.dp)) {
-                        Icon(painterResource(Res.drawable.ic_redesign_chevron_left), "Назад", Modifier.size(28.dp), tint = m.textSecondary)
-                    }
-                    Text("Принтери", Modifier.weight(1f).padding(start = 4.dp), fontSize = 21.sp, fontWeight = FontWeight.SemiBold, color = m.text)
-                    IconButton(onClick = { revision++ }, enabled = !loading, modifier = Modifier.size(52.dp)) {
-                        Icon(painterResource(Res.drawable.ic_redesign_refresh_cw), "Знайти знову", Modifier.size(26.dp), tint = m.textSecondary)
-                    }
+                ProtoTopBar(onBack = { nav.back() }) {
+                    RoundButton(Res.drawable.ic_redesign_refresh_cw, "Знайти знову", { if (!loading) revision++ })
                 }
+                LargeTitle("Принтери", modifier = Modifier.padding(bottom = 4.dp))
                 if (loading) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth(), color = m.accent, trackColor = m.line)
             }
             item(key = "h-net") { PrintersSection("У мережі магазину") }
-            items(network, key = { it.id }) { p ->
-                PrinterRow(Res.drawable.ic_redesign_printer, p.title, sub = { RowSub(p.ip) }) {
-                    if (canTest && p.phonePrintable) SmallButton("Тест", { test(p) }, enabled = testing == null, busy = testing == p.id)
+            item(key = "net") {
+                if (network.isEmpty()) { if (!loading) EmptyRow("У мережі принтерів не знайдено.") }
+                else GroupCard(Modifier.padding(horizontal = 16.dp)) {
+                    network.forEachIndexed { i, p ->
+                        if (i > 0) GroupDivider()
+                        PrinterRow(Res.drawable.ic_redesign_printer, p.title, sub = { RowSub(p.ip) }) {
+                            if (canTest && p.phonePrintable) SmallButton("Тест", { test(p) }, enabled = testing == null, busy = testing == p.id)
+                        }
+                    }
                 }
             }
-            if (network.isEmpty() && !loading) item(key = "e-net") { EmptyRow("У мережі принтерів не знайдено.") }
 
             // Godex друкує лише через ПК з програмою «ЧудоСкан Друк»: підключаємо за 6-значним кодом із її вікна.
             item(key = "h-pc") { PrintersSection("Через комп’ютер") }
             item(key = "pair") { PairCodeRow(connected = pcs.isNotEmpty()) { pairing = true } }
-            items(pcs, key = { "card" + it.uid }) { pc -> PcRow(pc) }
-            items(viaPc, key = { "pc" + it.id }) { p ->
-                PrinterRow(Res.drawable.ic_redesign_laptop, p.title, sub = { RowSub("${p.kind.title} · ${p.computerName}") }) {
-                    SmallButton("Тест", { test(p) }, enabled = testing == null, busy = testing == p.id)
+            if (pcs.isNotEmpty() || viaPc.isNotEmpty()) item(key = "pcs") {
+                GroupCard(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                    pcs.forEachIndexed { i, pc -> if (i > 0) GroupDivider(); PcRow(pc) }
+                    viaPc.forEachIndexed { i, p ->
+                        if (i > 0 || pcs.isNotEmpty()) GroupDivider()
+                        PrinterRow(Res.drawable.ic_redesign_laptop, p.title, sub = { RowSub("${p.kind.title} · ${p.computerName}") }) {
+                            SmallButton("Тест", { test(p) }, enabled = testing == null, busy = testing == p.id)
+                        }
+                    }
                 }
             }
             item(key = "other") {
                 PrintersSection("Інше")
-                LinkRow(Res.drawable.ic_redesign_plus, "Додати за IP", "Мережевий принтер, порт 9100") { manual = true }
-                LinkRow(Res.drawable.ic_redesign_settings, "Допомога", "Як підключити принтер") { help = true }
+                GroupCard(Modifier.padding(horizontal = 16.dp)) {
+                    LinkRow(Res.drawable.ic_redesign_plus, "Додати за IP", "Мережевий принтер, порт 9100") { manual = true }
+                    GroupDivider()
+                    LinkRow(Res.drawable.ic_redesign_settings, "Допомога", "Як підключити принтер") { help = true }
+                }
             }
             item {
                 Text(
@@ -238,18 +246,14 @@ fun PrintersScreen(employee: Employee, nav: Navigator) {
 @Composable
 private fun PrintersSection(text: String) {
     val m = Mine.colors
-    Column {
-        Text(text, Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = m.textSecondary)
-        HorizontalDivider(color = m.line)
-    }
+    GroupLabel(text, Modifier.padding(start = 16.dp))
 }
 
 @Composable
 private fun EmptyRow(text: String) {
     val m = Mine.colors
-    Column(Modifier.fillMaxWidth().background(m.card)) {
-        Text(text, Modifier.padding(horizontal = 16.dp, vertical = 14.dp), fontSize = 16.sp, color = m.textSecondary)
-        HorizontalDivider(color = m.line)
+    GroupCard(Modifier.padding(horizontal = 16.dp)) {
+        Text(text, Modifier.padding(horizontal = 14.dp, vertical = 14.dp), fontSize = 15.sp, color = m.textSecondary)
     }
 }
 
@@ -258,25 +262,24 @@ private fun EmptyRow(text: String) {
 private fun PrinterRow(icon: DrawableResource, title: String, onClick: (() -> Unit)? = null, sub: @Composable () -> Unit, trailing: @Composable () -> Unit = {}) {
     val m = Mine.colors
     Row(
-        Modifier.fillMaxWidth().background(m.card).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically,
+        Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .heightIn(min = 58.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(painterResource(icon), null, Modifier.size(26.dp), tint = m.textSecondary)
+        IconTile(icon)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.Medium, color = m.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(title, fontSize = 16.sp, lineHeight = 20.sp, color = m.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             sub()
         }
         trailing()
     }
-    HorizontalDivider(color = m.line)
 }
 
 @Composable
-private fun RowSub(text: String, color: Color = Mine.colors.textTertiary, dot: Color? = null) {
+private fun RowSub(text: String, color: Color = Mine.colors.textSecondary, dot: Color? = null) {
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         dot?.let { Box(Modifier.size(10.dp).background(it, CircleShape)) }
-        Text(text, fontSize = 15.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = color)
+        Text(text, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = color)
     }
 }
 
@@ -285,12 +288,12 @@ private fun RowSub(text: String, color: Color = Mine.colors.textTertiary, dot: C
 private fun SmallButton(text: String, onClick: () -> Unit, enabled: Boolean = true, busy: Boolean = false) {
     val m = Mine.colors
     Surface(
-        onClick = onClick, enabled = enabled && !busy, modifier = Modifier.height(ButtonHeight),
-        shape = RoundedCornerShape(50), color = m.card, contentColor = m.text, border = BorderStroke(1.dp, m.outline),
+        onClick = onClick, enabled = enabled && !busy, modifier = Modifier.height(44.dp),
+        shape = RoundedCornerShape(50), color = m.fill, contentColor = m.text,
     ) {
         Box(Modifier.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
             if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = m.accent)
-            else Text(text, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+            else Text(text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -298,7 +301,7 @@ private fun SmallButton(text: String, onClick: () -> Unit, enabled: Boolean = tr
 @Composable
 private fun LinkRow(icon: DrawableResource, title: String, sub: String, onClick: () -> Unit) {
     PrinterRow(icon, title, onClick, sub = { RowSub(sub) }) {
-        Icon(painterResource(Res.drawable.ic_redesign_chevron_right), null, Modifier.size(24.dp), tint = Mine.colors.textTertiary)
+        RowChevron()
     }
 }
 
@@ -322,7 +325,6 @@ private fun PairCodeRow(connected: Boolean, onClick: () -> Unit) {
     Surface(
         onClick = onClick, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
         shape = RoundedCornerShape(16.dp), color = if (connected) m.card else m.accentTone, contentColor = m.text,
-        border = if (connected) BorderStroke(1.dp, m.line) else null,
     ) {
         Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(painterResource(Res.drawable.ic_redesign_laptop), null, Modifier.size(26.dp), tint = m.link)

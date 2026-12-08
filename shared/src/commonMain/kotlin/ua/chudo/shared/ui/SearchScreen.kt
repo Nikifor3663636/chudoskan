@@ -51,6 +51,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
@@ -96,6 +97,7 @@ import ua.chudo.shared.data.stockArticleKey
 import ua.chudo.shared.formatDateTime
 import ua.chudo.shared.openUrl
 import ua.chudo.shared.res.Res
+import ua.chudo.shared.res.ic_redesign_arrow_left
 import ua.chudo.shared.res.ic_redesign_arrow_up_down
 import ua.chudo.shared.res.ic_redesign_chevron_left
 import ua.chudo.shared.res.ic_redesign_history
@@ -324,18 +326,22 @@ fun ResultsScreen(query: String, nav: Navigator) {
 /** Пошук на сайті; штрихкод, якого немає на сайті, але є в 1С, — залишки з 1С. */
 private suspend fun lookupOnline(graph: AppGraph, employee: Employee?, query: String, onStep: (String) -> Unit): ResultsState {
     val classified = Core.classifyQuery(query)
-    val stock = if (Core.isBarcode(classified.kind) && employee != null && graph.stock.available) {
+    // Код 1С (BOC…) — товар із залишків чи довідника, далі шукаємо його на сайті за штрихкодом і артикулом.
+    val code1C = query.trim().takeIf { ua.chudo.shared.data.StockSearch.isCode(it) }
+    val stock = if ((Core.isBarcode(classified.kind) || code1C != null) && employee != null && graph.stock.available) {
         try {
-            graph.stock.byBarcode(employee.shopId, classified.normalized)
+            if (code1C != null) graph.stock.byCodeOrKnown(employee.shopId, code1C)
+            else graph.stock.byBarcode(employee.shopId, classified.normalized)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
             null
         }
     } else null
+    val siteQuery = if (code1C != null) stock?.barcode?.takeIf(String::isNotBlank) ?: query else query
     return try {
         // Штрихкод є в 1С — артикул звідти йде на сайт раніше за UPCitemdb (точніше й без ліміту запитів).
-        val result = graph.repo.lookup(query, onStep, articles = listOfNotNull(stock?.item?.article), names = listOfNotNull(stock?.item?.name))
+        val result = graph.repo.lookup(siteQuery, onStep, articles = listOfNotNull(stock?.item?.article), names = listOfNotNull(stock?.item?.name))
         if (result is LookupResult.NotFound && stock != null) ResultsState.Stock(stock) else ResultsState.Done(result)
     } catch (e: CancellationException) {
         throw e
@@ -415,12 +421,7 @@ private fun StockResult(stock: NetAvailability, showNetwork: Boolean) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(stock.item.name.ifBlank { stock.barcode }, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, color = m.text)
-            Text(
-                listOfNotNull(
-                    ua.chudo.shared.data.cleanArticle(stock.item.article).takeIf(String::isNotBlank)?.let { "Арт. $it" },
-                ).joinToString(" · "),
-                fontSize = 13.sp, color = m.textTertiary,
-            )
+            ProductCodes(stock.item.article, stock.barcode, stock.item.code)
             Text("Товару немає на сайті мережі — показуємо залишки магазинів.", Modifier.padding(top = 4.dp), fontSize = 13.sp, color = m.textSecondary)
             val graph = LocalGraph.current
             val shopPrice by androidx.compose.runtime.produceState<Double?>(null, stock.item.code) {
@@ -582,14 +583,12 @@ private fun ResultsHeader(
     val m = Mine.colors
     val shape = RoundedCornerShape(12.dp)
     Row(
-        Modifier.fillMaxWidth().height(64.dp).padding(start = 4.dp, end = 12.dp),
+        Modifier.fillMaxWidth().height(64.dp).padding(start = 12.dp, end = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-            Icon(painterResource(Res.drawable.ic_redesign_chevron_left), "Назад", Modifier.size(24.dp), tint = m.textSecondary)
-        }
+        RoundButton(Res.drawable.ic_redesign_arrow_left, "Назад", onBack)
         Row(
-            Modifier.weight(1f).height(42.dp).clip(shape).background(m.card).border(1.dp, m.outline, shape).padding(start = 12.dp, end = 6.dp),
+            Modifier.weight(1f).height(48.dp).clip(Mine.pillShape).background(m.card).border(1.dp, m.line, Mine.pillShape).padding(start = 12.dp, end = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
             SearchIcon(Res.drawable.ic_redesign_search, 18)
@@ -635,19 +634,17 @@ private fun SearchHistory(history: List<String>, onSearch: (String) -> Unit, onC
         item { SearchSection("Ви шукали", if (history.isNotEmpty()) onClear else null) }
         if (history.isEmpty()) item { SearchEmptyState(Res.drawable.ic_redesign_history, message = "Тут з’являться останні запити") }
         else {
-            item { HorizontalDivider(color = m.line) }
-            items(history) { query ->
+            itemsIndexed(history) { i, query -> GroupItem(i, history.size) {
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = 48.dp).background(m.card)
-                        .clickable { onSearch(query) }.padding(horizontal = 16.dp, vertical = 10.dp),
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .clickable { onSearch(query) }.padding(horizontal = 14.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(painterResource(Res.drawable.ic_redesign_history), null, Modifier.size(18.dp), tint = m.text)
                     Text(query, Modifier.weight(1f), fontSize = 15.sp, color = m.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     SearchIcon(Res.drawable.ic_redesign_arrow_up_down, 16)
                 }
-                HorizontalDivider(color = m.line)
-            }
+            } }
         }
         item {
             SearchSection("Шукати можна за")
@@ -662,9 +659,9 @@ private fun SearchHistory(history: List<String>, onSearch: (String) -> Unit, onC
 @Composable
 private fun SearchSection(title: String, onClear: (() -> Unit)? = null) {
     val m = Mine.colors
-    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = m.textSecondary)
-        if (onClear != null) Text("Очистити", Modifier.clickable(onClick = onClear), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = m.link)
+    Row(Modifier.fillMaxWidth().padding(start = 32.dp, end = 16.dp, top = 18.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title.uppercase(), Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.3.sp, color = m.textSecondary)
+        if (onClear != null) Text("Очистити", Modifier.clickable(onClick = onClear), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = m.info)
     }
 }
 
@@ -757,14 +754,16 @@ private fun ManyList(r: LookupResult.Many, own: Map<String, Double>, nav: Naviga
                     // Поки догружаємо — «Перші 120 з 1 162», потім — «1162 товари».
                     SearchSection(total?.takeIf { it > r.items.size }?.let { "Перші ${r.items.size} з ${ua.chudo.shared.data.groupThousands(it)}" } ?: "${r.items.size} ${goodsWord(r.items.size)}")
                     viaNote(r.via)?.let { ViaNote(it) }
-                    if (r.items.isNotEmpty()) HorizontalDivider(color = m.line)
                 }
                 if (r.items.isEmpty()) item { SearchEmptyState(Res.drawable.ic_redesign_package_search, message = "Нічого не знайшли") }
-                items(r.items, key = { it.id }) { item ->
-                    ManyRow(item, split && item.urlKey == (selected ?: r.items.firstOrNull()?.urlKey), own) {
-                        if (split) selected = item.urlKey else { ProductBrowse.ofKeys(r.items.map { it.urlKey }); nav.go(Screen.Product(item.urlKey, barcode)) }
+                itemsIndexed(r.items, key = { _, it -> it.id }) { i, item ->
+                    GroupItem(i, r.items.size) {
+                        ManyRow(item, split && item.urlKey == (selected ?: r.items.firstOrNull()?.urlKey), own) {
+                            if (split) selected = item.urlKey else { ProductBrowse.ofKeys(r.items.map { it.urlKey }); nav.go(Screen.Product(item.urlKey, barcode)) }
+                        }
                     }
                 }
+                item { Spacer(Modifier.height(16.dp)) }
             }
             if (split) {
                 val active = r.items.firstOrNull { it.urlKey == selected } ?: r.items.firstOrNull()
@@ -780,13 +779,13 @@ private fun ManyList(r: LookupResult.Many, own: Map<String, Double>, nav: Naviga
 private fun ManyRow(item: ProductSummary, selected: Boolean, own: Map<String, Double>, onClick: () -> Unit) {
     val m = Mine.colors
     Row(
-        Modifier.fillMaxWidth().background(if (selected) m.surface else m.card).clickable(onClick = onClick)
+        Modifier.fillMaxWidth().background(if (selected) m.accentTone else m.card).clickable(onClick = onClick)
             .then(if (selected) Modifier.drawBehind { drawRect(m.accent, size = androidx.compose.ui.geometry.Size(3.dp.toPx(), size.height)) } else Modifier)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp, vertical = 9.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        val shape = RoundedCornerShape(12.dp)
-        Box(Modifier.size(48.dp).clip(shape).background(m.surface).border(1.dp, m.line, shape), contentAlignment = Alignment.Center) {
+        val shape = RoundedCornerShape(10.dp)
+        Box(Modifier.size(52.dp).clip(shape).background(m.surface).border(1.dp, m.line, shape), contentAlignment = Alignment.Center) {
             if (item.image.isNullOrBlank()) SearchIcon(Res.drawable.ic_redesign_package, 22)
             else AsyncImage(item.image, null, Modifier.fillMaxSize().background(Color.White).padding(4.dp), contentScale = ContentScale.Fit)
         }
@@ -796,9 +795,9 @@ private fun ManyRow(item: ProductSummary, selected: Boolean, own: Map<String, Do
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             val price = item.price
-            price?.let { Text(productPrice(it.finalPrice), style = PriceStyle.copy(fontSize = 16.sp), color = m.text) }
+            price?.let { Text(productPrice(it.finalPrice), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = m.text) }
             if (price != null && price.regularPrice > price.finalPrice + 0.001) {
-                Text(productPrice(price.regularPrice), fontSize = 13.sp, color = m.textTertiary, textDecoration = TextDecoration.LineThrough)
+                Text(productPrice(price.regularPrice), fontSize = 12.sp, color = m.textSecondary, textDecoration = TextDecoration.LineThrough)
             }
             // Залишок свого магазину — кольоровою пігулкою; немає даних 1С — наявність із сайту.
             own[stockArticleKey(item.article)]?.let { ShopQtyPill(it) } ?: run {
@@ -817,7 +816,6 @@ private fun ManyRow(item: ProductSummary, selected: Boolean, own: Map<String, Do
             }
         }
     }
-    HorizontalDivider(color = m.line)
 }
 
 /** «4 шт» зеленим, «1 шт» бурштиновим, «немає» сірим — залишок свого магазину з 1С. */
