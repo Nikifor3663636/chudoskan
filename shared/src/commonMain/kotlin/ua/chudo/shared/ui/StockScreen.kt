@@ -80,6 +80,7 @@ import ua.chudo.shared.data.StockRows
 import ua.chudo.shared.data.StockSearch
 import ua.chudo.shared.data.StoreDoc
 import ua.chudo.shared.data.StoreLine
+import androidx.compose.runtime.collectAsState
 import ua.chudo.shared.data.cleanArticle
 import ua.chudo.shared.data.groupThousands
 import ua.chudo.shared.openUrl
@@ -209,7 +210,36 @@ fun StockScreen(employee: Employee, nav: Navigator) {
         if (online && graph.stock.available) optional { graph.stock.loadPrices(codes) }
     }
 
-    LazyColumn(Modifier.fillMaxSize().background(m.bg).safeDrawingPadding(), state = listState, contentPadding = PaddingValues(bottom = 32.dp)) {
+    // Вкладки як у прототипі: «Магазин · Акції · Новинки · Закінчуються»; позначені товари — у пакет цінників.
+    val tabs = stockTabs(ua.chudo.shared.data.StockCounts.visible)
+    var tab by rememberSaveable { mutableStateOf(StockTab.STORE) }
+    if (tab !in tabs) tab = StockTab.STORE
+    val tagItems by graph.tags.items.collectAsState()
+    val tagged = tagItems.map { it.barcode }.toSet()
+    var checking by androidx.compose.runtime.remember { mutableStateOf(setOf<String>()) }
+    val highlights by produceState<List<ua.chudo.shared.auth.ProductHighlight>?>(null, tab, online) {
+        val kind = tab.highlight ?: return@produceState
+        value = optional { graph.auth.highlightPage(kind, "", 0) } ?: emptyList()
+    }
+    fun toggleLine(line: StoreLine) {
+        if (graph.tags.contains(line.barcode)) graph.tags.remove(setOf(line.barcode))
+        else graph.tags.add(TagCandidate(line.barcode, line.name, line.code, line.article))
+    }
+    /** Новинка / акція: дані 1С (код для ціни магазину) — зі залишків за штрихкодом. */
+    fun toggleHighlight(h: ua.chudo.shared.auth.ProductHighlight) {
+        val bc = h.barcode
+        if (bc.isBlank() || bc in checking) return
+        if (graph.tags.contains(bc)) { graph.tags.remove(setOf(bc)); return }
+        checking = checking + bc
+        scope.launch {
+            val av = if (online && graph.stock.available) optional { graph.stock.byBarcode(employee.shopId, bc) } else null
+            graph.tags.add(av?.let { TagCandidate(it.barcode, it.item.name, it.item.code, it.item.article) } ?: TagCandidate(bc, h.name, "", h.article))
+            checking = checking - bc
+        }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+    LazyColumn(Modifier.fillMaxSize().background(m.bg).safeDrawingPadding(), state = listState, contentPadding = PaddingValues(bottom = if (tagged.isNotEmpty()) 110.dp else 32.dp)) {
         item {
             Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp)) {
                 Text("Залишки", fontSize = 34.sp, lineHeight = 41.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.2.sp, color = m.text)
@@ -228,6 +258,51 @@ fun StockScreen(employee: Employee, nav: Navigator) {
         }
         when (val f = find) {
             null -> {
+                item {
+                    StockTabsBar(tab, tabs, { t ->
+                        tab = t
+                        // «Закінчуються» — товари свого магазину.
+                        if (t == StockTab.LOW) picked = null
+                    }, Modifier.padding(top = 14.dp))
+                }
+                if (tab.highlight != null) {
+                    val list = highlights
+                    item { StockPickHeader(!list.isNullOrEmpty() && list.all { it.barcode in tagged }, !list.isNullOrEmpty()) {
+                        val l = list.orEmpty().filter { it.barcode.isNotBlank() }
+                        if (l.all { it.barcode in tagged }) graph.tags.remove(l.map { it.barcode }.toSet()) else l.filter { it.barcode !in tagged }.forEach(::toggleHighlight)
+                    } }
+                    when {
+                        list == null -> item { StockListMessage("", loading = true) }
+                        list.isEmpty() -> item { StockListMessage(if (tab == StockTab.PROMO) "Акційні товари ще не опубліковано." else "Активних новинок поки немає.") }
+                        else -> itemsIndexed(list, key = { i, it -> "hl-${tab.name}-$i-${it.barcode}" }) { i, h ->
+                            GroupItem(i, list.size) {
+                                StockProductRow(h.barcode, h.name, h.article, "", null, online, divider = false,
+                                    check = { StockCheck(h.barcode in tagged, h.barcode in checking) { toggleHighlight(h) } }) {
+                                    if (h.barcode.isNotBlank()) open(h.barcode, list.map { it.barcode })
+                                }
+                            }
+                        }
+                    }
+                    return@LazyColumn
+                }
+                if (tab == StockTab.LOW) {
+                    val low = if (own) lines?.let(::lowStock) else null
+                    item { StockPickHeader(!low.isNullOrEmpty() && low.all { it.barcode in tagged }, !low.isNullOrEmpty()) {
+                        val l = low.orEmpty()
+                        if (l.all { it.barcode in tagged }) graph.tags.remove(l.map { it.barcode }.toSet()) else l.filter { it.barcode !in tagged }.forEach(::toggleLine)
+                    } }
+                    when {
+                        low == null -> item { StockListMessage(storeLoadingText(loaded), loading = online) }
+                        low.isEmpty() -> item { StockListMessage("Товарів, що закінчуються, немає.") }
+                        else -> itemsIndexed(low, key = { _, it -> "low-${it.barcode}" }) { i, line ->
+                            GroupItem(i, low.size) {
+                                StockProductRow(line.barcode, line.name, line.article, line.code, line.qty, online, divider = false,
+                                    check = { StockCheck(line.barcode in tagged, false) { toggleLine(line) } }) { open(line.barcode, low.map { it.barcode }) }
+                            }
+                        }
+                    }
+                    return@LazyColumn
+                }
                 item { StockSection("Залишки по магазинах") }
                 if (order.isEmpty() && code == null) item {
                     StockListMessage(
@@ -257,7 +332,10 @@ fun StockScreen(employee: Employee, nav: Navigator) {
                             if (!fromSnapshot && fresh == StoreList.Loading && online) item { StockListMessage(storeLoadingText(loaded), loading = true) }
                             val codes = lineCodes
                             itemsIndexed(lines, key = { _, it -> "store-$code-${it.barcode}" }) { i, line ->
-                                GroupItem(i, lines.size) { StockProductRow(line.barcode, line.name, line.article, line.code, line.qty, online, divider = false) { open(line.barcode, codes) } }
+                                GroupItem(i, lines.size) {
+                                    StockProductRow(line.barcode, line.name, line.article, line.code, line.qty, online, divider = false,
+                                        check = { StockCheck(line.barcode in tagged, false) { toggleLine(line) } }) { open(line.barcode, codes) }
+                                }
                             }
                         }
                     }
@@ -307,6 +385,8 @@ fun StockScreen(employee: Employee, nav: Navigator) {
                 StockLinkRow(Res.drawable.ic_redesign_file_spreadsheet, "Завантажити звіт 1С", "«Ведомость по партиям», .xlsx") { openUrl(ADMIN_URL) }
             }
         }
+    }
+    if (tagged.isNotEmpty() && find == null) StockPrintBar(tagged.size, { nav.go(Screen.Labels) }, Modifier.align(Alignment.BottomCenter))
     }
 }
 
@@ -441,7 +521,10 @@ private fun <T> StockCardList(items: List<T>, row: @Composable (T, Boolean) -> U
 @Composable
 internal fun StockProductRow(
     barcode: String, name: String, article: String, code: String, qty: Double?, online: Boolean,
-    divider: Boolean = true, ids: String? = null, onClick: () -> Unit,
+    divider: Boolean = true, ids: String? = null,
+    /** Позначка для пакета цінників (вкладки «Залишків»); `null` — без неї. */
+    check: (@Composable () -> Unit)? = null,
+    onClick: () -> Unit,
 ) {
     val graph = LocalGraph.current
     val m = Mine.colors
@@ -464,6 +547,7 @@ internal fun StockProductRow(
         Modifier.fillMaxWidth().background(m.card).clickable(onClick = onClick).heightIn(min = 68.dp).padding(horizontal = 12.dp, vertical = 9.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
+        check?.invoke()
         val shape = RoundedCornerShape(10.dp)
         Box(Modifier.size(52.dp).clip(shape).background(Color.White).border(1.dp, m.line, shape), contentAlignment = Alignment.Center) {
             if (image != null) AsyncImage(image, null, Modifier.fillMaxSize().padding(4.dp), contentScale = ContentScale.Fit)

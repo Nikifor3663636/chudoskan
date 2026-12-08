@@ -330,13 +330,18 @@ internal fun HighlightsHeader(kind: HighlightKind, onBack: () -> Unit) {
 }
 
 @Composable
-internal fun HighlightProductRow(product: ProductHighlight, kind: HighlightKind, image: String? = null, index: Int = 0, count: Int = 1, onClick: () -> Unit) = GroupItem(index, count) {
+internal fun HighlightProductRow(
+    product: ProductHighlight, kind: HighlightKind, image: String? = null, index: Int = 0, count: Int = 1,
+    /** Позначка для пакета цінників (вкладки «Залишків»); `null` — без неї. */
+    check: (@Composable () -> Unit)? = null,
+    onClick: () -> Unit,
+) = GroupItem(index, count) {
     val m = Mine.colors
     val codes = listOfNotNull(
         product.article.takeIf { it.isNotBlank() }?.let { "арт. $it" },
         product.barcode.takeIf { it.isNotBlank() },
     ).joinToString(" · ")
-    HighlightListRow(product.name, codes, R.drawable.ic_redesign_package, onClick, image) {
+    HighlightListRow(product.name, codes, R.drawable.ic_redesign_package, onClick, image, check) {
         // «Новинка» — зелена мітка, як на сайті й у картці товару.
         if (kind == HighlightKind.NEW) ua.chudo.scanner.ui.product.CardLabels(listOf(ua.chudo.scanner.data.CardLabel.NEW))
         else Column(horizontalAlignment = Alignment.End) {
@@ -397,6 +402,7 @@ private fun HighlightListRow(
     @DrawableRes icon: Int,
     onClick: () -> Unit,
     image: String? = null,
+    check: (@Composable () -> Unit)? = null,
     trailing: @Composable () -> Unit,
 ) {
     val m = Mine.colors
@@ -406,6 +412,7 @@ private fun HighlightListRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        check?.invoke()
         val shape = RoundedCornerShape(10.dp)
         Box(
             Modifier.size(52.dp).clip(shape).background(Color.White, shape).border(1.dp, m.line, shape),

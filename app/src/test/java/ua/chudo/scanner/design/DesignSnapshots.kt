@@ -334,6 +334,28 @@ class DesignSnapshots {
         }
     }
 
+    /** «Залишки» за прототипом: вкладки, позначки, темна панель «Друкувати». */
+    @Test fun stockTabsProto() = paparazzi.snapshot {
+        val rows = listOf(
+            ua.chudo.scanner.data.StoreItem("5702016911114", ua.chudo.scanner.data.NetItem("LEGO DUPLO Потяг із цифрами", "BOC1", "10954", emptyMap()), 1.0),
+            ua.chudo.scanner.data.StoreItem("6903317562084", ua.chudo.scanner.data.NetItem("Crackin’ Eggs динозавр у яйці", "BOC2", "SK014D2", emptyMap()), 2.0),
+        )
+        ChudoTheme(dark = false) {
+            Box(Modifier.fillMaxSize().background(Mine.colors.bg)) {
+                Column {
+                    ua.chudo.scanner.ui.stock.StockTitle("ЧО 22 · ТРЦ Gagarin Plaza")
+                    ua.chudo.scanner.ui.stock.StockTabsBar(ua.chudo.scanner.ui.stock.StockTab.LOW, {}, Modifier.padding(top = 14.dp))
+                    ua.chudo.scanner.ui.stock.StockPickHeader(false, true) {}
+                    rows.forEachIndexed { i, r ->
+                        ua.chudo.scanner.ui.stock.StoreItemRow(r, null, ua.chudo.scanner.ui.stock.RowPrice(649.0, false), i, rows.size,
+                            check = { ua.chudo.scanner.ui.stock.StockCheck(i == 0, false) {} }) {}
+                    }
+                }
+                ua.chudo.scanner.ui.stock.StockPrintBar(1, null, {}, Modifier.align(Alignment.BottomCenter))
+            }
+        }
+    }
+
     private fun login(dark: Boolean) = paparazzi.snapshot {
         ChudoTheme(dark = dark) {
             AuthPage {
