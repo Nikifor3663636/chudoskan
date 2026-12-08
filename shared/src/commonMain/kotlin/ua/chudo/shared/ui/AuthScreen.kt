@@ -27,6 +27,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -204,12 +205,21 @@ private fun PendingPage(shop: String, onSignOut: () -> Unit) {
     }
 }
 
-private enum class SignedOutPage { LOGIN, FORGOT, REGISTER }
+private enum class SignedOutPage { LOGIN, FORGOT, REGISTER, NEW_PASSWORD }
 
 @Composable
 private fun SignedOutFlow() {
     val graph = LocalGraph.current
     var page by rememberSaveable { mutableStateOf(SignedOutPage.LOGIN) }
+    // Запит «Забув пароль» з цього телефону: щойно адмін натисне «Скинути пароль» — екран нового пароля.
+    LaunchedEffect(page) {
+        if (page == SignedOutPage.NEW_PASSWORD || page == SignedOutPage.REGISTER) return@LaunchedEffect
+        while (graph.auth.pendingResetPhone != null) {
+            val state = runCatching { graph.auth.pendingResetState() }.getOrNull()
+            if (state == "allowed") { page = SignedOutPage.NEW_PASSWORD; return@LaunchedEffect }
+            delay(5_000)
+        }
+    }
     when (page) {
         SignedOutPage.LOGIN -> {
             val sub = rememberSubmitter()
@@ -229,6 +239,41 @@ private fun SignedOutFlow() {
         }
         SignedOutPage.FORGOT -> ForgotPage { page = SignedOutPage.LOGIN }
         SignedOutPage.REGISTER -> ProfileFlow(needsAccount = true, sub = "Крок 1 з 2", onBack = { page = SignedOutPage.LOGIN })
+        SignedOutPage.NEW_PASSWORD -> NewPasswordPage { page = SignedOutPage.LOGIN }
+    }
+}
+
+/** Адмін дозволив скидання: новий пароль двічі — і одразу вхід. Тимчасового пароля немає. */
+@Composable
+private fun NewPasswordPage(onBack: () -> Unit) {
+    val graph = LocalGraph.current
+    val m = Mine.colors
+    val sub = rememberSubmitter()
+    var new by rememberSaveable { mutableStateOf("") }
+    var repeat by rememberSaveable { mutableStateOf("") }
+    val phone = remember { graph.auth.pendingResetPhone.orEmpty() }
+    AuthPage {
+        Column(Modifier.fillMaxWidth()) {
+            AuthLogo(132.dp, Modifier.padding(top = 12.dp, bottom = 28.dp))
+            Text("Придумайте новий пароль", fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, color = m.text)
+            Text(
+                "Адмін скинув пароль для $phone. Придумайте новий — і застосунок одразу увійде.",
+                Modifier.padding(top = 6.dp), fontSize = 15.sp, lineHeight = 22.sp, color = m.textSecondary,
+            )
+            Column(Modifier.padding(top = 26.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                AuthField("Новий пароль", hint = "Щонайменше $MIN_PASSWORD символів") {
+                    MinePasswordField(new, !sub.busy) { new = it; sub.error = null }
+                }
+                AuthField("Повторіть пароль", error = sub.error) {
+                    MinePasswordField(repeat, !sub.busy, isError = sub.error != null) { repeat = it; sub.error = null }
+                }
+            }
+            AuthPrimaryButton("Зберегти й увійти", sub.busy, Modifier.padding(top = 24.dp)) {
+                val problem = passwordProblem(new, repeat)
+                if (problem != null) sub.error = problem else sub.run { graph.auth.setOwnPassword(new) }
+            }
+            AuthGhostButton("Скасувати", Modifier.padding(top = 6.dp)) { graph.auth.forgetPasswordReset(); onBack() }
+        }
     }
 }
 
@@ -261,7 +306,7 @@ private fun ForgotPage(onBack: () -> Unit) {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 AuthStateBlock(
                     Res.drawable.ic_redesign_circle_check, "Запит надіслано",
-                    "Адмін вашого магазину або адмін застосунку побачить запит і передасть тимчасовий пароль особисто.",
+                    "Щойно адмін натисне «Скинути пароль», тут відкриється «Придумайте новий пароль». Можна закрити застосунок — екран з’явиться при наступному відкритті.",
                 )
                 AuthPrimaryButton("Повернутися до входу", busy = false, onClick = onBack)
             }
@@ -303,7 +348,7 @@ private fun ForgotPage(onBack: () -> Unit) {
                 }
             }
             Text(
-                "Після скидання адмін передасть тимчасовий пароль особисто. При вході застосунок попросить змінити його.",
+                "Новий пароль ви придумаєте самі на цьому телефоні — передавати нічого не треба.",
                 fontSize = 13.sp, lineHeight = 18.sp, color = m.textTertiary,
             )
         }
