@@ -33,6 +33,10 @@ import platform.AVFoundation.AVMetadataObjectTypeCode39Code
 import platform.AVFoundation.AVMetadataObjectTypeCode93Code
 import platform.AVFoundation.AVCaptureFocusModeContinuousAutoFocus
 import platform.AVFoundation.AVCaptureAutoFocusRangeRestrictionNear
+import platform.AVFoundation.autoFocusRangeRestriction
+import platform.AVFoundation.autoFocusRangeRestrictionSupported
+import platform.AVFoundation.focusMode
+import platform.AVFoundation.isFocusModeSupported
 import platform.AVFoundation.authorizationStatusForMediaType
 import platform.AVFoundation.requestAccessForMediaType
 import platform.Foundation.NSDate
