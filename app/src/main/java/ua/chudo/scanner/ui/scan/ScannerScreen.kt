@@ -140,6 +140,8 @@ fun ScannerScreen(
     onSettings: (() -> Unit)? = null,
     field: (@Composable () -> Unit)? = null,
     panel: (@Composable () -> Unit)? = null,
+    title: String? = null,
+    header: (@Composable () -> Unit)? = null,
 ) {
     val ctx = LocalContext.current
     var granted by remember {
@@ -155,7 +157,7 @@ fun ScannerScreen(
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (granted) {
             CameraSystemBars()
-            CameraScreen(onBarcode, onClose, continuous, status, result, onManual, acceptingScans, topPill, extra, action, onSettings, field, panel)
+            CameraScreen(onBarcode, onClose, continuous, status, result, onManual, acceptingScans, topPill, extra, action, onSettings, field, panel, title, header)
         } else if (askedOnce) {
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.Center) {
                 MessageState(
@@ -206,6 +208,8 @@ private fun CameraScreen(
     onSettings: (() -> Unit)?,
     field: (@Composable () -> Unit)?,
     panel: (@Composable () -> Unit)?,
+    title: String?,
+    header: (@Composable () -> Unit)?,
 ) {
     val ctx = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -416,6 +420,8 @@ private fun CameraScreen(
             action = action,
             field = field,
             panel = panel,
+            title = title,
+            header = header,
         )
     }
 }
@@ -446,6 +452,8 @@ internal fun ScannerChrome(
     action: ScanAction? = null,
     field: (@Composable () -> Unit)? = null,
     panel: (@Composable () -> Unit)? = null,
+    title: String? = null,
+    header: (@Composable () -> Unit)? = null,
 ) {
     // Внизу — над клавіатурою, коли набирають у полі.
     val bottomInsets = WindowInsets.navigationBars.union(WindowInsets.ime)
@@ -483,11 +491,16 @@ internal fun ScannerChrome(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 CameraButton(R.drawable.ic_redesign_x, "Закрити", onClose)
-                Spacer(Modifier.weight(1f))
+                // Заголовок за режимом, як у прототипі («Наведіть на штрихкод»); не вміщається — три крапки, кнопки не зсуває.
+                if (title != null && panel == null) Text(
+                    title, Modifier.weight(1f), color = Color.White, fontSize = 18.sp, lineHeight = 22.sp,
+                    fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                ) else Spacer(Modifier.weight(1f))
                 if (onZoom != null) CameraTextButton(zoomLabel(zoom), "Зум ${zoomLabel(zoom)}", onZoom, active = zoom > 1.05f)
                 if (onTorch != null) CameraButton(R.drawable.ic_redesign_flashlight, "Ліхтарик", onTorch, torch)
                 if (onSettings != null) CameraButton(R.drawable.ic_redesign_settings, "Налаштування сканера", onSettings)
             }
+            if (header != null && panel == null) Box(Modifier.fillMaxWidth().padding(top = 4.dp)) { header() }
             if (topPill != null && panel == null) {
                 val shape = RoundedCornerShape(16.dp)
                 Text(
@@ -532,12 +545,12 @@ private val CameraInk = Color(0xFF14161A)
 private fun CameraButton(@DrawableRes icon: Int, label: String, onClick: () -> Unit, active: Boolean? = null) {
     Surface(
         onClick = onClick,
-        modifier = Modifier.size(44.dp).then(if (active == null) Modifier else Modifier.semantics { selected = active }),
+        modifier = Modifier.size(48.dp).then(if (active == null) Modifier else Modifier.semantics { selected = active }),
         shape = CircleShape,
         color = if (active == true) Color.White else Color.White.copy(alpha = 0.14f),
         contentColor = if (active == true) Color(0xFF111111) else Color.White,
     ) {
-        Box(contentAlignment = Alignment.Center) { Icon(painterResource(icon), label, Modifier.size(20.dp)) }
+        Box(contentAlignment = Alignment.Center) { Icon(painterResource(icon), label, Modifier.size(24.dp)) }
     }
 }
 
@@ -545,7 +558,7 @@ private fun CameraButton(@DrawableRes icon: Int, label: String, onClick: () -> U
 private fun CameraTextButton(text: String, label: String, onClick: () -> Unit, active: Boolean) {
     Surface(
         onClick = onClick,
-        modifier = Modifier.size(44.dp).semantics { contentDescription = label; selected = active },
+        modifier = Modifier.size(48.dp).semantics { contentDescription = label; selected = active },
         shape = CircleShape,
         color = if (active) Color.White else Color.White.copy(alpha = 0.14f),
         contentColor = if (active) Color(0xFF111111) else Color.White,

@@ -430,6 +430,42 @@ class DesignSnapshots {
         }
     }
 
+    /** Скан за прототипом: режими вгорі, картка — фото й назва, ціна ліворуч і залишок праворуч, три кнопки. */
+    @Test fun scannerCardProto() = scanCard()
+
+    /** Малий телефон (360 dp) і великий системний шрифт: кнопки переносяться, нічого не обрізано. */
+    @Test fun scannerCardSmallBigFont() {
+        paparazzi.unsafeUpdateConfig(deviceConfig = DeviceConfig.PIXEL_5.copy(screenWidth = 720, screenHeight = 1480, density = com.android.resources.Density.XHIGH, fontScale = 1.3f))
+        scanCard()
+    }
+
+    private fun scanCard() = paparazzi.snapshot {
+        val found = ua.chudo.scanner.ui.scan.ScanSummary(
+            title = "Конструктор LEGO Duplo Потяг із цифрами (10954)", urlKey = "lego", price = null, oldPrice = null, storePrice = 649.0,
+            article = "10954", image = null, own = 3.0, otherStore = null, stockTime = "Залишки оновлено", flags = emptyList(),
+        )
+        ChudoTheme(dark = true) {
+            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF49453D))) {
+                ua.chudo.scanner.ui.scan.ScannerChrome(
+                    hit = true, onClose = {}, onTorch = {}, onSettings = {},
+                    title = ua.chudo.scanner.ui.scan.scanTitle(ua.chudo.scanner.ui.scan.ScanTab.PRODUCT),
+                    header = { ua.chudo.scanner.ui.scan.ScanModeChips(ua.chudo.scanner.ui.scan.ScanTab.PRODUCT) {} },
+                    result = {
+                        ChudoTheme(dark = false) {
+                            Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp), color = Mine.colors.card) {
+                                Column(Modifier.padding(16.dp)) {
+                                    Text(found.title, fontSize = 18.sp, color = Mine.colors.text)
+                                    ua.chudo.scanner.ui.scan.ScanPriceStock(found, Modifier.padding(top = 14.dp))
+                                    ua.chudo.scanner.ui.scan.ScanCardButtons({}, "У кошик", false, {}, "Детальніше", {}, Modifier.padding(top = 16.dp))
+                                }
+                            }
+                        }
+                    },
+                )
+            }
+        }
+    }
+
     @Test fun scannerReady() = scanChrome(hit = false)
 
     @Test fun scannerRecognized() = scanChrome(hit = true)

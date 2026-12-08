@@ -69,6 +69,7 @@ import ua.chudo.shared.res.Res
 import ua.chudo.shared.res.ic_redesign_chevron_left
 import ua.chudo.shared.res.ic_redesign_chevron_right
 import ua.chudo.shared.res.ic_redesign_minus
+import ua.chudo.shared.res.ic_redesign_trash
 import ua.chudo.shared.res.ic_redesign_package
 import ua.chudo.shared.res.ic_redesign_plus
 import ua.chudo.shared.res.ic_redesign_scan_barcode
@@ -228,19 +229,19 @@ private fun CartProductRow(line: CartLine, onQty: (String, Int) -> Unit, onRemov
         Box(Modifier.weight(1f)) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (line.loading) {
-                    Row(Modifier.padding(end = 28.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = m.accent)
                         Text("Шукаю ${line.barcode}…", fontSize = 15.sp, color = m.textSecondary, maxLines = 2)
                     }
                 } else {
-                    Text(line.name, Modifier.padding(end = 28.dp), fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, color = m.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(line.name, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium, color = m.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(listOf(cartIds(line), line.priceKop?.let { "${Cart.money(it)} / шт" }.orEmpty()).filter(String::isNotBlank).joinToString(" · "), fontSize = 13.sp, lineHeight = 17.sp, color = m.textSecondary)
                     if (Cart.overStock(line)) Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(painterResource(Res.drawable.ic_redesign_triangle_alert), null, Modifier.size(16.dp), tint = WarnText)
                         Text(if (ua.chudo.shared.data.StockCounts.visible) "У магазині ${qtyText(line.inShop ?: 0.0)} шт" else "У магазині менше, ніж у кошику", fontSize = 12.sp, color = WarnText)
                     }
                     Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        CartQuantity(line.qty) { onQty(line.barcode, it) }
+                        CartQuantity(line.qty, onRemove = { onRemove(line.barcode) }) { onQty(line.barcode, it) }
                         val sum = Cart.lineSum(line)
                         Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
                             if (sum != null) {
@@ -257,24 +258,25 @@ private fun CartProductRow(line: CartLine, onQty: (String, Int) -> Unit, onRemov
                     }
                 }
             }
-            IconButton(onClick = { onRemove(line.barcode) }, modifier = Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-10).dp).size(44.dp)) {
-                Icon(painterResource(Res.drawable.ic_redesign_x), "Прибрати", Modifier.size(18.dp), tint = m.textTertiary)
-            }
         }
     }
 }
 
-/** Степер як у прототипі: сіра капсула «− 2 +». */
+/** На кількості 1 замість «−» — кошик для сміття: дотик прибирає товар (як у прототипі). */
+internal fun stepperRemoves(quantity: Int): Boolean = quantity <= 1
+
+/** Степер як у прототипі: сіра капсула «− 2 +»; на одиниці «−» стає «Прибрати». */
 @Composable
-private fun CartQuantity(quantity: Int, onChange: (Int) -> Unit) {
+private fun CartQuantity(quantity: Int, onRemove: () -> Unit, onChange: (Int) -> Unit) {
     val m = Mine.colors
-    Row(Modifier.height(44.dp).clip(RoundedCornerShape(22.dp)).background(m.fill), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = { onChange(quantity - 1) }, enabled = quantity > 1, modifier = Modifier.size(44.dp)) {
-            Icon(painterResource(Res.drawable.ic_redesign_minus), "Менше", Modifier.size(18.dp), tint = if (quantity > 1) m.text else m.textTertiary)
+    Row(Modifier.height(48.dp).clip(RoundedCornerShape(24.dp)).background(m.fill), verticalAlignment = Alignment.CenterVertically) {
+        val remove = stepperRemoves(quantity)
+        IconButton(onClick = { if (remove) onRemove() else onChange(quantity - 1) }, modifier = Modifier.size(48.dp)) {
+            Icon(painterResource(if (remove) Res.drawable.ic_redesign_trash else Res.drawable.ic_redesign_minus), if (remove) "Прибрати" else "Менше", Modifier.size(22.dp), tint = if (remove) m.onDanger else m.text)
         }
-        Text(quantity.toString(), Modifier.widthIn(min = 22.dp), fontSize = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, color = m.text)
-        IconButton(onClick = { onChange(quantity + 1) }, enabled = quantity < Cart.MAX_QTY, modifier = Modifier.size(44.dp)) {
-            Icon(painterResource(Res.drawable.ic_redesign_plus), "Більше", Modifier.size(18.dp), tint = m.text)
+        Text(quantity.toString(), Modifier.widthIn(min = 26.dp), fontSize = 18.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, color = m.text)
+        IconButton(onClick = { onChange(quantity + 1) }, enabled = quantity < Cart.MAX_QTY, modifier = Modifier.size(48.dp)) {
+            Icon(painterResource(Res.drawable.ic_redesign_plus), "Більше", Modifier.size(22.dp), tint = m.text)
         }
     }
 }

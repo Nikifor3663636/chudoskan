@@ -1,0 +1,19 @@
+package ua.chudo.scanner.ui.product
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+/** Картка товару за прототипом: мітка «Акція −N%» на фото і підписи пігулок з кодами. */
+class ProductProtoTest {
+    @Test fun discountBadgeLikePrototype() {
+        assertEquals("Акція −33%", discountBadge(33.4))
+        assertNull(discountBadge(0.5))
+    }
+
+    @Test fun codeChips() {
+        assertEquals("арт. 10954", codeChipText("Арт.", "10954"))
+        assertEquals("BOC022446", codeChipText("Код", "BOC022446"))
+        assertEquals("5702016911541", codeChipText("Штрихкод", "5702016911541"))
+    }
+}

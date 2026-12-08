@@ -78,6 +78,7 @@ import ua.chudo.shared.res.ic_redesign_package
 import ua.chudo.shared.res.ic_redesign_printer
 import ua.chudo.shared.res.ic_redesign_shopping_cart
 import ua.chudo.shared.res.ic_redesign_x
+import ua.chudo.shared.res.ic_redesign_copy
 import ua.chudo.shared.res.ic_redesign_zoom_in
 
 // Частини картки товару — 1:1 з Android 3.3.28 (ui/product/ProductScreen.kt).
@@ -133,15 +134,15 @@ internal fun ProductGallery(images: List<String>, discount: Double, labels: List
         // Мітки як на сайті («Новинка», «Хіт», «Акція») і відсоток знижки.
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             CardLabels(labels)
-            if (discount >= 1) ProductBadge("−${discount.toInt()}%", m.danger, m.onDanger)
+            discountBadge(discount)?.let { ProductBadge(it, Color(0xFFB42620), Color.White) }
         }
     }
 }
 
 @Composable
 private fun ProductBadge(text: String, background: Color, color: Color) {
-    Box(Modifier.height(22.dp).background(background, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
-        Text(text, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = color)
+    Box(Modifier.heightIn(min = 30.dp).background(background, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
+        Text(text, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = color)
     }
 }
 
@@ -231,14 +232,16 @@ internal fun ProductCodes(article: String?, barcode: String?, code1C: String?) {
     )
     if (values.isEmpty()) return
     @Suppress("DEPRECATION") val clipboard = LocalClipboardManager.current
-    FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    // Як у прототипі: пігулки з кодом і значком «копіювати»; великі — під палець, переносяться на новий рядок.
+    FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         values.forEach { (label, value) ->
-            Text(
-                if (label == "Штрихкод") value else "${label.lowercase()} $value",
-                Modifier.clip(Mine.pillShape).background(Mine.colors.card).clickable(onClickLabel = "Скопіювати $label") { clipboard.setText(AnnotatedString(value)) }.padding(horizontal = 12.dp, vertical = 7.dp),
-                fontSize = 13.sp,
-                color = Mine.colors.text,
-            )
+            Row(
+                Modifier.heightIn(min = 44.dp).clip(Mine.pillShape).background(Mine.colors.card).clickable(onClickLabel = "Скопіювати $label") { clipboard.setText(AnnotatedString(value)) }.padding(horizontal = 14.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(codeChipText(label, value), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Mine.colors.text)
+                Icon(painterResource(Res.drawable.ic_redesign_copy), null, Modifier.size(18.dp), tint = Mine.colors.textTertiary)
+            }
         }
     }
 }
@@ -512,3 +515,9 @@ fun pricesHidden(own: Double?, site: StockStatus): Boolean =
 /** Підпис у картці «У вашому магазині»: просто «Є в наявності» або «Немає в наявності». */
 fun ownStockText(level: ua.chudo.shared.data.StockLevel): String =
     if (level == ua.chudo.shared.data.StockLevel.NONE) "Немає в наявності" else "Є в наявності"
+
+/** Підпис коду на пігулці, як у прототипі: «арт. 10954», «BOC022446», «5702016911541». */
+fun codeChipText(label: String, value: String): String = if (label == "Арт.") "арт. $value" else value
+
+/** Мітка знижки на фото, як у прототипі: «Акція −33%». */
+fun discountBadge(discount: Double): String? = if (discount >= 1) "Акція −${discount.toInt()}%" else null

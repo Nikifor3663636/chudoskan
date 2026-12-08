@@ -262,13 +262,13 @@ private fun CartProductRow(line: CartLine, onQty: (String, Int) -> Unit, onRemov
         Box(Modifier.weight(1f)) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (line.loading) {
-                    Row(Modifier.padding(end = 28.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = m.accent)
                         Text("Шукаю ${line.barcode}…", fontSize = 15.sp, color = m.textSecondary, maxLines = 2)
                     }
                 } else {
                     Text(
-                        line.name, Modifier.padding(end = 28.dp), fontSize = 15.sp, lineHeight = 19.sp,
+                        line.name, fontSize = 16.sp, lineHeight = 21.sp,
                         fontWeight = FontWeight.Medium, color = m.text, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     )
                     Text(
@@ -286,7 +286,7 @@ private fun CartProductRow(line: CartLine, onQty: (String, Int) -> Unit, onRemov
                         Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        CartQuantity(line.qty) { onQty(line.barcode, it) }
+                        CartQuantity(line.qty, onRemove = { onRemove(line.barcode) }) { onQty(line.barcode, it) }
                         val sum = Cart.lineSum(line)
                         Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
                             if (sum != null) {
@@ -303,29 +303,30 @@ private fun CartProductRow(line: CartLine, onQty: (String, Int) -> Unit, onRemov
                     }
                 }
             }
-            IconButton(onClick = { onRemove(line.barcode) }, modifier = Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-10).dp).size(44.dp)) {
-                Icon(painterResource(R.drawable.ic_redesign_x), "Прибрати", Modifier.size(18.dp), tint = m.textTertiary)
-            }
         }
     }
 }
 
-/** Степер як у прототипі: сіра капсула «− 2 +». */
+/** На кількості 1 замість «−» — кошик для сміття: дотик прибирає товар (як у прототипі). */
+internal fun stepperRemoves(quantity: Int): Boolean = quantity <= 1
+
+/** Степер як у прототипі: сіра капсула «− 2 +»; на одиниці «−» стає «Прибрати». */
 @Composable
-private fun CartQuantity(quantity: Int, onChange: (Int) -> Unit) {
+private fun CartQuantity(quantity: Int, onRemove: () -> Unit, onChange: (Int) -> Unit) {
     val m = Mine.colors
-    Row(Modifier.height(44.dp).clip(RoundedCornerShape(22.dp)).background(m.fill), verticalAlignment = Alignment.CenterVertically) {
-        QuantityButton(R.drawable.ic_redesign_minus, "Менше", quantity > 1) { onChange(quantity - 1) }
-        Text(quantity.toString(), Modifier.widthIn(min = 22.dp), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = m.text, textAlign = TextAlign.Center)
+    Row(Modifier.height(48.dp).clip(RoundedCornerShape(24.dp)).background(m.fill), verticalAlignment = Alignment.CenterVertically) {
+        if (stepperRemoves(quantity)) QuantityButton(R.drawable.ic_redesign_trash, "Прибрати", true, danger = true, onClick = onRemove)
+        else QuantityButton(R.drawable.ic_redesign_minus, "Менше", true) { onChange(quantity - 1) }
+        Text(quantity.toString(), Modifier.widthIn(min = 26.dp), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = m.text, textAlign = TextAlign.Center)
         QuantityButton(R.drawable.ic_redesign_plus, "Більше", quantity < Cart.MAX_QTY) { onChange(quantity + 1) }
     }
 }
 
 @Composable
-private fun QuantityButton(@DrawableRes icon: Int, label: String, enabled: Boolean, onClick: () -> Unit) {
-    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(44.dp)) {
+private fun QuantityButton(@DrawableRes icon: Int, label: String, enabled: Boolean, danger: Boolean = false, onClick: () -> Unit) {
+    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(48.dp)) {
         val m = Mine.colors
-        Icon(painterResource(icon), label, Modifier.size(18.dp), tint = if (enabled) m.text else m.textTertiary)
+        Icon(painterResource(icon), label, Modifier.size(22.dp), tint = when { !enabled -> m.textTertiary; danger -> m.onDanger; else -> m.text })
     }
 }
 
