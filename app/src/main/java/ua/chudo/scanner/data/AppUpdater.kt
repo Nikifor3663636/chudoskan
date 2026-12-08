@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -60,12 +61,24 @@ class AppUpdater(private val context: Context, private val http: OkHttpClient) {
     private val sp = context.getSharedPreferences("updates", Context.MODE_PRIVATE)
     private val dir get() = File(context.cacheDir, "updates")
 
+    // Завантаження живе в області застосунку, а не екрана: поворот, «Налаштування» чи згортання його не обривають
+    // (раніше обірване завантаження лишало «Завантажую… N%» назавжди).
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+    private var job: kotlinx.coroutines.Job? = null
+
+    // Завантаження APK: якщо мережа «застигла» на 20 с — помилка й кнопка «Ще раз», а не вічне очікування.
+    private val downloadHttp by lazy { http.newBuilder().readTimeout(20, java.util.concurrent.TimeUnit.SECONDS).build() }
+
     val currentVersion: String = runCatching {
         context.packageManager.getPackageInfo(context.packageName, 0).versionName
     }.getOrNull().orEmpty()
 
     suspend fun check(force: Boolean = false): Boolean {
-        if (_state.value is UpdateState.Downloading) return true
+        if (_state.value is UpdateState.Downloading) {
+            if (job?.isActive == true) return true
+            // Завантаження вже не йде (процес перезапускали) — починаємо знову.
+            _state.value = UpdateState.Available((_state.value as UpdateState.Downloading).info)
+        }
         val now = System.currentTimeMillis()
         if (!force && now - sp.getLong(KEY_CHECKED, 0) < CHECK_EVERY_MS) {
             // Раніше вже знайшли нову версію — показуємо без запиту в мережу.
@@ -124,13 +137,18 @@ class AppUpdater(private val context: Context, private val http: OkHttpClient) {
         }
     }
 
-    /** «Оновити»: завантажити APK (з прогресом) і відкрити встановлення. */
-    suspend fun download() {
+    /** «Оновити»: завантажити APK (з прогресом, докачуючи обірване) і відкрити встановлення. Повторний виклик під час завантаження нічого не робить. */
+    fun download() {
+        if (job?.isActive == true) return
+        job = scope.launch { downloadNow() }
+    }
+
+    private suspend fun downloadNow() {
         val info = when (val s = _state.value) {
             is UpdateState.Available -> s.info
             is UpdateState.Failed -> s.info
-            is UpdateState.Ready -> { install(s.info, s.apk); return }
-            is UpdateState.NeedPermission -> { install(s.info, s.apk); return }
+            is UpdateState.Ready -> { withContext(Dispatchers.Main) { install(s.info, s.apk) }; return }
+            is UpdateState.NeedPermission -> { withContext(Dispatchers.Main) { install(s.info, s.apk) }; return }
             else -> return
         }
         _state.value = UpdateState.Downloading(info, 0f)
@@ -138,15 +156,23 @@ class AppUpdater(private val context: Context, private val http: OkHttpClient) {
             val file = withContext(Dispatchers.IO) {
                 dir.mkdirs()
                 val out = File(dir, "ChudoSkan-${info.version}.apk")
+                // Уже завантажений раніше — одразу встановлення.
+                if (out.length() > 0) return@withContext out
                 val tmp = File(dir, out.name + ".part")
-                http.newCall(Request.Builder().url(info.apkUrl).header("User-Agent", "ChudoScan-Android").build()).execute().use { r ->
-                    if (!r.isSuccessful) error("Сервер відповів ${r.code}")
+                val have = tmp.length()
+                val req = Request.Builder().url(info.apkUrl).header("User-Agent", "ChudoScan-Android")
+                    .apply { if (have > 0) header("Range", "bytes=$have-") }.build()
+                downloadHttp.newCall(req).execute().use { r ->
+                    // Напр. 416 на зіпсовану частину — стираємо її, «Ще раз» почне з нуля.
+                    if (!r.isSuccessful) { tmp.delete(); error("Сервер відповів ${r.code}") }
                     val body = r.body ?: error("Порожня відповідь")
-                    val total = body.contentLength().takeIf { it > 0 }
+                    val append = appendPart(have, r.code)
+                    val start = if (append) have else 0L
+                    val total = body.contentLength().takeIf { it > 0 }?.plus(start)
                     body.byteStream().use { input ->
-                        tmp.outputStream().use { output ->
-                            val buf = ByteArray(64 * 1024)
-                            var done = 0L
+                        java.io.FileOutputStream(tmp, append).use { output ->
+                            val buf = ByteArray(128 * 1024)
+                            var done = start
                             var lastPct = -1
                             while (true) {
                                 val n = input.read(buf)
@@ -158,14 +184,17 @@ class AppUpdater(private val context: Context, private val http: OkHttpClient) {
                                     if (pct != lastPct) { lastPct = pct; _state.value = UpdateState.Downloading(info, pct / 100f) }
                                 }
                             }
+                            // Обірвалося на півдорозі — частина лишається, «Ще раз» докачає.
+                            if (total != null && done < total) error("з’єднання обірвалося")
                         }
                     }
                 }
                 if (!tmp.renameTo(out)) { out.delete(); tmp.renameTo(out) }
                 out
             }
-            install(info, file)
+            withContext(Dispatchers.Main) { install(info, file) }
         } catch (e: CancellationException) {
+            _state.value = UpdateState.Available(info)
             throw e
         } catch (e: Exception) {
             _state.value = UpdateState.Failed(info, "Не вдалося завантажити оновлення: ${e.message ?: "немає інтернету?"}")
@@ -196,8 +225,8 @@ class AppUpdater(private val context: Context, private val http: OkHttpClient) {
 
     private companion object {
         const val LATEST_URL = "https://api.github.com/repos/Nikifor3663636/chudoskan/releases/latest"
-        /** Автоматично (щоразу, як відкривають застосунок) — не частіше ніж раз на 10 хв (вручну — «Профіль → Перевірити оновлення»). */
-        const val CHECK_EVERY_MS = 10 * 60 * 1000L
+        /** Автоматично (щоразу, як відкривають застосунок) — не частіше ніж раз на 2 хв, щоб нова версія приходила одразу (вручну — «Профіль → Перевірити оновлення»). */
+        const val CHECK_EVERY_MS = 2 * 60 * 1000L
         const val KEY_CHECKED = "checkedAt"
         const val KEY_VERSION = "version"
         const val KEY_URL = "url"
@@ -229,3 +258,5 @@ internal fun stableReleaseTag(url: HttpUrl): String? {
     if (path.dropLast(1) != listOf("Nikifor3663636", "chudoskan", "releases", "tag")) return null
     return path.last().takeIf(stableTag::matches)
 }
+/** Докачування: сервер відповів 206 на запит із Range — дописуємо до частини; інакше (200) — з нуля. */
+internal fun appendPart(have: Long, code: Int): Boolean = have > 0 && code == 206
