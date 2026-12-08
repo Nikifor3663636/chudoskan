@@ -18,8 +18,8 @@ fun navMotion(fromDepth: Int, toDepth: Int, bothTabs: Boolean): NavMotion = when
     else -> NavMotion.POP
 }
 
-private const val PUSH_MS = 300
-private const val FADE_MS = 180
+private const val PUSH_MS = 220
+private const val FADE_MS = 120
 
 /** Новий екран виїжджає справа, попередній відсувається на 22% ліворуч; «Назад» — навпаки. */
 fun navTransform(m: NavMotion): ContentTransform {

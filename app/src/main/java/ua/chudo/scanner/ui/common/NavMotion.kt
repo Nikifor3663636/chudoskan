@@ -15,8 +15,8 @@ enum class NavMotion { FADE, PUSH }
 fun navMotion(from: String?, to: String?, tabs: Set<String>): NavMotion =
     if (from in tabs && to in tabs) NavMotion.FADE else NavMotion.PUSH
 
-private const val PUSH_MS = 300
-private const val FADE_MS = 180
+private const val PUSH_MS = 220
+private const val FADE_MS = 120
 
 /** Новий екран заходить справа; попередній трохи відсувається ліворуч і тьмяніє (як у прототипі: −22%). */
 fun pushEnter(m: NavMotion): EnterTransition =

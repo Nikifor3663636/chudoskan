@@ -210,10 +210,8 @@ fun StockScreen(employee: Employee, nav: Navigator) {
         if (online && graph.stock.available) optional { graph.stock.loadPrices(codes) }
     }
 
-    // Вкладки як у прототипі: «Магазин · Акції · Новинки · Закінчуються»; позначені товари — у пакет цінників.
-    val tabs = stockTabs(ua.chudo.shared.data.StockCounts.visible)
-    var tab by rememberSaveable { mutableStateOf(StockTab.STORE) }
-    if (tab !in tabs) tab = StockTab.STORE
+    // Без вкладок (прибрано на прохання власника): лише залишки магазину; позначені товари — пакет цінників.
+    val tab = StockTab.STORE
     val tagItems by graph.tags.items.collectAsState()
     val tagged = tagItems.map { it.barcode }.toSet()
     var checking by androidx.compose.runtime.remember { mutableStateOf(setOf<String>()) }
@@ -258,13 +256,7 @@ fun StockScreen(employee: Employee, nav: Navigator) {
         }
         when (val f = find) {
             null -> {
-                item {
-                    StockTabsBar(tab, tabs, { t ->
-                        tab = t
-                        // «Закінчуються» — товари свого магазину.
-                        if (t == StockTab.LOW) picked = null
-                    }, Modifier.padding(top = 14.dp))
-                }
+                // Вкладки «Магазин · Акції · Новинки» прибрано на прохання власника: одразу залишки магазину.
                 if (tab.highlight != null) {
                     val list = highlights
                     item { StockPickHeader(!list.isNullOrEmpty() && list.all { it.barcode in tagged }, !list.isNullOrEmpty()) {

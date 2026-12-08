@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -134,7 +135,13 @@ private fun NewProductsList(nav: Navigator) {
         }
 
         // Одразу відкриваємо картку товару, без проміжного вікна.
-        itemsIndexed(rows) { i, row -> GroupItem(i, rows.size) { HighlightProductRow(row) { if (openProduct == null) openProduct = row } } }
+        // Новинки — великими плитками по дві в ряд (на прохання власника).
+        items(newGridRows(rows)) { pair ->
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                pair.forEach { row -> NewTile(row, Modifier.weight(1f)) { if (openProduct == null) openProduct = row } }
+                if (pair.size == 1) Box(Modifier.weight(1f))
+            }
+        }
         if (loading) item { HighlightLoading() }
         if (failure && rows.isNotEmpty()) item {
             Text("Не вдалося завантажити наступні товари.", Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
@@ -222,5 +229,30 @@ internal fun LazyItemScope.HighlightState(message: String, action: @Composable (
         }
         Text(message, fontSize = 19.sp, lineHeight = 25.sp, fontWeight = FontWeight.Medium, color = m.textSecondary, textAlign = TextAlign.Center)
         action()
+    }
+}
+
+/** Новинки — по дві в ряд. */
+fun <T> newGridRows(rows: List<T>): List<List<T>> = rows.chunked(2)
+
+/** Велика плитка новинки: квадратне фото, назва до двох рядків, артикул, зелена мітка «Новинка». */
+@Composable
+private fun NewTile(product: ProductHighlight, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val m = Mine.colors
+    Column(
+        modifier.clip(RoundedCornerShape(20.dp)).background(m.card).clickable(onClick = onClick).padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+            ProductPhoto(null, maxWidth, barcode = product.barcode, article = product.article, name = product.name, radius = 14.dp)
+            Box(Modifier.align(Alignment.TopStart).padding(6.dp)) { CardLabels(listOf(ua.chudo.shared.data.CardLabel.NEW)) }
+        }
+        Text(
+            product.name, Modifier.heightIn(min = 42.dp), fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold,
+            color = m.text, maxLines = 2, overflow = TextOverflow.Ellipsis,
+        )
+        product.article.takeIf { it.isNotBlank() }?.let {
+            Text("арт. $it", fontSize = 14.sp, color = m.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }

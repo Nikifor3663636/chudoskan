@@ -30,6 +30,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedTextField
@@ -209,7 +211,19 @@ fun HighlightsScreen(
                     else -> "Активних новинок поки немає."
                 })
             }
-            itemsIndexed(rows) { i, row ->
+            // Новинки — великими плитками по дві в ряд (на прохання власника).
+            if (kind == HighlightKind.NEW) items(newGridRows(rows)) { pair ->
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    pair.forEach { row ->
+                        val images = ctx.chudoApp.siteImages
+                        val image by androidx.compose.runtime.produceState(images.cached(row.barcode, row.article, row.name), row.barcode, row.article) {
+                            value = images.image(row.barcode, row.article, row.name)
+                        }
+                        NewTile(row, image, Modifier.weight(1f)) { if (!working) selected = row }
+                    }
+                    if (pair.size == 1) Box(Modifier.weight(1f))
+                }
+            } else itemsIndexed(rows) { i, row ->
                 // Одразу відкриваємо картку товару, без проміжного вікна.
                 // Фото — із сайту за артикулом / штрихкодом / назвою (кеш спільний із «Залишками»).
                 val images = ctx.chudoApp.siteImages
@@ -499,3 +513,34 @@ private fun HighlightUpload(kind: HighlightKind, enabled: Boolean, onClick: () -
 
 internal fun highlightPrice(price: Double): String =
     NumberFormat.getCurrencyInstance(Locale.forLanguageTag("uk-UA")).format(price)
+
+/** Новинки — по дві в ряд. */
+internal fun <T> newGridRows(rows: List<T>): List<List<T>> = rows.chunked(2)
+
+/** Велика плитка новинки: квадратне фото, назва до двох рядків, артикул, зелена мітка «Новинка». */
+@Composable
+internal fun NewTile(product: ProductHighlight, image: String?, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val m = Mine.colors
+    Surface(onClick = onClick, modifier = modifier, shape = RoundedCornerShape(20.dp), color = m.card, contentColor = m.text) {
+        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            val shape = RoundedCornerShape(14.dp)
+            Box(
+                Modifier.fillMaxWidth().aspectRatio(1f).clip(shape).background(Color.White, shape),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (image != null) ua.chudo.scanner.ui.common.ProductImage(image, Modifier.fillMaxSize())
+                else Icon(painterResource(R.drawable.ic_redesign_package), null, Modifier.size(40.dp), tint = m.textTertiary)
+                Box(Modifier.align(Alignment.TopStart).padding(6.dp)) {
+                    ua.chudo.scanner.ui.product.CardLabels(listOf(ua.chudo.scanner.data.CardLabel.NEW))
+                }
+            }
+            Text(
+                product.name, Modifier.heightIn(min = 42.dp), fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold,
+                maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+            product.article.takeIf { it.isNotBlank() }?.let {
+                Text("арт. $it", fontSize = 14.sp, color = m.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
