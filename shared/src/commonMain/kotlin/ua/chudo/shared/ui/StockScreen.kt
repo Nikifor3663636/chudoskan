@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -50,6 +51,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
+import ua.chudo.shared.res.ic_redesign_search
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
@@ -208,14 +211,14 @@ fun StockScreen(employee: Employee, nav: Navigator) {
     LazyColumn(Modifier.fillMaxSize().background(m.bg).safeDrawingPadding(), state = listState, contentPadding = PaddingValues(bottom = 32.dp)) {
         item {
             Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp)) {
-                Text("Залишки", fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.39).sp, color = m.text)
-                if (employee.shop.isNotBlank()) Text(employee.shop, Modifier.padding(top = 2.dp), fontSize = 14.sp, color = m.textSecondary)
+                Text("Залишки", fontSize = 34.sp, lineHeight = 41.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.2.sp, color = m.text)
+                if (!online && employee.shop.isNotBlank()) Text(employee.shop, Modifier.padding(top = 2.dp), fontSize = 15.sp, color = m.textSecondary)
             }
         }
         item {
             if (!online) {
                 Text(offlineNote(snapshot), Modifier.padding(horizontal = 16.dp), fontSize = 14.sp, color = m.warningText)
-            } else StockBanner(info, stores.size, Modifier.padding(horizontal = 16.dp))
+            } else StockBanner(info, employee.shop, Modifier.padding(horizontal = 16.dp))
         }
         item {
             Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp)) {
@@ -235,9 +238,9 @@ fun StockScreen(employee: Employee, nav: Navigator) {
                     if (order.size > 1) item { StoreChips(order, ownCode, code) { picked = it } }
                     item {
                         val name = order.firstOrNull { it.first == code }?.second?.name?.ifBlank { null }
-                        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) {
-                            Text(name ?: code?.let { "ЧО $it" } ?: employee.shop, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = m.text, maxLines = 2)                        }
-                        HorizontalDivider(color = m.line)
+                        Column(Modifier.fillMaxWidth().padding(start = 32.dp, end = 16.dp, bottom = 6.dp)) {
+                            Text(name ?: code?.let { "ЧО $it" } ?: employee.shop, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = m.text, maxLines = 2)
+                        }
                     }
                     when {
                         lines == null -> item {
@@ -252,8 +255,8 @@ fun StockScreen(employee: Employee, nav: Navigator) {
                         else -> {
                             if (!fromSnapshot && fresh == StoreList.Loading && online) item { StockListMessage(storeLoadingText(loaded), loading = true) }
                             val codes = lineCodes
-                            items(lines, key = { "store-$code-${it.barcode}" }) { line ->
-                                StockProductRow(line.barcode, line.name, line.article, line.code, line.qty, online) { open(line.barcode, codes) }
+                            itemsIndexed(lines, key = { _, it -> "store-$code-${it.barcode}" }) { i, line ->
+                                GroupItem(i, lines.size) { StockProductRow(line.barcode, line.name, line.article, line.code, line.qty, online, divider = false) { open(line.barcode, codes) } }
                             }
                         }
                     }
@@ -342,31 +345,33 @@ fun storeLoadingText(loaded: Int): String =
 private fun netIds(code: String, article: String, barcode: String) =
     article.ifBlank { null }?.let { "Арт. $it" } ?: ""
 
-/** `.banner.neutral`: лише «Оновлено 01.12» — без часу, кількості товарів і магазинів (рішення власника 04.12). */
+/** Стан складу як у прототипі: зелена крапка, свій магазин жирним, «Оновлено 01.12» — без часу й кількостей (рішення власника 04.12). */
 @Composable
-private fun StockBanner(info: StockInfo?, stores: Int, modifier: Modifier = Modifier) {
+private fun StockBanner(info: StockInfo?, shop: String, modifier: Modifier = Modifier) {
     val graph = LocalGraph.current
     val m = Mine.colors
-    val shape = RoundedCornerShape(16.dp)
     Row(
-        modifier.fillMaxWidth().background(m.surface, shape).border(1.dp, m.line, shape).padding(horizontal = 12.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(m.card).padding(horizontal = 14.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(painterResource(Res.drawable.ic_redesign_database), null, Modifier.padding(top = 1.dp).size(18.dp), tint = m.textSecondary)
-        Text(graph.stock.updatedTitle(info?.updatedAt), fontSize = 14.sp, lineHeight = 19.6.sp, fontWeight = FontWeight.SemiBold, color = m.text)
+        Box(Modifier.size(10.dp).background(if (info?.updatedAt != null) m.success else m.outline, CircleShape))
+        Column(Modifier.weight(1f)) {
+            if (shop.isNotBlank()) Text(shop, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold, color = m.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(graph.stock.updatedTitle(info?.updatedAt), fontSize = 14.sp, lineHeight = 19.sp, color = m.textSecondary)
+        }
     }
 }
 
-/** Поле пошуку-пігулка 56 dp, як `MineSearchField` на Android. */
+/** Поле пошуку-пігулка 52 dp на білому, як рядок пошуку на головній. */
 @Composable
 internal fun MineSearchField(value: String, onChange: (String) -> Unit, placeholder: String, onSubmit: () -> Unit) {
     val m = Mine.colors
     Row(
-        Modifier.fillMaxWidth().height(56.dp).clip(Mine.pillShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(start = 16.dp, end = 4.dp),
+        Modifier.fillMaxWidth().height(52.dp).clip(Mine.pillShape).background(m.card).border(1.dp, m.line, Mine.pillShape).padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Rounded.Search, null, tint = m.textSecondary)
-        Spacer(Modifier.width(12.dp))
+        Icon(painterResource(Res.drawable.ic_redesign_search), null, Modifier.size(20.dp), tint = m.textSecondary)
+        Spacer(Modifier.width(10.dp))
         BasicTextField(
             value = value, onValueChange = onChange, singleLine = true,
             textStyle = TextStyle(fontSize = 17.sp, color = typedColor(m.text)),
@@ -396,11 +401,11 @@ private fun StoreChips(stores: List<Pair<String, StoreDoc>>, own: String?, selec
         stores.forEach { (code, store) ->
             val active = code == selected
             Surface(
-                Modifier.height(52.dp).selectable(active, role = Role.Tab, onClick = { onPick(code) }),
-                shape = RoundedCornerShape(16.dp), color = if (active) m.accentTone else m.card,
-                border = BorderStroke(1.dp, if (active) m.accentTone else m.line),
+                Modifier.height(48.dp).selectable(active, role = Role.Tab, onClick = { onPick(code) }),
+                shape = RoundedCornerShape(24.dp), color = if (active) m.accentTone else m.card,
+                border = if (active) null else BorderStroke(1.dp, m.outline),
             ) {
-                Column(Modifier.padding(horizontal = 14.dp), verticalArrangement = Arrangement.Center) {
+                Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.Center) {
                     Text((if (code == own) "Мій · " else "") + "ЧО $code", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = if (active) m.link else m.text, maxLines = 1)
                     if (store.city.isNotBlank()) Text(store.city, fontSize = 12.sp, color = m.textTertiary, maxLines = 1)
                 }
@@ -423,7 +428,7 @@ internal fun <T> priceWindow(lines: List<T>, page: Int): List<T> {
 @Composable
 private fun <T> StockCardList(items: List<T>, row: @Composable (T, Boolean) -> Unit) {
     val m = Mine.colors
-    Surface(Modifier.fillMaxWidth(), shape = Mine.cardShape, color = m.card, contentColor = m.text, border = BorderStroke(1.dp, m.line)) {
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = m.card, contentColor = m.text) {
         Column { items.forEachIndexed { i, item -> row(item, i == items.lastIndex) } }
     }
 }
@@ -453,11 +458,11 @@ internal fun StockProductRow(
         value = if (noStorePrice) sitePriceFor(graph, code, article, online) else null
     }
     Row(
-        Modifier.fillMaxWidth().background(m.card).clickable(onClick = onClick).heightIn(min = 84.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().background(m.card).clickable(onClick = onClick).heightIn(min = 68.dp).padding(horizontal = 12.dp, vertical = 9.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        val shape = RoundedCornerShape(14.dp)
-        Box(Modifier.size(64.dp).clip(shape).background(Color.White).border(1.dp, m.line, shape), contentAlignment = Alignment.Center) {
+        val shape = RoundedCornerShape(10.dp)
+        Box(Modifier.size(52.dp).clip(shape).background(Color.White).border(1.dp, m.line, shape), contentAlignment = Alignment.Center) {
             if (image != null) AsyncImage(image, null, Modifier.fillMaxSize().padding(4.dp), contentScale = ContentScale.Fit)
             else Icon(painterResource(Res.drawable.ic_redesign_package), null, Modifier.size(24.dp), tint = m.textTertiary)
         }
@@ -467,15 +472,15 @@ internal fun StockProductRow(
             if (sub != null) Text(sub, fontSize = 13.sp, color = m.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            price?.let { Text(productPrice(it), style = PriceStyle.copy(fontSize = 16.sp), color = m.text, maxLines = 1) }
+            price?.let { Text(productPrice(it), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = m.text, maxLines = 1) }
                 ?: sitePrice?.let {
-                    Text(productPrice(it), style = PriceStyle.copy(fontSize = 16.sp), color = m.text, maxLines = 1)
+                    Text(productPrice(it), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = m.text, maxLines = 1)
                     Text("на сайті", fontSize = 11.sp, color = m.textTertiary, maxLines = 1)
                 }
             qty?.let { ShopQtyPill(it) }
         }
     }
-    if (divider) HorizontalDivider(color = m.line)
+    if (divider) GroupDivider()
 }
 
 /**
@@ -499,40 +504,21 @@ internal suspend fun sitePriceFor(graph: AppGraph, code: String, article: String
 @Composable
 private fun StockListMessage(text: String, loading: Boolean = false) {
     val m = Mine.colors
-    Column(Modifier.fillMaxWidth().background(m.card)) {
+    GroupItem(0, 1) {
         Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             if (loading) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = m.accent)
             if (text.isNotEmpty()) Text(text, fontSize = 14.sp, color = m.textSecondary)
         }
-        HorizontalDivider(color = m.line)
     }
 }
 
-/** Заголовок розділу з лінією під ним. */
+/** Підпис розділу капсом, як у прототипі. */
 @Composable
-private fun StockSection(text: String) {
-    val m = Mine.colors
-    Column {
-        Text(text, Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = m.textSecondary)
-        HorizontalDivider(color = m.line)
-    }
-}
+private fun StockSection(text: String) = GroupLabel(text, Modifier.padding(start = 16.dp))
 
 @Composable
 private fun StockLinkRow(icon: DrawableResource, title: String, sub: String, onClick: () -> Unit) {
-    val m = Mine.colors
-    Row(
-        Modifier.fillMaxWidth().background(m.card).clickable(onClick = onClick).heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(painterResource(icon), null, Modifier.size(20.dp), tint = m.textSecondary)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = m.text)
-            Text(sub, fontSize = 13.sp, color = m.textTertiary)
-        }
-        Icon(painterResource(Res.drawable.ic_redesign_chevron_right), null, Modifier.size(18.dp), tint = m.textTertiary)
-    }
-    HorizontalDivider(color = m.line)
+    GroupItem(0, 1) { GroupRow(title, sub, icon, iconBg = Mine.colors.successTint, iconTint = Mine.colors.success, onClick = onClick) }
 }
 
 /** «‹ Назад» над результатом пошуку. */
@@ -541,9 +527,11 @@ private fun StockBackRow(onBack: () -> Unit) {
     val m = Mine.colors
     Row(
         Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(role = Role.Button, onClickLabel = "Назад до списку", onClick = onBack),
-        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(painterResource(Res.drawable.ic_redesign_chevron_left), null, Modifier.size(26.dp), tint = m.link)
-        Text("Назад", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = m.link)
+        Box(Modifier.size(40.dp).background(m.card, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(painterResource(Res.drawable.ic_redesign_chevron_left), null, Modifier.size(22.dp), tint = m.text)
+        }
+        Text("До списку", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = m.text)
     }
 }

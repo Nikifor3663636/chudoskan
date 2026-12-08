@@ -128,17 +128,16 @@ import ua.chudo.shared.openUrl
 import ua.chudo.shared.res.Res
 import ua.chudo.shared.res.ic_redesign_file_spreadsheet
 import ua.chudo.shared.res.logo_wordmark
+import ua.chudo.shared.res.ic_redesign_sparkles
 
 // ---------- Общие элементы ----------
 
 @Composable
-/** Шапка 64 dp; [onBack] = null — екран-вкладка, без стрілки «Назад». */
-internal fun TopBar(title: String, onBack: (() -> Unit)?, actions: @Composable () -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (onBack != null) IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Назад") }
-        else Spacer(Modifier.width(12.dp))
-        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        actions()
+/** Шапка як у прототипі: кругла «Назад» і дії, під ними великий заголовок; [onBack] = null — без «Назад». */
+internal fun TopBar(title: String, onBack: ((() -> Unit))?, actions: @Composable () -> Unit = {}) {
+    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+        ProtoTopBar(onBack) { actions() }
+        LargeTitle(title)
     }
 }
 
@@ -175,18 +174,30 @@ private fun StockBadge(stock: StockStatus) {
     }
 }
 
+/** Рядок товару як `prow` у прототипі: фото 48, назва й наявність, ціна праворуч (стара — закреслена під нею). Обгортка — [GroupItem]. */
 @Composable
 internal fun ProductCard(p: ProductSummary, onClick: () -> Unit) {
-    Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            AsyncImage(p.image, null, Modifier.size(72.dp).clip(RoundedCornerShape(10.dp)).background(Color.White).padding(4.dp), contentScale = ContentScale.Fit)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(p.name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
-                p.article?.let { Text("Арт. $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                PriceLine(p.price)
-                StockBadge(p.stock)
+    val m = Mine.colors
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AsyncImage(p.image, null, Modifier.size(52.dp).clip(RoundedCornerShape(10.dp)).background(Color.White).border(1.dp, m.line, RoundedCornerShape(10.dp)).padding(3.dp), contentScale = ContentScale.Fit)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(p.name, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, color = m.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val (text, color) = when (p.stock) {
+                StockStatus.IN_STOCK -> "Є на сайті" to m.success
+                StockStatus.OUT_OF_STOCK -> "Немає онлайн" to m.textSecondary
+                StockStatus.UNKNOWN -> (p.article?.let { "арт. $it" } ?: "") to m.textSecondary
             }
+            Text(listOfNotNull(p.article?.let { "арт. $it" }.takeIf { p.stock != StockStatus.UNKNOWN }, text).filter(String::isNotBlank).joinToString(" · "),
+                fontSize = 13.sp, lineHeight = 17.sp, fontWeight = if (p.stock == StockStatus.IN_STOCK) FontWeight.SemiBold else FontWeight.Normal, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        val price = p.price
+        if (price == null) Text("—", fontSize = 15.sp, color = m.textSecondary)
+        else Column(horizontalAlignment = Alignment.End) {
+            Text(money(price.finalPrice), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = m.text, maxLines = 1)
+            if (price.regularPrice > price.finalPrice + 0.001) Text(money(price.regularPrice), fontSize = 12.sp, color = m.textSecondary, textDecoration = TextDecoration.LineThrough, maxLines = 1)
         }
     }
 }
@@ -288,97 +299,89 @@ fun ProfileScreen(employee: Employee, nav: Navigator) {
     val m = Mine.colors
     Column(
         Modifier.fillMaxSize().background(m.bg).safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("Профіль", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.headlineMedium, color = m.text)
-        // Хто я — як на Android: ініціали, ім'я, посада, магазин, телефон; натискання — змінити ім'я.
-        Surface(onClick = { editName = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = m.card, contentColor = m.text) {
-            Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(60.dp).background(m.accentTone, CircleShape), contentAlignment = Alignment.Center) {
-                    Text(initials(employee.name), fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = m.link)
+        LargeTitle("Профіль", modifier = Modifier.padding(top = 8.dp), inset = 0.dp)
+        // Хто я: ініціали в помаранчевому колі, ім'я, посада й телефон; натискання — змінити ім'я.
+        val shop = employee.shop.ifBlank { graph.prefs.allRegions.firstOrNull { it.code == employee.region }?.name.orEmpty() }
+        GroupCard(Modifier.padding(top = 12.dp)) {
+            Row(
+                Modifier.fillMaxWidth().clickable(onClickLabel = "Змінити ім’я") { editName = true }.padding(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(56.dp).background(m.accent, CircleShape), contentAlignment = Alignment.Center) {
+                    Text(initials(employee.name), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = m.onAccent)
                 }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(employee.name, fontSize = 21.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(roleLine(employee), fontSize = 16.sp, lineHeight = 21.sp, color = m.link, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    employee.shop.ifBlank { graph.prefs.allRegions.firstOrNull { it.code == employee.region }?.name.orEmpty() }.takeIf(String::isNotBlank)?.let {
-                        Text(it, fontSize = 16.sp, lineHeight = 21.sp, color = m.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    }
-                    if (employee.phone.isNotBlank()) Text(maskPhone(formatPhone(employee.phone)), fontSize = 16.sp, color = m.textTertiary)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(employee.name, fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold, color = m.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        listOfNotNull(roleLine(employee), maskPhone(formatPhone(employee.phone)).takeIf { employee.phone.isNotBlank() }).joinToString(" · "),
+                        fontSize = 14.sp, lineHeight = 19.sp, color = m.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    )
+                    if (shop.isNotBlank()) Text(shop, fontSize = 14.sp, lineHeight = 19.sp, color = m.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Icon(painterResource(Res.drawable.ic_redesign_chevron_right), "Змінити ім’я", Modifier.size(24.dp), tint = m.textTertiary)
+                RowChevron()
             }
         }
-        ProfileSection("Робота")
-        ProfileGroup {
-            ProfileRow(Res.drawable.ic_redesign_printer, "Принтери", "Підключити й налаштувати") { nav.go(Screen.Printers) }
-            ProfileDivider()
-            // Адміністрування мережі — у вебадмінці (той самий вхід), відкриваємо її.
-            if (employee.superAdmin) {
-                ProfileRow(Res.drawable.ic_redesign_users, "Адміністрування мережі", "Магазини, співробітники") { openUrl(ADMIN_URL) }
-                ProfileDivider()
-            }
-            // Анкети — лише адмін мережі (з 04.12); адмін магазину сам скидає паролі свого магазину (з 07.12).
-            if (managesStaff(employee) && graph.auth.isSupabase) {
-                ProfileRow(Res.drawable.ic_redesign_users, "Мій магазин", "Співробітники, запити") { nav.go(Screen.MyShop) }
-                ProfileDivider()
-            } else if (resetsPasswords(employee) && graph.auth.isSupabase) {
-                ProfileRow(Res.drawable.ic_redesign_users, "Запити на пароль", "Скинути пароль співробітнику магазину") { nav.go(Screen.MyShop) }
-                ProfileDivider()
-            }
-            ProfileRow(Res.drawable.ic_redesign_users, "Колектив магазину", "Хто працює в магазині й на якій посаді") { nav.go(Screen.Team) }
-            ProfileDivider()
-            ProfileRow(Res.drawable.ic_redesign_history, "Історія операцій", "Друк, замовлення, скани") { nav.go(Screen.History) }
+        GroupLabel("Робота")
+        GroupCard {
+            GroupRow("Історія операцій", "Друк, замовлення, скани", Res.drawable.ic_redesign_history) { nav.go(Screen.History) }
+            GroupDivider()
+            GroupRow("Принтери", "Підключити й налаштувати", Res.drawable.ic_redesign_printer) { nav.go(Screen.Printers) }
+            GroupDivider()
+            GroupRow("Колектив магазину", "Хто працює в магазині й на якій посаді", Res.drawable.ic_redesign_users) { nav.go(Screen.Team) }
         }
-        ProfileSection("Застосунок")
-        ProfileGroup {
-            ProfileRow(Res.drawable.ic_redesign_settings, "Сканер і офлайн", "Звук, вібрація, залишки без інтернету") { nav.go(Screen.ScannerSettings) }
-            ProfileDivider()
-            ProfileRow(Res.drawable.ic_redesign_history, "Зміни", "Що нового в застосунку") { nav.go(Screen.Changes) }
-            ProfileDivider()
-            ProfileRow(Res.drawable.ic_redesign_lock, "Змінити пароль", null) { changePassword = true }
-            ProfileDivider()
+        // Адміністрування: мережа — у вебадмінці; анкети — адмін мережі (з 04.12); паролі свого магазину — адмін магазину (з 07.12).
+        val adminRows = buildList<Triple<String, String, () -> Unit>> {
+            if (employee.superAdmin) add(Triple("Адміністрування мережі", "Магазини, співробітники") { openUrl(ADMIN_URL) })
+            if (managesStaff(employee) && graph.auth.isSupabase) add(Triple("Мій магазин", "Співробітники, запити") { nav.go(Screen.MyShop) })
+            else if (resetsPasswords(employee) && graph.auth.isSupabase) add(Triple("Запити на пароль", "Скинути пароль співробітнику магазину") { nav.go(Screen.MyShop) })
+        }
+        if (adminRows.isNotEmpty()) {
+            GroupLabel("Мій магазин")
+            GroupCard {
+                adminRows.forEachIndexed { i, (t, s, go) ->
+                    if (i > 0) GroupDivider()
+                    GroupRow(t, s, Res.drawable.ic_redesign_users, iconBg = m.successTint, iconTint = m.success, onClick = go)
+                }
+            }
+        }
+        GroupLabel("Застосунок")
+        GroupCard {
+            GroupRow("Що нового", "Зміни в застосунку", Res.drawable.ic_redesign_sparkles) { nav.go(Screen.Changes) }
+            GroupDivider()
+            GroupRow("Сканер і офлайн", "Звук, вібрація, залишки без інтернету", Res.drawable.ic_redesign_settings, iconBg = m.infoTint, iconTint = m.info) { nav.go(Screen.ScannerSettings) }
+            GroupDivider()
+            GroupRow("Змінити пароль", null, Res.drawable.ic_redesign_lock, iconBg = m.infoTint, iconTint = m.info) { changePassword = true }
             // Веб-застосунок на iPhone: прив'язка телефону ключем входу (Face ID).
             if (graph.deviceKey.supported && graph.auth.isSupabase) {
                 val key by graph.deviceKey.state.collectAsStateWithLifecycle()
                 LaunchedEffect(employee.uid) { graph.deviceKey.check(employee.uid) }
-                ProfileRow(Res.drawable.ic_redesign_lock, "Прив'язка телефону (Face ID)", key.summary()) { nav.go(Screen.DeviceKey) }
-                ProfileDivider()
+                GroupDivider()
+                GroupRow("Прив'язка телефону (Face ID)", key.summary(), Res.drawable.ic_redesign_lock, iconBg = m.infoTint, iconTint = m.info) { nav.go(Screen.DeviceKey) }
             }
-            ProfileRow(Res.drawable.ic_redesign_download, "Перевірити оновлення", "Версія $APP_VERSION", chevron = false) {
+            GroupDivider()
+            GroupRow("Перевірити оновлення", "Версія $APP_VERSION", Res.drawable.ic_redesign_download, iconBg = m.infoTint, iconTint = m.info, onClick = {
                 // Веб оновлюється сам: перезавантажуємо сторінку, щоб узяти останню версію.
                 message = "У вас остання версія."
                 reloadApp()
+            }, trailing = {})
+        }
+        GroupLabel("Вигляд")
+        GroupCard {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Тема", fontSize = 16.sp, color = m.text)
+                val modes = ThemePreference.entries
+                Segmented(modes.map { it.title }, modes.indexOf(theme), { graph.prefs.setTheme(modes[it]) })
             }
         }
-        ProfileSection("Тема")
-        // Сегменти як на Android: висота кнопки, вибраний — тональний з галочкою.
-        Row(Modifier.fillMaxWidth().height(ButtonHeight).clip(RoundedCornerShape(50)).border(1.dp, m.outline, RoundedCornerShape(50)).selectableGroup()) {
-            ThemePreference.entries.forEachIndexed { i, mode ->
-                val active = mode == theme
-                if (i > 0) Box(Modifier.fillMaxHeight().width(1.dp).background(m.outline))
-                Row(
-                    Modifier.weight(1f).fillMaxHeight().background(if (active) m.accentTone else Color.Transparent)
-                        .selectable(active, role = Role.Tab, onClick = { graph.prefs.setTheme(mode) }),
-                    horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (active) Icon(painterResource(Res.drawable.ic_redesign_check), null, Modifier.padding(end = 6.dp).size(22.dp), tint = m.link)
-                    Text(mode.title, fontSize = 17.sp, fontWeight = FontWeight.Medium, color = if (active) m.link else m.textSecondary, maxLines = 1)
-                }
-            }
-        }
-        message?.let { Text(it, fontSize = 16.sp, color = m.textSecondary) }
+        message?.let { Text(it, Modifier.padding(top = 12.dp, start = 16.dp), fontSize = 15.sp, color = m.textSecondary) }
         // «Вийти» — окремо й унизу, щоб не натиснути випадково.
-        androidx.compose.material3.OutlinedButton(
-            onClick = { confirmLogout = true }, modifier = Modifier.padding(top = 4.dp).fillMaxWidth().height(56.dp),
-            shape = RoundedCornerShape(50), border = androidx.compose.foundation.BorderStroke(1.dp, m.outline),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = m.logout),
-        ) {
-            Icon(painterResource(Res.drawable.ic_redesign_log_out), null, Modifier.size(24.dp))
-            Spacer(Modifier.width(8.dp))
-            Text("Вийти", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-        }
-        Text("Магазин і місто змінює адміністратор.", Modifier.fillMaxWidth(), fontSize = 15.sp, color = m.textTertiary, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        CopyrightText(Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp, bottom = 16.dp))
+        ProtoButton("Вийти", { confirmLogout = true }, Modifier.padding(top = 18.dp), bg = m.card, color = m.logout)
+        Text(
+            "ЧудоСкан $APP_VERSION · магазин і місто змінює адміністратор", Modifier.fillMaxWidth().padding(top = 10.dp),
+            fontSize = 13.sp, color = m.textSecondary, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+        CopyrightText(Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp, bottom = 24.dp))
     }
     if (editName) {
         var name by remember { mutableStateOf(employee.name) }
@@ -451,57 +454,6 @@ fun ProfileScreen(employee: Employee, nav: Navigator) {
             confirmButton = { TextButton(onClick = { confirmLogout = false; graph.auth.signOut() }) { Text("Вийти") } },
             dismissButton = { TextButton(onClick = { confirmLogout = false }) { Text("Скасувати") } },
         )
-    }
-}
-
-@Composable
-private fun InfoRow(label: String, value: String) {
-    Column {
-        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, style = MaterialTheme.typography.bodyLarge)
-    }
-}
-
-@Composable
-private fun ActionRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, danger: Boolean = false, onClick: () -> Unit) {
-    val color = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, tint = color)
-        Spacer(Modifier.width(14.dp))
-        Text(label, color = color)
-    }
-}
-
-@Composable
-internal fun ProfileSection(label: String) {
-    Text(label, Modifier.padding(start = 4.dp, top = 8.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Mine.colors.textSecondary)
-}
-
-/** Група рядків — картка 16 dp, як на Android. */
-@Composable
-private fun ProfileGroup(content: @Composable () -> Unit) {
-    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = Mine.colors.card, contentColor = Mine.colors.text) { Column { content() } }
-}
-
-@Composable
-private fun ProfileDivider() = HorizontalDivider(Modifier.padding(start = 76.dp), color = Mine.colors.line)
-
-/** Рядок профілю як на Android: від 72 dp, значок у колі 44 dp, назва 18 sp, підпис 15 sp. */
-@Composable
-private fun ProfileRow(icon: org.jetbrains.compose.resources.DrawableResource, label: String, value: String?, chevron: Boolean = true, onClick: () -> Unit) {
-    val m = Mine.colors
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(44.dp).background(m.accentTone, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(painterResource(icon), null, Modifier.size(24.dp), tint = m.link)
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(label, fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.Medium, color = m.text)
-            value?.let { Text(it, fontSize = 15.sp, lineHeight = 20.sp, color = m.textTertiary, maxLines = 2, overflow = TextOverflow.Ellipsis) }
-        }
-        if (chevron) Icon(painterResource(Res.drawable.ic_redesign_chevron_right), null, Modifier.size(24.dp), tint = m.textTertiary)
     }
 }
 

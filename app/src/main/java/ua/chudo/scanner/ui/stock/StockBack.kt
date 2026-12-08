@@ -1,5 +1,11 @@
 package ua.chudo.scanner.ui.stock
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import ua.chudo.scanner.ui.common.*
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -51,7 +57,9 @@ fun StockBackRow(onBack: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(painterResource(R.drawable.ic_redesign_chevron_left), null, Modifier.size(26.dp), tint = m.link)
-        Text("Назад", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = m.link)
+        Box(Modifier.size(40.dp).background(m.card, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(painterResource(R.drawable.ic_redesign_arrow_left), null, Modifier.size(20.dp), tint = m.text)
+        }
+        Text("До списку", Modifier.padding(start = 4.dp), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = m.text)
     }
 }

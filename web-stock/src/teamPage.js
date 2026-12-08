@@ -1,0 +1,363 @@
+// Сторінка для керівництва (/team/): вхід тим самим номером і паролем, що й в адмінку,
+// таблиця всіх співробітників за період, картка з журналом дій, експорт в Excel.
+// Дані — team_report / team_log (міграція 20261208100000_team_report.sql), права вирішує сервер.
+
+import { formatPhone, phoneDigits, shopLines } from './admin.js';
+import { feedText } from './feed.js';
+import { asError, signIn, supabaseClient } from './supabase.js';
+import {
+  ACTIVITY_DAYS, PERIODS, dateTime, deviceList, exportName, filterTeam, ipList, isActive, jobText, kyivDay, logKind, logSheet,
+  mergeLog, periodRange, setShopNames, shopOptions, shopText, shortTime, sortTeam, statusText, summarySheet, teamTotals,
+} from './team.js';
+import { esc } from './ui.js';
+import { workbookBytes } from './xlsxWrite.js';
+
+const READ_TIMEOUT = 45_000;
+const LOG_PAGE = 2000;
+const LOG_MAX = 100_000;
+const CARD_SHOW = 500;
+
+const sb = supabaseClient();
+const $ = sel => document.querySelector(sel);
+const app = $('#app');
+const fmt = n => new Intl.NumberFormat('uk-UA').format(n ?? 0);
+
+const state = {
+  access: 'none', me: null, period: 'today', custom: {}, range: null,
+  rows: [], shop: '', query: '', activeOnly: false, sort: 'last', dir: 'desc', loading: false, error: null,
+};
+
+function timed(promise, ms, what) {
+  let t;
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => { t = setTimeout(() => reject(Object.assign(new Error(`Сервер не відповідає (${what}).`), { code: 'timeout' })), ms); }),
+  ]).finally(() => clearTimeout(t));
+}
+
+function must(r) { if (r.error) throw asError(r.error); return r.data; }
+
+function errorText(e) {
+  const code = e?.code ?? '';
+  const message = String(e?.message ?? e ?? '');
+  if (code === 'invalid_credentials') return 'Невірний номер або пароль.';
+  if (code === 'too_many' || code === 'over_request_rate_limit') return 'Забагато спроб. Спробуйте за кілька хвилин.';
+  if (code === 'disabled') return 'Обліковий запис вимкнено.';
+  if (code === 'PGRST202' || message.includes('team_report')) return 'На сервері ще немає звіту для керівництва (міграція team_report).';
+  if (message.includes('Failed to fetch') || message.includes('NetworkError')) return 'Немає з’єднання з інтернетом.';
+  return message || 'Помилка.';
+}
+
+// ---------- Вхід ----------
+
+function loginView(message = '', phone = '') {
+  app.innerHTML = `<main class="login card">
+    <div class="brand"><span class="logo" aria-hidden="true">ЧО</span><div><b>Чудо Острів</b><small>Звіт для керівництва</small></div></div>
+    <h1>Вхід</h1>
+    <p class="muted">Номер і пароль — ті самі, що в застосунку й адмінці.</p>
+    <form id="login" novalidate>
+      <label for="phone">Телефон</label>
+      <div class="phone"><span aria-hidden="true">+380</span>
+        <input id="phone" type="tel" inputmode="numeric" autocomplete="username" placeholder="96 123 45 67" value="${esc(formatPhone(phone))}" required></div>
+      <label for="password">Пароль</label>
+      <input id="password" type="password" autocomplete="current-password" required>
+      ${message ? `<p class="error" role="alert">${esc(message)}</p>` : ''}
+      <button type="submit" class="primary" id="login-go">Увійти</button>
+    </form>
+  </main>`;
+  const phoneInput = $('#phone');
+  phoneInput.oninput = () => { phoneInput.value = formatPhone(phoneInput.value); };
+  (phone ? $('#password') : phoneInput).focus();
+  $('#login').onsubmit = async event => {
+    event.preventDefault();
+    const digits = phoneDigits(phoneInput.value);
+    if (digits.length !== 9) { loginView('Введіть 9 цифр після +380.', digits); return; }
+    $('#login-go').disabled = true;
+    $('#login-go').textContent = 'Входжу…';
+    try {
+      await signIn(sb, `380${digits}@tel.chudoostriv.app`, $('#password').value);
+    } catch (e) {
+      loginView(errorText(e), digits);
+    }
+  };
+}
+
+function noAccessView() {
+  app.innerHTML = `<main class="login card"><h1>Немає доступу</h1>
+    <p>Звіт бачать адмін мережі й співробітники з позначкою «Керівництво». Керуючий і заступник — свій магазин,
+      якщо в картці співробітника ввімкнено «Журнал дій свого магазину».</p>
+    <button type="button" id="out">Вийти</button></main>`;
+  $('#out').onclick = () => sb.auth.signOut();
+}
+
+async function onSession(session) {
+  if (!session) { state.me = null; loginView(); return; }
+  app.innerHTML = '<main class="login card"><p class="muted">Перевіряю права…</p></main>';
+  try {
+    state.access = must(await timed(sb.rpc('team_access'), READ_TIMEOUT, 'права')) ?? 'none';
+    if (state.access === 'none') { noAccessView(); return; }
+    const uid = session.user?.app_metadata?.fb_uid || session.user?.id;
+    const me = must(await timed(sb.from('users').select('name, shop_id').eq('uid', uid).maybeSingle(), READ_TIMEOUT, 'профіль')) ?? {};
+    state.me = { name: me.name || 'Керівництво', shopId: me.shop_id };
+    sb.rpc('note_team_view').then(() => {}, () => {});
+    // Назви магазинів замість кодів; не вийшло — покажемо users.shop або код.
+    const shops = await timed(sb.from('shops').select('id,address'), READ_TIMEOUT, 'магазини').then(must).catch(() => null);
+    if (shops) setShopNames(shops.map(item => [String(item.id), shopLines(item.address)[0] || '']).filter(([, label]) => label));
+    shellView();
+    await load();
+  } catch (e) {
+    app.innerHTML = `<main class="login card"><p class="error" role="alert">${esc(errorText(e))}</p>
+      <div class="row"><button type="button" id="again">Повторити</button><button type="button" id="out">Вийти</button></div></main>`;
+    $('#again').onclick = () => onSession(session);
+    $('#out').onclick = () => sb.auth.signOut();
+  }
+}
+
+sb.auth.onAuthStateChange((event, session) => {
+  if (event === 'INITIAL_SESSION' || event === 'SIGNED_IN' || event === 'SIGNED_OUT') setTimeout(() => onSession(session), 0);
+});
+
+// ---------- Сторінка ----------
+
+function shellView() {
+  const today = kyivDay(new Date());
+  app.innerHTML = `<header class="top">
+      <div class="brand"><span class="logo" aria-hidden="true">ЧО</span><div><b>Співробітники</b>
+        <small>${state.access === 'network' ? 'Уся мережа' : esc(shopText({ shop_id: state.me.shopId }))}</small></div></div>
+      <div class="row"><span class="muted who">${esc(state.me.name)}</span><button type="button" class="text" id="out">Вийти</button></div>
+    </header>
+    <main>
+      <section class="card controls" aria-label="Період і відбір">
+        <div class="chips" role="group" aria-label="Період">${PERIODS.map(([key, label]) =>
+          `<button type="button" data-period="${key}" aria-pressed="${state.period === key}">${label}</button>`).join('')}</div>
+        <div class="custom" id="custom" ${state.period === 'custom' ? '' : 'hidden'}>
+          <label>з <input type="date" id="from" max="${today}" value="${esc(state.custom.from ?? '')}"></label>
+          <label>по <input type="date" id="to" max="${today}" value="${esc(state.custom.to ?? today)}"></label>
+          <button type="button" class="tonal" id="apply">Показати</button>
+        </div>
+        <div class="filters">
+          <input type="search" id="query" placeholder="Ім’я, ЧО 22, IP, пристрій" aria-label="Пошук" maxlength="100" value="${esc(state.query)}">
+          <select id="shop" aria-label="Магазин" ${state.access === 'network' ? '' : 'hidden'}><option value="">Усі магазини</option></select>
+          <label class="check"><input type="checkbox" id="active" ${state.activeOnly ? 'checked' : ''}> Лише ті, хто працював</label>
+          <span class="grow"></span>
+          <button type="button" class="tonal" id="refresh">Оновити</button>
+          <button type="button" class="primary" id="export">Експорт в Excel</button>
+        </div>
+      </section>
+      <p class="period" id="period"></p>
+      <section class="tiles" id="tiles" aria-label="Підсумки"></section>
+      <section class="card" id="table" aria-live="polite"><p class="muted">Завантаження…</p></section>
+      <p class="muted note">Входи — з iPhone і вебверсії (раз на годину або з нового IP), з Android (підтверджений телефон: новий IP чи новий телефон)
+        і в адмінку. Дії в застосунках зберігаються ${ACTIVITY_DAYS} днів. Час — київський.</p>
+    </main>
+    <div id="drawer"></div>`;
+  $('#out').onclick = () => sb.auth.signOut();
+  app.querySelectorAll('[data-period]').forEach(button => button.onclick = () => {
+    state.period = button.dataset.period;
+    app.querySelectorAll('[data-period]').forEach(b => b.setAttribute('aria-pressed', String(b === button)));
+    $('#custom').hidden = state.period !== 'custom';
+    if (state.period === 'custom') $('#from').focus();
+    else load();
+  });
+  $('#apply').onclick = () => { state.custom = { from: $('#from').value, to: $('#to').value }; load(); };
+  $('#query').oninput = event => { state.query = event.target.value; renderTable(); };
+  $('#shop').onchange = event => { state.shop = event.target.value; renderTable(); };
+  $('#active').onchange = event => { state.activeOnly = event.target.checked; renderTable(); };
+  $('#refresh').onclick = () => load();
+  $('#export').onclick = () => exportAll();
+}
+
+async function load() {
+  const range = periodRange(state.period, new Date(), state.custom);
+  if (range.error) { $('#period').innerHTML = `<span class="error">${esc(range.error)}</span>`; return; }
+  state.range = range;
+  state.loading = true;
+  $('#period').textContent = range.label;
+  $('#table').innerHTML = '<p class="muted">Завантаження…</p>';
+  try {
+    state.rows = must(await timed(sb.rpc('team_report', { p_from: range.from.toISOString(), p_to: range.to.toISOString() }),
+      READ_TIMEOUT, 'зведення')) ?? [];
+    state.error = null;
+  } catch (e) {
+    state.error = e;
+  } finally {
+    state.loading = false;
+  }
+  const shop = $('#shop');
+  if (shop) {
+    const shops = shopOptions(state.rows);
+    if (state.shop && !shops.some(item => item.id === state.shop)) state.shop = '';
+    shop.innerHTML = `<option value="">Усі магазини</option>${shops.map(item => `<option value="${esc(item.id)}" ${item.id === state.shop ? 'selected' : ''}>${esc(item.label)}</option>`).join('')}`;
+  }
+  renderTable();
+}
+
+const visibleRows = () => sortTeam(filterTeam(state.rows, state), state.sort, state.dir);
+
+function renderTable() {
+  const box = $('#table');
+  if (!box) return;
+  if (state.error) {
+    box.innerHTML = `<p class="error" role="alert">${esc(errorText(state.error))}</p><button type="button" id="retry">Повторити</button>`;
+    $('#retry').onclick = () => load();
+    $('#tiles').innerHTML = '';
+    return;
+  }
+  const rows = visibleRows();
+  const totals = teamTotals(rows);
+  $('#tiles').innerHTML = [
+    [`${fmt(totals.active)} / ${fmt(totals.people)}`, 'працювали / усього'],
+    [fmt(totals.logins), 'входів'],
+    [fmt(totals.actions), 'дій'],
+    [fmt(totals.devices), 'пристроїв'],
+    [fmt(totals.ips), 'IP-адрес'],
+  ].map(([value, label]) => `<div class="tile"><b>${value}</b><span>${label}</span></div>`).join('');
+  const now = new Date();
+  const head = (key, label, cls = '') => {
+    const sorted = state.sort === key;
+    const sortState = sorted ? (state.dir === 'asc' ? 'ascending' : 'descending') : 'none';
+    return `<th scope="col" class="${cls}" aria-sort="${sortState}"><button type="button" data-sort="${key}">${label}${sorted ? (state.dir === 'asc' ? ' ↑' : ' ↓') : ''}</button></th>`;
+  };
+  box.innerHTML = rows.length ? `<div class="table-wrap" tabindex="0" role="region" aria-label="Співробітники"><table>
+    <thead><tr>
+      ${head('name', 'Співробітник')}${head('shop', 'Магазин')}${head('login', 'Останній вхід')}
+      <th scope="col">IP входу</th><th scope="col">Пристрій входу</th>
+      ${head('logins', 'Входів', 'num')}${head('actions', 'Дій', 'num')}${head('devices', 'Пристроїв / IP', 'num')}${head('last', 'Остання активність')}
+    </tr></thead>
+    <tbody>${rows.map((row, i) => {
+      const status = statusText(row);
+      const devices = deviceList(row);
+      const ips = ipList(row);
+      const parts = [['скан', row.scans], ['пошук', row.searches], ['кошик', row.carts], ['друк', row.prints], ['адмінка', row.admin_actions]]
+        .filter(([, n]) => Number(n) > 0).map(([label, n]) => `${label} ${fmt(n)}`).join(' · ');
+      return `<tr data-row="${i}" class="${isActive(row) ? '' : 'idle'}" tabindex="0">
+        <td><span class="two"><b>${esc(row.name || row.uid)}</b><small>${esc([jobText(row.job_title), status].filter(Boolean).join(' · ') || '—')}</small></span></td>
+        <td>${esc(shopText(row))}</td>
+        <td class="mono" title="${esc(dateTime(row.last_login_at))}">${esc(shortTime(row.last_login_at, now) || '—')}</td>
+        <td class="mono">${esc(row.last_login_ip || '—')}</td>
+        <td class="device" title="${esc(row.last_login_device ?? '')}">${esc(row.last_login_device || '—')}</td>
+        <td class="num">${fmt(row.logins)}</td>
+        <td class="num"><span class="two"><b>${fmt(Number(row.actions) + Number(row.admin_actions ?? 0))}</b><small>${esc(parts)}</small></span></td>
+        <td class="num" title="${esc([...devices, ...ips].join('\n'))}">${fmt(devices.length)} / ${fmt(ips.length)}</td>
+        <td class="mono" title="${esc(dateTime(row.last_at))}">${esc(shortTime(row.last_at, now) || '—')}</td>
+      </tr>`;
+    }).join('')}</tbody></table></div>`
+    : `<p class="muted">${state.rows.length ? 'За цим відбором нікого.' : 'Немає співробітників.'}</p>`;
+  box.querySelectorAll('[data-sort]').forEach(button => button.onclick = () => {
+    const key = button.dataset.sort;
+    if (state.sort === key) state.dir = state.dir === 'asc' ? 'desc' : 'asc';
+    else { state.sort = key; state.dir = key === 'name' || key === 'shop' ? 'asc' : 'desc'; }
+    renderTable();
+  });
+  box.querySelectorAll('[data-row]').forEach(tr => {
+    const open = () => openPerson(rows[Number(tr.dataset.row)]);
+    tr.onclick = open;
+    tr.onkeydown = event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); open(); } };
+  });
+}
+
+// ---------- Журнал: сторінками від нових до старих ----------
+
+async function loadLog(uid, onProgress = () => {}) {
+  const range = state.range;
+  let rows = [];
+  let before = null;
+  while (rows.length < LOG_MAX) {
+    const page = must(await timed(sb.rpc('team_log', {
+      p_from: range.from.toISOString(), p_to: range.to.toISOString(), p_uid: uid ?? null, p_before: before, p_limit: LOG_PAGE,
+    }), READ_TIMEOUT * 2, 'журнал дій')) ?? [];
+    const merged = mergeLog(rows, page);
+    const added = merged.length - rows.length;
+    rows = merged;
+    onProgress(rows.length);
+    if (page.length < LOG_PAGE || !added) break;
+    before = page[page.length - 1].at;
+  }
+  return rows;
+}
+
+function download(bytes, name) {
+  const blob = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+}
+
+async function exportAll() {
+  if (!state.range || state.loading) return;
+  const button = $('#export');
+  button.disabled = true;
+  try {
+    const rows = visibleRows();
+    const uids = new Set(rows.map(row => row.uid));
+    button.textContent = 'Збираю дії…';
+    // Один співробітник у відборі — лише його журнал; інакше — увесь видимий журнал, відібраний за людьми з таблиці.
+    const log = (await loadLog(uids.size === 1 ? [...uids][0] : null, n => { button.textContent = `Збираю дії… ${fmt(n)}`; }))
+      .filter(row => uids.has(row.uid));
+    download(workbookBytes([summarySheet(rows), logSheet(log)]), exportName('Співробітники', state.range));
+  } catch (e) {
+    alertBox(errorText(e));
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Експорт в Excel';
+  }
+}
+
+function alertBox(text) {
+  const box = $('#period');
+  if (box) box.innerHTML = `<span class="error" role="alert">${esc(text)}</span>`;
+}
+
+// ---------- Картка співробітника ----------
+
+async function openPerson(row) {
+  const drawer = $('#drawer');
+  const close = () => { drawer.innerHTML = ''; document.removeEventListener('keydown', onKey); };
+  const onKey = event => { if (event.key === 'Escape') close(); };
+  document.addEventListener('keydown', onKey);
+  const devices = deviceList(row);
+  const ips = ipList(row);
+  drawer.innerHTML = `<div class="scrim" id="scrim"></div>
+    <aside class="panel" role="dialog" aria-modal="true" aria-labelledby="person-title">
+      <header><div><h2 id="person-title">${esc(row.name || row.uid)}</h2>
+        <small>${esc([jobText(row.job_title), shopText(row), statusText(row)].filter(Boolean).join(' · '))} · ${esc(state.range.label)}</small></div>
+        <button type="button" class="text" id="close" aria-label="Закрити">✕</button></header>
+      <dl class="facts">
+        <dt>Останній вхід</dt><dd>${esc(dateTime(row.last_login_at) || '—')}</dd>
+        <dt>IP входу</dt><dd class="mono">${esc(row.last_login_ip || '—')}</dd>
+        <dt>Пристрій входу</dt><dd>${esc(row.last_login_device || '—')}</dd>
+        <dt>Входів</dt><dd>${fmt(row.logins)}</dd>
+        <dt>Пристрої за період</dt><dd>${devices.length ? devices.map(esc).join('<br>') : '—'}</dd>
+        <dt>IP за період</dt><dd class="mono">${ips.length ? ips.map(esc).join('<br>') : '—'}</dd>
+      </dl>
+      <div class="row between"><h3>Журнал дій</h3><button type="button" class="tonal" id="person-export" disabled>Excel</button></div>
+      <div id="person-log"><p class="muted">Завантаження…</p></div>
+    </aside>`;
+  $('#scrim').onclick = close;
+  $('#close').onclick = close;
+  $('#close').focus();
+  let log = [];
+  try {
+    log = await loadLog(row.uid);
+  } catch (e) {
+    if ($('#person-log')) $('#person-log').innerHTML = `<p class="error" role="alert">${esc(errorText(e))}</p>`;
+    return;
+  }
+  const box = $('#person-log');
+  if (!box) return;
+  box.innerHTML = log.length ? `<table class="log"><thead><tr><th scope="col">Час</th><th scope="col">Дія</th><th scope="col">Пристрій · IP</th></tr></thead>
+    <tbody>${log.slice(0, CARD_SHOW).map(item => `<tr>
+      <td class="mono">${esc(dateTime(item.at, true))}</td>
+      <td><span class="two"><span>${esc(feedText(item))}</span><small>${esc(logKind(item))}</small></span></td>
+      <td><span class="two"><span>${esc(item.device || '—')}</span><small class="mono">${esc(item.ip || '')}</small></span></td>
+    </tr>`).join('')}</tbody></table>
+    ${log.length > CARD_SHOW ? `<p class="muted">Показано ${fmt(CARD_SHOW)} з ${fmt(log.length)} — усі в Excel.</p>` : ''}`
+    : '<p class="muted">За період дій немає.</p>';
+  const button = $('#person-export');
+  button.disabled = false;
+  button.onclick = () => download(workbookBytes([summarySheet([row]), logSheet(log)]), exportName(row.name || 'Співробітник', state.range));
+}

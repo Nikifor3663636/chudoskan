@@ -1,5 +1,7 @@
 package ua.chudo.scanner.ui.orders
 
+import androidx.compose.foundation.lazy.itemsIndexed
+import ua.chudo.scanner.ui.common.*
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -173,20 +175,14 @@ fun OrdersContent(ui: OrdersUi, onBack: () -> Unit = {}, onTab: (OrderStage) -> 
     val list = ui.orders.filter { it.stage == ui.tab }
     LazyColumn(Modifier.fillMaxSize().background(m.bg).statusBarsPadding()) {
         item {
-            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp)) {
-                Text("Замовлення", fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.39).sp, color = m.text)
-                Text(
-                    "Самовивіз · ${ui.shop.substringBefore(" · ").ifBlank { "Мій магазин" }}, сьогодні",
-                    Modifier.padding(top = 2.dp), fontSize = 14.sp, color = m.textSecondary,
-                )
-            }
-            Box(Modifier.padding(horizontal = 16.dp)) { Segments(ui, onTab) }
+            ProtoTopBar(onBack = onBack)
+            LargeTitle("Замовлення", "Самовивіз · ${ui.shop.substringBefore(" · ").ifBlank { "Мій магазин" }}, сьогодні")
+            Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) { Segments(ui, onTab) }
         }
         if (list.isNotEmpty()) {
-            item { Spacer(Modifier.height(12.dp)); HorizontalDivider(color = m.line) }
-            items(list, key = { it.number }) { o ->
-                OrderRow(o, onClick = { onOrder(o) })
-                HorizontalDivider(color = m.line)
+            item { Spacer(Modifier.height(16.dp)) }
+            itemsIndexed(list, key = { _, it -> it.number }) { i, o ->
+                GroupItem(i, list.size) { OrderRow(o, onClick = { onOrder(o) }) }
             }
         } else item {
             Column(
@@ -323,27 +319,10 @@ private fun TabletOrderTableRow(name: String, qty: String, stock: String, picked
 @Composable
 private fun Segments(ui: OrdersUi, onTab: (OrderStage) -> Unit) {
     val m = Mine.colors
-    Row(
-        Modifier.fillMaxWidth().background(m.surface, RoundedCornerShape(50))
-            .border(1.dp, m.line, RoundedCornerShape(50)).selectableGroup().padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        OrderStage.entries.forEach { s ->
-            val selected = s == ui.tab
-            val count = ui.orders.count { it.stage == s }
-            Surface(
-                Modifier.weight(1f).height(ua.chudo.scanner.ui.theme.ChipHeight).selectable(selected, role = Role.Tab, onClick = { onTab(s) }),
-                shape = RoundedCornerShape(50), border = if (selected) BorderStroke(1.dp, m.line) else null,
-                color = if (selected) m.card else Color.Transparent,
-            ) {
-                Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                    Text(s.title, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = if (selected) m.text else m.textSecondary)
-                    Spacer(Modifier.width(6.dp))
-                    Text("$count", fontSize = 14.sp, color = m.textTertiary)
-                }
-            }
-        }
-    }
+    Segmented(
+        OrderStage.entries.map { s -> "${s.title} ${ui.orders.count { it.stage == s }}" },
+        OrderStage.entries.indexOf(ui.tab), { onTab(OrderStage.entries[it]) }, Modifier.fillMaxWidth(),
+    )
 }
 
 private enum class PillTone { NEUTRAL, OK, WARN }
@@ -374,17 +353,19 @@ private fun positions(n: Int) = "$n " + if (n % 10 == 1 && n % 100 != 11) "по�
 private fun OrderRow(o: PickupOrder, onClick: () -> Unit) {
     val m = Mine.colors
     Row(
-        Modifier.fillMaxWidth().background(m.card).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
+        val fresh = o.stage == OrderStage.NEW
+        IconTile(R.drawable.ic_redesign_clipboard_list, if (fresh) m.accent else m.accentTone, if (fresh) m.onAccent else m.link, 40.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("№${o.number}", Modifier.weight(1f), fontSize = 15.sp, lineHeight = 19.5.sp, fontWeight = FontWeight.Medium, color = m.text)
-                Text(money(o.total), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.15).sp, color = m.text)
+                Text("№${o.number}", Modifier.weight(1f), fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, color = m.text)
+                Text(money(o.total), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = m.text)
             }
             Text(
                 "${o.customer} · оформлено о ${o.createdAt} · ${goods(o.items)}",
-                fontSize = 13.sp, color = m.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                fontSize = 13.sp, color = m.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             FlowRow(
                 Modifier.padding(top = 2.dp),
@@ -395,7 +376,7 @@ private fun OrderRow(o: PickupOrder, onClick: () -> Unit) {
                 if (o.stage == OrderStage.PICKING) OrderPill("${o.picked} з ${o.items} зібрано")
             }
         }
-        Icon(painterResource(R.drawable.ic_redesign_chevron_right), null, Modifier.size(18.dp), tint = m.textTertiary)
+        RowChevron()
     }
 }
 

@@ -61,8 +61,16 @@ class NetworkStock(private val auth: AuthRepository) {
         return NetworkAvailability.ownCode(shopId, all, c)
     }
 
-    /** `null` — товару з таким штрихкодом немає в залишках 1С. */
-    suspend fun byBarcode(shopId: String, barcode: String): NetAvailability? {
+    /**
+     * Товар за штрихкодом: із залишків 1С, а якщо його немає в жодному ЧО — з довідника номенклатури
+     * (кількість 0, «немає в наявності»). `null` — штрихкоду немає ні там, ні там.
+     */
+    suspend fun byBarcode(shopId: String, barcode: String): NetAvailability? =
+        stockByBarcode(shopId, barcode)
+            ?: runCatching { knownByBarcode(shopId, barcode) }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else null }
+
+    /** Лише залишки 1С; `null` — товару з таким штрихкодом немає в залишках. */
+    private suspend fun stockByBarcode(shopId: String, barcode: String): NetAvailability? {
         val bc = barcode.filter(Char::isDigit).ifEmpty { return null }
         val row = json.decodeFromString<List<StockRow>>(auth.supabaseGet("stock?select=barcode,name,code,article,q&barcode=eq.$bc&limit=1"))
             .firstOrNull() ?: return null
@@ -145,9 +153,33 @@ class NetworkStock(private val auth: AuthRepository) {
     suspend fun knownByArticle(shopId: String, article: String): NetAvailability? {
         val r = nomenclature(cleanArticle(article)).firstOrNull { it.article.isNotBlank() } ?: return null
         // У звіті 1С буває порожній артикул (лише штрихкод) — тоді залишок шукаємо за штрихкодами з довідника.
-        for (b in r.barcodes) byBarcode(shopId, b)?.let { found ->
+        for (b in r.barcodes) stockByBarcode(shopId, b)?.let { found ->
             return found.copy(item = found.item.copy(code = found.item.code.ifBlank { r.code }, article = found.item.article.ifBlank { r.article }))
         }
+        val bc = r.barcodes.firstNotNullOfOrNull { ua.chudo.shared.print.Ean13.normalize(it) } ?: r.barcodes.firstOrNull().orEmpty()
+        return NetworkAvailability.of(bc, NetItem(r.title, r.code, r.article, emptyMap()), storeCode(shopId), stores(), updatedAt())
+    }
+
+    /**
+     * Штрихкоду немає в залишках (товару немає в жодному ЧО), але він є в довіднику номенклатури:
+     * картка з назвою, кодом і артикулом з довідника, кількість 0 — «немає в наявності».
+     */
+    suspend fun knownByBarcode(shopId: String, barcode: String): NetAvailability? {
+        val bc = barcode.filter(Char::isDigit).ifEmpty { return null }
+        val r = nomenclature(bc).firstOrNull { bc in it.barcodes } ?: return null
+        return NetworkAvailability.of(bc, NetItem(r.title, r.code, r.article, emptyMap()), storeCode(shopId), stores(), updatedAt())
+    }
+
+    /**
+     * Товар за кодом 1С (BOC…): із залишків, інакше з довідника номенклатури (кількість 0).
+     * Штрихкод — справжній із залишків чи довідника, щоб далі знайти товар на сайті й надрукувати цінник.
+     */
+    suspend fun byCodeOrKnown(shopId: String, code: String): NetAvailability? {
+        val c = code.trim().uppercase()
+        if (!StockSearch.isCode(c)) return null
+        rows("stock?select=barcode,name,code,article,q&code=eq.${c.encodeURLParameter()}&limit=1").firstOrNull()?.let { return availability(shopId, it) }
+        val r = nomenclature(c).firstOrNull { it.code.equals(c, ignoreCase = true) } ?: return null
+        for (b in r.barcodes) stockByBarcode(shopId, b)?.let { return it }
         val bc = r.barcodes.firstNotNullOfOrNull { ua.chudo.shared.print.Ean13.normalize(it) } ?: r.barcodes.firstOrNull().orEmpty()
         return NetworkAvailability.of(bc, NetItem(r.title, r.code, r.article, emptyMap()), storeCode(shopId), stores(), updatedAt())
     }

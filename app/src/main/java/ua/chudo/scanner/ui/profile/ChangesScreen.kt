@@ -62,7 +62,7 @@ private val CHANGES = listOf(
 fun ChangesScreen(onBack: () -> Unit) {
     val m = Mine.colors
     Column(Modifier.fillMaxSize().background(m.bg).statusBarsPadding().navigationBarsPadding()) {
-        Box(Modifier.padding(horizontal = 16.dp)) { MineHeader("Зміни", onBack) }
+        Box(Modifier.padding(horizontal = 16.dp)) { MineHeader("Що нового", onBack) }
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
             // Як «Що нового» в Telegram: великий значок, заголовок, далі новинки однією карткою.
             Column(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {

@@ -1,5 +1,11 @@
 package ua.chudo.scanner.ui.results
 
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.lazy.itemsIndexed
+import ua.chudo.scanner.ui.common.*
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -173,19 +179,13 @@ fun CatalogContent(
 ) {
     val m = Mine.colors
     val page = (state as? CatalogState.Done)?.let { catalogPage(it.menu, section, group) }
+    val top = section == null
     Column(Modifier.fillMaxSize().background(m.bg).statusBarsPadding()) {
-        Row(
-            Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                Icon(painterResource(R.drawable.ic_redesign_chevron_left), "Назад", Modifier.size(24.dp), tint = m.textSecondary)
-            }
-            Text(
-                page?.title ?: "Каталог", Modifier.weight(1f).padding(start = 4.dp, end = 12.dp),
-                fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = m.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-        }
+        // Як у прототипі: кругла «Назад», під нею великий заголовок.
+        ProtoTopBar(onBack = onBack)
+        if (top) LargeTitle("Каталог", "Категорії сайту «Чудо Острів»")
+        else LargeTitle(page?.title ?: "Каталог")
+        Spacer(Modifier.height(12.dp))
         when (state) {
             CatalogState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = m.text, strokeWidth = 2.dp, modifier = Modifier.size(28.dp))
@@ -197,36 +197,34 @@ fun CatalogContent(
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     ErrorState(UiError("Каталог порожній", "Сайт не віддав жодної категорії. Спробуй пізніше."), null, onRetry)
                 }
-            } else LazyColumn(Modifier.fillMaxSize()) {
-                item { HorizontalDivider(color = m.line) }
+            } else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
                 page.all?.let { all ->
-                    item(key = "all") { CatalogRow("Усі товари категорії", accent = true, chevron = false) { onOpen(all) } }
-                }
-                if (page.popular.isNotEmpty()) item(key = "popular") {
-                    Column(
-                        Modifier.fillMaxWidth().background(m.card).padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Text("Популярні категорії", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = m.textTertiary)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            page.popular.forEach { link ->
-                                Surface(
-                                    onClick = { onOpen(link) }, shape = RoundedCornerShape(50), color = m.surface,
-                                    border = BorderStroke(1.dp, m.line), contentColor = m.text,
-                                ) {
-                                    Text(
-                                        link.name, Modifier.heightIn(min = 40.dp).padding(horizontal = 14.dp, vertical = 10.dp),
-                                        fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
+                    item(key = "all") {
+                        GroupItem(0, 1, Modifier.padding(bottom = 12.dp)) {
+                            GroupRow("Усі товари категорії", icon = R.drawable.ic_redesign_layout_grid, titleColor = m.link, trailing = {}, onClick = { onOpen(all) })
                         }
                     }
-                    HorizontalDivider(color = m.line)
                 }
-                items(page.rows, key = { "${it.name}|${it.drill}|${it.open?.path}" }) { row ->
-                    CatalogRow(row.name, chevron = row.drill != null) {
-                        row.drill?.let(onDrill) ?: row.open?.let(onOpen)
+                if (page.popular.isNotEmpty()) item(key = "popular") {
+                    Column(Modifier.padding(bottom = 4.dp)) {
+                        GroupLabel("Популярні категорії", Modifier.padding(start = 16.dp))
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            page.popular.forEach { link -> ProtoChip(link.name, false, { onOpen(link) }) }
+                        }
+                    }
+                }
+                val n = page.rows.size
+                itemsIndexed(page.rows, key = { _, it -> "${it.name}|${it.drill}|${it.open?.path}" }) { i, row ->
+                    GroupItem(i, n) {
+                        val (bg, tint) = categoryTone(i)
+                        GroupRow(
+                            row.name, icon = if (top) CATEGORY_ICONS[i % CATEGORY_ICONS.size] else null, iconBg = bg, iconTint = tint,
+                            trailing = { if (row.drill != null) RowChevron() },
+                            onClick = { row.drill?.let(onDrill) ?: row.open?.let(onOpen) },
+                        )
                     }
                 }
             }
@@ -234,20 +232,7 @@ fun CatalogContent(
     }
 }
 
-@Composable
-private fun CatalogRow(name: String, accent: Boolean = false, chevron: Boolean, onClick: () -> Unit) {
-    val m = Mine.colors
-    Row(
-        Modifier.fillMaxWidth().background(m.card).clickable(role = Role.Button, onClick = onClick)
-            .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            name, Modifier.weight(1f), fontSize = 16.sp, lineHeight = 21.sp,
-            fontWeight = if (accent) FontWeight.SemiBold else FontWeight.Medium,
-            color = if (accent) m.link else m.text, maxLines = 2, overflow = TextOverflow.Ellipsis,
-        )
-        if (chevron) Icon(painterResource(R.drawable.ic_redesign_chevron_right), null, Modifier.size(20.dp), tint = m.textTertiary)
-    }
-    HorizontalDivider(color = m.line)
-}
+private val CATEGORY_ICONS = listOf(
+    R.drawable.ic_redesign_layout_grid, R.drawable.ic_redesign_user, R.drawable.ic_redesign_package,
+    R.drawable.ic_redesign_sparkles, R.drawable.ic_redesign_home, R.drawable.ic_redesign_boxes,
+)

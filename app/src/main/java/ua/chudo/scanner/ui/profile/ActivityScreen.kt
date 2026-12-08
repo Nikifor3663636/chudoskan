@@ -1,5 +1,8 @@
 package ua.chudo.scanner.ui.profile
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.lazy.itemsIndexed
+import ua.chudo.scanner.ui.common.*
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -136,94 +139,84 @@ fun ActivityContent(
     val unread = notifications && (visible.any { it.time > readAt } || handoffs.any { !it.read })
     LazyColumn(Modifier.fillMaxSize().background(m.bg).statusBarsPadding()) {
         item {
-            Row(
-                Modifier.fillMaxWidth().height(72.dp).padding(horizontal = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onBack, modifier = Modifier.size(52.dp)) {
-                    Icon(painterResource(R.drawable.ic_redesign_chevron_left), "Назад", Modifier.size(28.dp), tint = m.textSecondary)
-                }
-                Text(
-                    if (notifications) "Сповіщення" else "Історія операцій", Modifier.weight(1f).padding(start = 4.dp),
-                    fontSize = 21.sp, fontWeight = FontWeight.SemiBold, color = m.text, maxLines = 1,
-                )
+            ProtoTopBar(onBack = onBack) {
                 if (notifications) Box(
-                    Modifier.height(48.dp).clickable(enabled = unread, onClick = onReadAll).padding(horizontal = 12.dp),
+                    Modifier.height(44.dp).clip(Mine.pillShape).clickable(enabled = unread, onClick = onReadAll).padding(horizontal = 12.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("Прочитати всі", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = if (unread) m.text else m.textTertiary)
+                    Text("Прочитати всі", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = if (unread) m.info else m.textTertiary)
                 }
             }
+            LargeTitle(
+                if (notifications) "Сповіщення" else "Історія операцій",
+                if (notifications) null else "${events.size} записів · друк, замовлення, скани",
+            )
             if (!notifications) Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 12.dp),
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 listOf(null, ActivityKind.PRINT, ActivityKind.ORDER, ActivityKind.SCAN).forEach { option ->
-                    FilterChip(option?.title ?: "Усе", filter == option) { filter = option }
+                    val n = if (option == null) events.size else events.count { it.kind == option }
+                    ProtoChip("${option?.title ?: "Усі"} · $n", filter == option, { filter = option })
                 }
             }
         }
         if (handoffs.isNotEmpty()) {
-            item {
-                Text(
-                    "Кошики для каси", Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp),
-                    color = m.textSecondary, fontWeight = FontWeight.SemiBold, fontSize = 16.sp,
-                )
-                HorizontalDivider(color = m.line)
-            }
-            items(handoffs, key = { "h-" + it.id }) { h ->
+            item { GroupLabel("Кошики для каси", Modifier.padding(start = 16.dp)) }
+            itemsIndexed(handoffs, key = { _, it -> "h-" + it.id }) { i, h -> GroupItem(i, handoffs.size) {
                 Row(
                     Modifier.fillMaxWidth().background(if (!h.read) m.info.copy(alpha = 0.05f).compositeOver(m.card) else m.card)
                         .clickable(onClickLabel = "Відкрити кошик") { onOpenHandoff(h) }
-                        .heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top,
+                        .heightIn(min = 60.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(painterResource(R.drawable.ic_redesign_shopping_cart), null, Modifier.size(26.dp), tint = m.text)
+                    IconTile(R.drawable.ic_redesign_shopping_cart, m.infoTint, m.info)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(h.title, fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.Medium, color = m.text)
-                        Text(h.detail, fontSize = 15.sp, lineHeight = 20.sp, color = m.textTertiary)
+                        Text(h.title, fontSize = 16.sp, lineHeight = 20.sp, color = m.text)
+                        Text(h.detail, fontSize = 13.sp, lineHeight = 17.sp, color = m.textSecondary)
                     }
                     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         if (h.at > 0) Text(Instant.ofEpochMilli(h.at).atZone(zone).format(DateTimeFormatter.ofPattern("HH:mm")), color = m.textTertiary, fontSize = 15.sp)
                         if (!h.read) Box(Modifier.size(10.dp).background(m.info, CircleShape))
                     }
                 }
-                HorizontalDivider(color = m.line)
-            }
+            } }
         }
         visible.groupBy { Instant.ofEpochMilli(it.time).atZone(zone).toLocalDate() }.forEach { (day, rows) ->
             item {
-                Text(
+                GroupLabel(
                     when (day) {
                         today -> "Сьогодні"
                         today.minusDays(1) -> "Учора"
                         else -> day.format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))
                     },
-                    Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp),
-                    color = m.textSecondary, fontWeight = FontWeight.SemiBold, fontSize = 16.sp,
+                    Modifier.padding(start = 16.dp),
                 )
-                HorizontalDivider(color = m.line)
             }
-            items(rows) { event ->
+            itemsIndexed(rows) { i, event -> GroupItem(i, rows.size) {
                 val fresh = notifications && event.time > readAt
                 Row(
                     Modifier.fillMaxWidth().background(if (fresh) m.info.copy(alpha = 0.05f).compositeOver(m.card) else m.card)
-                        .heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        .heightIn(min = 60.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = if (notifications) Alignment.Top else Alignment.CenterVertically,
                 ) {
-                    Icon(painterResource(activityIcon(event.kind)), null, Modifier.size(26.dp), tint = m.text)
+                    val (tileBg, tileInk) = when (event.kind) {
+                        ActivityKind.PRINT -> m.accentTone to m.link
+                        ActivityKind.ORDER, ActivityKind.CART -> m.infoTint to m.info
+                        else -> m.fill to m.text
+                    }
+                    IconTile(activityIcon(event.kind), tileBg, tileInk)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(event.title, fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.Medium, color = m.text)
-                        if (event.detail.isNotBlank()) Text(event.detail, fontSize = 15.sp, lineHeight = 20.sp, color = m.textTertiary)
+                        Text(event.title, fontSize = 16.sp, lineHeight = 20.sp, color = m.text)
+                        if (event.detail.isNotBlank()) Text(event.detail, fontSize = 13.sp, lineHeight = 17.sp, color = m.textSecondary)
                     }
                     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(Instant.ofEpochMilli(event.time).atZone(zone).format(DateTimeFormatter.ofPattern("HH:mm")), color = m.textTertiary, fontSize = 15.sp)
                         if (fresh) Box(Modifier.size(10.dp).background(m.info, CircleShape))
                     }
                 }
-                HorizontalDivider(color = m.line)
-            }
+            } }
         }
         if (visible.isEmpty() && handoffs.isEmpty()) item {
             Column(
