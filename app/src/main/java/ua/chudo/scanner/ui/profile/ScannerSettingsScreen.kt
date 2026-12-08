@@ -1,5 +1,9 @@
 package ua.chudo.scanner.ui.profile
 
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.draw.alpha
+import androidx.annotation.DrawableRes
+import ua.chudo.scanner.ui.common.*
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -149,84 +153,70 @@ internal fun ScannerSettingsContent(
 ) {
     val m = Mine.colors
     Column(Modifier.fillMaxSize().background(m.bg).statusBarsPadding().verticalScroll(rememberScrollState())) {
-        Row(
-            Modifier.fillMaxWidth().height(72.dp).padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onBack, modifier = Modifier.size(52.dp)) {
-                Icon(painterResource(R.drawable.ic_redesign_chevron_left), "Назад", Modifier.size(28.dp), tint = m.textSecondary)
-            }
-            Text("Сканер і офлайн", Modifier.padding(start = 8.dp), fontSize = 21.sp, fontWeight = FontWeight.SemiBold, color = m.text)
+        ProtoTopBar(onBack = onBack)
+        LargeTitle("Сканер і офлайн")
+        GroupLabel("Сканер", Modifier.padding(start = 16.dp))
+        GroupCard(Modifier.padding(horizontal = 16.dp)) {
+            Setting(R.drawable.ic_redesign_bell, "Звук при успішному скані", "Гучний «пік», як у сканера на касі", options.sound) { onOptions(options.copy(sound = it)) }
+            GroupDivider(start = 62.dp)
+            Setting(R.drawable.ic_redesign_circle_dot, "Вібрація", "Сильна, відчутно навіть у кишені", options.vibrate) { onOptions(options.copy(vibrate = it)) }
+            GroupDivider(start = 62.dp)
+            Setting(R.drawable.ic_redesign_scan_line, "Сканувати підряд", "Камера не закривається після скану", options.continuous) { onOptions(options.copy(continuous = it)) }
         }
-        HorizontalDivider(color = m.line)
-        Setting("Звук при успішному скані", "Гучний «пік», як у сканера на касі", options.sound) { onOptions(options.copy(sound = it)) }
-        Setting("Вібрація", "Сильна, відчутно навіть у кишені", options.vibrate) { onOptions(options.copy(vibrate = it)) }
-        Setting("Сканувати підряд", "Камера не закривається після скану", options.continuous) { onOptions(options.copy(continuous = it)) }
         if (offline != null) {
-            Row(Modifier.padding(start = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ProfileSection("Офлайн")
-                Box(
-                    Modifier.padding(top = 8.dp).background(m.infoTint, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 2.dp),
-                ) { Text("Нове", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = m.info) }
+            GroupLabel("Офлайн", Modifier.padding(start = 16.dp))
+            GroupCard(Modifier.padding(horizontal = 16.dp)) {
+                Setting(
+                    R.drawable.ic_redesign_database,
+                    "Зберігати залишки свого магазину",
+                    when {
+                        offline.loading -> "Завантаження…"
+                        offline.rows != null -> "${offline.rows} товарів · оновлюється сама, коли є інтернет"
+                        else -> "Завантажте копію залишків для пошуку й сканування без мережі"
+                    },
+                    offline.rows != null,
+                    enabled = !offline.loading,
+                    onChange = onOffline,
+                )
             }
-            HorizontalDivider(color = m.line)
-            Setting(
-                "Зберігати залишки свого магазину",
-                when {
-                    offline.loading -> "Завантаження…"
-                    offline.rows != null -> "${offline.rows} товарів · оновлюється сама, коли є інтернет"
-                    else -> "Завантажте копію залишків для пошуку й сканування без мережі"
-                },
-                offline.rows != null,
-                enabled = !offline.loading,
-                onChange = onOffline,
-            )
             if (offline.rows != null) TextButton(
-                onClick = { onOffline(true) }, enabled = !offline.loading, modifier = Modifier.padding(horizontal = 8.dp),
-            ) { Text("Оновити копію", fontSize = 17.sp, color = if (offline.loading) m.textTertiary else m.link) }
-            offline.error?.let { Text(it, Modifier.padding(16.dp), fontSize = 16.sp, color = m.warningText) }
+                onClick = { onOffline(true) }, enabled = !offline.loading, modifier = Modifier.padding(horizontal = 16.dp),
+            ) { Text("Оновити копію", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = if (offline.loading) m.textTertiary else m.info) }
+            offline.error?.let { Text(it, Modifier.padding(16.dp), fontSize = 15.sp, color = m.warningText) }
         }
         if (site != null) {
-            HorizontalDivider(color = m.line)
-            Column(
-                Modifier.fillMaxWidth().background(m.card).padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                Text("Копія сайту без інтернету", fontWeight = FontWeight.Medium, color = m.text, fontSize = 18.sp, lineHeight = 23.sp)
-                Text(site.detail, color = m.textTertiary, fontSize = 15.sp, lineHeight = 20.sp)
-                Text("Пошук, каталог і картки — по всіх товарах сайту; фото — лише ті, що вже відкривали", color = m.textTertiary, fontSize = 15.sp, lineHeight = 20.sp)
+            GroupLabel("Копія сайту", Modifier.padding(start = 16.dp))
+            GroupCard(Modifier.padding(horizontal = 16.dp)) {
+                Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("Копія сайту без інтернету", color = m.text, fontSize = 16.sp, lineHeight = 20.sp)
+                    Text(site.detail, color = m.textSecondary, fontSize = 13.sp, lineHeight = 17.sp)
+                    Text("Пошук, каталог і картки — по всіх товарах сайту; фото — лише ті, що вже відкривали", color = m.textSecondary, fontSize = 13.sp, lineHeight = 17.sp)
+                }
             }
-            TextButton(onClick = onSiteSync, enabled = !site.loading, modifier = Modifier.padding(horizontal = 8.dp)) {
-                Text("Оновити зараз", fontSize = 17.sp, color = if (site.loading) m.textTertiary else m.link)
+            TextButton(onClick = onSiteSync, enabled = !site.loading, modifier = Modifier.padding(horizontal = 16.dp)) {
+                Text("Оновити зараз", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = if (site.loading) m.textTertiary else m.info)
             }
-            site.error?.let { Text(it, Modifier.padding(16.dp), fontSize = 16.sp, color = m.warningText) }
+            site.error?.let { Text(it, Modifier.padding(16.dp), fontSize = 15.sp, color = m.warningText) }
         }
+        Spacer(Modifier.height(16.dp))
     }
 }
 
 @Composable
-private fun Setting(title: String, detail: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+private fun Setting(@DrawableRes icon: Int, title: String, detail: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
     val m = Mine.colors
     Row(
-        Modifier.fillMaxWidth().background(m.card).toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
-            .heightIn(min = 76.dp).padding(horizontal = 16.dp, vertical = 14.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        Modifier.fillMaxWidth().toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
+            .heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(title, fontWeight = FontWeight.Medium, color = m.text, fontSize = 18.sp, lineHeight = 23.sp)
-            Text(detail, color = m.textTertiary, fontSize = 15.sp, lineHeight = 20.sp)
+        IconTile(icon, m.infoTint, m.info)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(title, color = m.text, fontSize = 16.sp, lineHeight = 20.sp)
+            Text(detail, color = m.textSecondary, fontSize = 13.sp, lineHeight = 17.sp)
         }
-        val offset by animateDpAsState(if (checked) 27.dp else 3.dp, tween(200), label = "settingSwitch")
-        val track = if (checked) m.text else m.outline
-        Box(
-            Modifier.size(width = 56.dp, height = 32.dp).background(track.copy(alpha = if (enabled) 1f else 0.5f), CircleShape),
-        ) {
-            Box(
-                Modifier.align(Alignment.CenterStart).offset { IntOffset(offset.roundToPx(), 0) }.size(26.dp)
-                    .shadow(1.dp, CircleShape).background(Color.White, CircleShape),
-            )
-        }
+        // Сам перемикач лише показує стан: натискається весь рядок.
+        Box(Modifier.alpha(if (enabled) 1f else 0.5f)) { ProtoSwitchLook(checked) }
     }
-    HorizontalDivider(color = m.line)
 }

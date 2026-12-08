@@ -16,7 +16,7 @@ import ua.chudo.scanner.ui.theme.Mine
 fun ChangesScreen(onBack: () -> Unit) {
     val colors = Mine.colors
     Column(Modifier.fillMaxSize().background(colors.bg).statusBarsPadding().navigationBarsPadding()) {
-        Box(Modifier.padding(horizontal = 16.dp)) { MineHeader("Зміни", onBack) }
+        Box(Modifier.padding(horizontal = 16.dp)) { MineHeader("Що нового", onBack) }
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),

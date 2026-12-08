@@ -32,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -101,15 +102,8 @@ fun TeamScreen(employee: Employee, nav: Navigator) {
     }
     LazyColumn(Modifier.fillMaxSize().background(m.bg).safeDrawingPadding()) {
         item {
-            Row(Modifier.fillMaxWidth().height(72.dp).padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { nav.back() }, modifier = Modifier.size(52.dp)) {
-                    Icon(painterResource(Res.drawable.ic_redesign_chevron_left), "Назад", Modifier.size(28.dp), tint = m.textSecondary)
-                }
-                Column(Modifier.weight(1f).padding(start = 4.dp)) {
-                    Text("Колектив" + (members?.size?.takeIf { it > 0 }?.let { " · $it" } ?: ""), fontSize = 21.sp, fontWeight = FontWeight.SemiBold, color = m.text)
-                    if (employee.shop.isNotBlank()) Text(employee.shop, fontSize = 15.sp, lineHeight = 19.sp, color = m.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
+            ProtoTopBar(onBack = { nav.back() })
+            LargeTitle("Колектив" + (members?.size?.takeIf { it > 0 }?.let { " · $it" } ?: ""), employee.shop.ifBlank { null })
         }
         val list = members
         when {
@@ -129,12 +123,9 @@ fun TeamScreen(employee: Employee, nav: Navigator) {
             list.isEmpty() -> item { Text("У магазині ще немає підтверджених співробітників.", Modifier.padding(24.dp), fontSize = 17.sp, color = m.textSecondary) }
             else -> teamGroups(list).forEach { (title, people) ->
                 item(key = "g-$title") {
-                    Column {
-                        Text(teamSection(title, people.size), Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = m.textSecondary)
-                        HorizontalDivider(color = m.line)
-                    }
+                    GroupLabel(teamSection(title, people.size), Modifier.padding(start = 16.dp))
                 }
-                items(people, key = { "m-" + it.uid }) { p -> MemberRow(p, me = p.uid == employee.uid) }
+                itemsIndexed(people, key = { _, it -> "m-" + it.uid }) { i, p -> GroupItem(i, people.size) { MemberRow(p, me = p.uid == employee.uid) } }
             }
         }
     }
@@ -144,20 +135,19 @@ fun TeamScreen(employee: Employee, nav: Navigator) {
 private fun MemberRow(p: TeamMember, me: Boolean) {
     val m = Mine.colors
     Row(
-        Modifier.fillMaxWidth().background(m.card).heightIn(min = 68.dp).padding(horizontal = 16.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically,
+        Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         val lead = p.job == JobTitle.MANAGER || p.job == JobTitle.SENIOR
         Box(
-            Modifier.size(44.dp).background(if (lead) m.accentTone else m.surface, CircleShape).border(1.dp, if (lead) m.accentTone else m.line, CircleShape),
+            Modifier.size(40.dp).background(if (lead) m.accent else m.fill, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Text(initials(p.name), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = if (lead) m.link else m.textSecondary)
+            Text(initials(p.name), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = if (lead) m.onAccent else m.text)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(p.name.ifBlank { "Без імені" } + if (me) " (ви)" else "", fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.Medium, color = m.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(teamSubtitle(p.job, p.admin), fontSize = 15.sp, lineHeight = 20.sp, color = if (lead) m.link else m.textTertiary, maxLines = 1)
+            Text(p.name.ifBlank { "Без імені" } + if (me) " (ви)" else "", fontSize = 16.sp, lineHeight = 20.sp, color = m.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(teamSubtitle(p.job, p.admin), fontSize = 13.sp, lineHeight = 17.sp, color = if (lead) m.link else m.textTertiary, maxLines = 1)
         }
     }
-    HorizontalDivider(color = m.line)
 }
