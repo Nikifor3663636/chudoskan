@@ -4,7 +4,7 @@ import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Екран входу: логотип великий (раніше 132 dp у кутку), по центру над формою. */
+/** Екран входу: логотип «Чудо Острів» великий (раніше 132 dp), угорі над заголовком «Вхід». */
 class LoginLogoTest {
     @Test fun logoIsLarge() {
         assertTrue(LOGIN_LOGO_WIDTH >= 180.dp)
