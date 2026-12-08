@@ -2,12 +2,12 @@
 // таблиця всіх співробітників за період, картка з журналом дій, експорт в Excel.
 // Дані — team_report / team_log (міграція 20261208100000_team_report.sql), права вирішує сервер.
 
-import { formatPhone, phoneDigits } from './admin.js';
+import { formatPhone, phoneDigits, shopLines } from './admin.js';
 import { feedText } from './feed.js';
 import { asError, signIn, supabaseClient } from './supabase.js';
 import {
   ACTIVITY_DAYS, PERIODS, dateTime, deviceList, exportName, filterTeam, ipList, isActive, jobText, kyivDay, logKind, logSheet,
-  mergeLog, periodRange, shopOptions, shopText, shortTime, sortTeam, statusText, summarySheet, teamTotals,
+  mergeLog, periodRange, setShopNames, shopOptions, shopText, shortTime, sortTeam, statusText, summarySheet, teamTotals,
 } from './team.js';
 import { esc } from './ui.js';
 import { workbookBytes } from './xlsxWrite.js';
@@ -100,6 +100,9 @@ async function onSession(session) {
     const me = must(await timed(sb.from('users').select('name, shop_id').eq('uid', uid).maybeSingle(), READ_TIMEOUT, 'профіль')) ?? {};
     state.me = { name: me.name || 'Керівництво', shopId: me.shop_id };
     sb.rpc('note_team_view').then(() => {}, () => {});
+    // Назви магазинів замість кодів; не вийшло — покажемо users.shop або код.
+    const shops = await timed(sb.from('shops').select('id,address'), READ_TIMEOUT, 'магазини').then(must).catch(() => null);
+    if (shops) setShopNames(shops.map(item => [String(item.id), shopLines(item.address)[0] || '']).filter(([, label]) => label));
     shellView();
     await load();
   } catch (e) {
@@ -120,7 +123,7 @@ function shellView() {
   const today = kyivDay(new Date());
   app.innerHTML = `<header class="top">
       <div class="brand"><span class="logo" aria-hidden="true">ЧО</span><div><b>Співробітники</b>
-        <small>${state.access === 'network' ? 'Уся мережа' : `Магазин ЧО ${esc(state.me.shopId ?? '')}`}</small></div></div>
+        <small>${state.access === 'network' ? 'Уся мережа' : esc(shopText({ shop_id: state.me.shopId }))}</small></div></div>
       <div class="row"><span class="muted who">${esc(state.me.name)}</span><button type="button" class="text" id="out">Вийти</button></div>
     </header>
     <main>
@@ -183,8 +186,8 @@ async function load() {
   const shop = $('#shop');
   if (shop) {
     const shops = shopOptions(state.rows);
-    if (state.shop && !shops.includes(state.shop)) state.shop = '';
-    shop.innerHTML = `<option value="">Усі магазини</option>${shops.map(id => `<option value="${esc(id)}" ${id === state.shop ? 'selected' : ''}>ЧО ${esc(id)}</option>`).join('')}`;
+    if (state.shop && !shops.some(item => item.id === state.shop)) state.shop = '';
+    shop.innerHTML = `<option value="">Усі магазини</option>${shops.map(item => `<option value="${esc(item.id)}" ${item.id === state.shop ? 'selected' : ''}>${esc(item.label)}</option>`).join('')}`;
   }
   renderTable();
 }
