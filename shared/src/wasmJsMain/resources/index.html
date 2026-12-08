@@ -36,15 +36,20 @@
       // старту — білий екран без жодної помилки, таймери стоять. Позначку chudo_wasm_boot ставимо перед стартом
       // WebAssembly, startup-guard.js знімає її, коли застосунок 3 с працює. Позначка лишилась — попередній запуск
       // завис: з цього разу на цьому пристрої відкриваємо запасну JavaScript-версію (?compat=wasm — повернути швидку).
+      // На iPhone/iPad (усі браузери там — Safari-рушій WebKit) зависання повторюється постійно, а позначка рятує лише
+      // з другого запуску — тому там одразу JavaScript-версія. ?compat=wasm — спробувати швидку (запам'ятовується).
+      var ua = navigator.userAgent || "";
+      var ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
       var compat = new URLSearchParams(location.search).get("compat");
-      var stuck = false;
+      var stuck = false, wantWasm = false;
       try {
-        if (compat === "wasm") { localStorage.removeItem("chudo_compat"); localStorage.removeItem("chudo_wasm_boot"); }
+        if (compat === "wasm") { localStorage.setItem("chudo_compat", "wasm"); localStorage.removeItem("chudo_wasm_boot"); }
         // ?compat=js (вручну чи startup-guard.js після помилки WebAssembly) теж запам'ятовуємо.
         if (compat === "js" || (gc && compat !== "wasm" && localStorage.getItem("chudo_wasm_boot"))) localStorage.setItem("chudo_compat", "js");
         stuck = localStorage.getItem("chudo_compat") === "js";
+        wantWasm = localStorage.getItem("chudo_compat") === "wasm";
       } catch (e) {}
-      window.chudoUseJs = compat === "js" || (stuck && compat !== "wasm");
+      window.chudoUseJs = compat === "js" || (stuck && compat !== "wasm") || (ios && !wantWasm && compat !== "wasm");
       window.chudoStartingWasm = gc && !window.chudoUseJs;
       if (window.chudoStartingWasm) try { localStorage.setItem("chudo_wasm_boot", String(Date.now())); } catch (e) {}
       var fonts = [400, 500, 600].map(function (w) { return "composeResources/ua.chudo.shared.res/font/ibm_plex_sans_" + w + ".ttf"; });

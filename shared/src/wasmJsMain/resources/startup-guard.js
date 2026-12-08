@@ -270,7 +270,7 @@ if (typeof window === "object" && typeof document === "object") (function () {
     log("WebAssembly: " + (typeof WebAssembly === "object") + " · GC (швидка версія): " + gc + " · service worker: " +
       (navigator.serviceWorker ? (navigator.serviceWorker.controller ? "керує" : "є, не керує") : "немає"));
     log("збірка: " + (window.chudoStartingWasm ? "WebAssembly" : "JavaScript (запасна)") +
-      (function () { try { return localStorage.getItem("chudo_compat") === "js" ? " · після зависання WebAssembly" : ""; } catch (e) { return ""; } })());
+      (function () { try { var c = localStorage.getItem("chudo_compat"); return c === "js" ? " · після зависання WebAssembly" : c === "wasm" ? " · обрано вручну (?compat=wasm)" : ""; } catch (e) { return ""; } })());
     log("екран: " + innerWidth + "×" + innerHeight + " · dpr " + devicePixelRatio + " · пам'ять: " + (navigator.deviceMemory || "?"));
     window.addEventListener("error", (e) => {
       const el = e.target;
