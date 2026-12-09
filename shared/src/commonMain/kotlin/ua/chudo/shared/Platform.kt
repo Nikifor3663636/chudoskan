@@ -25,6 +25,15 @@ expect fun reloadApp()
 /** Название платформы для User-Agent и экрана «Про застосунок». */
 expect val platformName: String
 
+/** Пристрій Apple (iPhone, iPad): ключ входу підтверджує Face ID; на Android — відбиток пальця. */
+expect val appleDevice: Boolean
+
+/** «Face ID» на iPhone, «відбиток пальця» на Android — як назвати підтвердження ключа входу. */
+val biometricName: String get() = if (appleDevice) "Face ID" else "відбиток пальця"
+
+/** Після дієслова: «Увійти з Face ID» / «Увійти відбитком пальця». */
+val biometricWith: String get() = if (appleDevice) "з Face ID" else "відбитком пальця"
+
 /** Пристрій для журналу входів, який бачить адмін мережі: «iPhone · iOS 18.1 · Safari 18». */
 expect val deviceDescription: String
 
@@ -38,12 +47,16 @@ expect fun BarcodeScannerView(modifier: Modifier, onCode: (String) -> Unit, onUn
 /** Що вміє камера сканера: найбільший зум (1 — без зуму) і ліхтарик. */
 data class CameraCaps(val maxZoom: Float = 1f, val torch: Boolean = false)
 
+/** Що автоматика камери ввімкнула сама (автозум, ліхтарик у темряві) — щоб кнопки показали те саме. */
+data class CameraAuto(val zoom: Float, val torch: Boolean)
+
 /**
  * Зум і ліхтарик камери сканера. Заповнює платформа, де це можливо (браузер — якщо Safari/Chrome
  * дає ці налаштування камери); де ні — [caps] лишається без зуму й ліхтарика, кнопок немає.
  */
 object ScannerCamera {
     val caps = kotlinx.coroutines.flow.MutableStateFlow(CameraCaps())
+    val auto = kotlinx.coroutines.flow.MutableStateFlow<CameraAuto?>(null)
     internal var zoomDriver: (Float) -> Unit = {}
     internal var torchDriver: (Boolean) -> Unit = {}
 

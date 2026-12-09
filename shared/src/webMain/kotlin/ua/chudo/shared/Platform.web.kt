@@ -130,10 +130,12 @@ actual fun BarcodeScannerView(modifier: Modifier, onCode: (String) -> Unit, onUn
                 { code -> currentOnCode(code) },
                 { error -> liveFailed = error.ifBlank { "Камера недоступна" } },
                 { json -> ScannerCamera.caps.value = parseCameraCaps(json) },
+                { json -> ScannerCamera.auto.value = parseCameraAuto(json) },
             )
             onDispose {
                 liveStop()
                 ScannerCamera.caps.value = CameraCaps()
+                ScannerCamera.auto.value = null
                 ScannerCamera.zoomDriver = {}
                 ScannerCamera.torchDriver = {}
             }
@@ -168,7 +170,7 @@ actual fun BarcodeScannerView(modifier: Modifier, onCode: (String) -> Unit, onUn
 }
 
 @JsName("cw_liveStart")
-private external fun liveStart(onCode: (String) -> Unit, onError: (String) -> Unit, onCaps: (String) -> Unit)
+private external fun liveStart(onCode: (String) -> Unit, onError: (String) -> Unit, onCaps: (String) -> Unit, onAuto: (String) -> Unit)
 
 @JsName("cw_liveZoom")
 private external fun liveZoom(z: Float)
@@ -182,6 +184,13 @@ internal fun parseCameraCaps(json: String): CameraCaps = runCatching {
     fun v(k: String) = (o[k] as? kotlinx.serialization.json.JsonPrimitive)?.content
     CameraCaps(maxZoom = (v("maxZoom")?.toFloatOrNull() ?: 1f).coerceIn(1f, 10f), torch = v("torch") == "true")
 }.getOrDefault(CameraCaps())
+
+/** {"zoom":2,"torch":true} — автоматика браузера сама наблизила чи ввімкнула ліхтарик. */
+internal fun parseCameraAuto(json: String): CameraAuto? = runCatching {
+    val o = kotlinx.serialization.json.Json.parseToJsonElement(json) as kotlinx.serialization.json.JsonObject
+    fun v(k: String) = (o[k] as? kotlinx.serialization.json.JsonPrimitive)?.content
+    CameraAuto(zoom = v("zoom")?.toFloatOrNull() ?: 1f, torch = v("torch") == "true")
+}.getOrNull()
 
 @JsName("cw_livePlace")
 private external fun livePlace(x: Float, y: Float, w: Float, h: Float)
@@ -279,6 +288,9 @@ private val ios: Boolean = runCatching { jsIos() }.getOrDefault(false)
 
 /** iPhone: на екрані «Додому» й у браузерах Telegram / Viber свого жесту немає; Android має системний. */
 actual val edgeSwipeBack: Boolean = standalone || ios
+
+/** iPhone / iPad у Safari — Face ID; Android у Chrome — відбиток пальця. */
+actual val appleDevice: Boolean get() = ios
 
 actual fun gestureBack(onBack: () -> Unit) {
     val go = { if (guardArmed) jsHistoryBack() else onBack() }
@@ -434,7 +446,8 @@ actual suspend fun passkeyGet(rpId: String, credentialId: String, challenge: Str
 @JsName("cw_jsInstallHint")
 private external fun jsInstallHint()
 
-actual val installHintAvailable: Boolean = !standalone
+/** Підказка «як відкрити в Safari» — лише iPhone / iPad у браузері; на Android вона ні до чого. */
+actual val installHintAvailable: Boolean get() = ios && !standalone
 
 actual fun showInstallHint() {
     runCatching { jsInstallHint() }

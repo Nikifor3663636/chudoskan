@@ -191,6 +191,9 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
     val caps by ScannerCamera.caps.collectAsState()
     var zoom by remember { mutableStateOf(1f) }
     var torch by remember { mutableStateOf(false) }
+    // Камера сама наблизила дрібний код чи ввімкнула ліхтарик у темряві — кнопки показують те саме.
+    val auto by ScannerCamera.auto.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(auto) { auto?.let { zoom = it.zoom; torch = it.torch } }
     var tagStatus by remember { mutableStateOf<String?>(null) }
     var lastTag by remember { mutableStateOf<TagCandidate?>(null) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()

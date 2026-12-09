@@ -52,6 +52,26 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import ua.chudo.shared.auth.JobTitle
 import ua.chudo.shared.res.Res
+import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.layout.ContentScale
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.painterResource
+import ua.chudo.shared.res.story_home
+import ua.chudo.shared.res.story_catalog
+import ua.chudo.shared.res.story_card
+import ua.chudo.shared.res.story_scan
+import ua.chudo.shared.res.story_pc
+import ua.chudo.shared.res.story_pc_list
+import ua.chudo.shared.res.story_pair1
+import ua.chudo.shared.res.story_pair2
+import ua.chudo.shared.res.story_pair3
+import ua.chudo.shared.res.story_job1
+import ua.chudo.shared.res.story_job2
+import ua.chudo.shared.res.story_job3
 import ua.chudo.shared.res.ic_redesign_check
 import ua.chudo.shared.res.ic_redesign_x
 
@@ -61,20 +81,50 @@ private const val STORY_MS = 6000
 private enum class StoryTone { ORANGE, BLUE, GREEN }
 
 /** Історія «Що нового»: мітка, заголовок, текст і анімована картинка. Тексти — лише символами зі шрифту. */
-private class Story(val tag: String, val tone: StoryTone, val title: String, val text: String, val visual: @Composable () -> Unit)
+private class Story(
+    val tag: String, val tone: StoryTone, val title: String, val text: String,
+    val ms: Int = STORY_MS, val visual: @Composable () -> Unit,
+)
 
 private val STORIES = listOf(
     Story("Застосунок · нова версія", StoryTone.ORANGE, "Новий дизайн. Усе на своїх місцях",
-        "Кнопки там, де ви звикли. Ціни й залишки читаються легше, а сканер — завжди під пальцем.") { PhoneMock() },
+        "Кнопки там, де ви звикли. Ціни й залишки читаються легше, а сканер — завжди під пальцем.", 7500) {
+        PhoneShots(listOf(
+            Shot(Res.drawable.story_home, tapX = 0.30f, tapY = 0.957f),
+            Shot(Res.drawable.story_catalog, tapX = 0.32f, tapY = 0.14f),
+            Shot(Res.drawable.story_card),
+        ))
+    },
     Story("Сканер", StoryTone.ORANGE, "Сканер читає будь-де",
-        "Дрібні й далекі штрихкоди, темрява, коробки з ITF-14. Камера сама наближає й вмикає ліхтарик, коли темно.") { ScanMock() },
-    Story("Пошук", StoryTone.GREEN, "Знайдеться кожен товар з 1С",
-        "Шукайте за кодом BOC, артикулом чи штрихкодом. Торкніться коду на картці, щоб скопіювати.") { CodesMock() },
+        "Дрібні й далекі штрихкоди, темрява, коробки з ITF-14. Камера сама наближає й вмикає ліхтарик, коли темно.", 6500) {
+        PhoneShots(listOf(Shot(Res.drawable.story_scan, laser = true), Shot(Res.drawable.story_card)))
+    },
+    Story("Пошук", StoryTone.GREEN, "Знайдеться кожен товар",
+        "Шукайте за кодом BOC, артикулом чи штрихкодом. Торкніться коду на картці, щоб скопіювати.", 6500) {
+        PhoneShots(listOf(
+            Shot(Res.drawable.story_home, tapX = 0.46f, tapY = 0.84f),
+            Shot(Res.drawable.story_card, tapX = 0.51f, tapY = 0.576f, pill = "Скопійовано"),
+        ))
+    },
     Story("ЧудоСкан Друк · для ПК", StoryTone.BLUE, "Друк через будь-який принтер Windows",
-        "Цінники A4 і етикетки 40×24 — через комп’ютер магазину. USB, мережеві й спільні принтери. Wi-Fi на принтері не потрібен.") { PrintPcMock() },
-    Story("ЧудоСкан Друк · підключення", StoryTone.BLUE, "Три кроки — і друкуєте з телефону", "") { StepsMock() },
+        "Цінники A4 і етикетки 40×24 — через комп’ютер магазину. USB, мережеві й спільні принтери. Wi-Fi на принтері не потрібен.") { PcWindow() },
+    Story("ЧудоСкан Друк · підключення", StoryTone.BLUE, "Три кроки — і друкуєте з телефону",
+        "Профіль → «Принтери» → «Підключити комп’ютер» і шестизначний код з вікна програми.", 8000) {
+        PhoneShots(listOf(
+            Shot(Res.drawable.story_pc_list, tapX = 0.5f, tapY = 0.667f),
+            Shot(Res.drawable.story_pair1),
+            Shot(Res.drawable.story_pair2),
+            Shot(Res.drawable.story_pair3),
+        ))
+    },
     Story("Реєстрація", StoryTone.GREEN, "Посада — одразу в анкеті",
-        "Під час реєстрації виберіть свою посаду. Адміністратор одразу побачить її й призначить права.") { JobMock() },
+        "Під час реєстрації виберіть свою посаду. Адміністратор одразу побачить її й призначить права.", 7000) {
+        PhoneShots(listOf(
+            Shot(Res.drawable.story_job1, tapX = 0.5f, tapY = 0.815f),
+            Shot(Res.drawable.story_job2, tapX = 0.25f, tapY = 0.813f),
+            Shot(Res.drawable.story_job3),
+        ))
+    },
 )
 
 /**
@@ -82,13 +132,13 @@ private val STORIES = listOf(
  * «Уся історія» — повний список змін ([onAll]).
  */
 @Composable
-internal fun WhatsNewStories(onClose: () -> Unit, onAll: () -> Unit) {
+internal fun WhatsNewStories(onClose: () -> Unit, onAll: () -> Unit, start: Int = 0) {
     val m = Mine.colors
-    var index by remember { mutableIntStateOf(0) }
+    var index by remember { mutableIntStateOf(start.coerceIn(0, STORIES.lastIndex)) }
     val progress = remember { Animatable(0f) }
     LaunchedEffect(index) {
         progress.snapTo(0f)
-        progress.animateTo(1f, tween(STORY_MS, easing = LinearEasing))
+        progress.animateTo(1f, tween(STORIES[index].ms, easing = LinearEasing))
         index = (index + 1) % STORIES.size
     }
     fun go(step: Int) {
@@ -144,14 +194,16 @@ private fun StoryBody(s: Story) {
         Rise(1) { Text(s.title, fontSize = 31.sp, lineHeight = 37.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.4).sp, color = m.text) }
         if (s.text.isNotEmpty()) Rise(2) { Text(s.text, fontSize = 16.sp, lineHeight = 22.sp, color = m.textSecondary) }
         Spacer(Modifier.height(6.dp))
-        s.visual()
+        Box(Modifier.weight(1f).fillMaxWidth().padding(bottom = 4.dp), contentAlignment = Alignment.TopCenter) { s.visual() }
     }
 }
 
 /** Поява знизу з затримкою за порядком — як .r1–.r4 у прототипі. */
 @Composable
 private fun Rise(order: Int, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    val shown = remember { Animatable(0f) }
+    val inspect = androidx.compose.ui.platform.LocalInspectionMode.current
+    // У превʼю й знімках дизайну анімацій немає — одразу видно.
+    val shown = remember { Animatable(if (inspect) 1f else 0f) }
     LaunchedEffect(Unit) {
         delay(order * 80L)
         shown.animateTo(1f, tween(450, easing = FastOutSlowInEasing))
@@ -167,40 +219,61 @@ private fun Floating(modifier: Modifier = Modifier, content: @Composable () -> U
     Box(modifier.graphicsLayer { translationY = y.dp.toPx() }) { content() }
 }
 
-/** Пульсація помаранчевої кнопки. */
-@Composable
-private fun Pulse(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    val t = rememberInfiniteTransition(label = "pulse")
-    val s by t.animateFloat(1f, 1.12f, infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "s")
-    Box(modifier.graphicsLayer { scaleX = s; scaleY = s }) { content() }
-}
+/**
+ * Кадр справжнього екрана застосунку (знято на телефоні). [tapX]/[tapY] — куди торкається палець (частки кадру),
+ * [laser] — бігуча лінія над камерою сканера, [pill] — підказка, що з'являється після дотику.
+ */
+private class Shot(val image: DrawableResource, val tapX: Float = -1f, val tapY: Float = -1f, val laser: Boolean = false, val pill: String? = null)
 
-private val Ink = Color(0xFF1C1C1E)
-private val Paper = Color(0xFFF2F2F7)
+private val PhoneInk = Color(0xFF0B0B0D)
 private val Orange = Color(0xFFFF7500)
 
+/** Віконце камери на кадрі сканера (частки кадру) — там бігає лінія. */
+private const val CAM_L = 0.037f
+private const val CAM_T = 0.162f
+private const val CAM_R = 0.963f
+private const val CAM_B = 0.705f
+
+/** Справжні екрани в рамці телефона: кадри змінюються плавно, «палець» торкається того, що відкриється далі. */
 @Composable
-private fun PhoneMock() = Rise(3, Modifier.fillMaxWidth()) {
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-        Box(Modifier.width(200.dp).height(330.dp).shadow(24.dp, RoundedCornerShape(30.dp)).background(Ink, RoundedCornerShape(30.dp)).padding(7.dp)) {
-            Floating(Modifier.fillMaxSize()) {
-                Column(
-                    Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp)).background(Paper).padding(start = 10.dp, end = 10.dp, top = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(7.dp),
-                ) {
-                    Text("Добрий день!", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ink)
-                    Box(Modifier.fillMaxWidth().height(22.dp).background(Color.White, RoundedCornerShape(11.dp)))
-                    Box(Modifier.fillMaxWidth().height(58.dp).background(Color.White, RoundedCornerShape(10.dp)))
-                    repeat(2) { row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                            repeat(2) { col ->
-                                Box(Modifier.weight(1f).height(52.dp).background(if (row == 0 && col == 0) Orange else Color.White, RoundedCornerShape(10.dp)))
-                            }
+private fun PhoneShots(shots: List<Shot>) = Rise(3, Modifier.fillMaxHeight()) {
+    var i by remember { mutableIntStateOf(0) }
+    val touch = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        val step = 1700L
+        while (true) {
+            touch.snapTo(0f)
+            if (shots[i].tapX >= 0f) {
+                delay(step / 2)
+                touch.animateTo(1f, tween(650, easing = FastOutSlowInEasing))
+                delay(step / 2 - 250)
+            } else delay(step)
+            i = (i + 1) % shots.size
+        }
+    }
+    Box(
+        Modifier.fillMaxHeight().aspectRatio(540f / 1050f, matchHeightConstraintsFirst = true)
+            .shadow(24.dp, RoundedCornerShape(30.dp)).background(PhoneInk, RoundedCornerShape(30.dp)).padding(6.dp),
+    ) {
+        Crossfade(i, Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp)), animationSpec = tween(420), label = "shot") { k ->
+            val shot = shots[k]
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                Image(painterResource(shot.image), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
+                if (shot.laser) Laser()
+                if (shot.tapX >= 0f && k == i) {
+                    val t = touch.value
+                    Canvas(Modifier.fillMaxSize()) {
+                        val c = Offset(size.width * shot.tapX, size.height * shot.tapY)
+                        if (t > 0f) {
+                            drawCircle(Color.White.copy(alpha = 0.35f * (1f - t)), radius = 10.dp.toPx() + 22.dp.toPx() * t, center = c)
+                            drawCircle(Color.White.copy(alpha = 0.75f * (1f - t * 0.6f)), radius = 9.dp.toPx(), center = c)
                         }
                     }
-                    Spacer(Modifier.weight(1f))
-                    Box(Modifier.padding(horizontal = 0.dp).fillMaxWidth().height(38.dp).background(Color.White), contentAlignment = Alignment.Center) {
-                        Pulse { Box(Modifier.size(26.dp).background(Orange, RoundedCornerShape(9.dp))) }
+                    val pill = shot.pill
+                    if (pill != null && t > 0.5f) {
+                        Box(Modifier.offset(x = maxWidth * shot.tapX - 46.dp, y = maxHeight * shot.tapY - 46.dp).graphicsLayer { alpha = ((t - 0.5f) * 2f).coerceIn(0f, 1f) }) {
+                            ProtoPill(pill, Color(0xFF1F7A3A), Color.White)
+                        }
                     }
                 }
             }
@@ -208,120 +281,27 @@ private fun PhoneMock() = Rise(3, Modifier.fillMaxWidth()) {
     }
 }
 
-/** Темний видошукач: штрихкод, помаранчеві кути й бігуча лінія. */
+/** Бігуча лінія над віконцем камери — як сканер шукає штрихкод. */
 @Composable
-private fun ScanMock() = Rise(3, Modifier.fillMaxWidth()) {
+private fun Laser() {
     val t = rememberInfiniteTransition(label = "laser")
-    val p by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1400, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "p")
-    Canvas(Modifier.fillMaxWidth().height(190.dp).shadow(20.dp, RoundedCornerShape(24.dp)).clip(RoundedCornerShape(24.dp)).background(Ink)) {
-        val w = size.width * 0.72f
-        val h = size.height * 0.62f
-        val left = (size.width - w) / 2
-        val top = (size.height - h) / 2
-        // Штрихкод зі смуг різної товщини.
-        var x = left + w * 0.12f
-        val bars = listOf(3, 1, 2, 1, 3, 2, 1, 1, 3, 1, 2, 2, 1, 3, 1, 2, 1, 1, 2, 3, 1, 2, 1, 3)
-        val unit = (w * 0.76f) / (bars.sum() + bars.size)
-        bars.forEach { b ->
-            drawRect(Color.White.copy(alpha = 0.9f), Offset(x, top + h * 0.2f), androidx.compose.ui.geometry.Size(b * unit, h * 0.6f))
-            x += (b + 1) * unit
-        }
-        val len = 26.dp.toPx()
-        val sw = 4.dp.toPx()
-        listOf(left to top, left + w to top, left to top + h, left + w to top + h).forEach { (cx, cy) ->
-            val dx = if (cx == left) len else -len
-            val dy = if (cy == top) len else -len
-            drawLine(Orange, Offset(cx, cy), Offset(cx + dx, cy), sw, androidx.compose.ui.graphics.StrokeCap.Round)
-            drawLine(Orange, Offset(cx, cy), Offset(cx, cy + dy), sw, androidx.compose.ui.graphics.StrokeCap.Round)
-        }
-        val y = top + h * (0.15f + 0.7f * p)
-        drawLine(Orange.copy(alpha = 0.9f), Offset(left + 10.dp.toPx(), y), Offset(left + w - 10.dp.toPx(), y), 2.dp.toPx())
+    val p by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "p")
+    Canvas(Modifier.fillMaxSize()) {
+        val l = size.width * CAM_L + 10.dp.toPx()
+        val r = size.width * CAM_R - 10.dp.toPx()
+        val y = size.height * (CAM_T + (CAM_B - CAM_T) * (0.2f + 0.6f * p))
+        drawLine(Orange.copy(alpha = 0.9f), Offset(l, y), Offset(r, y), 2.5.dp.toPx())
     }
 }
 
-/** Коди товару пігулками; одна «копіюється». */
+/** Справжнє вікно «ЧудоСкан Друк» на комп'ютері (код — приклад). */
 @Composable
-private fun CodesMock() {
-    val m = Mine.colors
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        listOf("арт. 10954", "BOC022446", "4823077601234").forEachIndexed { i, code ->
-            Rise(i + 3) {
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(m.card).padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(code, Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = m.text)
-                    if (i == 1) Floating { ProtoPill("Скопійовано", m.successTint, m.success) }
-                }
-            }
-        }
-    }
-}
-
-/** Вікно програми «ЧудоСкан Друк» з кодом для телефону. */
-@Composable
-private fun PrintPcMock() = Rise(3, Modifier.fillMaxWidth()) {
-    Column(Modifier.fillMaxWidth().shadow(20.dp, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp)).background(Color.White)) {
-        Row(Modifier.fillMaxWidth().height(30.dp).background(Color(0xFFF3F3F3)).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(12.dp).background(Orange, RoundedCornerShape(3.dp)))
-            Text("ЧудоСкан Друк", Modifier.padding(start = 8.dp), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Ink)
-        }
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Код для телефону", fontSize = 13.sp, color = Color(0xFF6C6C70))
-            Floating { Text("482 913", fontSize = 32.sp, fontWeight = FontWeight.Bold, letterSpacing = 6.sp, color = Ink) }
-            listOf("GoDEX G500 · USB · 40×24", "Brother HL · мережа · A4").forEach {
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Paper).padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(8.dp).background(Color(0xFF34C759), CircleShape))
-                    Text(it, Modifier.padding(start = 8.dp), fontSize = 13.sp, color = Ink)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun StepsMock() {
-    val m = Mine.colors
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        listOf(
-            "Оновіть «ЧудоСкан Друк» на ПК і застосунок на телефоні.",
-            "Профіль, далі «Принтери», далі «Підключити комп’ютер» — і шестизначний код з вікна програми.",
-            "Під час друку виберіть чергу потрібного формату. Перевірка — «Тест вибраного принтера».",
-        ).forEachIndexed { i, text ->
-            Rise(i + 1) {
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(m.card).padding(14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    Box(Modifier.size(34.dp).background(m.accent, CircleShape), contentAlignment = Alignment.Center) {
-                        Text("${i + 1}", fontWeight = FontWeight.ExtraBold, color = m.onAccent)
-                    }
-                    Text(text, Modifier.weight(1f), fontSize = 15.sp, lineHeight = 20.sp, color = m.text)
-                }
-            }
-        }
-    }
-}
-
-/** Поле «Посада» з розгорнутим списком — посади як у застосунку. */
-@Composable
-private fun JobMock() = Rise(3, Modifier.fillMaxWidth()) {
-    val m = Mine.colors
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(m.card).padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("Посада", fontSize = 13.sp, color = m.textSecondary)
-        Box(Modifier.fillMaxWidth().height(46.dp).border(2.dp, m.accent, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
-            Text(JobTitle.SELLER.title, fontWeight = FontWeight.SemiBold, color = m.text)
-        }
-        Floating {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(m.fill)) {
-                JobTitle.entries.forEach { job ->
-                    val picked = job == JobTitle.SELLER
-                    Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(job.title, fontSize = 15.sp, fontWeight = if (picked) FontWeight.Bold else FontWeight.Normal, color = if (picked) m.link else m.text)
-                        if (picked) androidx.compose.material3.Icon(org.jetbrains.compose.resources.painterResource(Res.drawable.ic_redesign_check), null, Modifier.padding(start = 6.dp).size(16.dp), tint = m.link)
-                    }
-                }
-            }
-        }
+private fun PcWindow() = Rise(3, Modifier.fillMaxWidth()) {
+    Floating {
+        Image(
+            painterResource(Res.drawable.story_pc), "Вікно «ЧудоСкан Друк»",
+            Modifier.fillMaxWidth().aspectRatio(552f / 398f).shadow(20.dp, RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp)),
+            contentScale = ContentScale.Fit,
+        )
     }
 }

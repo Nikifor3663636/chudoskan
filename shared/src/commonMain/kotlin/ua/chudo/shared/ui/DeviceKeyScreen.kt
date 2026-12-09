@@ -1,5 +1,7 @@
 package ua.chudo.shared.ui
 
+import ua.chudo.shared.biometricName
+import ua.chudo.shared.biometricWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -82,17 +84,17 @@ fun DeviceKeyScreen(employee: Employee, onBack: (() -> Unit)?) {
                 is DeviceKeyState.Enroll -> {
                     AuthStateBlock(
                         Res.drawable.ic_redesign_lock, "Прив'язати телефон",
-                        "Face ID створить ключ входу саме для цього телефону. Адміністратор підтвердить його в «Доступ пристроїв» — " +
+                        "${biometricName.replaceFirstChar { it.uppercase() }} створить ключ входу саме для цього телефону. Адміністратор підтвердить його в «Доступ пристроїв» — " +
                             "після цього вхід лише з цього телефону.",
                     )
                     AuthSteps(
                         listOf(
-                            Triple(StepState.ACTIVE, "Ключ входу з Face ID", "Натисніть кнопку нижче"),
+                            Triple(StepState.ACTIVE, "Ключ входу $biometricWith", "Натисніть кнопку нижче"),
                             Triple(StepState.TODO, "Підтвердження адміністратора", null),
-                            Triple(StepState.TODO, "Вхід з Face ID", null),
+                            Triple(StepState.TODO, "Вхід $biometricWith", null),
                         ),
                     )
-                    AuthPrimaryButton("Прив'язати з Face ID", busy, large = true) { act { keys.enroll(employee.name.ifBlank { employee.phone }) } }
+                    AuthPrimaryButton("Прив'язати $biometricWith", busy, large = true) { act { keys.enroll(employee.name.ifBlank { employee.phone }) } }
                 }
                 is DeviceKeyState.Pending -> {
                     AuthStateBlock(
@@ -102,9 +104,9 @@ fun DeviceKeyScreen(employee: Employee, onBack: (() -> Unit)?) {
                     )
                     AuthSteps(
                         listOf(
-                            Triple(StepState.DONE, "Ключ входу з Face ID", null),
+                            Triple(StepState.DONE, "Ключ входу $biometricWith", null),
                             Triple(StepState.ACTIVE, "Підтвердження адміністратора", "«Доступ пристроїв» в адмінці"),
-                            Triple(StepState.TODO, "Вхід з Face ID", null),
+                            Triple(StepState.TODO, "Вхід $biometricWith", null),
                         ),
                     )
                     AuthPrimaryButton("Перевірити", busy, large = true, onClick = check)
@@ -112,9 +114,9 @@ fun DeviceKeyScreen(employee: Employee, onBack: (() -> Unit)?) {
                 is DeviceKeyState.Prove -> {
                     AuthStateBlock(
                         Res.drawable.ic_redesign_check, "Телефон прив'язано",
-                        "Увійдіть з Face ID, щоб підтвердити, що це ваш телефон.",
+                        "Увійдіть $biometricWith, щоб підтвердити, що це ваш телефон.",
                     )
-                    AuthPrimaryButton("Увійти з Face ID", busy, large = true) { act { keys.prove(employee.uid) } }
+                    AuthPrimaryButton("Увійти $biometricWith", busy, large = true) { act { keys.prove(employee.uid) } }
                 }
                 DeviceKeyState.Approved -> AuthStateBlock(
                     Res.drawable.ic_redesign_check, "Телефон прив'язано",
@@ -154,7 +156,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.FaceIdLogin(
     Spacer(Modifier.height(28.dp))
     Column(Modifier.fillMaxWidth()) {
         androidx.compose.material3.Text("Вхід для співробітників", Modifier.fillMaxWidth(), textAlign = TextAlign.Center, fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.39).sp, color = m.text)
-        androidx.compose.material3.Text("Телефон прив'язано до вашого акаунта. Підтвердіть вхід з Face ID.", Modifier.fillMaxWidth().padding(top = 6.dp), textAlign = TextAlign.Center, fontSize = 15.sp, lineHeight = 22.sp, color = m.textSecondary)
+        androidx.compose.material3.Text("Телефон прив'язано до вашого акаунта. Підтвердіть вхід $biometricWith.", Modifier.fillMaxWidth().padding(top = 6.dp), textAlign = TextAlign.Center, fontSize = 15.sp, lineHeight = 22.sp, color = m.textSecondary)
         val who = faceIdWho(employee)
         if (who.isNotEmpty()) Column(
             Modifier.padding(top = 24.dp).fillMaxWidth().background(m.surface, RoundedCornerShape(16.dp)).border(1.dp, m.line, RoundedCornerShape(16.dp)).padding(16.dp),
@@ -163,7 +165,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.FaceIdLogin(
             androidx.compose.material3.Text(who.first(), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = m.text)
             who.drop(1).forEach { androidx.compose.material3.Text(it, fontSize = 15.sp, lineHeight = 20.sp, color = m.textSecondary) }
         }
-        AuthPrimaryButton("Увійти з Face ID", busy, Modifier.padding(top = 24.dp), large = true, onClick = onLogin)
+        AuthPrimaryButton("Увійти $biometricWith", busy, Modifier.padding(top = 24.dp), large = true, onClick = onLogin)
     }
     Spacer(Modifier.height(24.dp))
     Spacer(Modifier.weight(1f))
