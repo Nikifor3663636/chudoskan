@@ -3,6 +3,7 @@ package ua.chudo.scanner.data
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import androidx.core.graphics.scale
 import androidx.core.content.edit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -119,7 +120,7 @@ class PhotoPack(
         }
         val src = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return false
         val scale = SIDE.toFloat() / maxOf(src.width, src.height)
-        val out = if (scale < 1f) Bitmap.createScaledBitmap(src, (src.width * scale).toInt().coerceAtLeast(1), (src.height * scale).toInt().coerceAtLeast(1), true) else src
+        val out = if (scale < 1f) src.scale((src.width * scale).toInt().coerceAtLeast(1), (src.height * scale).toInt().coerceAtLeast(1)) else src
         val tmp = File(dir, "$name.tmp")
         tmp.outputStream().use { out.compress(Bitmap.CompressFormat.JPEG, QUALITY, it) }
         if (out !== src) out.recycle()
