@@ -120,8 +120,9 @@ class PhotoPack(
                 if (keep.isNotEmpty()) dir.listFiles().orEmpty().filter { it.name !in keep }.forEach { it.delete() }
                 android.util.Log.i("PhotoPack", "done: total=$total got=$got")
                 if (total == 0) throw IllegalStateException("У копії сайту немає фото — натисніть «Оновити зараз» у «Копія сайту»")
-                // Порожня копія сайту — не позначаємо як завантажене, спробуємо знову.
-                if (total > 0) prefs.edit { putInt(TOTAL, total); putLong(SYNCED_AT, System.currentTimeMillis()) }
+                // Позначаємо як завантажене, лише коли бракує небагатьох фото (немає на сайті), а не всіх.
+                val missing = keep.count { !File(dir, it).isFile }
+                if (missing * 20 <= total) prefs.edit { putInt(TOTAL, total); putLong(SYNCED_AT, System.currentTimeMillis()) }
                 got
             } catch (e: CancellationException) {
                 throw e
@@ -148,10 +149,16 @@ class PhotoPack(
     }
 
     /** Мініатюра сайту → 200 px JPEG у пакет. Фото на сайті немає — пропускаємо (спробуємо наступного разу). */
-    /** Клієнт, чиї з'єднання й DNS ідуть лише через цю мережу (Wi-Fi), а не через основну. */
+    /**
+     * Клієнт, чиї з'єднання йдуть лише через цю мережу (Wi-Fi), а не через основну. Адресу сайту питаємо
+     * в DNS Wi-Fi, а якщо в Wi-Fi його немає (буває в роздачі з телефона) — у звичайного DNS телефона:
+     * це кілька байтів, а самі фото однаково йдуть через Wi-Fi.
+     */
     private fun viaWifi(net: android.net.Network): OkHttpClient = http.newBuilder()
         .socketFactory(net.socketFactory)
-        .dns { host -> net.getAllByName(host).toList() }
+        .dns { host ->
+            try { net.getAllByName(host).toList() } catch (_: java.net.UnknownHostException) { okhttp3.Dns.SYSTEM.lookup(host) }
+        }
         .build()
 
     /** `null` — збережено; інакше — чому ні (для повідомлення й журналу). */
