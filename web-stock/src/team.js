@@ -107,6 +107,16 @@ export function shortTime(at, now = new Date()) {
 }
 
 export const jobText = job => JOB_TITLES[job] ?? '';
+/** Посада співробітника; порожня в картці — з анкети, з позначкою. */
+export function jobOf(row) {
+  const job = jobText(row?.job_title);
+  if (job) return job;
+  const asked = jobText(row?.requested_job_title);
+  return asked ? `${asked} (з анкети)` : '';
+}
+/** IP і пристрій: останнього входу, а якщо входу за період не записано (Android) — останньої дії. */
+export const lastIp = row => row?.last_login_ip || row?.last_seen_ip || '';
+export const lastDevice = row => row?.last_login_device || row?.last_seen_device || '';
 // Назви магазинів (shops: перший рядок адреси) — ставить сторінка після завантаження; у журналі є лише shop_id.
 let shopNames = new Map();
 export function setShopNames(entries) { shopNames = new Map(entries); }
@@ -134,7 +144,7 @@ export function filterTeam(rows, { shop = '', query = '', activeOnly = false } =
   const q = String(query).trim().toLocaleLowerCase('uk');
   return (rows ?? []).filter(row => (!shop || row.shop_id === shop)
     && (!activeOnly || isActive(row))
-    && (!q || [row.name, row.shop_id && `чо ${row.shop_id}`, shopText(row), jobText(row.job_title), row.ips, row.devices, row.last_login_ip]
+    && (!q || [row.name, row.shop_id && `чо ${row.shop_id}`, shopText(row), jobOf(row), row.ips, row.devices, lastIp(row), lastDevice(row)]
       .some(value => String(value ?? '').toLocaleLowerCase('uk').includes(q))));
 }
 
@@ -200,12 +210,12 @@ export function summarySheet(rows) {
     rows,
     columns: [
       { label: 'Співробітник', get: row => row.name ?? row.uid },
-      { label: 'Посада', get: row => jobText(row.job_title) },
+      { label: 'Посада', get: jobOf },
       { label: 'Магазин', get: shopText },
       { label: 'Стан', get: statusText },
       { label: 'Останній вхід', get: row => dateTime(row.last_login_at) },
-      { label: 'IP останнього входу', get: row => row.last_login_ip ?? '' },
-      { label: 'Пристрій останнього входу', get: row => row.last_login_device ?? '' },
+      { label: 'Останній IP', get: lastIp },
+      { label: 'Останній пристрій', get: lastDevice },
       { label: 'Входів', get: row => num(row.logins) },
       { label: 'Дій у застосунку', get: row => num(row.actions) },
       { label: 'Скани', get: row => num(row.scans) },

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { unzipSync, strFromU8 } from 'fflate';
 import {
-  addDays, dateTime, exportName, filterTeam, kyivMidnight, logSheet, mergeLog, periodRange, setShopNames, shopOptions, shopText, sortTeam, summarySheet, teamTotals,
+  addDays, dateTime, exportName, filterTeam, jobOf, kyivMidnight, lastDevice, lastIp, logSheet, mergeLog, periodRange, setShopNames, shopOptions, shopText, sortTeam, summarySheet, teamTotals,
 } from '../src/team.js';
 import { columnName, sheetName, workbookBytes, xmlText } from '../src/xlsxWrite.js';
 
@@ -110,4 +110,15 @@ test('xlsx: файли книги, рядки й числа', () => {
   assert.match(sheet, /<c r="B2"><v>5<\/v><\/c>/);
   assert.match(sheet, /<autoFilter ref="A1:B2"\/>/);
   assert.match(strFromU8(files['xl/workbook.xml']), /name="Зведення"/);
+});
+
+test('посада з анкети й IP/пристрій з останньої дії, якщо входу не записано', () => {
+  assert.equal(jobOf({ job_title: 'seller', requested_job_title: 'manager' }), jobOf({ job_title: 'seller' }));
+  assert.match(jobOf({ job_title: '', requested_job_title: 'cashier' }), /\(з анкети\)$/);
+  assert.equal(jobOf({ job_title: '' }), '');
+  const android = { last_seen_ip: '10.0.0.5', last_seen_device: 'Xiaomi, Android 13' };
+  assert.equal(lastIp(android), '10.0.0.5');
+  assert.equal(lastDevice(android), 'Xiaomi, Android 13');
+  assert.equal(lastIp({ ...android, last_login_ip: '1.2.3.4' }), '1.2.3.4', 'вхід важливіший');
+  assert.equal(filterTeam([{ name: 'Оля', ...android }], { query: 'xiaomi' }).length, 1);
 });

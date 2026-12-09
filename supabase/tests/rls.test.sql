@@ -1471,6 +1471,8 @@ select ok((select ips from team_report(now() - interval '1 day', now() + interva
   'IP за період');
 select ok((select devices from team_report(now() - interval '1 day', now() + interval '1 minute') where uid = 'cons22') is not null,
   'пристрої за період');
+select ok((select last_seen_ip is not null and position(last_seen_ip in ips) > 0 from team_report(now() - interval '1 day', now() + interval '1 minute') where uid = 'cons22'),
+  'IP останньої дії — навіть без записаного входу');
 select is((select count(*)::int from team_report(now() - interval '1 day', now() + interval '1 minute') where uid = 'emp62'), 1,
   'співробітники інших магазинів — теж');
 select is((select count(*)::int from team_report(now() - interval '200 days', now())), 0, 'період понад 93 дні — порожньо');

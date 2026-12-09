@@ -6,7 +6,7 @@ import { formatPhone, phoneDigits, shopLines } from './admin.js';
 import { feedText } from './feed.js';
 import { asError, signIn, supabaseClient } from './supabase.js';
 import {
-  ACTIVITY_DAYS, PERIODS, dateTime, deviceList, exportName, filterTeam, ipList, isActive, jobText, kyivDay, logKind, logSheet,
+  ACTIVITY_DAYS, PERIODS, dateTime, deviceList, exportName, filterTeam, ipList, isActive, jobOf, kyivDay, lastDevice, lastIp, logKind, logSheet,
   mergeLog, periodRange, setShopNames, shopOptions, shopText, shortTime, sortTeam, statusText, summarySheet, teamTotals,
 } from './team.js';
 import { esc } from './ui.js';
@@ -221,7 +221,7 @@ function renderTable() {
   box.innerHTML = rows.length ? `<div class="table-wrap" tabindex="0" role="region" aria-label="Співробітники"><table>
     <thead><tr>
       ${head('name', 'Співробітник')}${head('shop', 'Магазин')}${head('login', 'Останній вхід')}
-      <th scope="col">IP входу</th><th scope="col">Пристрій входу</th>
+      <th scope="col">IP</th><th scope="col">Пристрій</th>
       ${head('logins', 'Входів', 'num')}${head('actions', 'Дій', 'num')}${head('devices', 'Пристроїв / IP', 'num')}${head('last', 'Остання активність')}
     </tr></thead>
     <tbody>${rows.map((row, i) => {
@@ -231,11 +231,11 @@ function renderTable() {
       const parts = [['скан', row.scans], ['пошук', row.searches], ['кошик', row.carts], ['друк', row.prints], ['адмінка', row.admin_actions]]
         .filter(([, n]) => Number(n) > 0).map(([label, n]) => `${label} ${fmt(n)}`).join(' · ');
       return `<tr data-row="${i}" class="${isActive(row) ? '' : 'idle'}" tabindex="0">
-        <td><span class="two"><b>${esc(row.name || row.uid)}</b><small>${esc([jobText(row.job_title), status].filter(Boolean).join(' · ') || '—')}</small></span></td>
+        <td><span class="two"><b>${esc(row.name || row.uid)}</b><small>${esc([jobOf(row) || 'посада не вказана', status].filter(Boolean).join(' · '))}</small></span></td>
         <td>${esc(shopText(row))}</td>
-        <td class="mono" title="${esc(dateTime(row.last_login_at))}">${esc(shortTime(row.last_login_at, now) || '—')}</td>
-        <td class="mono">${esc(row.last_login_ip || '—')}</td>
-        <td class="device" title="${esc(row.last_login_device ?? '')}">${esc(row.last_login_device || '—')}</td>
+        <td class="mono" title="${esc(row.last_login_at ? dateTime(row.last_login_at) : 'Android записує вхід лише з нового IP чи телефону')}">${esc(shortTime(row.last_login_at, now) || (isActive(row) ? 'без входу' : '—'))}</td>
+        <td class="mono">${esc(lastIp(row) || '—')}</td>
+        <td class="device" title="${esc(lastDevice(row))}">${esc(lastDevice(row) || '—')}</td>
         <td class="num">${fmt(row.logins)}</td>
         <td class="num"><span class="two"><b>${fmt(Number(row.actions) + Number(row.admin_actions ?? 0))}</b><small>${esc(parts)}</small></span></td>
         <td class="num" title="${esc([...devices, ...ips].join('\n'))}">${fmt(devices.length)} / ${fmt(ips.length)}</td>
@@ -324,12 +324,12 @@ async function openPerson(row) {
   drawer.innerHTML = `<div class="scrim" id="scrim"></div>
     <aside class="panel" role="dialog" aria-modal="true" aria-labelledby="person-title">
       <header><div><h2 id="person-title">${esc(row.name || row.uid)}</h2>
-        <small>${esc([jobText(row.job_title), shopText(row), statusText(row)].filter(Boolean).join(' · '))} · ${esc(state.range.label)}</small></div>
+        <small>${esc([jobOf(row), shopText(row), statusText(row)].filter(Boolean).join(' · '))} · ${esc(state.range.label)}</small></div>
         <button type="button" class="text" id="close" aria-label="Закрити">✕</button></header>
       <dl class="facts">
         <dt>Останній вхід</dt><dd>${esc(dateTime(row.last_login_at) || '—')}</dd>
-        <dt>IP входу</dt><dd class="mono">${esc(row.last_login_ip || '—')}</dd>
-        <dt>Пристрій входу</dt><dd>${esc(row.last_login_device || '—')}</dd>
+        <dt>Останній IP</dt><dd class="mono">${esc(lastIp(row) || '—')}</dd>
+        <dt>Останній пристрій</dt><dd>${esc(lastDevice(row) || '—')}</dd>
         <dt>Входів</dt><dd>${fmt(row.logins)}</dd>
         <dt>Пристрої за період</dt><dd>${devices.length ? devices.map(esc).join('<br>') : '—'}</dd>
         <dt>IP за період</dt><dd class="mono">${ips.length ? ips.map(esc).join('<br>') : '—'}</dd>
