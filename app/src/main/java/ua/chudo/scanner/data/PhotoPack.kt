@@ -1,0 +1,181 @@
+package ua.chudo.scanner.data
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.core.content.edit
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.File
+
+/** Стан пакета фото для налаштувань: скільки фото на телефоні, з скількох, скільки займають. */
+data class PhotoPackState(val saved: Int, val total: Int, val bytes: Long, val running: Boolean = false, val error: String? = null)
+
+/**
+ * Пакет фото: маленьке фото (200 px, ~10 КБ) кожного товару сайту на телефоні — списки, залишки й пошук
+ * показують фото одразу, а без інтернету — всюди. Список фото — з копії сайту ([SiteCatalog]);
+ * качаємо мініатюри сайту (310 px) лише по Wi-Fi, продовжуємо з того ж місця, зняті з сайту прибираємо.
+ * ~26 тис. товарів ≈ 250–300 МБ на телефоні (один раз ~650 МБ трафіку Wi-Fi).
+ */
+class PhotoPack(
+    context: Context,
+    private val catalog: SiteCatalog,
+    private val http: OkHttpClient,
+    private val unmetered: () -> Boolean,
+) {
+    private val dir = File(context.applicationContext.filesDir, "photo-pack")
+    private val prefs = context.applicationContext.getSharedPreferences("photo-pack", Context.MODE_PRIVATE)
+    private val lock = Mutex()
+    private val _state = MutableStateFlow(PhotoPackState(0, 0, 0))
+    val state: StateFlow<PhotoPackState> = _state
+
+    /** Збережене фото для адреси фото сайту (будь-якого розміру); немає — `null`. */
+    fun file(url: String): File? {
+        val name = photoPackName(url) ?: return null
+        return File(dir, name).takeIf { it.isFile }
+    }
+
+    /** Порахувати, що вже на телефоні (для налаштувань). */
+    suspend fun refreshState() = withContext(Dispatchers.IO) {
+        val files = dir.listFiles().orEmpty()
+        _state.value = _state.value.copy(saved = files.size, total = maxOf(prefs.getInt(TOTAL, 0), files.size), bytes = files.sumOf { it.length() })
+    }
+
+    /** Раз на добу по Wi-Fi докачати нові фото (після оновлення копії сайту). */
+    suspend fun syncIfDue(now: Long = System.currentTimeMillis()): Boolean {
+        if (now - prefs.getLong(SYNCED_AT, 0) < REFRESH_MS || !unmetered() || catalog.count() == 0) return false
+        return try { sync(); true } catch (e: CancellationException) { throw e } catch (_: Exception) { false }
+    }
+
+    /** Докачати все, чого немає; [any] — і не по Wi-Fi (кнопка в налаштуваннях). */
+    suspend fun sync(any: Boolean = false): Int = lock.withLock {
+        withContext(Dispatchers.IO) {
+            dir.mkdirs()
+            _state.value = _state.value.copy(running = true, error = null)
+            var got = 0
+            try {
+                val keep = HashSet<String>()
+                var after = 0
+                var total = 0
+                while (true) {
+                    val page = catalog.images(after, PAGE)
+                    if (page.isEmpty()) break
+                    after = page.last().first
+                    val want = page.mapNotNull { (_, url) -> photoPackName(url)?.let { it to url } }.distinctBy { it.first }
+                    total += want.size
+                    want.forEach { keep += it.first }
+                    want.filter { !File(dir, it.first).isFile }.chunked(PARALLEL).forEach { batch ->
+                        if (!any && !unmetered()) throw IllegalStateException("Немає Wi-Fi — продовжимо пізніше")
+                        got += coroutineScope { batch.map { (name, url) -> async { if (fetch(name, url)) 1 else 0 } }.awaitAll().sum() }
+                        refreshCount(total)
+                    }
+                }
+                // Знятих з сайту фото більше не треба.
+                if (keep.isNotEmpty()) dir.listFiles().orEmpty().filter { it.name !in keep }.forEach { it.delete() }
+                prefs.edit { putInt(TOTAL, total); putLong(SYNCED_AT, System.currentTimeMillis()) }
+                got
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.value = _state.value.copy(error = e.message ?: "немає зв’язку")
+                throw e
+            } finally {
+                _state.value = _state.value.copy(running = false)
+                refreshState()
+            }
+        }
+    }
+
+    private var counted = 0L
+
+    /** Лічильник для екрана налаштувань — не частіше разу на секунду. */
+    private fun refreshCount(total: Int) {
+        val now = System.currentTimeMillis()
+        if (now - counted < 1000) return
+        counted = now
+        val files = dir.listFiles().orEmpty()
+        _state.value = _state.value.copy(saved = files.size, total = maxOf(total, prefs.getInt(TOTAL, 0)), bytes = files.sumOf { it.length() })
+    }
+
+    /** Мініатюра сайту → 200 px JPEG у пакет. Фото на сайті немає — пропускаємо (спробуємо наступного разу). */
+    private fun fetch(name: String, url: String): Boolean {
+        val bytes = try {
+            http.newCall(Request.Builder().url(photoThumbUrl(url)).build()).execute().use { r ->
+                if (!r.isSuccessful) return false
+                r.body?.bytes() ?: return false
+            }
+        } catch (_: java.io.IOException) {
+            return false
+        }
+        val src = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return false
+        val scale = SIDE.toFloat() / maxOf(src.width, src.height)
+        val out = if (scale < 1f) Bitmap.createScaledBitmap(src, (src.width * scale).toInt().coerceAtLeast(1), (src.height * scale).toInt().coerceAtLeast(1), true) else src
+        val tmp = File(dir, "$name.tmp")
+        tmp.outputStream().use { out.compress(Bitmap.CompressFormat.JPEG, QUALITY, it) }
+        if (out !== src) out.recycle()
+        src.recycle()
+        return tmp.renameTo(File(dir, name))
+    }
+
+    private companion object {
+        const val PAGE = 500
+        const val PARALLEL = 6
+        const val SIDE = 200
+        const val QUALITY = 78
+        const val REFRESH_MS = 24L * 60 * 60 * 1000
+        const val SYNCED_AT = "synced_at"
+        const val TOTAL = "total"
+    }
+}
+
+private const val PRODUCT_MEDIA = "/media/catalog/product/"
+private val CACHE_DIR = Regex("""^cache/[0-9a-f]{32}/""")
+
+/** Розмір мініатюр у списках сайту (310×310, ~26 КБ). */
+internal const val SITE_THUMB_CACHE = "314dec89b3219941707ad62ccc90e585"
+
+/**
+ * Ім'я фото в пакеті: шлях фото на сайті без каталогу розміру — «b/o/boc354883_1.jpg» → «b_o_boc354883_1.jpg».
+ * Однакове для будь-якого розміру того самого фото. Не фото товару сайту — `null`.
+ */
+internal fun photoPackName(url: String): String? {
+    val path = url.substringAfter(PRODUCT_MEDIA, "").substringBefore('?').takeIf { it.isNotEmpty() } ?: return null
+    val clean = path.replace(CACHE_DIR, "")
+    if ("placeholder" in clean || clean.contains("..")) return null
+    return clean.replace('/', '_').takeIf { it.length in 5..200 && '.' in it }
+}
+
+/** Та сама картинка в розмірі мініатюри сайту. */
+internal fun photoThumbUrl(url: String): String {
+    val base = url.substringBefore(PRODUCT_MEDIA)
+    val path = url.substringAfter(PRODUCT_MEDIA).substringBefore('?').replace(CACHE_DIR, "")
+    return "$base${PRODUCT_MEDIA}cache/$SITE_THUMB_CACHE/$path"
+}
+
+/**
+ * Coil: фото товару сайту з пакета. У списках (до 400 px) — завжди з пакета, без мережі;
+ * великі (картка, галерея) — з сайту, а без інтернету чи з помилкою — з пакета.
+ */
+class PhotoPackInterceptor(private val pack: () -> PhotoPack, private val online: () -> Boolean) : coil.intercept.Interceptor {
+    override suspend fun intercept(chain: coil.intercept.Interceptor.Chain): coil.request.ImageResult {
+        val url = chain.request.data as? String ?: return chain.proceed(chain.request)
+        val file = pack().file(url) ?: return chain.proceed(chain.request)
+        val local = chain.request.newBuilder().data(file).build()
+        val width = (chain.size.width as? coil.size.Dimension.Pixels)?.px
+        if (width != null && width <= SMALL_PX || !online()) return chain.proceed(local)
+        val net = chain.proceed(chain.request)
+        return if (net is coil.request.ErrorResult) chain.proceed(local) else net
+    }
+
+    private companion object { const val SMALL_PX = 400 }
+}

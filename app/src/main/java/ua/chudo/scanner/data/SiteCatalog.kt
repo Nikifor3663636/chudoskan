@@ -117,6 +117,12 @@ private val FINAL_PRICE = Regex(""""final_price":\{"value":([0-9]+(?:\.[0-9]+)?)
 internal fun siteFinalPrice(summary: String): Double? =
     FINAL_PRICE.find(summary)?.groupValues?.get(1)?.toDoubleOrNull()?.takeIf { it > 0 }
 
+private val SMALL_IMAGE = Regex(""""small_image":\{"url":"([^"]+)"""")
+
+/** Фото зі списку сайту (summary): `small_image.url`; заглушка сайту чи немає — `null`. */
+internal fun siteSmallImage(summary: String): String? =
+    SMALL_IMAGE.find(summary)?.groupValues?.get(1)?.replace("\\/", "/")?.takeIf { "/placeholder/" !in it }
+
 /**
  * Повна копія каталогу сайту на телефоні (~26 тис. товарів з картками): без інтернету пошук, каталог
  * і картки працюють по всіх товарах, а не лише по відкритих раніше. Фото — лише ті, що вже бачили.
@@ -248,6 +254,31 @@ class SiteCatalog(context: Context, val online: () -> Boolean, private val unmet
             first("select summary from p where summary like ? escape '\\' or summary like ? escape '\\' limit 1", "%/$esc\\_%", "%/$esc.%")
         }
         summary?.let(::siteFinalPrice)
+    }
+
+    /**
+     * Фото товару з копії — без запиту в мережу: за назвою фото з 1С (є в назві файлу фото сайту),
+     * далі за артикулом, якщо такий товар на сайті один. `null` — у копії не знайшли.
+     */
+    suspend fun image(photo: String?, article: String): String? = withContext(Dispatchers.IO) {
+        val r = db.readableDatabase
+        fun all(sql: String, vararg args: String): List<String> =
+            r.rawQuery(sql, args).use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }
+        val byPhoto = photo?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }?.let { c ->
+            val esc = c.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            all("select summary from p where summary like ? escape '\\' or summary like ? escape '\\' limit 2", "%/$esc\\_%", "%/$esc.%")
+                .mapNotNull(::siteSmallImage).distinct().singleOrNull()
+        }
+        val key = OfflineGraphql.key(article)
+        byPhoto ?: if (key.isEmpty()) null else all("select summary from p where art_key = ? limit 2", key)
+            .takeIf { it.size == 1 }?.firstOrNull()?.let(::siteSmallImage)
+    }
+
+    /** Фото всіх товарів копії (для пакета фото), сторінками за id. */
+    suspend fun images(afterId: Int, limit: Int): List<Pair<Int, String>> = withContext(Dispatchers.IO) {
+        db.readableDatabase.rawQuery("select id, summary from p where id > ? order by id limit $limit", arrayOf(afterId.toString())).use { c ->
+            buildList { while (c.moveToNext()) add(c.getInt(0) to siteSmallImage(c.getString(1)).orEmpty()) }
+        }
     }
 
     /** Як пошук сайту: спершу точний артикул, далі — усі слова запиту в назві чи артикулі (коротші назви вище). */

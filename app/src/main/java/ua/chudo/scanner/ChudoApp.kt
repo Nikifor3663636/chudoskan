@@ -18,6 +18,7 @@ class ChudoApp : Application(), coil.ImageLoaderFactory {
     /** Фото товарів: збережене на пристрої показуємо завжди, навіть без інтернету (заголовки кешу сайту не зважаємо). */
     override fun newImageLoader(): coil.ImageLoader = coil.ImageLoader.Builder(this)
         .respectCacheHeaders(false)
+        .components { add(ua.chudo.scanner.data.PhotoPackInterceptor({ photoPack }, ::hasInternet)) }
         .diskCache { coil.disk.DiskCache.Builder().directory(cacheDir.resolve("image_cache")).maxSizeBytes(300L * 1024 * 1024).build() }
         .build()
 
@@ -80,7 +81,11 @@ class ChudoApp : Application(), coil.ImageLoaderFactory {
     }
 
     /** Фото товарів зі звіту 1С — з сайту, кеш на сесію. */
-    val siteImages by lazy { ua.chudo.scanner.data.SiteImages { q -> repository.search(q, 10) } }
+    /** Маленькі фото всіх товарів сайту на телефоні (пакет фото, по Wi-Fi). */
+    val photoPack by lazy { ua.chudo.scanner.data.PhotoPack(this, siteCatalog, okHttp, ::onWifi) }
+    val siteImages by lazy {
+        ua.chudo.scanner.data.SiteImages(local = { photo, article -> siteCatalog.image(photo, article) }) { q -> repository.search(q, 10) }
+    }
 
     val auth by lazy { AuthRepository(this) }
 
