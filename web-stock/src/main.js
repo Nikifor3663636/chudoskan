@@ -16,7 +16,7 @@ import { nomenclatureReport } from './nomenclature.js';
 import { storePricesReport } from './storePrices.js';
 import { dayText, highlightReport, highlightSummary } from './highlights.js';
 import { readXlsx } from './xlsx.js';
-import { appLogin as appLoginOf, bindingState, browserLabel, liveCounts, liveFilter, onlineState, outcomeText, securityTitle } from './security.js';
+import { appLogin as appLoginOf, bindingState, browserLabel, deviceOf, liveCounts, liveFilter, onlineState, outcomeText, securityTitle } from './security.js';
 import { FEED_GROUPS, feedGroup, feedSince, feedText, feedTime, filterFeed, mergeFeed } from './feed.js';
 import {
   filterPromos, kyivToday, normalizeStoreCode, parsePromoRows, parsePromoSheet, promoCounts, PROMO_SHEET_CSV, PROMO_SHEET_TAB, PROMO_SHEET_URL,
@@ -994,7 +994,7 @@ async function openStaffCard(row, onChange, changedBefore = false) {
         <h3>Входи й пристрій</h3>
         ${live ? `<dl class="facts">
           <dt>Зараз</dt><dd><span class="seen ${onlineState(live.last_seen_at).online ? 'on' : ''}"><span class="dot ${onlineState(live.last_seen_at).online ? 'ok pulse' : 'off'}"></span>${esc(onlineState(live.last_seen_at).text)}</span></dd>
-          <dt>Телефон</dt><dd>${esc(live.device || 'Не прив’язано')}${live.shared_with ? `<small class="shared">Також на цьому телефоні: ${esc(live.shared_with)}</small>` : ''}</dd>
+          <dt>Телефон</dt><dd>${esc(live.device || (live.app_device ? 'Не прив’язано — працює з веб-версії' : 'Не прив’язано'))}${live.shared_with ? `<small class="shared">Також на цьому телефоні: ${esc(live.shared_with)}</small>` : ''}</dd>
           <dt>IP телефону</dt><dd class="mono">${esc(live.last_ip || '—')}</dd>
           <dt>iPhone / веб</dt><dd>${appLogin ? `${esc(when(appLogin.at))}${appLogin.device ? `<small>${esc(appLogin.device)}</small>` : ''}${appLogin.ip ? `<small class="mono">IP ${esc(appLogin.ip)}</small>` : ''}` : 'Не входив'}</dd>
           <dt>Вебадмінка</dt><dd>${live.web_seen_at ? esc(when(live.web_seen_at)) : 'Не входив'}</dd>
@@ -1603,7 +1603,7 @@ function renderPolicy() {
     </div>
     <div class="stats">
       <div><b>${fmt(bound)} / ${fmt(approved.length)}</b><span>активних з прив’язаним телефоном</span></div>
-      <div class="${unbound.length ? 'warn-stat' : ''}"><b>${fmt(unbound.length)}</b><span>без телефону${policy.enforce_all ? ' — без доступу' : ''}</span></div>
+      <div class="${unbound.length ? 'warn-stat' : ''}"><b>${fmt(unbound.length)}</b><span>без прив’язаного телефону${policy.enforce_all ? ' — без доступу' : ''}</span></div>
       <button type="button" class="stat-link ${counts.pending ? 'warn-stat' : ''}" id="policy-pending"><b>${fmt(counts.pending)}</b><span>нових телефонів чекають</span></button>
       <div><b>${fmt(policy.exempt_count)}</b><span>винятків для браузера</span></div>
     </div>
@@ -1669,21 +1669,22 @@ function renderLive() {
     <div class="admin-toolbar">
       <label class="search-field">${navIcon('search')}<input type="search" id="live-query" aria-label="Пошук" placeholder="Ім’я, магазин, телефон, IP" value="${esc(liveState.query)}" maxlength="100"></label>
       <div class="filters" role="group" aria-label="Відбір">
-        ${chip('online', 'Онлайн зараз', counts.online)}${chip('', 'Усі', counts.all)}${chip('nophone', 'Без телефону', counts.nophone)}
+        ${chip('online', 'Онлайн зараз', counts.online)}${chip('', 'Усі', counts.all)}${chip('nophone', 'Без прив’язки', counts.nophone)}
         ${chip('pending', 'Чекають підтвердження', counts.pending)}${chip('required', 'Обов’язкова й винятки', counts.required)}
       </div>
       ${liveState.filter === 'pending' && rows.some(row => row.pending) ? `<button type="button" class="primary" id="approve-all-phones">Підтвердити всіх (${fmt(rows.filter(row => row.pending).length)})</button>` : ''}
     </div>
     ${rows.length ? `<div class="table-wrap" tabindex="0" role="region" aria-label="Співробітники зараз" id="live-table"><table>
-      <thead><tr><th scope="col">Співробітник</th><th scope="col">Телефон</th><th scope="col">IP</th><th scope="col">Телефон на зв’язку</th><th scope="col">iPhone / веб</th><th scope="col">Вебадмінка</th><th scope="col">Прив’язка</th><th scope="col">Дії</th></tr></thead>
+      <thead><tr><th scope="col">Співробітник</th><th scope="col">Пристрій</th><th scope="col">IP</th><th scope="col">Телефон на зв’язку</th><th scope="col">iPhone / веб</th><th scope="col">Вебадмінка</th><th scope="col">Прив’язка</th><th scope="col">Дії</th></tr></thead>
       <tbody>${rows.map((row, index) => {
         const state = onlineState(row.last_seen_at, now);
         const [pill, text] = bindingState(row, enforce);
         const web = appLoginOf(row, now);
+        const seen = deviceOf(row);
         return `<tr class="${row.blocked ? 'muted-row' : ''}">
           <td><button type="button" class="row-link" data-person="${index}"><span class="cell-2"><span>${esc(row.name || 'Без імені')}</span><small>${esc(shopLines(row.shop)[0] || '—')}${row.blocked ? ' · заблоковано' : !row.approved ? ' · не підтверджено' : ''}</small></span></button></td>
-          <td>${esc(row.device || '—')}${row.shared_with ? `<small class="shared">Також на цьому телефоні: ${esc(row.shared_with)}</small>` : ''}</td>
-          <td class="mono">${esc(row.last_ip || '—')}</td>
+          <td>${esc(seen.device || '—')}${seen.web ? '<small>веб-версія</small>' : ''}${row.shared_with ? `<small class="shared">Також на цьому телефоні: ${esc(row.shared_with)}</small>` : ''}</td>
+          <td class="mono">${esc(seen.ip || '—')}</td>
           <td><span class="seen ${state.online ? 'on' : ''}"><span class="dot ${state.online ? 'ok pulse' : 'off'}"></span>${esc(state.text)}</span></td>
           <td>${web ? `<span class="cell-2"><span>${esc(web.when)}</span>${web.device ? `<small>${esc(web.device)}</small>` : ''}${web.ip ? `<small class="mono">IP ${esc(web.ip)}</small>` : ''}</span>` : '—'}</td>
           <td>${row.web_seen_at ? esc(lastSeenText(row.web_seen_at, now)) : '—'}</td>
@@ -1844,7 +1845,7 @@ async function overviewView() {
       ${tile('staff:pending', counts.pending ?? 0, 'Анкети чекають', 'Підтвердити або заблокувати', counts.pending > 0)}
       ${tile('passwords', counts.passwords ?? 0, 'Запити пароля', 'Скинути тимчасовим паролем', counts.passwords > 0)}
       ${tile('staff', counts.approved, 'Активні співробітники', counts.blocked ? `${fmt(counts.blocked)} заблоковано` : '')}
-      ${liveNow ? tile('online', liveNow.online, 'Онлайн зараз', `${fmt(liveNow.nophone)} без телефону · ${fmt(liveNow.pending)} чекають підтвердження`, liveNow.pending > 0) : ''}
+      ${liveNow ? tile('online', liveNow.online, 'Онлайн зараз', `${fmt(liveNow.nophone)} без прив’язки · ${fmt(liveNow.pending)} чекають підтвердження`, liveNow.pending > 0) : ''}
       ${promoNow ? tile('promo', promoNow.active, 'Акції сьогодні', `${fmt(promoNow.network)} для всієї мережі · ${fmt(promoNow.stores)} для окремих ЧО`) : ''}
       ${tile('printers', counts.printers, 'Принтери', broken.length ? `${fmt(broken.length)} без зв’язку` : 'Усі на зв’язку', broken.length > 0)}
       ${!me.canImport ? '' : tile('stock', meta?.items, 'Товари в залишках', meta ? `Оновлено ${esc(when(meta.updated_at))}` : 'Ще не завантажувались', Boolean(stale))}
