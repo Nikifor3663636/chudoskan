@@ -285,6 +285,23 @@ internal fun StorePriceFor(code1C: String?, site: Double?) {
     rememberStorePrice(code1C)?.let { StorePrice(it, site) }
 }
 
+/**
+ * Дві ціни в картці: магазину («Розничная A», велика — її проб'є каса) і інтернет-магазину
+ * («Розничная И» з 1С, а без неї — з сайту). Немає жодної — нічого.
+ */
+@Composable
+internal fun BothPrices(store: Double?, online: Double?) {
+    val m = Mine.colors
+    if (store != null) StorePrice(store, null)
+    if (online != null) {
+        Row(Modifier.fillMaxWidth().padding(top = if (store != null) 8.dp else 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Інтернет-магазин", Modifier.alignByBaseline(), fontSize = 13.sp, color = m.textSecondary)
+            Text(productPrice(online), Modifier.alignByBaseline(),
+                fontSize = if (store != null) 20.sp else 34.sp, fontWeight = if (store != null) FontWeight.Bold else FontWeight.ExtraBold, color = m.text)
+        }
+    }
+}
+
 /** Ціна магазину (роздрібна 1С) під ціною сайту; інша, ніж на сайті, — з позначкою. Як на Android. */
 @Composable
 internal fun StorePrice(price: Double, site: Double?) {

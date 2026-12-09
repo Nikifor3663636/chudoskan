@@ -112,6 +112,9 @@ fun ProductScreen(urlKey: String, barcode: String?, nav: Navigator, scanned: Str
     var storePrice by remember(urlKey) { mutableStateOf<Double?>(null) }
     val code1C = net?.item?.code?.ifBlank { null }
     LaunchedEffect(code1C) { storePrice = code1C?.let { c -> optional { graph.stock.storePrice(c) } } }
+    // Ціна інтернет-магазину з 1С («Розничная И»); немає — ціна з сайту.
+    var onlinePrice by remember(urlKey) { mutableStateOf<Double?>(null) }
+    LaunchedEffect(code1C) { onlinePrice = code1C?.let { c -> optional { graph.stock.onlinePrice(c) } } }
     // «Схожі товари» — з тієї ж категорії сайту; не вдалось — блоку просто немає.
     LaunchedEffect(product?.id) {
         val p = product ?: return@LaunchedEffect
@@ -165,13 +168,14 @@ fun ProductScreen(urlKey: String, barcode: String?, nav: Navigator, scanned: Str
                                 Text(p.name, fontSize = 21.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold, color = m.text)
                                 ProductCodes(p.article, scanned ?: barcode ?: net?.barcode, net?.item?.code)
                             }
-                            if (pricesHidden(net?.own, p.stock) || storePrice != null || highlights.any { it.kind == "promo" }) GroupCard(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) { Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 16.dp)) {
+                            val online = onlinePrice?.takeIf { it > 0 } ?: p.price?.finalPrice?.takeIf { it > 0 }
+                            if (pricesHidden(net?.own, p.stock) || storePrice != null || online != null || highlights.any { it.kind == "promo" }) GroupCard(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) { Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 16.dp)) {
                                 if (pricesHidden(net?.own, p.stock)) {
                                     // Немає в наявності — ціни не пишемо (рішення власника 07.12).
                                     Text("Немає в наявності", Modifier.padding(top = 10.dp), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = m.textSecondary)
                                 } else {
-                                    // Лише ціна магазину (як на касі); ціну інтернет-магазину не показуємо (рішення власника 07.12).
-                                    storePrice?.let { StorePrice(it, null) }
+                                    // Ціна магазину (як на касі) і ціна інтернет-магазину (рішення власника 09.12; до того — лише магазину).
+                                    BothPrices(storePrice, online)
                                     highlights.firstOrNull { it.kind == "promo" }?.let { promo ->
                                         promoLines(promo.endsOn, promo.promoPrice, p.price?.finalPrice).forEach { line ->
                                             Text(line, Modifier.padding(top = 4.dp), fontSize = 13.sp, color = if (line.startsWith("Акція ·")) m.onDanger else m.textSecondary)
