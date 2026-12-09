@@ -213,6 +213,17 @@ class NetworkStock(private val auth: AuthRepository) {
         }
     }
 
+    /** Ціна інтернет-магазину з 1С («Розничная И», `online_prices`) за кодом BOC…; `null` — ціни немає. */
+    suspend fun onlinePrice(code: String): Double? {
+        val c = StorePrices.key(code).ifEmpty { return null }
+        _online.value.let { if (c in it) return it[c] }
+        val rows = json.decodeFromString<List<StorePriceRow>>(auth.supabaseGet(StorePrices.path(listOf(c), "online_prices") { it.encodeURLParameter() }))
+        val got = StorePrices.merge(listOf(c), rows)
+        _online.update { it + got }
+        return got[c]
+    }
+    private val _online = kotlinx.coroutines.flow.MutableStateFlow<Map<String, Double?>>(emptyMap())
+
     /** Ціни магазину, вже прочитані за сесію (код 1С великими → ціна; `null` — ціни немає). */
     private val _prices = kotlinx.coroutines.flow.MutableStateFlow<Map<String, Double?>>(emptyMap())
     val prices: kotlinx.coroutines.flow.StateFlow<Map<String, Double?>> = _prices
