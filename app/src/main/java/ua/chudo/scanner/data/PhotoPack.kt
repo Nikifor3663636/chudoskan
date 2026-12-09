@@ -60,6 +60,11 @@ class PhotoPack(
 
     /** Докачати все, чого немає; [any] — і не по Wi-Fi (кнопка в налаштуваннях). */
     suspend fun sync(any: Boolean = false): Int = lock.withLock {
+        // Без Wi-Fi — одразу пояснюємо, а не мовчки нічого не робимо.
+        if (!any && !unmetered()) {
+            _state.value = _state.value.copy(error = NO_WIFI)
+            throw IllegalStateException(NO_WIFI)
+        }
         withContext(Dispatchers.IO) {
             dir.mkdirs()
             _state.value = _state.value.copy(running = true, error = null)
@@ -76,14 +81,15 @@ class PhotoPack(
                     total += want.size
                     want.forEach { keep += it.first }
                     want.filter { !File(dir, it.first).isFile }.chunked(PARALLEL).forEach { batch ->
-                        if (!any && !unmetered()) throw IllegalStateException("Немає Wi-Fi — продовжимо пізніше")
+                        if (!any && !unmetered()) throw IllegalStateException(NO_WIFI)
                         got += coroutineScope { batch.map { (name, url) -> async { if (fetch(name, url)) 1 else 0 } }.awaitAll().sum() }
                         refreshCount(total)
                     }
                 }
                 // Знятих з сайту фото більше не треба.
                 if (keep.isNotEmpty()) dir.listFiles().orEmpty().filter { it.name !in keep }.forEach { it.delete() }
-                prefs.edit { putInt(TOTAL, total); putLong(SYNCED_AT, System.currentTimeMillis()) }
+                // Порожня копія сайту — не позначаємо як завантажене, спробуємо знову.
+                if (total > 0) prefs.edit { putInt(TOTAL, total); putLong(SYNCED_AT, System.currentTimeMillis()) }
                 got
             } catch (e: CancellationException) {
                 throw e
@@ -136,6 +142,7 @@ class PhotoPack(
         const val REFRESH_MS = 24L * 60 * 60 * 1000
         const val SYNCED_AT = "synced_at"
         const val TOTAL = "total"
+        const val NO_WIFI = "Підключіться до Wi-Fi — фото завантажуються лише по Wi-Fi (~650 МБ)"
     }
 }
 
