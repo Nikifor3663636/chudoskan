@@ -72,9 +72,9 @@ fun DeviceKeyState.blocksApp(): Boolean = when (this) {
 fun DeviceKeyState.summary(): String = when (this) {
     DeviceKeyState.Unknown, DeviceKeyState.Checking -> "Перевіряю…"
     is DeviceKeyState.Unsupported -> reason
-    is DeviceKeyState.Enroll -> "Не прив'язано — увімкнути Face ID"
+    is DeviceKeyState.Enroll -> "Не прив'язано — увімкнути ${ua.chudo.shared.biometricName}"
     is DeviceKeyState.Pending -> "Чекає підтвердження адміністратора"
-    is DeviceKeyState.Prove -> "Прив'язано — увійти з Face ID"
+    is DeviceKeyState.Prove -> "Прив'язано — увійти ${ua.chudo.shared.biometricWith}"
     DeviceKeyState.Approved -> "Прив'язано й підтверджено"
     DeviceKeyState.Blocked -> "Заблоковано адміністратором"
     is DeviceKeyState.Failed -> message

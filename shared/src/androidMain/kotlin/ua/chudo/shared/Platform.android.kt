@@ -40,6 +40,8 @@ actual fun shareText(text: String) {
 
 actual val platformName: String = "Android"
 
+actual val appleDevice: Boolean = false
+
 actual val deviceDescription: String get() = "Android · " + android.os.Build.MODEL
 
 /** В Android-приложении свой сканер (CameraX + ML Kit); общий экран сюда пока не подключён. */

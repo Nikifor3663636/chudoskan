@@ -143,6 +143,7 @@ test("ZXing: EAN — з першого кадру, Code 128 — коли про�
   assert.deepEqual(got, ["4823115906120", "BOC294611"]);
   callback(r("4823115906121")); // хибна контрольна, один раз — не приймаємо
   assert.equal(got.length, 2);
+  ctx.chudoScan.live.stop();
 });
 
 test("є вбудований BarcodeDetector — ним, а не ZXing", async () => {
@@ -166,4 +167,74 @@ test("є вбудований BarcodeDetector — ним, а не ZXing", async 
   assert.deepEqual([...Detector.made.formats], ["ean_13", "code_128"]);
   assert.deepEqual(got, ["4823115906120"]);
   ctx.chudoScan.live.stop();
+});
+
+test("скан бере лише код у віконці й найближчий до центру", () => {
+  const ctx = { document: { addEventListener() {} }, window: {}, navigator: {} };
+  ctx.globalThis = ctx;
+  vm.runInNewContext(src, ctx);
+  // Кадр 1080×1920 у віконці 400×456: object-fit cover ховає верх і низ кадру.
+  const r = ctx.chudoVisibleRect({ videoWidth: 1080, videoHeight: 1920, clientWidth: 400, clientHeight: 456 });
+  assert.equal(Math.round(r.w), 1080);
+  assert.equal(Math.round(r.h), 1231);
+  assert.equal(Math.round(r.y), 344);
+  // Код угорі кадру (схований) — не беремо.
+  assert.equal(ctx.chudoPickCode([{ text: "4820000000001", x: 540, y: 120 }], r), null);
+  // Із двох видимих — ближчий до центру.
+  assert.equal(ctx.chudoPickCode([{ text: "far", x: 100, y: 500 }, { text: "mid", x: 560, y: 980 }], r), "mid");
+});
+
+test("place не чіпає стиль відео, якщо місце не змінилося", () => {
+  const html = { appendChild() {} };
+  class Reader { decodeFromConstraints() { return Promise.resolve(); } reset() {} }
+  const ctx = {
+    document: { documentElement: html, createElement: el, addEventListener() {}, getElementById: () => null },
+    ZXing: { BarcodeFormat: {}, DecodeHintType: {}, BrowserMultiFormatReader: Reader },
+    window: {}, navigator: { mediaDevices: { getUserMedia() {} } },
+  };
+  ctx.globalThis = ctx;
+  vm.runInNewContext(src, ctx);
+  ctx.chudoScan.live.start(() => {}, () => {});
+  const v = ctx.chudoScan.live.video;
+  ctx.chudoScan.live.place(0, 100, 400, 500);
+  v.style.top = "changed";
+  ctx.chudoScan.live.place(0, 100.2, 400, 500);
+  assert.equal(v.style.top, "changed");
+  ctx.chudoScan.live.place(0, 140, 400, 500);
+  assert.equal(v.style.top, "140px");
+});
+
+test("автозум для дрібного коду й ліхтарик у темряві — один раз і не після кнопки", () => {
+  const { ctx } = liveCtx();
+  vm.runInNewContext(src, ctx);
+  const live = ctx.chudoScan.live;
+  const applied = [];
+  const reported = [];
+  live.track = { applyConstraints: (c) => { applied.push(JSON.parse(JSON.stringify(c))); return Promise.resolve(); } };
+  live.caps = { maxZoom: 5, minZoom: 1, torch: true };
+  live.onAuto = (json) => reported.push(JSON.parse(json));
+  live.autoZoom();
+  live.autoZoom();
+  assert.deepEqual(applied, [{ advanced: [{ zoom: 2 }] }]);
+  assert.deepEqual(reported, [{ zoom: 2, torch: false }]);
+
+  // Людина сама натиснула зум — автоматика вже не наближає.
+  live.zoomTouched = false; live.zoom = 1;
+  live.setZoom(1);
+  live.autoZoom();
+  assert.equal(applied.length, 2);
+  assert.deepEqual(applied[1], { advanced: [{ zoom: 1 }] });
+  live.stop();
+});
+
+test("негатив кадру: світлий код на темному стає темним на світлому", () => {
+  const data = new Uint8ClampedArray([10, 20, 30, 255, 250, 240, 230, 255]);
+  const g = { drawImage() {}, getImageData: () => ({ data }), putImageData() {} };
+  const canvas = { width: 0, height: 0, getContext: () => g };
+  const { ctx } = liveCtx();
+  ctx.document.createElement = () => canvas;
+  vm.runInNewContext(src, ctx);
+  const out = ctx.chudoScan.live.negative({}, { x: 0, y: 0, w: 2, h: 1 });
+  assert.equal(out, canvas);
+  assert.deepEqual([...data], [245, 235, 225, 255, 5, 15, 25, 255]);
 });

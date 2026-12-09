@@ -76,7 +76,7 @@ globalThis.cw_scanPhoto = (onCode, onError) => globalThis.chudoScan.photo()
         .catch((e) => onError(String(e && e.message || e)));
 
 // ua/chudo/shared/Platform.web.kt
-globalThis.cw_liveStart = (onCode, onError, onCaps) => globalThis.chudoScan.live.start(onCode, onError, onCaps);
+globalThis.cw_liveStart = (onCode, onError, onCaps, onAuto) => globalThis.chudoScan.live.start(onCode, onError, onCaps, onAuto);
 
 // ua/chudo/shared/Platform.web.kt
 globalThis.cw_liveZoom = (z) => globalThis.chudoScan.live.setZoom(z);

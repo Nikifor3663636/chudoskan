@@ -44,20 +44,69 @@ globalThis.chudoScan = {
   },
 };
 
-// Живий скан у браузері (Safari на iPhone): відео з задньої камери поверх області сканера в застосунку,
-// розпізнавання ZXing з кожного кадру. Область задає застосунок через place(x, y, w, h) у CSS-пікселях.
+// Що з кадру камери видно у віконці застосунку (object-fit: cover обрізає краї) — у пікселях відео.
+// Штрихкод поза віконцем не читаємо: інакше скан ловить сусідній товар, якого касир не бачить.
+function chudoVisibleRect(v) {
+  const vw = v.videoWidth, vh = v.videoHeight;
+  const W = v.clientWidth, H = v.clientHeight;
+  if (!vw || !vh || !W || !H) return { x: 0, y: 0, w: vw || 1, h: vh || 1 };
+  const s = Math.max(W / vw, H / vh);
+  const w = W / s, h = H / s;
+  return { x: (vw - w) / 2, y: (vh - h) / 2, w, h };
+}
+globalThis.chudoVisibleRect = chudoVisibleRect;
+
+// Із знайдених кодів ({text, x, y} — центр у пікселях відео) — лише видимі, найближчий до центру віконця.
+function chudoPickCode(found, r) {
+  const pad = 0.04;
+  const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+  let best = null, bestD = Infinity;
+  for (const f of found) {
+    if (!f.text) continue;
+    if (f.x < r.x - r.w * pad || f.x > r.x + r.w * (1 + pad) || f.y < r.y - r.h * pad || f.y > r.y + r.h * (1 + pad)) continue;
+    const d = (f.x - cx) * (f.x - cx) + (f.y - cy) * (f.y - cy);
+    if (d < bestD) { bestD = d; best = f.text; }
+  }
+  return best;
+}
+globalThis.chudoPickCode = chudoPickCode;
+
+// Живий скан у браузері: відео з задньої камери поверх області сканера в застосунку.
+// Chrome на Android — вбудований BarcodeDetector, Safari на iPhone — ZXing. Область задає застосунок через place(x, y, w, h).
+// Як на Android: автозум для дрібних кодів, ліхтарик у темряві, негатив (світлий код на темному), перефокус.
+const CHUDO_SCAN = {
+  GAP_MS: 60, // не частіше одного розпізнавання на 60 мс
+  INVERT_AFTER_MS: 1200, // довго нічого — кожен 3-й кадр пробуємо негатив
+  REFOCUS_MS: 2500, // довго нічого — перефокус
+  DARK_LUMA: 40, // середня яскравість кадру (0–255) нижче — темно
+  DARK_CHECKS: 6, // скільки перевірок поспіль (раз на ~0,3 с) темно, щоб увімкнути ліхтарик
+  SMALL_CODE: 0.28, // код вужчий за цю частку віконця — наближаємо
+  AUTO_ZOOM: 2,
+};
+globalThis.CHUDO_SCAN = CHUDO_SCAN;
+
+const chudoNow = () => (globalThis.performance && performance.now ? performance.now() : Date.now());
+
 globalThis.chudoScan.live = {
   reader: null,
   video: null,
   track: null,
   caps: { maxZoom: 1, minZoom: 1, torch: false },
+  zoom: 1,
+  torch: false,
+  // Людина сама натиснула зум / ліхтарик — автоматика їй не заважає.
+  zoomTouched: false,
+  torchTouched: false,
+  onAuto: null,
   // onCaps(json) — що вміє камера (зум, ліхтарик): кнопки показуються лише там, де браузер це дозволяє.
-  start(onCode, onError, onCaps) {
+  // onAuto(json) — автоматика сама змінила зум чи ліхтарик: {"zoom":2,"torch":true}, щоб кнопки показали те саме.
+  start(onCode, onError, onCaps, onAuto) {
     this.stop();
     if (!globalThis.ZXing || !navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== "function") {
       onError("Камера або сканер недоступні. Спробуйте зробити фото чи ввести штрихкод вручну.");
       return;
     }
+    this.onAuto = onAuto || null;
     const v = document.createElement("video");
     v.setAttribute("playsinline", "");
     v.setAttribute("muted", "");
@@ -74,8 +123,9 @@ globalThis.chudoScan.live = {
       let c = {};
       try { c = (this.track && this.track.getCapabilities && this.track.getCapabilities()) || {}; } catch (e) {}
       this.caps = { maxZoom: c.zoom && c.zoom.max ? c.zoom.max : 1, minZoom: c.zoom && c.zoom.min ? c.zoom.min : 1, torch: !!c.torch };
+      this.focusModes = Array.isArray(c.focusMode) ? c.focusMode : [];
       // Безперервний автофокус, де браузер дозволяє (інакше камера може «застигнути» на тлі).
-      if (this.track && Array.isArray(c.focusMode) && c.focusMode.includes("continuous")) {
+      if (this.track && this.focusModes.includes("continuous")) {
         this.track.applyConstraints({ advanced: [{ focusMode: "continuous" }] }).catch(() => {});
       }
       if (onCaps) onCaps(JSON.stringify(this.caps));
@@ -104,10 +154,20 @@ globalThis.chudoScan.live = {
     this.reader = new ZXing.BrowserMultiFormatReader(hints, 150);
     const reader = this.reader;
     let last = null;
+    this.watch(v);
     reader
-      .decodeFromConstraints({ video: { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 720 } } }, v, (result) => {
+      .decodeFromConstraints({ video: { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } } }, v, (result) => {
         if (this.video !== v || !result) return;
-        const text = result.getText();
+        // Центр коду — середнє точок, які знайшов ZXing; точок немає — вважаємо видимим.
+        const pts = (result.getResultPoints && result.getResultPoints()) || [];
+        let text = result.getText();
+        if (pts.length) {
+          const x = pts.reduce((s, p) => s + p.getX(), 0) / pts.length;
+          const y = pts.reduce((s, p) => s + p.getY(), 0) / pts.length;
+          text = chudoPickCode([{ text, x, y }], chudoVisibleRect(v));
+          if (!text) { last = null; return; }
+        }
+        this.seenAt = chudoNow();
         // EAN/UPC/ITF-14 з правильною контрольною — одразу; інше — коли збіглося двічі поспіль.
         if (chudoGtinOk(text) || text === last) onCode(text);
         last = text;
@@ -122,30 +182,137 @@ globalThis.chudoScan.live = {
     const want = ["ean_13", "ean_8", "upc_a", "upc_e", "code_128", "itf", "code_39", "code_93", "codabar"].filter((f) => have.includes(f));
     const detector = new globalThis.BarcodeDetector({ formats: want });
     navigator.mediaDevices
-      .getUserMedia({ video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } } })
+      // 30 кадрів на секунду досить для скану; 60 (як дає Chrome) лише гріє телефон і садить батарею.
+      .getUserMedia({ video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30, max: 30 } } })
       .then((stream) => {
         if (this.video !== v) { stream.getTracks().forEach((t) => t.stop()); return; }
         this.stream = stream;
         v.srcObject = stream;
         const played = v.play && v.play();
         if (played && played.catch) played.catch(() => {});
+        this.watch(v);
         let last = null;
+        let lastAt = 0;
+        let frame = 0;
+        // Наступний кадр: щойно камера дала новий (requestVideoFrameCallback), але не частіше ніж раз на GAP_MS;
+        // поки вкладка схована — не розпізнаємо зовсім.
+        const next = () => {
+          if (this.video !== v) return;
+          const wait = Math.max(0, CHUDO_SCAN.GAP_MS - (chudoNow() - lastAt));
+          this.timer = setTimeout(() => {
+            if (this.video !== v) return;
+            if (document.hidden) return next();
+            if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(tick); else tick();
+          }, wait);
+        };
         const tick = () => {
           if (this.video !== v) return;
-          const next = () => { if (this.video === v) this.timer = setTimeout(tick, 100); };
+          lastAt = chudoNow();
           if (!(v.readyState >= 2)) return next();
-          detector.detect(v).then((codes) => {
+          frame++;
+          const r = chudoVisibleRect(v);
+          // Довго нічого — кожен 3-й кадр шукаємо світлий код на темному тлі (негатив видимої частини).
+          const invert = lastAt - this.seenAt > CHUDO_SCAN.INVERT_AFTER_MS && frame % 3 === 0;
+          const source = invert ? this.negative(v, r) : v;
+          if (!source) return next();
+          detector.detect(source).then((codes) => {
             if (this.video !== v) return;
-            const texts = codes.map((c) => String(c.rawValue || "").trim()).filter(Boolean);
-            const sure = texts.find(chudoGtinOk);
-            const text = sure || texts[0] || null;
-            if (sure || (text && text === last)) onCode(text);
-            last = text;
+            const found = codes.map((c) => {
+              const b = c.boundingBox || { x: 0, y: 0, width: 0, height: 0 };
+              // Негатив — це вже обрізана видима частина: повертаємо координати в кадр відео.
+              const k = invert ? r.w / source.width : 1;
+              const ox = invert ? r.x : 0, oy = invert ? r.y : 0;
+              return { text: String(c.rawValue || "").trim(), x: ox + (b.x + b.width / 2) * k, y: oy + (b.y + b.height / 2) * k, w: b.width * k };
+            });
+            const visible = found.filter((f) => chudoPickCode([f], r));
+            if (visible.length) this.seenAt = chudoNow();
+            const text = chudoPickCode(visible, r);
+            // Код є, але дрібний (далеко) — наближаємо, як автозум на Android.
+            const picked = visible.find((f) => f.text === text);
+            if (picked && picked.w && picked.w < r.w * CHUDO_SCAN.SMALL_CODE) this.autoZoom();
+            // EAN/UPC/ITF-14 з правильною контрольною — одразу; інше — коли збіглося двічі поспіль.
+            if (text && (chudoGtinOk(text) || text === last)) onCode(text);
+            // Негатив — окрема спроба: порожній результат не збиває «двічі поспіль» звичайних кадрів.
+            if (!invert || text) last = text;
           }).catch(() => {}).then(next);
         };
-        tick();
+        next();
       })
       .catch(failed);
+  },
+  // Видима частина кадру в негативі (полотно до 960 px завширшки) — для світлих кодів на темному.
+  negative(v, r) {
+    try {
+      const scale = Math.min(1, 960 / r.w);
+      const w = Math.max(1, Math.round(r.w * scale)), h = Math.max(1, Math.round(r.h * scale));
+      const c = this.invCanvas || (this.invCanvas = document.createElement("canvas"));
+      if (c.width !== w) c.width = w;
+      if (c.height !== h) c.height = h;
+      const g = c.getContext("2d", { willReadFrequently: true });
+      g.drawImage(v, r.x, r.y, r.w, r.h, 0, 0, w, h);
+      const img = g.getImageData(0, 0, w, h);
+      const d = img.data;
+      for (let i = 0; i < d.length; i += 4) { d[i] = 255 - d[i]; d[i + 1] = 255 - d[i + 1]; d[i + 2] = 255 - d[i + 2]; }
+      g.putImageData(img, 0, 0);
+      return c;
+    } catch (e) {
+      return null;
+    }
+  },
+  // Раз на ~0,3 с: темно — ліхтарик; довго без кодів — перефокус.
+  watch(v) {
+    if (typeof setTimeout !== "function") return;
+    this.seenAt = chudoNow();
+    this.focusAt = 0;
+    let dark = 0;
+    const step = () => {
+      if (this.video !== v) return;
+      this.watchTimer = setTimeout(step, 300);
+      if (document.hidden || !(v.readyState >= 2) || !this.track) return;
+      const now = chudoNow();
+      if (this.caps.torch && !this.torchTouched && !this.torch) {
+        const luma = this.luma(v);
+        dark = luma >= 0 && luma < CHUDO_SCAN.DARK_LUMA ? dark + 1 : 0;
+        if (dark >= CHUDO_SCAN.DARK_CHECKS) {
+          this.torchTouched = true; // один раз, як на Android
+          this.applyTorch(true);
+          this.report();
+        }
+      }
+      if (now - this.seenAt > CHUDO_SCAN.REFOCUS_MS && now - this.focusAt > CHUDO_SCAN.REFOCUS_MS && (this.focusModes || []).includes("single-shot")) {
+        this.focusAt = now;
+        const t = this.track;
+        t.applyConstraints({ advanced: [{ focusMode: "single-shot" }] })
+          .then(() => new Promise((ok) => setTimeout(ok, 400)))
+          .then(() => (this.track === t && this.focusModes.includes("continuous") ? t.applyConstraints({ advanced: [{ focusMode: "continuous" }] }) : null))
+          .catch(() => {});
+      }
+    };
+    this.watchTimer = setTimeout(step, 300);
+  },
+  // Середня яскравість кадру (0–255) з мініатюри 32×32; -1 — не вдалося.
+  luma(v) {
+    try {
+      const c = this.lumaCanvas || (this.lumaCanvas = Object.assign(document.createElement("canvas"), { width: 32, height: 32 }));
+      const g = c.getContext("2d", { willReadFrequently: true });
+      g.drawImage(v, 0, 0, 32, 32);
+      const d = g.getImageData(0, 0, 32, 32).data;
+      let sum = 0;
+      for (let i = 0; i < d.length; i += 4) sum += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+      return sum / (d.length / 4);
+    } catch (e) {
+      return -1;
+    }
+  },
+  autoZoom() {
+    const target = Math.min(CHUDO_SCAN.AUTO_ZOOM, this.caps.maxZoom || 1);
+    if (this.zoomTouched || this.zoom >= target || target < 1.5) return;
+    this.zoomTouched = true; // один раз; далі — кнопкою
+    this.applyZoom(target);
+    this.report();
+  },
+  report() {
+    if (this.onAuto) this.onAuto(JSON.stringify({ zoom: this.zoom, torch: this.torch }));
   },
   place(x, y, w, h) {
     const v = this.video;
@@ -156,22 +323,44 @@ globalThis.chudoScan.live = {
     const r = app ? app.getBoundingClientRect() : { left: 0, top: 0 };
     x += r.left;
     y += r.top;
+    // Компонування викликає place на кожному кадрі анімації — стиль чіпаємо лише коли щось змінилося.
+    const key = [x, y, w, h].map(Math.round).join(",");
+    if (v.__placed === key) return;
+    v.__placed = key;
     Object.assign(v.style, { left: x + "px", top: y + "px", width: w + "px", height: h + "px", display: show ? "block" : "none" });
   },
-  setZoom(z) {
+  applyZoom(z) {
     if (!this.track) return;
     const c = this.caps;
     const zoom = Math.max(c.minZoom || 1, Math.min(z, c.maxZoom || 1));
+    this.zoom = zoom;
     this.track.applyConstraints({ advanced: [{ zoom }] }).catch(() => {});
   },
-  setTorch(on) {
+  applyTorch(on) {
+    this.torch = !!on;
     if (this.track && this.caps.torch) this.track.applyConstraints({ advanced: [{ torch: !!on }] }).catch(() => {});
+  },
+  // Кнопки застосунку: людина вирішила сама — автоматика більше не втручається.
+  setZoom(z) {
+    this.zoomTouched = true;
+    this.applyZoom(z);
+  },
+  setTorch(on) {
+    this.torchTouched = true;
+    if (this.track && this.caps.torch) this.applyTorch(on);
   },
   stop() {
     this.track = null;
     this.caps = { maxZoom: 1, minZoom: 1, torch: false };
+    this.zoom = 1;
+    this.torch = false;
+    this.zoomTouched = false;
+    this.torchTouched = false;
+    this.focusModes = [];
+    this.onAuto = null;
     if (this.reader) { try { this.reader.reset(); } catch (e) {} this.reader = null; }
     if (this.timer) { clearTimeout(this.timer); this.timer = null; }
+    if (this.watchTimer) { clearTimeout(this.watchTimer); this.watchTimer = null; }
     if (this.stream) { try { this.stream.getTracks().forEach((t) => t.stop()); } catch (e) {} this.stream = null; }
     if (this.video) { this.video.remove(); this.video = null; }
   },

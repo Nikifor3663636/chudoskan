@@ -84,6 +84,8 @@ actual fun shareText(text: String) {
     UIApplication.sharedApplication.keyWindow?.rootViewController?.presentViewController(sheet, true, null)
 }
 
+actual val appleDevice: Boolean = true
+
 actual val platformName: String = "iOS " + UIDevice.currentDevice.systemVersion
 
 actual val deviceDescription: String get() = UIDevice.currentDevice.model + " · iOS " + UIDevice.currentDevice.systemVersion + " · застосунок"

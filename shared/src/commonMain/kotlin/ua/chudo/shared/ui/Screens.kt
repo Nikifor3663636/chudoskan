@@ -381,7 +381,7 @@ fun ProfileScreen(employee: Employee, nav: Navigator) {
                 val key by graph.deviceKey.state.collectAsStateWithLifecycle()
                 LaunchedEffect(employee.uid) { graph.deviceKey.check(employee.uid) }
                 GroupDivider()
-                GroupRow("Прив'язка телефону (Face ID)", key.summary(), Res.drawable.ic_redesign_lock, iconBg = m.infoTint, iconTint = m.info) { nav.go(Screen.DeviceKey) }
+                GroupRow("Прив'язка телефону (${ua.chudo.shared.biometricName})", key.summary(), Res.drawable.ic_redesign_lock, iconBg = m.infoTint, iconTint = m.info) { nav.go(Screen.DeviceKey) }
             }
             GroupDivider()
             GroupRow("Перевірити оновлення", "Версія $APP_VERSION", Res.drawable.ic_redesign_download, iconBg = m.infoTint, iconTint = m.info, onClick = {

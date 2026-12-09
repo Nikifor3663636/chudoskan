@@ -570,6 +570,15 @@ class DesignSnapshots {
         }
     }
 
+    // «Що нового»: справжні екрани застосунку в рамці телефона і вікно «ЧудоСкан Друк».
+    @Test fun storyDesign() = paparazzi.snapshot {
+        ChudoTheme(dark = true) { Surface(color = Mine.colors.bg) { androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalInspectionMode provides true) { ua.chudo.scanner.ui.profile.WhatsNewStories(onClose = {}, onAll = {}, start = 0) } } }
+    }
+
+    @Test fun storyPrintPc() = paparazzi.snapshot {
+        ChudoTheme(dark = false) { Surface(color = Mine.colors.bg) { androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalInspectionMode provides true) { ua.chudo.scanner.ui.profile.WhatsNewStories(onClose = {}, onAll = {}, start = 3) } } }
+    }
+
     @Test fun changesTimeline() = paparazzi.snapshot {
         ChudoTheme(dark = false) { Surface(color = Mine.colors.bg) { ua.chudo.scanner.ui.profile.ChangesList(onBack = {}) } }
     }
