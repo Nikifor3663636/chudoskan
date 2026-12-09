@@ -70,6 +70,22 @@ class ChudoApp : Application(), coil.ImageLoaderFactory {
     val siteCatalog by lazy { ua.chudo.scanner.data.SiteCatalog(this, ::hasInternet, ::onWifi) }
 
     /** Безлімітна мережа (Wi-Fi): лише тоді копія сайту оновлюється сама — перший раз це десятки МБ. */
+    /**
+     * Підключений Wi-Fi з інтернетом — навіть коли основна мережа мобільна (так буває на Motorola при слабкому Wi-Fi).
+     * Через нього пакет фото качає, не витрачаючи мобільний трафік.
+     */
+    fun wifiNetwork(): android.net.Network? {
+        val manager = getSystemService(android.net.ConnectivityManager::class.java) ?: return null
+        @Suppress("DEPRECATION")
+        return manager.allNetworks.firstOrNull { n ->
+            manager.getNetworkCapabilities(n)?.let {
+                it.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) &&
+                    it.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) &&
+                    it.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+            } == true
+        }
+    }
+
     fun onWifi(): Boolean {
         val manager = getSystemService(android.net.ConnectivityManager::class.java) ?: return false
         return manager.getNetworkCapabilities(manager.activeNetwork)
@@ -82,7 +98,7 @@ class ChudoApp : Application(), coil.ImageLoaderFactory {
 
     /** Фото товарів зі звіту 1С — з сайту, кеш на сесію. */
     /** Маленькі фото всіх товарів сайту на телефоні (пакет фото, по Wi-Fi). */
-    val photoPack by lazy { ua.chudo.scanner.data.PhotoPack(this, siteCatalog, okHttp, ::onWifi) }
+    val photoPack by lazy { ua.chudo.scanner.data.PhotoPack(this, siteCatalog, okHttp, ::wifiNetwork) }
     val siteImages by lazy {
         ua.chudo.scanner.data.SiteImages(local = { photo, article -> siteCatalog.image(photo, article) }) { q -> repository.search(q, 10) }
     }

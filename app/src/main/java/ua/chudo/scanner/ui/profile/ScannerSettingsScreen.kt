@@ -112,11 +112,7 @@ fun ScannerSettingsScreen(employee: Employee, onBack: () -> Unit) {
     // Пакет фото всіх товарів: скільки вже на телефоні, «Завантажити фото» (лише по Wi-Fi).
     val photos by app.photoPack.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { app.photoPack.refreshState() }
-    fun syncPhotos() {
-        scope.launch {
-            try { app.photoPack.sync() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { }
-        }
-    }
+    fun syncPhotos() = app.photoPack.start()
     val options by prefs.scanner.collectAsStateWithLifecycle()
     ScannerSettingsContent(
         options = options,

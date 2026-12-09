@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
@@ -25,15 +26,21 @@ data class PhotoPackState(val saved: Int, val total: Int, val bytes: Long, val r
 /**
  * Пакет фото: маленьке фото (200 px, ~10 КБ) кожного товару сайту на телефоні — списки, залишки й пошук
  * показують фото одразу, а без інтернету — всюди. Список фото — з копії сайту ([SiteCatalog]);
- * качаємо мініатюри сайту (310 px) лише по Wi-Fi, продовжуємо з того ж місця, зняті з сайту прибираємо.
+ * качаємо мініатюри сайту (310 px) лише через Wi-Fi — навіть коли основна мережа телефона мобільна
+ * (Motorola й інші лишають мобільний інтернет основним при слабкому Wi-Fi), запити прив'язуємо саме до Wi-Fi.
+ * Продовжуємо з того ж місця, зняті з сайту прибираємо.
  * ~26 тис. товарів ≈ 250–300 МБ на телефоні (один раз ~650 МБ трафіку Wi-Fi).
  */
 class PhotoPack(
     context: Context,
     private val catalog: SiteCatalog,
     private val http: OkHttpClient,
-    private val unmetered: () -> Boolean,
+    /** Підключений Wi-Fi з інтернетом (не обов'язково основна мережа); немає — `null`. */
+    private val wifi: () -> android.net.Network?,
 ) {
+    /** Завантаження живе, поки живий застосунок (не обривається, коли закрили екран налаштувань). */
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+    private var job: kotlinx.coroutines.Job? = null
     private val dir = File(context.applicationContext.filesDir, "photo-pack")
     private val prefs = context.applicationContext.getSharedPreferences("photo-pack", Context.MODE_PRIVATE)
     private val lock = Mutex()
@@ -52,19 +59,33 @@ class PhotoPack(
         _state.value = _state.value.copy(saved = files.size, total = maxOf(prefs.getInt(TOTAL, 0), files.size), bytes = files.sumOf { it.length() })
     }
 
-    /** Раз на добу по Wi-Fi докачати нові фото (після оновлення копії сайту). */
-    suspend fun syncIfDue(now: Long = System.currentTimeMillis()): Boolean {
-        if (now - prefs.getLong(SYNCED_AT, 0) < REFRESH_MS || !unmetered() || catalog.count() == 0) return false
-        return try { sync(); true } catch (e: CancellationException) { throw e } catch (_: Exception) { false }
+    /**
+     * Раз на добу, коли є Wi-Fi, — у фоні докачати нові фото (після оновлення копії сайту).
+     * Викликаємо щоразу, як застосунок відкривають: Wi-Fi міг з'явитися, поки він був згорнутий.
+     */
+    fun startIfDue(now: Long = System.currentTimeMillis()) {
+        if (now - prefs.getLong(SYNCED_AT, 0) < REFRESH_MS || wifi() == null) return
+        start(quiet = true)
     }
 
-    /** Докачати все, чого немає; [any] — і не по Wi-Fi (кнопка в налаштуваннях). */
-    suspend fun sync(any: Boolean = false): Int = lock.withLock {
+    /** Кнопка «Завантажити фото зараз»: у фоні; вже йде — нічого. [quiet] — без повідомлення «немає Wi-Fi». */
+    fun start(quiet: Boolean = false) {
+        if (job?.isActive == true) return
+        job = scope.launch {
+            try {
+                if (catalog.count() > 0) sync(quiet) else if (!quiet) _state.value = _state.value.copy(error = NO_CATALOG)
+            } catch (e: CancellationException) { throw e } catch (_: Exception) { }
+        }
+    }
+
+    /** Докачати все, чого немає — лише через Wi-Fi. */
+    suspend fun sync(quiet: Boolean = false): Int = lock.withLock {
         // Без Wi-Fi — одразу пояснюємо, а не мовчки нічого не робимо.
-        if (!any && !unmetered()) {
-            _state.value = _state.value.copy(error = NO_WIFI)
+        val net = wifi() ?: run {
+            if (!quiet) _state.value = _state.value.copy(error = NO_WIFI)
             throw IllegalStateException(NO_WIFI)
         }
+        val client = viaWifi(net)
         withContext(Dispatchers.IO) {
             dir.mkdirs()
             _state.value = _state.value.copy(running = true, error = null)
@@ -81,8 +102,8 @@ class PhotoPack(
                     total += want.size
                     want.forEach { keep += it.first }
                     want.filter { !File(dir, it.first).isFile }.chunked(PARALLEL).forEach { batch ->
-                        if (!any && !unmetered()) throw IllegalStateException(NO_WIFI)
-                        got += coroutineScope { batch.map { (name, url) -> async { if (fetch(name, url)) 1 else 0 } }.awaitAll().sum() }
+                        if (wifi() != net) throw IllegalStateException(NO_WIFI)
+                        got += coroutineScope { batch.map { (name, url) -> async { if (fetch(client, name, url)) 1 else 0 } }.awaitAll().sum() }
                         refreshCount(total)
                     }
                 }
@@ -115,9 +136,15 @@ class PhotoPack(
     }
 
     /** Мініатюра сайту → 200 px JPEG у пакет. Фото на сайті немає — пропускаємо (спробуємо наступного разу). */
-    private fun fetch(name: String, url: String): Boolean {
+    /** Клієнт, чиї з'єднання й DNS ідуть лише через цю мережу (Wi-Fi), а не через основну. */
+    private fun viaWifi(net: android.net.Network): OkHttpClient = http.newBuilder()
+        .socketFactory(net.socketFactory)
+        .dns { host -> net.getAllByName(host).toList() }
+        .build()
+
+    private fun fetch(client: OkHttpClient, name: String, url: String): Boolean {
         val bytes = try {
-            http.newCall(Request.Builder().url(photoThumbUrl(url)).build()).execute().use { r ->
+            client.newCall(Request.Builder().url(photoThumbUrl(url)).build()).execute().use { r ->
                 if (!r.isSuccessful) return false
                 r.body?.bytes() ?: return false
             }
@@ -143,6 +170,7 @@ class PhotoPack(
         const val SYNCED_AT = "synced_at"
         const val TOTAL = "total"
         const val NO_WIFI = "Підключіться до Wi-Fi — фото завантажуються лише по Wi-Fi (~650 МБ)"
+        const val NO_CATALOG = "Спершу натисніть «Оновити зараз» у «Копія сайту» — фото беремо з неї"
     }
 }
 

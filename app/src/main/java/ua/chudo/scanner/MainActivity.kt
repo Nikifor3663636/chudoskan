@@ -213,7 +213,9 @@ private fun AppNav(home: Employee) {
     }
     // Повна копія каталогу сайту для роботи без інтернету: зміни за ніч — раз на 12 год, лише по Wi-Fi.
     // Далі — пакет фото всіх товарів (раз на добу, лише по Wi-Fi; перерване продовжиться).
-    LaunchedEffect(employee.uid) { chudo.siteCatalog.syncIfDue(); chudo.photoPack.syncIfDue() }
+    LaunchedEffect(employee.uid) { chudo.siteCatalog.syncIfDue(); chudo.photoPack.startIfDue() }
+    // Wi-Fi міг з'явитися, поки застосунок був згорнутий, — перевіряємо щоразу, як його відкривають.
+    androidx.lifecycle.compose.LifecycleResumeEffect(employee.uid) { chudo.photoPack.startIfDue(); onPauseOrDispose { } }
     // Залишки всієї мережі з 1С на телефоні (~1 МБ): новий звіт або раз на 12 год.
     LaunchedEffect(employee.uid, employee.shopId) { chudo.networkCopy.syncIfDue(employee.shopId, chudo.networkLookup) }
     // Нова версія на GitHub — одразу всім: перевірка щоразу при відкритті, завантаження саме, без старої версії далі.
