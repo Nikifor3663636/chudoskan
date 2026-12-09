@@ -44,9 +44,7 @@ public sealed class RealtimeWatch(AppSettings settings, Func<Task<string>> token
 
     private async Task SessionAsync(CancellationToken ct)
     {
-        using var ws = new ClientWebSocket();
-        var host = settings.SupabaseUrl.TrimEnd('/').Replace("https://", "wss://", StringComparison.Ordinal);
-        await ws.ConnectAsync(new Uri($"{host}/realtime/v1/websocket?apikey={Uri.EscapeDataString(settings.SupabaseKey)}&vsn=1.0.0"), ct);
+        using var ws = await ConnectAsync(ct);
         var topic = $"realtime:print_jobs-{uid}";
         await SendAsync(ws, SupabaseWire.JoinMessage(topic, uid, await token(), Next()), ct);
         Changed?.Invoke(); // після (пере)підключення — перевірити чергу
@@ -86,9 +84,28 @@ public sealed class RealtimeWatch(AppSettings settings, Func<Task<string>> token
         }
     }
 
+    /// <summary>Windows 10/11 — ClientWebSocket; Windows 7/8.1 — власне з'єднання з TLS 1.2 (див. <see cref="LegacyTls"/>).</summary>
+    private async Task<WebSocket> ConnectAsync(CancellationToken ct)
+    {
+        var host = settings.SupabaseUrl.TrimEnd('/').Replace("https://", "wss://", StringComparison.Ordinal);
+        var uri = new Uri($"{host}/realtime/v1/websocket?apikey={Uri.EscapeDataString(settings.SupabaseKey)}&vsn=1.0.0");
+        if (LegacyTls.Enabled) return await LegacyTls.ConnectWebSocketAsync(uri, $"ChudoScanPrint/{AgentService.Version}", ct);
+        var ws = new ClientWebSocket();
+        try
+        {
+            await ws.ConnectAsync(uri, ct);
+            return ws;
+        }
+        catch
+        {
+            ws.Dispose();
+            throw;
+        }
+    }
+
     private string Next() => Interlocked.Increment(ref _ref).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-    private static Task SendAsync(ClientWebSocket ws, JsonObject msg, CancellationToken ct) =>
+    private static Task SendAsync(WebSocket ws, JsonObject msg, CancellationToken ct) =>
         ws.SendAsync(Encoding.UTF8.GetBytes(msg.ToJsonString()), WebSocketMessageType.Text, true, ct);
 
     public void Dispose()

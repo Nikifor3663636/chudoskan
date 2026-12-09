@@ -21,25 +21,25 @@ public sealed record GodexPrinter(
     string Kind = "label_40x24", bool WindowsDriver = false);
 
 /// <summary>Принтери Windows → Godex для друку етикеток 40×24.</summary>
-public static partial class Printers
+public static class Printers
 {
     // Godex: G500/G530, RT2xx, EZ-серія.
-    [GeneratedRegex(@"godex|\bg5[03]0\b|\brt2\d\d|\bez[-\s]?\d", RegexOptions.IgnoreCase)]
-    private static partial Regex GodexName();
+    private static readonly Regex GodexNameRx = new(@"godex|\bg5[03]0\b|\brt2\d\d|\bez[-\s]?\d", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+    private static Regex GodexName() => GodexNameRx;
 
     // «\\admintz\Godex G500», «\\admintz.co22.corp\Godex G500».
-    [GeneratedRegex(@"^\\\\[^\\]+\\(.+)$")]
-    private static partial Regex UncName();
+    private static readonly Regex UncNameRx = new(@"^\\\\[^\\]+\\(.+)$", RegexOptions.CultureInvariant);
+    private static Regex UncName() => UncNameRx;
 
     // «Godex G500 на admintz», «Godex G500 on admintz».
-    [GeneratedRegex(@"^(.+?)\s+(на|on)\s+\S+$", RegexOptions.IgnoreCase)]
-    private static partial Regex OnHost();
+    private static readonly Regex OnHostRx = new(@"^(.+?)\s+(на|on)\s+\S+$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+    private static Regex OnHost() => OnHostRx;
 
-    [GeneratedRegex(@"pdf|xps|onenote|fax", RegexOptions.IgnoreCase)]
-    private static partial Regex Virtual();
+    private static readonly Regex VirtualRx = new(@"pdf|xps|onenote|fax", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+    private static Regex Virtual() => VirtualRx;
 
-    [GeneratedRegex(@"\bzebra\b|\btsc\b|\bargox\b|\bdatamax\b|\bsato\b|\bbrady\b|\bdymo\b|labelwriter|label printer|labelprinter|thermal label|\bql-\d|\btd-\d|\bgk420|\bzd\d{3}|\bzt\d{3}", RegexOptions.IgnoreCase)]
-    private static partial Regex LabelDriver();
+    private static readonly Regex LabelDriverRx = new(@"\bzebra\b|\btsc\b|\bargox\b|\bdatamax\b|\bsato\b|\bbrady\b|\bdymo\b|labelwriter|label printer|labelprinter|thermal label|\bql-\d|\btd-\d|\bgk420|\bzd\d{3}|\bzt\d{3}", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+    private static Regex LabelDriver() => LabelDriverRx;
 
     public static bool IsGodex(string? name) => !string.IsNullOrWhiteSpace(name) && GodexName().IsMatch(name) && !Virtual().IsMatch(name);
 
@@ -112,8 +112,8 @@ public static partial class Printers
 
     // ---------- Вид принтера за ім'ям і підмережі ----------
 
-    [GeneratedRegex(@"brother|mfc-|hl-|dcp-|laserjet|kyocera|xerox|ricoh|canon|epson|pantum|samsung", RegexOptions.IgnoreCase)]
-    private static partial Regex OfficeName();
+    private static readonly Regex OfficeNameRx = new(@"brother|mfc-|hl-|dcp-|laserjet|kyocera|xerox|ricoh|canon|epson|pantum|samsung", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+    private static Regex OfficeName() => OfficeNameRx;
 
     /// <summary>Вид принтера за ім'ям: Godex → «label_40x24», офісні → «a4», інші — null.</summary>
     public static string? KindOf(string? name)

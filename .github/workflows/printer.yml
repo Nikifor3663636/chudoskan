@@ -1,6 +1,7 @@
 name: ChudoScan Print
 
 # «ЧудоСкан Друк» (Windows, .NET 8): тести ядра → збірка x64/x86 → установники Inno Setup.
+# Плюс збірка для Windows 7 SP1 / 8.1 (.NET 6, -p:Win7=true) → установники «…-win7-x64/x86».
 # Тег printer-v* — реліз з установниками.
 on:
   push:
@@ -58,13 +59,16 @@ jobs:
              backend = $(if ($env:BACKEND) { $env:BACKEND } else { 'supabase' }); supabaseUrl = $s.supabaseUrl; supabaseKey = $s.supabaseKey } |
             ConvertTo-Json | Set-Content -Encoding utf8 printer/ChudoScan.Print/appsettings.json
 
-      - name: Збірка x64 і x86
+      - name: Збірка x64 і x86 (Windows 10/11 і Windows 7)
         run: |
-          foreach ($rid in 'win-x64', 'win-x86') {
-            dotnet publish printer/ChudoScan.Print/ChudoScan.Print.csproj -c Release -r $rid --self-contained true `
-              -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true `
-              -p:Version=$env:VERSION -p:DebugType=none -o printer/publish/$rid
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          foreach ($win7 in $false, $true) {
+            foreach ($rid in 'win-x64', 'win-x86') {
+              $out = if ($win7) { "printer/publish/win7-$rid" } else { "printer/publish/$rid" }
+              dotnet publish printer/ChudoScan.Print/ChudoScan.Print.csproj -c Release -r $rid --self-contained true `
+                -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true `
+                -p:Win7=$($win7.ToString().ToLower()) -p:Version=$env:VERSION -p:DebugType=none -o $out
+              if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            }
           }
 
       - name: Установники
@@ -73,6 +77,8 @@ jobs:
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
           foreach ($arch in 'x64', 'x86') {
             & $iscc "/DArch=$arch" "/DAppVersion=$env:VERSION" "/DSourceDir=..\publish\win-$arch" printer/installer/ChudoScanPrint.iss
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            & $iscc "/DArch=$arch" "/DAppVersion=$env:VERSION" "/DSourceDir=..\publish\win7-win-$arch" /DWin7 printer/installer/ChudoScanPrint.iss
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
 
@@ -101,4 +107,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create $env:GITHUB_REF_NAME printer/installer/Output/*.exe --latest=false --title "ЧудоСкан Друк $env:VERSION" `
-            --notes "Програма для друку етикеток на Godex з комп'ютера магазину. Встановлення без прав адміністратора: x64 — для 64-бітної Windows 10/11, x86 — для 32-бітної."
+            --notes "Програма для друку етикеток на Godex з комп'ютера магазину. Встановлення без прав адміністратора: x64 — для 64-бітної Windows 10/11, x86 — для 32-бітної. Для Windows 7 SP1 / 8.1 — установники з «win7» у назві."

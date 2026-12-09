@@ -51,7 +51,8 @@ public sealed class AgentService : IDisposable
 
     public AgentService(AppSettings settings)
     {
-        var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+        var http = LegacyTls.CreateHttpClient();
+        http.Timeout = TimeSpan.FromSeconds(30);
         http.DefaultRequestHeaders.UserAgent.ParseAdd($"ChudoScanPrint/{Version}");
         _auth = new AgentAuthClient(http, settings);
         _store = settings.IsSupabase
@@ -76,7 +77,7 @@ public sealed class AgentService : IDisposable
 
     private async Task RunAsync(CancellationToken ct)
     {
-        Log.Info($"Старт, версія {Version}, ПК {PcName}");
+        Log.Info($"Старт, версія {Version}, ПК {PcName}, {Environment.OSVersion.VersionString}{(LegacyTls.Enabled ? ", TLS 1.2 явно" : "")}");
         while (!ct.IsCancellationRequested)
         {
             try

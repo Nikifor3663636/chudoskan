@@ -1,5 +1,6 @@
 ; «ЧудоСкан Друк» — установник без прав адміністратора і без жодних ключів.
 ; Збірка: iscc /DArch=x64 /DAppVersion=1.0.0 /DSourceDir=..\publish\win-x64 ChudoScanPrint.iss
+; /DWin7 — установник збірки для Windows 7 SP1 / 8.1 (.NET 6, dotnet publish -p:Win7=true).
 
 #ifndef Arch
   #define Arch "x64"
@@ -25,7 +26,11 @@ SetupIconFile=..\ChudoScan.Print\Assets\ChudoScanPrint.ico
 WizardImageFile=..\ChudoScan.Print\Assets\wizard-large.bmp,..\ChudoScan.Print\Assets\wizard-large-2x.bmp
 WizardSmallImageFile=..\ChudoScan.Print\Assets\wizard-small.bmp,..\ChudoScan.Print\Assets\wizard-small-2x.bmp
 ; Перед встановленням — що це за програма, що зробить установник і як підключити до магазину.
+#ifdef Win7
+InfoBeforeFile=info-uk-win7.txt
+#else
 InfoBeforeFile=info-uk.txt
+#endif
 DisableWelcomePage=no
 DefaultDirName={localappdata}\Programs\ChudoScan Print
 DefaultGroupName=ЧудоСкан Друк
@@ -33,7 +38,14 @@ DisableProgramGroupPage=yes
 DisableDirPage=yes
 PrivilegesRequired=lowest
 OutputDir=Output
+#ifdef Win7
+OutputBaseFilename=ChudoScanPrint-{#AppVersion}-win7-{#Arch}
+MinVersion=6.1sp1
+#else
 OutputBaseFilename=ChudoScanPrint-{#AppVersion}-{#Arch}
+; .NET 8 не працює на Windows 7/8.1 — для них окремий установник «…-win7-…».
+MinVersion=10.0
+#endif
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
@@ -66,3 +78,17 @@ Filename: "{app}\ChudoScanPrint.exe"; Description: "Запустити «Чуд�
 
 [UninstallRun]
 Filename: "{cmd}"; Parameters: "/C taskkill /IM ChudoScanPrint.exe /F"; Flags: runhidden; RunOnceId: "StopApp"
+
+#ifdef Win7
+[Code]
+// .NET 6 на Windows 7 потребує Universal C Runtime (оновлення KB2999226 або Visual C++ 2015–2022).
+function InitializeSetup(): Boolean;
+begin
+  Result := True;
+  if not FileExists(ExpandConstant('{sys}\ucrtbase.dll')) then
+    Result := MsgBox('На цьому комп''ютері немає компонента Windows «Universal C Runtime» — без нього програма не запуститься.' + #13#10#13#10 +
+      'Встановіть оновлення Windows (Windows Update) або «Microsoft Visual C++ 2015–2022 Redistributable» ' +
+      '(x86 для 32-бітної Windows, x64 для 64-бітної), а потім запустіть цей установник ще раз.' + #13#10#13#10 +
+      'Продовжити встановлення все одно?', mbConfirmation, MB_YESNO) = IDYES;
+end;
+#endif
