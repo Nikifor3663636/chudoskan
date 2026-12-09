@@ -192,13 +192,16 @@ fun RowPriceText(price: RowPrice) {
 
 /**
  * Ціна для рядка залишків: магазину (файл цін 1С); немає — на сайті: з копії сайту на телефоні
- * (артикул, код 1С, назва фото з 1С), далі пошуком на сайті за артикулом (точний збіг). `null` — ніде немає.
+ * (артикул, код 1С, назва фото з 1С), далі ціна інтернет-магазину з 1С, далі пошуком на сайті за артикулом
+ * (точний збіг). `null` — ніде немає.
  */
 internal suspend fun rowPrice(app: ua.chudo.scanner.ChudoApp, code: String, article: String): RowPrice? {
     suspend fun <T> opt(read: suspend () -> T): T? = try { read() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
     if (code.isNotBlank()) opt { app.networkLookup.storePrice(code) }?.let { return RowPrice(it, fromSite = false) }
     val one = ua.chudo.scanner.data.parseOneCArticle(article)
     opt { app.siteCatalog.price(listOfNotNull(code, one.photo), one.article) }?.let { return RowPrice(it, fromSite = true) }
+    // Ціна інтернет-магазину з 1С: товару немає в копії сайту — без пошуку на сайті.
+    if (code.isNotBlank()) opt { app.networkLookup.onlinePrice(code) }?.takeIf { it > 0 }?.let { return RowPrice(it, fromSite = true) }
     if (one.article.isEmpty() || !app.hasInternet()) return null
     val key = ua.chudo.scanner.data.OfflineGraphql.key(one.article)
     return opt { app.repository.search(one.article, 10) }.orEmpty()
