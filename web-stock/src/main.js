@@ -24,6 +24,8 @@ import {
 import { loadSiteShops } from './siteShops.js';
 import { stockCountsQuestion, stockCountsState, storePricesQuestion, storePricesVisibleState } from './stockCounts.js';
 import { confirmDialog, settingHtml } from './ui.js';
+import { deliveredText, NOTICE_BODY_MAX, NOTICE_JOBS, NOTICE_TITLE_MAX, noticeError, noticeJobsText, noticeQuestion } from './notices.js';
+import { MAINTENANCE_DEFAULT, MAINTENANCE_MAX, maintenanceOffQuestion, maintenanceState, maintenanceText } from './maintenance.js';
 import { activityChartHtml, activityDays, activitySince } from './activity.js';
 import { parseReportRust } from './rustReport.js';
 import { loadSnapshot, saveSnapshot, useSnapshot } from './snapshot.js';
@@ -255,7 +257,7 @@ const navIcons = {
   deviceAccess: 'phonelink_lock', security: 'shield_person', audit: 'receipt_long', feed: 'dynamic_feed', stock: 'warehouse', new: 'new_releases',
   promo: 'sell', prices: 'payments', nomenclature: 'list_alt', history: 'history', search: 'search', out: 'logout', keyboard: 'keyboard',
   download: 'download', clock: 'schedule', overview: 'space_dashboard', online: 'sensors', passwords: 'password', close: 'close',
-  settings: 'settings', phone: 'smartphone', eye: 'visibility', lock: 'lock', copy: 'content_copy', menu: 'menu', menuOpen: 'menu_open',
+  settings: 'settings', notices: 'campaign', phone: 'smartphone', eye: 'visibility', lock: 'lock', copy: 'content_copy', menu: 'menu', menuOpen: 'menu_open',
   themeAuto: 'brightness_auto', themeLight: 'light_mode', themeDark: 'dark_mode', upload: 'upload_file',
 };
 const navIcon = key => `<span class="icon ms" aria-hidden="true">${navIcons[key] ?? 'circle'}</span>`;
@@ -305,7 +307,7 @@ function navItems() {
     ['Мережа', [sections.shops, sections.staff, sections.passwords, sections.printers, sections.devices]],
     ['Безпека', [{ key: 'feed', label: 'Стрічка дій' }, { key: 'online', label: 'Онлайн і прив’язка' }, sections.deviceAccess, sections.security, sections.audit]],
     ['Дані', [imports.prices, imports.nomenclature, imports.history]],
-    ['Налаштування', [{ key: 'settings', label: 'Налаштування мережі' }]],
+    ['Налаштування', [{ key: 'notices', label: 'Повідомлення співробітникам' }, { key: 'settings', label: 'Налаштування мережі' }]],
   ].map(([label, items]) => [label, items.filter(item =>
     (sb || item.key === 'stock') && canViewSection(item.key, me))]);
 }
@@ -315,6 +317,7 @@ function navigateTo(kind) {
   else if (kind === 'online') onlineView();
   else if (kind === 'feed') feedView();
   else if (kind === 'settings') settingsView();
+  else if (kind === 'notices') noticesView();
   else if (kind === 'stock') homeView();
   else if (kind === 'history') historyView();
   else if (kind === 'nomenclature') nomenclatureView();
@@ -1377,15 +1380,17 @@ async function settingsView() {
   const sub = 'Що бачать співробітники і як вони входять';
   importWorkspace('settings', title, '<div class="card" role="status">Завантаження…</div>', '', sub);
   const shell = app.querySelector('.workspace');
-  const [countsRows, policyRows, liveRows, pricesRows] = await Promise.all([
+  const [countsRows, policyRows, liveRows, pricesRows, pauseRows] = await Promise.all([
     timed(sb.rpc('stock_counts_setting'), READ_TIMEOUT, 'кількість').then(must).catch(() => null),
     timed(sb.rpc('security_policy'), READ_TIMEOUT, 'прив’язка').then(must).catch(() => null),
     timed(sb.rpc('security_live'), READ_TIMEOUT, 'онлайн').then(must).catch(() => null),
     timed(sb.rpc('store_prices_setting'), READ_TIMEOUT, 'ціна магазину').then(must).catch(() => null),
+    timed(sb.rpc('maintenance_state'), READ_TIMEOUT, 'перерва').then(must).catch(() => null),
   ]);
   if (!shell.isConnected) return;
   const counts = stockCountsState(countsRows);
   const prices = storePricesVisibleState(pricesRows);
+  const pause = maintenanceState(pauseRows);
   const policy = (policyRows ?? [])[0] ?? null;
   const unbound = (liveRows ?? []).filter(row => row.approved && !row.blocked && !row.bound && !row.exempt).length;
   const missing = '<p class="muted">Не вдалося завантажити. Оновіть сторінку; якщо не допоможе — на сервері ще немає міграції.</p>';
@@ -1405,6 +1410,14 @@ async function settingsView() {
     }))
     : missing;
   importWorkspace('settings', title, `
+    ${pause?.active ? '<div class="banner warn" role="status"><span><b>Іде технічна перерва.</b> Співробітники не можуть працювати, доки ви її не завершите.</span></div>' : ''}
+    <section class="card m3-settings" aria-labelledby="set-pause">
+      <h2 id="set-pause">Технічна перерва</h2>
+      ${pause ? settingHtml({
+        id: 'set-pause-on', icon: navIcon('lock'), title: 'Технічна перерва на Android і у веб-версії', checked: pause.active, text: maintenanceText(pause),
+        note: pause.active && pause.since ? `З ${when(pause.since)}` : '',
+      }) : missing}
+    </section>
     <section class="card m3-settings" aria-labelledby="set-stock">
       <h2 id="set-stock">Залишки</h2>
       ${counts ? settingHtml({
@@ -1439,6 +1452,25 @@ async function settingsView() {
       }
     };
   };
+  const pauseBox = $('#set-pause-on');
+  if (pauseBox) pauseBox.onchange = async () => {
+    const on = pauseBox.checked;
+    let text = null;
+    if (on) {
+      text = await askText('Увімкнути технічну перерву?', 'Співробітники на Android і у веб-версії побачать цей текст і не зможуть працювати. Адміни мережі — працюють.', MAINTENANCE_DEFAULT, MAINTENANCE_MAX);
+      if (!text) { pauseBox.checked = false; return; }
+    } else if (!await confirmDialog(maintenanceOffQuestion(), { ok: 'Завершити' })) { pauseBox.checked = true; return; }
+    pauseBox.disabled = true;
+    try {
+      must(await timed(sb.rpc('set_maintenance', { p_on: on, p_text: text }), WRITE_TIMEOUT, 'перерва'));
+      toast(on ? 'Технічну перерву ввімкнено' : 'Технічну перерву завершено');
+      await settingsView();
+    } catch (error) {
+      pauseBox.checked = !on;
+      pauseBox.disabled = false;
+      toast(errorText(error), 'error');
+    }
+  };
   bind('set-counts', stockCountsQuestion, on => sb.rpc('set_stock_counts_visible', { p_on: on }),
     on => (on ? 'Кількість показується співробітникам' : 'Кількість приховано: лише «є» / «немає»'));
   bind('set-store-prices', storePricesQuestion, on => sb.rpc('set_store_prices_visible', { p_on: on }),
@@ -1451,6 +1483,100 @@ async function settingsView() {
     ? `Увімкнути «Один телефон — один обліковий запис»?\n\n• З телефону, прив’язаного до іншого співробітника, увійти не можна.\n• Старі версії застосунку попросять оновитися.\n• Спільних телефонів зараз: ${policy?.shared_devices ?? 0}. Перенесіть їх на потрібних людей у «Доступ пристроїв».`
     : 'Вимкнути правило?\n\nНа одному телефоні знову зможуть працювати кілька облікових записів.'),
   on => sb.rpc('set_one_account_per_device', { p_on: on }), on => (on ? 'Один телефон — один обліковий запис: увімкнено' : 'Правило вимкнено'));
+}
+
+// ---------- «Повідомлення співробітникам»: розсилка за посадами, системне сповіщення на Android ----------
+
+const noticeDraft = { title: '', body: '', jobs: ['manager', 'senior'] };
+
+async function noticesView() {
+  if (!me || !canViewSection('notices', me)) return;
+  const title = 'Повідомлення співробітникам';
+  const sub = 'Android — сповіщення на телефоні, веб-версія — вікно при відкритті';
+  importWorkspace('notices', title, '<div class="card" role="status">Завантаження…</div>', '', sub);
+  const shell = app.querySelector('.workspace');
+  const sent = await timed(sb.rpc('staff_notices_sent'), READ_TIMEOUT, 'повідомлення').then(must).catch(error => ({ error }));
+  if (!shell.isConnected) return;
+  const rows = Array.isArray(sent) ? sent : [];
+  const chip = job => `<button type="button" data-job="${job}" aria-pressed="${noticeDraft.jobs.includes(job)}">${esc(JOB_TITLES[job])}</button>`;
+  importWorkspace('notices', title, `
+    <form class="card notice-form" id="notice-form">
+      <h2>Нове повідомлення</h2>
+      <label>Заголовок<input id="notice-title" maxlength="${NOTICE_TITLE_MAX}" value="${esc(noticeDraft.title)}" autocomplete="off"></label>
+      <label>Текст<textarea id="notice-body" maxlength="${NOTICE_BODY_MAX}" rows="5">${esc(noticeDraft.body)}</textarea></label>
+      <div><span class="muted">Кому (нічого не вибрано — усім)</span>
+        <div class="filters" role="group" aria-label="Посади">${NOTICE_JOBS.map(chip).join('')}</div></div>
+      <p class="error" role="alert" id="notice-error" hidden></p>
+      <div class="row end"><button type="submit" class="primary" id="notice-send">Надіслати</button></div>
+    </form>
+    <section class="card">
+      <h2>Надіслані</h2>
+      ${sent?.error ? `<p class="error" role="alert">${esc(errorText(sent.error))}</p><p class="muted">Якщо це перший запуск — на сервері ще немає міграції staff_notices.</p>`
+        : rows.length ? `<div class="table-wrap" tabindex="0" role="region" aria-label="Надіслані повідомлення"><table>
+        <thead><tr><th scope="col">Коли</th><th scope="col">Повідомлення</th><th scope="col">Кому</th><th scope="col">Доставлено</th></tr></thead>
+        <tbody>${rows.map((row, index) => `<tr>
+          <td>${esc(when(row.at))}<small>${esc(row.by_name || '')}</small></td>
+          <td><span class="cell-2"><b>${esc(row.title)}</b><small>${esc(row.body)}</small></span></td>
+          <td>${esc(noticeJobsText(row.jobs))}</td>
+          <td><button type="button" class="link" data-notice="${index}">${esc(deliveredText(row))}</button></td>
+        </tr>`).join('')}</tbody></table></div>`
+        : '<p class="muted">Ще нічого не надсилали.</p>'}
+    </section>`, '', sub);
+
+  const form = $('#notice-form');
+  const titleInput = $('#notice-title');
+  const bodyInput = $('#notice-body');
+  titleInput.oninput = () => { noticeDraft.title = titleInput.value; };
+  bodyInput.oninput = () => { noticeDraft.body = bodyInput.value; };
+  form.querySelectorAll('[data-job]').forEach(button => {
+    button.onclick = () => {
+      const job = button.dataset.job;
+      noticeDraft.jobs = noticeDraft.jobs.includes(job) ? noticeDraft.jobs.filter(item => item !== job) : [...noticeDraft.jobs, job];
+      button.setAttribute('aria-pressed', String(noticeDraft.jobs.includes(job)));
+    };
+  });
+  form.onsubmit = async event => {
+    event.preventDefault();
+    const problem = noticeError(noticeDraft.title, noticeDraft.body);
+    const errorBox = $('#notice-error');
+    errorBox.hidden = !problem;
+    errorBox.textContent = problem;
+    if (problem) return;
+    const jobs = NOTICE_JOBS.filter(job => noticeDraft.jobs.includes(job));
+    if (!await confirmDialog(noticeQuestion(noticeDraft.title, jobs), { ok: 'Надіслати' })) return;
+    const send = $('#notice-send');
+    send.disabled = true;
+    try {
+      const count = must(await timed(sb.rpc('send_staff_notice', { p_title: noticeDraft.title.trim(), p_body: noticeDraft.body.trim(), p_jobs: jobs }), WRITE_TIMEOUT, 'повідомлення'));
+      toast(`Надіслано: ${fmt(count ?? 0)} співробітникам`);
+      noticeDraft.title = '';
+      noticeDraft.body = '';
+      await noticesView();
+    } catch (error) {
+      send.disabled = false;
+      toast(errorText(error), 'error');
+    }
+  };
+  app.querySelectorAll('[data-notice]').forEach(button => {
+    button.onclick = () => openNoticeRecipients(rows[Number(button.dataset.notice)]);
+  });
+}
+
+/** Хто отримав і хто ще ні — щоб нагадати тим, у кого телефон не на зв’язку. */
+async function openNoticeRecipients(row) {
+  const { body } = drawerShell(row.title, `${noticeJobsText(row.jobs)} · ${deliveredText(row)}`, '');
+  try {
+    const people = must(await timed(sb.rpc('staff_notice_recipients', { p_id: row.id }), READ_TIMEOUT, 'отримувачі')) ?? [];
+    const waiting = people.filter(person => !person.delivered_at);
+    const item = person => `<li><span class="cell-2"><span>${esc(person.name || 'Без імені')}</span><small>${esc([shopLines(person.shop)[0], JOB_TITLES[person.job]].filter(Boolean).join(' · ') || '—')}</small></span>
+      <small>${person.delivered_at ? `Доставлено ${esc(when(person.delivered_at))}` : 'Ще не отримав'}</small></li>`;
+    body.innerHTML = people.length
+      ? `${waiting.length ? `<p class="muted">Ще не отримали: <b>${fmt(waiting.length)}</b> — телефон вимкнений, без інтернету або давно не відкривали ЧудоСкан.</p>` : '<p class="muted">Отримали всі.</p>'}
+        <ul class="people">${people.map(item).join('')}</ul>`
+      : '<p class="muted">Нікому не адресовано — немає співробітників з цими посадами.</p>';
+  } catch (error) {
+    body.innerHTML = `<p class="error" role="alert">${esc(errorText(error))}</p>`;
+  }
 }
 
 // ---------- «Онлайн і прив'язка»: хто зараз працює, з якого телефону, і керування прив'язкою ----------
@@ -1683,7 +1809,7 @@ function renderLive() {
         const seen = deviceOf(row);
         return `<tr class="${row.blocked ? 'muted-row' : ''}">
           <td><button type="button" class="row-link" data-person="${index}"><span class="cell-2"><span>${esc(row.name || 'Без імені')}</span><small>${esc(shopLines(row.shop)[0] || '—')}${row.blocked ? ' · заблоковано' : !row.approved ? ' · не підтверджено' : ''}</small></span></button></td>
-          <td>${esc(seen.device || '—')}${seen.web ? '<small>веб-версія</small>' : ''}${row.shared_with ? `<small class="shared">Також на цьому телефоні: ${esc(row.shared_with)}</small>` : ''}</td>
+          <td>${esc(seen.device || '—')}${seen.web ? '<small>без прив’язки</small>' : ''}${row.shared_with ? `<small class="shared">Також на цьому телефоні: ${esc(row.shared_with)}</small>` : ''}</td>
           <td class="mono">${esc(seen.ip || '—')}</td>
           <td><span class="seen ${state.online ? 'on' : ''}"><span class="dot ${state.online ? 'ok pulse' : 'off'}"></span>${esc(state.text)}</span></td>
           <td>${web ? `<span class="cell-2"><span>${esc(web.when)}</span>${web.device ? `<small>${esc(web.device)}</small>` : ''}${web.ip ? `<small class="mono">IP ${esc(web.ip)}</small>` : ''}</span>` : '—'}</td>

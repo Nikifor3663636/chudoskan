@@ -26,6 +26,8 @@ class ChudoApp : Application(), coil.ImageLoaderFactory {
         super.onCreate()
         // «Новинки»/«Акції» без інтернету — зі збережених списків.
         ua.chudo.scanner.data.ProductHighlights.cache = responseCache
+        // Повідомлення адміна мережі — системним сповіщенням, перевірка раз на 15 хв.
+        ua.chudo.scanner.data.Notices.schedule(this)
     }
 
     val prefs by lazy {

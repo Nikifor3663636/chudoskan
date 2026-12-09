@@ -494,6 +494,19 @@ class AuthRepository(private val http: HttpClient, private val kv: KeyValueStore
         return r.status.value to r.bodyAsText()
     }
 
+    /** «Технічна перерва»: з токеном, якщо вже увійшли (адміна мережі перерва не стосується), інакше — анонімно. */
+    suspend fun maintenance(): ua.chudo.shared.data.Maintenance? {
+        val bearer = runCatching { token() }.getOrNull() ?: FirebaseConfig.SUPABASE_KEY
+        val r = http.post("${FirebaseConfig.SUPABASE_URL}/rest/v1/rpc/maintenance_state") {
+            header("apikey", FirebaseConfig.SUPABASE_KEY)
+            header("Authorization", "Bearer $bearer")
+            header("Content-Type", "application/json")
+            setBody("{}")
+        }
+        if (r.status.value !in 200..299) return null
+        return ua.chudo.shared.data.parseMaintenance(r.bodyAsText())
+    }
+
     /** Виклик функції бази `rpc/{name}`; повертає тіло відповіді. */
     suspend fun supabaseRpc(name: String, params: JsonObject): String {
         val r = rest("POST", "rpc/$name", params)

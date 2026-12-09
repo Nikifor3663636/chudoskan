@@ -38,16 +38,18 @@ export function bindingState(row, enforceAll = false) {
   }
   if (row.pending) return ['pending', 'Новий телефон чекає'];
   if (row.bound) return ['approved', 'Телефон прив’язано'];
-  return row.app_seen_at ? ['replaced', 'Веб-версія'] : ['', 'Не входив з телефону'];
+  if (row.app_seen_at) return ['replaced', 'Веб-версія'];
+  return row.seen_at ? ['', 'Без прив’язки'] : ['', 'Не входив з телефону'];
 }
 
 /**
  * Пристрій і IP для таблиці «Онлайн»: прив'язаний Android-телефон, а якщо його немає —
- * останній вхід з веб-версії (iPhone / Safari). web: true — дані з веб-версії.
+ * останній вхід з веб-версії (iPhone / Safari), а якщо й його немає — остання дія (seen_*). web: true — не з прив'язаного телефону.
  */
 export function deviceOf(row) {
   if (row?.device || row?.last_ip) return { device: row.device || '', ip: row.last_ip || '', web: false };
   if (row?.app_device || row?.app_ip) return { device: row.app_device || '', ip: row.app_ip || '', web: true };
+  if (row?.seen_device || row?.seen_ip) return { device: row.seen_device || '', ip: row.seen_ip || '', web: true };
   return { device: '', ip: '', web: false };
 }
 
@@ -59,7 +61,7 @@ export function liveFilter(rows, filter = '', query = '', now = Date.now()) {
     if (filter === 'nophone' && (row.bound || !row.approved)) return false;
     if (filter === 'pending' && !row.pending) return false;
     if (filter === 'required' && !(row.required || row.exempt)) return false;
-    return !term || [row.name, row.shop, row.device, row.last_ip, row.app_device, row.app_ip].some(value => String(value ?? '').toLowerCase().includes(term));
+    return !term || [row.name, row.shop, row.device, row.last_ip, row.app_device, row.app_ip, row.seen_device, row.seen_ip].some(value => String(value ?? '').toLowerCase().includes(term));
   });
 }
 

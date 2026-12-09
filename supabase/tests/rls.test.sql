@@ -1610,5 +1610,81 @@ select tests.login('newbie');
 select is((select count(*)::int from users where uid = 'newbie'), 0, 'прив''язку ввімкнув адмін — без телефону рядок прихований');
 reset role;
 delete from app.device_required;
+
+-- ---------- Технічна перерва ----------
+reset role;
+select tests.login('emp22');
+select is((select active from maintenance_state()), false, 'перерви немає — застосунок працює');
+select ok((select count(*) from shops) > 0, 'до перерви співробітник бачить магазини');
+select ok(tests.no($$select set_maintenance(true, 'x')$$), 'співробітник не вмикає перерву');
+select tests.login('adm22');
+select ok(tests.no($$select set_maintenance(true, 'x')$$), 'адмін магазину не вмикає перерву');
+
+select tests.login('sup');
+select set_maintenance(true, '  Оновлюємо базу до 15:00  ');
+select is((select message from maintenance_state()), 'Оновлюємо базу до 15:00', 'текст перерви збережено без пробілів по краях');
+select is((select bypass from maintenance_state()), true, 'адміна мережі перерва не стосується');
+select is(app.firebase_ok(), true, 'адмін мережі працює під час перерви');
+select is((select count(*)::int from admin_log where action = 'network.maintenance'), 1, 'увімкнення — у журналі');
+
+select tests.login('emp22');
+select is((select active from maintenance_state()), true, 'співробітник бачить, що йде перерва');
+select is((select bypass from maintenance_state()), false, 'співробітника перерва стосується');
+select is(app.firebase_ok(), false, 'під час перерви доступу до даних немає');
+select is((select count(*)::int from shops), 0, 'магазини не видно');
+select tests.login('adm22');
+select is(app.firebase_ok(), false, 'адмін магазину теж чекає');
+select tests.login('pc62');
+select is(app.firebase_ok(), true, 'комп''ютер друку працює');
+select tests.anon();
+select is((select active from maintenance_state()), true, 'екран перерви — і до входу');
+select is((select bypass from maintenance_state()), false, 'анонім — без обходу');
+
+select tests.login('sup');
+select ok(tests.no($$select set_maintenance(true, repeat('х', 301))$$), 'задовгий текст — ні');
+select set_maintenance(false);
+select is((select active from maintenance_state()), false, 'перерву вимкнено');
+select is((select count(*)::int from admin_log where action = 'network.maintenance'), 2, 'вимкнення — у журналі');
+select tests.login('emp22');
+select is(app.firebase_ok(), true, 'після перерви — знову доступ');
+
+-- «Онлайн»: пристрій і IP з останньої дії, якщо телефон не прив'язано.
+reset role;
+insert into staff_activity (uid, shop_id, kind, ip, device) values ('emp62', '62', 'scan', '198.51.100.9', 'iPhone · iOS 18.1 · Safari');
+select tests.login('sup');
+select is((select seen_ip from security_live() where uid = 'emp62'), '198.51.100.9', '«Онлайн»: IP з останньої дії');
+select is((select seen_device from security_live() where uid = 'emp62'), 'iPhone · iOS 18.1 · Safari', '«Онлайн»: пристрій з останньої дії');
+reset role;
+
+-- ---------- Повідомлення співробітникам ----------
+update users set job_title = '', requested_job_title = null where true;
+update users set job_title = 'manager' where uid = 'emp22';
+update users set job_title = 'seller' where uid = 'emp62';
+select tests.login('emp22');
+select ok(tests.no($$select send_staff_notice('Т', 'Текст', '{manager}')$$), 'співробітник не розсилає');
+select ok(tests.no($$select * from staff_notices$$), 'таблицю напряму не читати');
+select tests.login('sup');
+select ok(tests.no($$select send_staff_notice(' ', 'Текст')$$), 'без заголовка — ні');
+select ok(tests.no($$select send_staff_notice('Т', 'Текст', '{boss}')$$), 'невідома посада — ні');
+select is(send_staff_notice('Список співробітників', 'Надішліть список', '{manager,senior}'), 1, 'керуючим і заступникам — одна людина');
+select is((select count(*)::int from admin_log where action = 'staff.notice'), 1, 'розсилка — у журналі');
+
+select tests.login('emp22');
+select is((select count(*)::int from my_notices(0)), 1, 'керуюча отримала повідомлення');
+select is((select title from my_notices(0)), 'Список співробітників', 'з заголовком');
+select is((select count(*)::int from my_notices((select max(id) from my_notices(0)))), 0, 'після останнього — нічого нового');
+select is(mark_notices_delivered(array(select id from my_notices(0))), 1, 'доставлено');
+select is(mark_notices_delivered(array(select id from my_notices(0))), 0, 'повторно не рахується');
+select tests.login('emp62');
+select is((select count(*)::int from my_notices(0)), 0, 'продавцю не адресовано');
+select is(mark_notices_delivered(array[1, 2, 3]::bigint[]), 0, 'чуже не відмітити');
+
+select tests.login('sup');
+select is((select recipients from staff_notices_sent() limit 1), 1, 'адмінка: адресовано одному');
+select is((select delivered from staff_notices_sent() limit 1), 1, 'адмінка: доставлено одному');
+select is((select count(*)::int from staff_notice_recipients((select max(id) from staff_notices_sent()))), 1, 'список отримувачів');
+select tests.login('adm22');
+select is((select count(*)::int from staff_notices_sent()), 0, 'адмін магазину не бачить розсилок');
+reset role;
 select * from finish();
 rollback;

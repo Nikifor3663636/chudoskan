@@ -26,6 +26,7 @@ test('стан прив’язки людини', () => {
   assert.deepEqual(bindingState({ pending: true }), ['pending', 'Новий телефон чекає']);
   assert.deepEqual(bindingState({ bound: false }), ['', 'Не входив з телефону']);
   assert.deepEqual(bindingState({ bound: false, app_seen_at: '2026-12-09T10:00:00Z' }), ['replaced', 'Веб-версія']);
+  assert.deepEqual(bindingState({ bound: false, seen_at: '2026-12-09T10:00:00Z' }), ['', 'Без прив’язки']);
 });
 
 test('«Онлайн»: пристрій і IP — з прив’язаного телефону, інакше з веб-версії', () => {
@@ -33,6 +34,7 @@ test('«Онлайн»: пристрій і IP — з прив’язаного 
     { device: 'Samsung A15', ip: '203.0.113.7', web: false });
   assert.deepEqual(deviceOf({ app_device: 'iPhone · iOS 18.1 · Safari', app_ip: '198.51.100.4' }),
     { device: 'iPhone · iOS 18.1 · Safari', ip: '198.51.100.4', web: true });
+  assert.deepEqual(deviceOf({ seen_device: 'Android 14 · Chrome', seen_ip: '192.0.2.5' }), { device: 'Android 14 · Chrome', ip: '192.0.2.5', web: true });
   assert.deepEqual(deviceOf({}), { device: '', ip: '', web: false });
 });
 

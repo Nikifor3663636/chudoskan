@@ -173,6 +173,12 @@ fun AuthScreen(state: AuthState) {
     }
 }
 
+/** «Технічна перерва»: адмін мережі вимкнув застосунок на час робіт. */
+@Composable
+fun MaintenancePage(text: String) {
+    NoticePage(Res.drawable.ic_redesign_clock, "Технічна перерва", text, null)
+}
+
 @Composable
 private fun NoticePage(icon: org.jetbrains.compose.resources.DrawableResource, title: String, text: String, onSignOut: (() -> Unit)?) {
     AuthPage {
