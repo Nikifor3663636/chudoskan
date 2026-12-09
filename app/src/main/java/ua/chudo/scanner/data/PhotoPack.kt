@@ -161,13 +161,35 @@ class PhotoPack(
     private fun viaWifi(net: android.net.Network): OkHttpClient = http.newBuilder()
         .socketFactory(net.socketFactory)
         .dns { host ->
-            val all = try { net.getAllByName(host).toList() } catch (_: java.net.UnknownHostException) { okhttp3.Dns.SYSTEM.lookup(host) }
-            // IPv4 першим: у роздачі з телефона IPv6 через Wi-Fi часто не працює.
-            all.sortedBy { it !is java.net.Inet4Address }
+            // IPv4 першим: у роздачі з телефона IPv6 через Wi-Fi часто не працює, а DNS немає.
+            val v4 = wifiIpv4(net, host)
+            v4.ifEmpty {
+                val all = try { net.getAllByName(host).toList() } catch (_: java.net.UnknownHostException) { okhttp3.Dns.SYSTEM.lookup(host) }
+                all.sortedBy { it !is java.net.Inet4Address }
+            }
         }
         .build()
 
     /** `null` — збережено; інакше — чому ні (для повідомлення й журналу). */
+    private val v4Cache = java.util.concurrent.ConcurrentHashMap<String, List<java.net.InetAddress>>()
+
+    /** IPv4-адреси [host] від публічного DNS (1.1.1.1, 8.8.8.8) — запит іде саме через Wi-Fi. */
+    private fun wifiIpv4(net: android.net.Network, host: String): List<java.net.InetAddress> =
+        v4Cache[host] ?: PUBLIC_DNS.firstNotNullOfOrNull { server ->
+            runCatching {
+                java.net.DatagramSocket().use { socket ->
+                    net.bindSocket(socket)
+                    socket.soTimeout = 3000
+                    val query = dnsQueryA(host)
+                    socket.send(java.net.DatagramPacket(query, query.size, java.net.InetAddress.getByName(server), 53))
+                    val buf = ByteArray(1500)
+                    val packet = java.net.DatagramPacket(buf, buf.size)
+                    socket.receive(packet)
+                    dnsAnswersA(buf.copyOf(packet.length)).map { java.net.InetAddress.getByAddress(host, it) }
+                }
+            }.getOrNull()?.takeIf { it.isNotEmpty() }
+        }?.also { v4Cache[host] = it }.orEmpty()
+
     private fun fetch(client: OkHttpClient, name: String, url: String): String? {
         val bytes = try {
             client.newCall(Request.Builder().url(photoThumbUrl(url)).header("User-Agent", UA).build()).execute().use { r ->
@@ -190,6 +212,7 @@ class PhotoPack(
     private companion object {
         const val PAGE = 500
         const val PARALLEL = 6
+        val PUBLIC_DNS = listOf("1.1.1.1", "8.8.8.8")
         const val MAX_FAILS_IN_ROW = 30
         const val UA = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36"
         const val SIDE = 200
@@ -242,4 +265,41 @@ class PhotoPackInterceptor(private val pack: () -> PhotoPack, private val online
     }
 
     private companion object { const val SMALL_PX = 400 }
+}
+
+/** DNS-запит A-записів для [host] (RFC 1035): заголовок, одне питання, рекурсія. */
+internal fun dnsQueryA(host: String, id: Int = 0x4348): ByteArray {
+    val out = java.io.ByteArrayOutputStream()
+    out.write(byteArrayOf((id shr 8).toByte(), id.toByte(), 0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0))
+    for (label in host.trimEnd('.').split('.')) {
+        val b = label.toByteArray(Charsets.US_ASCII)
+        out.write(b.size); out.write(b)
+    }
+    out.write(byteArrayOf(0, 0, 1, 0, 1))
+    return out.toByteArray()
+}
+
+/** IPv4-адреси (по 4 байти) з A-записів відповіді DNS; CNAME та інше пропускаємо. */
+internal fun dnsAnswersA(msg: ByteArray): List<ByteArray> {
+    fun u16(i: Int) = ((msg[i].toInt() and 0xff) shl 8) or (msg[i + 1].toInt() and 0xff)
+    fun skipName(start: Int): Int {
+        var i = start
+        while (true) {
+            val len = msg[i].toInt() and 0xff
+            if (len == 0) return i + 1
+            if (len and 0xc0 == 0xc0) return i + 2
+            i += len + 1
+        }
+    }
+    if (msg.size < 12 || (msg[3].toInt() and 0x0f) != 0) return emptyList()
+    var i = 12
+    repeat(u16(4)) { i = skipName(i) + 4 }
+    val out = mutableListOf<ByteArray>()
+    repeat(u16(6)) {
+        i = skipName(i)
+        val type = u16(i); val len = u16(i + 8)
+        if (type == 1 && len == 4) out += msg.copyOfRange(i + 10, i + 14)
+        i += 10 + len
+    }
+    return out
 }
