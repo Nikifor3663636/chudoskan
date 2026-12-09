@@ -64,7 +64,10 @@ class PhotoPack(
      * Викликаємо щоразу, як застосунок відкривають: Wi-Fi міг з'явитися, поки він був згорнутий.
      */
     fun startIfDue(now: Long = System.currentTimeMillis()) {
-        if (now - prefs.getLong(SYNCED_AT, 0) < REFRESH_MS || wifi() == null) return
+        if (wifi() == null) return
+        // Не докачали (обірвалося) — продовжуємо одразу, не чекаючи доби.
+        val unfinished = prefs.getInt(TOTAL, 0).let { total -> total == 0 || dir.list().orEmpty().size * 20 < total * 19 }
+        if (!unfinished && now - prefs.getLong(SYNCED_AT, 0) < REFRESH_MS) return
         start(quiet = true)
     }
 
@@ -121,6 +124,7 @@ class PhotoPack(
                 android.util.Log.i("PhotoPack", "done: total=$total got=$got")
                 if (total == 0) throw IllegalStateException("У копії сайту немає фото — натисніть «Оновити зараз» у «Копія сайту»")
                 // Позначаємо як завантажене, лише коли бракує небагатьох фото (немає на сайті), а не всіх.
+                prefs.edit { putInt(TOTAL, total) }
                 val missing = keep.count { !File(dir, it).isFile }
                 if (missing * 20 <= total) prefs.edit { putInt(TOTAL, total); putLong(SYNCED_AT, System.currentTimeMillis()) }
                 got
@@ -157,7 +161,9 @@ class PhotoPack(
     private fun viaWifi(net: android.net.Network): OkHttpClient = http.newBuilder()
         .socketFactory(net.socketFactory)
         .dns { host ->
-            try { net.getAllByName(host).toList() } catch (_: java.net.UnknownHostException) { okhttp3.Dns.SYSTEM.lookup(host) }
+            val all = try { net.getAllByName(host).toList() } catch (_: java.net.UnknownHostException) { okhttp3.Dns.SYSTEM.lookup(host) }
+            // IPv4 першим: у роздачі з телефона IPv6 через Wi-Fi часто не працює.
+            all.sortedBy { it !is java.net.Inet4Address }
         }
         .build()
 
