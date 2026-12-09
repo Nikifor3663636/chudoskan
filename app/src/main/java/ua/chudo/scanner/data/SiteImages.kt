@@ -8,11 +8,15 @@ import kotlinx.coroutines.sync.withPermit
 import uniffi.chudo_core.ProductSummary
 
 /**
- * Фото товару з 1С через пошук на сайті: спершу за артикулом, далі за штрихкодом;
+ * Фото товару з 1С: з копії сайту на телефоні, далі через пошук на сайті: спершу за артикулом, далі за штрихкодом;
  * беремо лише точний збіг; немає — схожу назву ([nameImage]). Відповіді (і «фото немає») тримаємо до кінця сесії,
  * одночасно — не більше трьох запитів, щоб список не засипав сайт.
  */
-class SiteImages(private val search: suspend (String) -> List<ProductSummary>) {
+class SiteImages(
+    /** Спершу — копія сайту на телефоні (назва фото з 1С, артикул): миттєво й без мережі. */
+    private val local: suspend (photo: String?, article: String) -> String? = { _, _ -> null },
+    private val search: suspend (String) -> List<ProductSummary>,
+) {
     private val lock = Mutex()
     private val cache = HashMap<String, String?>()
     private val gate = Semaphore(3)
@@ -27,7 +31,7 @@ class SiteImages(private val search: suspend (String) -> List<ProductSummary>) {
         lock.withLock { if (key in cache) return cache[key] }
         val oneC = parseOneCArticle(article)
         val found = try {
-            gate.withPermit {
+            local(oneC.photo, oneC.article) ?: gate.withPermit {
                 // Артикул, штрихкод, назва фото з 1С і коди з назви — точний збіг; далі — схожа назва на сайті.
                 (listOf(oneC.article, barcode.trim(), oneC.photo?.uppercase().orEmpty()) + nameCodes(name))
                     .filter(String::isNotEmpty).distinct().firstNotNullOfOrNull { q ->

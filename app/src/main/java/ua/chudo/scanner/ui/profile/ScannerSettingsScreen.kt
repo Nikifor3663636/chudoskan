@@ -109,6 +109,10 @@ fun ScannerSettingsScreen(employee: Employee, onBack: () -> Unit) {
             }
         }
     }
+    // Пакет фото всіх товарів: скільки вже на телефоні, «Завантажити фото» (лише по Wi-Fi).
+    val photos by app.photoPack.state.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { app.photoPack.refreshState() }
+    fun syncPhotos() = app.photoPack.start()
     val options by prefs.scanner.collectAsStateWithLifecycle()
     ScannerSettingsContent(
         options = options,
@@ -118,7 +122,19 @@ fun ScannerSettingsScreen(employee: Employee, onBack: () -> Unit) {
         onOffline = ::changeCache,
         site = if (Backend.isSupabase) site else null,
         onSiteSync = ::syncSite,
+        photos = if (Backend.isSupabase) photos else null,
+        onPhotosSync = ::syncPhotos,
     )
+}
+
+/** Рядок «Фото товарів»: скільки збережено й скільки займають. */
+internal fun photoPackDetail(p: ua.chudo.scanner.data.PhotoPackState): String {
+    val mb = p.bytes / (1024 * 1024)
+    return when {
+        p.running -> "Завантаження… ${p.saved} з ${p.total.coerceAtLeast(p.saved)} · $mb МБ"
+        p.saved == 0 -> "Ще не завантажено. Саме завантажиться по Wi-Fi (~300 МБ на телефоні)"
+        else -> "${p.saved} фото · $mb МБ · докачується саме по Wi-Fi"
+    }
 }
 
 internal data class OfflineSettingsUi(val rows: Int?, val loading: Boolean, val error: String? = null)
@@ -150,6 +166,8 @@ internal fun ScannerSettingsContent(
     onOffline: (Boolean) -> Unit,
     site: SiteCopyUi? = null,
     onSiteSync: () -> Unit = {},
+    photos: ua.chudo.scanner.data.PhotoPackState? = null,
+    onPhotosSync: () -> Unit = {},
 ) {
     val m = Mine.colors
     Column(Modifier.fillMaxSize().background(m.bg).statusBarsPadding().verticalScroll(rememberScrollState())) {
@@ -190,13 +208,27 @@ internal fun ScannerSettingsContent(
                 Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text("Копія сайту без інтернету", color = m.text, fontSize = 16.sp, lineHeight = 20.sp)
                     Text(site.detail, color = m.textSecondary, fontSize = 13.sp, lineHeight = 17.sp)
-                    Text("Пошук, каталог і картки — по всіх товарах сайту; фото — лише ті, що вже відкривали", color = m.textSecondary, fontSize = 13.sp, lineHeight = 17.sp)
+                    Text("Пошук, каталог і картки — по всіх товарах сайту", color = m.textSecondary, fontSize = 13.sp, lineHeight = 17.sp)
                 }
             }
             TextButton(onClick = onSiteSync, enabled = !site.loading, modifier = Modifier.padding(horizontal = 16.dp)) {
                 Text("Оновити зараз", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = if (site.loading) m.textTertiary else m.info)
             }
             site.error?.let { Text(it, Modifier.padding(16.dp), fontSize = 15.sp, color = m.warningText) }
+        }
+        if (photos != null) {
+            GroupLabel("Фото товарів", Modifier.padding(start = 16.dp))
+            GroupCard(Modifier.padding(horizontal = 16.dp)) {
+                Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("Фото всіх товарів на телефоні", color = m.text, fontSize = 16.sp, lineHeight = 20.sp)
+                    Text(photoPackDetail(photos), color = m.textSecondary, fontSize = 13.sp, lineHeight = 17.sp)
+                    Text("Списки, залишки й пошук — одразу з фото, і без інтернету теж", color = m.textSecondary, fontSize = 13.sp, lineHeight = 17.sp)
+                }
+            }
+            TextButton(onClick = onPhotosSync, enabled = !photos.running, modifier = Modifier.padding(horizontal = 16.dp)) {
+                Text("Завантажити фото зараз", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = if (photos.running) m.textTertiary else m.info)
+            }
+            photos.error?.let { Text(it, Modifier.padding(16.dp), fontSize = 15.sp, color = m.warningText) }
         }
         Spacer(Modifier.height(16.dp))
     }
