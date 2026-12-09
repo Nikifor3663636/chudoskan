@@ -120,6 +120,6 @@ private fun SimilarCard(p: ProductSummary, onClick: () -> Unit) {
         val price = p.price
         val sale = price != null && price.regularPrice > price.finalPrice
         Text(if (sale) productPrice(price!!.regularPrice) else " ", fontSize = 12.sp, color = m.textTertiary, textDecoration = TextDecoration.LineThrough)
-        Text(price?.let { productPrice(it.finalPrice) } ?: " ", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = if (sale) m.danger else m.text)
+        Text(price?.let { productPrice(it.finalPrice) } ?: " ", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = if (sale) m.onDanger else m.text)
     }
 }

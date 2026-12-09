@@ -74,7 +74,7 @@ internal fun ManualScanInput(onClose: () -> Unit, onSubmit: (String) -> Unit) {
             val bad = text.length == 13 && text.all(Char::isDigit) && !ean13Valid(text)
             Column(Modifier.fillMaxWidth().background(m.card).padding(16.dp)) {
                 Row(
-                    Modifier.fillMaxWidth().height(60.dp).border(1.dp, if (bad) m.danger else m.outline, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp),
+                    Modifier.fillMaxWidth().height(60.dp).border(1.dp, if (bad) m.onDanger else m.outline, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val style = CodeStyle.copy(fontSize = 26.sp, letterSpacing = 1.56.sp)
@@ -91,8 +91,8 @@ internal fun ManualScanInput(onClose: () -> Unit, onSubmit: (String) -> Unit) {
                     if (text.all(Char::isDigit)) Text("${text.length}/13", fontSize = 13.sp, color = m.textTertiary)
                 }
                 if (bad) Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(painterResource(Res.drawable.ic_redesign_circle_alert), null, Modifier.size(16.dp), tint = m.danger)
-                    Text("Контрольна цифра не збігається — перевірте останню цифру", fontSize = 13.sp, color = m.danger)
+                    Icon(painterResource(Res.drawable.ic_redesign_circle_alert), null, Modifier.size(16.dp), tint = m.onDanger)
+                    Text("Контрольна цифра не збігається — перевірте останню цифру", fontSize = 13.sp, color = m.onDanger)
                 } else Text("Штрихкод з 13 цифр, артикул або код товару.", Modifier.padding(top = 6.dp), fontSize = 13.sp, color = m.textTertiary)
             }
             HorizontalDivider(color = m.line)

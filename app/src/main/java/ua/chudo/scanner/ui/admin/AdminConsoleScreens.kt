@@ -479,7 +479,7 @@ private fun linkColor(kind: PrinterLinkKind): Color {
     return when (kind) {
         PrinterLinkKind.ONLINE -> m.success
         PrinterLinkKind.ERROR -> m.warning
-        PrinterLinkKind.OFFLINE -> m.danger
+        PrinterLinkKind.OFFLINE -> m.onDanger
         PrinterLinkKind.NETWORK -> m.textSecondary
     }
 }
