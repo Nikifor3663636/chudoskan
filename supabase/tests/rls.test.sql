@@ -1473,6 +1473,11 @@ select ok((select devices from team_report(now() - interval '1 day', now() + int
   'пристрої за період');
 select ok((select last_seen_ip is not null and position(last_seen_ip in ips) > 0 from team_report(now() - interval '1 day', now() + interval '1 minute') where uid = 'cons22'),
   'IP останньої дії — навіть без записаного входу');
+select ok((select visit_count >= 1 and jsonb_array_length(visits) = visit_count and (visits -> 0 ->> 'at') is not null
+           from team_report(now() - interval '1 day', now() + interval '1 minute') where uid = 'cons22'),
+  'заходи: час кожного заходу');
+select ok((select ever_ip is not null from team_report(now() - interval '1 day', now() + interval '1 minute') where uid = 'cons22'),
+  'останній відомий IP');
 select is((select count(*)::int from team_report(now() - interval '1 day', now() + interval '1 minute') where uid = 'emp62'), 1,
   'співробітники інших магазинів — теж');
 select is((select count(*)::int from team_report(now() - interval '200 days', now())), 0, 'період понад 93 дні — порожньо');

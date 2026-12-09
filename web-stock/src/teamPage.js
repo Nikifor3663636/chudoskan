@@ -6,8 +6,9 @@ import { formatPhone, phoneDigits, shopLines } from './admin.js';
 import { feedText } from './feed.js';
 import { asError, signIn, supabaseClient } from './supabase.js';
 import {
-  ACTIVITY_DAYS, PERIODS, dateTime, deviceList, exportName, filterTeam, ipList, isActive, jobOf, kyivDay, lastDevice, lastIp, logKind, logSheet,
-  mergeLog, periodRange, setShopNames, shopOptions, shopText, shortTime, sortTeam, statusText, summarySheet, teamTotals,
+  ACTIVITY_DAYS, PERIODS, dateTime, deviceList, exportName, filterTeam, ipList, isActive, jobOf, kyivDay, lastDevice, lastIp, lastVisitAt, logKind, logSheet,
+  mergeLog, periodRange, setShopNames, shopOptions, shopText, shortTime, sortTeam, statusText, summarySheet, teamTotals, visitCount, visitList,
+  visitSheet, visitTimes,
 } from './team.js';
 import { esc } from './ui.js';
 import { workbookBytes } from './xlsxWrite.js';
@@ -24,7 +25,7 @@ const fmt = n => new Intl.NumberFormat('uk-UA').format(n ?? 0);
 
 const state = {
   access: 'none', me: null, period: 'today', custom: {}, range: null,
-  rows: [], shop: '', query: '', activeOnly: false, sort: 'last', dir: 'desc', loading: false, error: null,
+  rows: [], shop: '', query: '', sort: 'last', dir: 'desc', loading: false, error: null,
 };
 
 function timed(promise, ms, what) {
@@ -138,7 +139,6 @@ function shellView() {
         <div class="filters">
           <input type="search" id="query" placeholder="Ім’я, ЧО 22, IP, пристрій" aria-label="Пошук" maxlength="100" value="${esc(state.query)}">
           <select id="shop" aria-label="Магазин" ${state.access === 'network' ? '' : 'hidden'}><option value="">Усі магазини</option></select>
-          <label class="check"><input type="checkbox" id="active" ${state.activeOnly ? 'checked' : ''}> Лише ті, хто працював</label>
           <span class="grow"></span>
           <button type="button" class="tonal" id="refresh">Оновити</button>
           <button type="button" class="primary" id="export">Експорт в Excel</button>
@@ -147,8 +147,8 @@ function shellView() {
       <p class="period" id="period"></p>
       <section class="tiles" id="tiles" aria-label="Підсумки"></section>
       <section class="card" id="table" aria-live="polite"><p class="muted">Завантаження…</p></section>
-      <p class="muted note">Входи — з iPhone і вебверсії (раз на годину або з нового IP), з Android (підтверджений телефон: новий IP чи новий телефон)
-        і в адмінку. Дії в застосунках зберігаються ${ACTIVITY_DAYS} днів. Час — київський.</p>
+      <p class="muted note">Захід — вхід у застосунок, вебверсію чи адмінку або початок роботи після перерви понад 30 хвилин.
+        Якщо за період заходів не було — показано останні відомі час, IP і телефон. Дії в застосунках зберігаються ${ACTIVITY_DAYS} днів. Час — київський.</p>
     </main>
     <div id="drawer"></div>`;
   $('#out').onclick = () => sb.auth.signOut();
@@ -162,7 +162,6 @@ function shellView() {
   $('#apply').onclick = () => { state.custom = { from: $('#from').value, to: $('#to').value }; load(); };
   $('#query').oninput = event => { state.query = event.target.value; renderTable(); };
   $('#shop').onchange = event => { state.shop = event.target.value; renderTable(); };
-  $('#active').onchange = event => { state.activeOnly = event.target.checked; renderTable(); };
   $('#refresh').onclick = () => load();
   $('#export').onclick = () => exportAll();
 }
@@ -207,7 +206,7 @@ function renderTable() {
   const totals = teamTotals(rows);
   $('#tiles').innerHTML = [
     [`${fmt(totals.active)} / ${fmt(totals.people)}`, 'працювали / усього'],
-    [fmt(totals.logins), 'входів'],
+    [fmt(totals.logins), 'заходів'],
     [fmt(totals.actions), 'дій'],
     [fmt(totals.devices), 'пристроїв'],
     [fmt(totals.ips), 'IP-адрес'],
@@ -220,9 +219,9 @@ function renderTable() {
   };
   box.innerHTML = rows.length ? `<div class="table-wrap" tabindex="0" role="region" aria-label="Співробітники"><table>
     <thead><tr>
-      ${head('name', 'Співробітник')}${head('shop', 'Магазин')}${head('login', 'Останній вхід')}
-      <th scope="col">IP</th><th scope="col">Пристрій</th>
-      ${head('logins', 'Входів', 'num')}${head('actions', 'Дій', 'num')}${head('devices', 'Пристроїв / IP', 'num')}${head('last', 'Остання активність')}
+      ${head('name', 'Співробітник')}${head('shop', 'Магазин')}${head('login', 'Останній захід')}
+      <th scope="col">IP</th><th scope="col">Телефон</th>
+      ${head('logins', 'Заходи')}${head('actions', 'Дій', 'num')}${head('devices', 'Пристроїв / IP', 'num')}${head('last', 'Остання активність')}
     </tr></thead>
     <tbody>${rows.map((row, i) => {
       const status = statusText(row);
@@ -233,10 +232,10 @@ function renderTable() {
       return `<tr data-row="${i}" class="${isActive(row) ? '' : 'idle'}" tabindex="0">
         <td><span class="two"><b>${esc(row.name || row.uid)}</b><small>${esc([jobOf(row) || 'посада не вказана', status].filter(Boolean).join(' · '))}</small></span></td>
         <td>${esc(shopText(row))}</td>
-        <td class="mono" title="${esc(row.last_login_at ? dateTime(row.last_login_at) : 'Android записує вхід лише з нового IP чи телефону')}">${esc(shortTime(row.last_login_at, now) || (isActive(row) ? 'без входу' : '—'))}</td>
+        <td class="mono" title="${esc(dateTime(lastVisitAt(row)))}">${esc(shortTime(lastVisitAt(row), now) || '—')}</td>
         <td class="mono">${esc(lastIp(row) || '—')}</td>
         <td class="device" title="${esc(lastDevice(row))}">${esc(lastDevice(row) || '—')}</td>
-        <td class="num">${fmt(row.logins)}</td>
+        <td class="visits" title="${esc(visitTimes(row, now))}"><span class="two"><b>${fmt(visitCount(row))}</b><small class="mono">${esc(visitTimes(row, now, 6))}${visitCount(row) > 6 ? ' …' : ''}</small></span></td>
         <td class="num"><span class="two"><b>${fmt(Number(row.actions) + Number(row.admin_actions ?? 0))}</b><small>${esc(parts)}</small></span></td>
         <td class="num" title="${esc([...devices, ...ips].join('\n'))}">${fmt(devices.length)} / ${fmt(ips.length)}</td>
         <td class="mono" title="${esc(dateTime(row.last_at))}">${esc(shortTime(row.last_at, now) || '—')}</td>
@@ -298,7 +297,7 @@ async function exportAll() {
     // Один співробітник у відборі — лише його журнал; інакше — увесь видимий журнал, відібраний за людьми з таблиці.
     const log = (await loadLog(uids.size === 1 ? [...uids][0] : null, n => { button.textContent = `Збираю дії… ${fmt(n)}`; }))
       .filter(row => uids.has(row.uid));
-    download(workbookBytes([summarySheet(rows), logSheet(log)]), exportName('Співробітники', state.range));
+    download(workbookBytes([summarySheet(rows), visitSheet(rows), logSheet(log)]), exportName('Співробітники', state.range));
   } catch (e) {
     alertBox(errorText(e));
   } finally {
@@ -327,13 +326,17 @@ async function openPerson(row) {
         <small>${esc([jobOf(row), shopText(row), statusText(row)].filter(Boolean).join(' · '))} · ${esc(state.range.label)}</small></div>
         <button type="button" class="text" id="close" aria-label="Закрити">✕</button></header>
       <dl class="facts">
-        <dt>Останній вхід</dt><dd>${esc(dateTime(row.last_login_at) || '—')}</dd>
+        <dt>Останній захід</dt><dd>${esc(dateTime(lastVisitAt(row)) || '—')}</dd>
         <dt>Останній IP</dt><dd class="mono">${esc(lastIp(row) || '—')}</dd>
-        <dt>Останній пристрій</dt><dd>${esc(lastDevice(row) || '—')}</dd>
-        <dt>Входів</dt><dd>${fmt(row.logins)}</dd>
+        <dt>Телефон</dt><dd>${esc(lastDevice(row) || '—')}</dd>
+        <dt>Заходів</dt><dd>${fmt(visitCount(row))}</dd>
         <dt>Пристрої за період</dt><dd>${devices.length ? devices.map(esc).join('<br>') : '—'}</dd>
         <dt>IP за період</dt><dd class="mono">${ips.length ? ips.map(esc).join('<br>') : '—'}</dd>
       </dl>
+      <h3>Заходи</h3>
+      ${visitList(row).length ? `<table class="log"><thead><tr><th scope="col">Час</th><th scope="col">IP</th><th scope="col">Телефон</th></tr></thead>
+        <tbody>${visitList(row).map(item => `<tr><td class="mono">${esc(dateTime(item.at))}</td><td class="mono">${esc(item.ip || '—')}</td><td>${esc(item.device || '—')}</td></tr>`).join('')}</tbody></table>`
+        : '<p class="muted">За період заходів немає.</p>'}
       <div class="row between"><h3>Журнал дій</h3><button type="button" class="tonal" id="person-export" disabled>Excel</button></div>
       <div id="person-log"><p class="muted">Завантаження…</p></div>
     </aside>`;
@@ -359,5 +362,5 @@ async function openPerson(row) {
     : '<p class="muted">За період дій немає.</p>';
   const button = $('#person-export');
   button.disabled = false;
-  button.onclick = () => download(workbookBytes([summarySheet([row]), logSheet(log)]), exportName(row.name || 'Співробітник', state.range));
+  button.onclick = () => download(workbookBytes([summarySheet([row]), visitSheet([row]), logSheet(log)]), exportName(row.name || 'Співробітник', state.range));
 }

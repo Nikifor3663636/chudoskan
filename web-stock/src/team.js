@@ -114,9 +114,28 @@ export function jobOf(row) {
   const asked = jobText(row?.requested_job_title);
   return asked ? `${asked} (з анкети)` : '';
 }
-/** IP і пристрій: останнього входу, а якщо входу за період не записано (Android) — останньої дії. */
-export const lastIp = row => row?.last_login_ip || row?.last_seen_ip || '';
-export const lastDevice = row => row?.last_login_device || row?.last_seen_device || '';
+/** IP і пристрій: останнього входу, інакше — останньої дії за період, інакше — останні відомі взагалі. */
+export const lastIp = row => row?.last_login_ip || row?.last_seen_ip || row?.ever_ip || '';
+export const lastDevice = row => row?.last_login_device || row?.last_seen_device || row?.ever_device || '';
+
+/**
+ * Заходи за період, від нових до старих: { at, ip, device }. Захід — записаний вхід або початок роботи після перерви
+ * понад 30 хв (сервер, visits). IP/пристрій заходу, якщо порожні, — останні відомі.
+ */
+export function visitList(row) {
+  let list = row?.visits;
+  if (typeof list === 'string') { try { list = JSON.parse(list); } catch { list = []; } }
+  list = Array.isArray(list) ? list.filter(item => item?.at) : [];
+  if (!list.length && row?.last_login_at) list = [{ at: row.last_login_at, ip: row.last_login_ip, device: row.last_login_device }];
+  return list.map(item => ({ at: item.at, ip: item.ip || lastIp(row), device: item.device || lastDevice(row) }));
+}
+/** Кількість заходів за період. */
+export const visitCount = row => Math.max(Number(row?.visit_count ?? 0) || 0, Number(row?.logins ?? 0) || 0, visitList(row).length);
+/** Час останнього заходу: за період, інакше — останній відомий узагалі. */
+export const lastVisitAt = row => visitList(row)[0]?.at || row?.ever_at || '';
+/** Час заходів коротко: «13:27 · 12:45 · 10:06». */
+export const visitTimes = (row, now = new Date(), max = Infinity) =>
+  visitList(row).slice(0, max).map(item => shortTime(item.at, now)).filter(Boolean).join(' · ');
 // Назви магазинів (shops: перший рядок адреси) — ставить сторінка після завантаження; у журналі є лише shop_id.
 let shopNames = new Map();
 export function setShopNames(entries) { shopNames = new Map(entries); }
@@ -152,8 +171,8 @@ export function filterTeam(rows, { shop = '', query = '', activeOnly = false } =
 export const SORTS = {
   name: row => String(row.name ?? '').toLocaleLowerCase('uk'),
   shop: row => shopText(row).toLocaleLowerCase('uk'),
-  login: row => (row.last_login_at ? Date.parse(row.last_login_at) : null),
-  logins: row => num(row.logins),
+  login: row => (lastVisitAt(row) ? Date.parse(lastVisitAt(row)) : null),
+  logins: row => visitCount(row),
   actions: row => num(row.actions),
   devices: row => deviceList(row).length,
   last: row => (row.last_at ? Date.parse(row.last_at) : null),
@@ -180,7 +199,7 @@ export function teamTotals(rows) {
   return {
     people: rows.length,
     active: rows.filter(isActive).length,
-    logins: rows.reduce((sum, row) => sum + num(row.logins), 0),
+    logins: rows.reduce((sum, row) => sum + visitCount(row), 0),
     actions: rows.reduce((sum, row) => sum + num(row.actions) + num(row.admin_actions), 0),
     devices: devices.size,
     ips: ips.size,
@@ -213,10 +232,10 @@ export function summarySheet(rows) {
       { label: 'Посада', get: jobOf },
       { label: 'Магазин', get: shopText },
       { label: 'Стан', get: statusText },
-      { label: 'Останній вхід', get: row => dateTime(row.last_login_at) },
+      { label: 'Останній захід', get: row => dateTime(lastVisitAt(row)) },
       { label: 'Останній IP', get: lastIp },
       { label: 'Останній пристрій', get: lastDevice },
-      { label: 'Входів', get: row => num(row.logins) },
+      { label: 'Заходів', get: visitCount },
       { label: 'Дій у застосунку', get: row => num(row.actions) },
       { label: 'Скани', get: row => num(row.scans) },
       { label: 'Пошук і товари', get: row => num(row.searches) },
@@ -228,6 +247,22 @@ export function summarySheet(rows) {
       { label: 'Остання активність', get: row => dateTime(row.last_at) },
       { label: 'Усі пристрої', get: row => row.devices ?? '', width: 50 },
       { label: 'Усі IP', get: row => row.ips ?? '', width: 40 },
+      { label: 'Час заходів', get: row => visitList(row).map(item => dateTime(item.at)).join('; '), width: 60 },
+    ],
+  };
+}
+
+/** Аркуш «Заходи» для Excel: кожен захід окремим рядком — час, IP, пристрій. */
+export function visitSheet(people) {
+  return {
+    name: 'Заходи',
+    rows: people.flatMap(person => visitList(person).map(item => ({ ...item, person }))),
+    columns: [
+      { label: 'Дата й час', get: row => dateTime(row.at), width: 18 },
+      { label: 'Співробітник', get: row => row.person.name ?? row.person.uid ?? '' },
+      { label: 'Магазин', get: row => shopText(row.person) },
+      { label: 'IP', get: row => row.ip ?? '', width: 18 },
+      { label: 'Пристрій', get: row => row.device ?? '', width: 50 },
     ],
   };
 }
