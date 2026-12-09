@@ -37,7 +37,18 @@ export function bindingState(row, enforceAll = false) {
     return row.bound ? ['approved', 'Лише з цього телефону'] : ['blocked', 'Обов’язкова, телефону немає'];
   }
   if (row.pending) return ['pending', 'Новий телефон чекає'];
-  return row.bound ? ['approved', 'Телефон прив’язано'] : ['', 'Без телефону'];
+  if (row.bound) return ['approved', 'Телефон прив’язано'];
+  return row.app_seen_at ? ['replaced', 'Веб-версія'] : ['', 'Не входив з телефону'];
+}
+
+/**
+ * Пристрій і IP для таблиці «Онлайн»: прив'язаний Android-телефон, а якщо його немає —
+ * останній вхід з веб-версії (iPhone / Safari). web: true — дані з веб-версії.
+ */
+export function deviceOf(row) {
+  if (row?.device || row?.last_ip) return { device: row.device || '', ip: row.last_ip || '', web: false };
+  if (row?.app_device || row?.app_ip) return { device: row.app_device || '', ip: row.app_ip || '', web: true };
+  return { device: '', ip: '', web: false };
 }
 
 /** Відбір: online — зараз (телефон за 2 хв або браузер за 10 хв), nophone, pending, required (обов'язкова чи виняток). */

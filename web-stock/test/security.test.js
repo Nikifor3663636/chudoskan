@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { auditTitle } from '../src/admin.js';
-import { appLogin, bindingState, browserLabel, liveCounts, liveFilter, onlineState, outcomeText, securityTitle } from '../src/security.js';
+import { appLogin, bindingState, browserLabel, deviceOf, liveCounts, liveFilter, onlineState, outcomeText, securityTitle } from '../src/security.js';
 
 const now = Date.parse('2026-11-30T12:00:00Z');
 
@@ -24,7 +24,16 @@ test('стан прив’язки людини', () => {
   assert.deepEqual(bindingState({ required: true, bound: true }), ['approved', 'Лише з цього телефону']);
   assert.deepEqual(bindingState({ approved: true, bound: false }, true), ['blocked', 'Обов’язкова, телефону немає']);
   assert.deepEqual(bindingState({ pending: true }), ['pending', 'Новий телефон чекає']);
-  assert.deepEqual(bindingState({ bound: false }), ['', 'Без телефону']);
+  assert.deepEqual(bindingState({ bound: false }), ['', 'Не входив з телефону']);
+  assert.deepEqual(bindingState({ bound: false, app_seen_at: '2026-12-09T10:00:00Z' }), ['replaced', 'Веб-версія']);
+});
+
+test('«Онлайн»: пристрій і IP — з прив’язаного телефону, інакше з веб-версії', () => {
+  assert.deepEqual(deviceOf({ device: 'Samsung A15', last_ip: '203.0.113.7', app_device: 'iPhone', app_ip: '198.51.100.4' }),
+    { device: 'Samsung A15', ip: '203.0.113.7', web: false });
+  assert.deepEqual(deviceOf({ app_device: 'iPhone · iOS 18.1 · Safari', app_ip: '198.51.100.4' }),
+    { device: 'iPhone · iOS 18.1 · Safari', ip: '198.51.100.4', web: true });
+  assert.deepEqual(deviceOf({}), { device: '', ip: '', web: false });
 });
 
 test('відбір «Онлайн» і лічильники', () => {
