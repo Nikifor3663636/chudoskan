@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { unzipSync, strFromU8 } from 'fflate';
 import {
-  addDays, dateTime, exportName, filterTeam, jobOf, kyivMidnight, lastDevice, lastIp, logSheet, mergeLog, periodRange, setShopNames, shopOptions, shopText, sortTeam, summarySheet, teamTotals,
+  addDays, dateTime, exportName, filterTeam, jobOf, kyivMidnight, lastDevice, lastIp, lastVisitAt, logSheet, visitCount, visitList, visitSheet, visitTimes, mergeLog, periodRange, setShopNames, shopOptions, shopText, sortTeam, summarySheet, teamTotals,
 } from '../src/team.js';
 import { columnName, sheetName, workbookBytes, xmlText } from '../src/xlsxWrite.js';
 
@@ -121,4 +121,22 @@ test('посада з анкети й IP/пристрій з останньої 
   assert.equal(lastDevice(android), 'Xiaomi, Android 13');
   assert.equal(lastIp({ ...android, last_login_ip: '1.2.3.4' }), '1.2.3.4', 'вхід важливіший');
   assert.equal(filterTeam([{ name: 'Оля', ...android }], { query: 'xiaomi' }).length, 1);
+});
+
+test('заходи: час, IP, телефон — і останні відомі, якщо за період нічого', () => {
+  const now = new Date('2026-12-09T12:00:00Z');
+  const row = { name: 'Оля', shop_id: '22', visit_count: 2, ever_ip: '9.9.9.9', ever_device: 'Pixel 7',
+    visits: [{ at: '2026-12-09T11:27:00Z', ip: '1.1.1.1', device: 'Xiaomi' }, { at: '2026-12-09T08:06:00Z', ip: null, device: null }] };
+  assert.equal(visitCount(row), 2);
+  assert.equal(visitTimes(row, now), '13:27 · 10:06');
+  assert.equal(visitList(row)[1].ip, '9.9.9.9', 'порожній IP заходу — останній відомий');
+  assert.equal(lastVisitAt(row), '2026-12-09T11:27:00Z');
+  const idle = { name: 'Тарас', visits: '[]', ever_at: '2026-12-01T10:00:00Z', ever_ip: '2.2.2.2', ever_device: 'iPhone 13' };
+  assert.equal(lastVisitAt(idle), '2026-12-01T10:00:00Z');
+  assert.equal(lastIp(idle), '2.2.2.2');
+  assert.equal(lastDevice(idle), 'iPhone 13');
+  assert.equal(visitCount(idle), 0);
+  const sheet = visitSheet([row, idle]);
+  assert.equal(sheet.rows.length, 2);
+  assert.deepEqual(sheet.columns.map(c => c.get(sheet.rows[0])), ['09.12.2026 13:27', 'Оля', 'ЧО 22', '1.1.1.1', 'Xiaomi']);
 });
