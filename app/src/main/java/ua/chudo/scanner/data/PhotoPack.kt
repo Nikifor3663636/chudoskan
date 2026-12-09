@@ -90,6 +90,7 @@ class PhotoPack(
             dir.mkdirs()
             _state.value = _state.value.copy(running = true, error = null)
             var got = 0
+            var failedInRow = 0
             try {
                 val keep = HashSet<String>()
                 var after = 0
@@ -103,18 +104,29 @@ class PhotoPack(
                     want.forEach { keep += it.first }
                     want.filter { !File(dir, it.first).isFile }.chunked(PARALLEL).forEach { batch ->
                         if (wifi() != net) throw IllegalStateException(NO_WIFI)
-                        got += coroutineScope { batch.map { (name, url) -> async { if (fetch(client, name, url)) 1 else 0 } }.awaitAll().sum() }
+                        val fails = coroutineScope { batch.map { (name, url) -> async { fetch(client, name, url) } }.awaitAll() }
+                        got += fails.count { it == null }
+                        // Окреме фото може бути відсутнім на сайті; але 30 невдач поспіль — щось не так, зупиняємось і пояснюємо.
+                        if (fails.all { it != null }) failedInRow += fails.size else failedInRow = 0
+                        if (failedInRow >= MAX_FAILS_IN_ROW) {
+                            val why = fails.firstNotNullOf { it }
+                            android.util.Log.w("PhotoPack", "stop after $failedInRow failures: $why")
+                            throw IllegalStateException("Фото не завантажуються: $why")
+                        }
                         refreshCount(total)
                     }
                 }
                 // Знятих з сайту фото більше не треба.
                 if (keep.isNotEmpty()) dir.listFiles().orEmpty().filter { it.name !in keep }.forEach { it.delete() }
+                android.util.Log.i("PhotoPack", "done: total=$total got=$got")
+                if (total == 0) throw IllegalStateException("У копії сайту немає фото — натисніть «Оновити зараз» у «Копія сайту»")
                 // Порожня копія сайту — не позначаємо як завантажене, спробуємо знову.
                 if (total > 0) prefs.edit { putInt(TOTAL, total); putLong(SYNCED_AT, System.currentTimeMillis()) }
                 got
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                android.util.Log.w("PhotoPack", "sync failed", e)
                 _state.value = _state.value.copy(error = e.message ?: "немає зв’язку")
                 throw e
             } finally {
@@ -142,28 +154,31 @@ class PhotoPack(
         .dns { host -> net.getAllByName(host).toList() }
         .build()
 
-    private fun fetch(client: OkHttpClient, name: String, url: String): Boolean {
+    /** `null` — збережено; інакше — чому ні (для повідомлення й журналу). */
+    private fun fetch(client: OkHttpClient, name: String, url: String): String? {
         val bytes = try {
-            client.newCall(Request.Builder().url(photoThumbUrl(url)).build()).execute().use { r ->
-                if (!r.isSuccessful) return false
-                r.body?.bytes() ?: return false
+            client.newCall(Request.Builder().url(photoThumbUrl(url)).header("User-Agent", UA).build()).execute().use { r ->
+                if (!r.isSuccessful) return "сайт відповів ${r.code}"
+                r.body?.bytes() ?: return "порожня відповідь"
             }
-        } catch (_: java.io.IOException) {
-            return false
+        } catch (e: java.io.IOException) {
+            return e.javaClass.simpleName + (e.message?.let { ": $it" } ?: "")
         }
-        val src = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return false
+        val src = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return "не картинка (${bytes.size} Б)"
         val scale = SIDE.toFloat() / maxOf(src.width, src.height)
         val out = if (scale < 1f) src.scale((src.width * scale).toInt().coerceAtLeast(1), (src.height * scale).toInt().coerceAtLeast(1)) else src
         val tmp = File(dir, "$name.tmp")
         tmp.outputStream().use { out.compress(Bitmap.CompressFormat.JPEG, QUALITY, it) }
         if (out !== src) out.recycle()
         src.recycle()
-        return tmp.renameTo(File(dir, name))
+        return if (tmp.renameTo(File(dir, name))) null else "не вдалося зберегти"
     }
 
     private companion object {
         const val PAGE = 500
         const val PARALLEL = 6
+        const val MAX_FAILS_IN_ROW = 30
+        const val UA = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36"
         const val SIDE = 200
         const val QUALITY = 78
         const val REFRESH_MS = 24L * 60 * 60 * 1000
