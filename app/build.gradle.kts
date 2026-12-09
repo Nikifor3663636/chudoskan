@@ -22,8 +22,8 @@ android {
         applicationId = "com.chudoostriv.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 121
-        versionName = "3.3.100"
+        versionCode = 122
+        versionName = "3.3.101"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
 
         // Де дані: supabase (за замовчуванням) | firestore (відкат: -Pbackend=firestore або змінна BACKEND). Вхід — завжди Firebase Auth.
@@ -142,5 +142,6 @@ dependencies {
     implementation(libs.ktor.client.okhttp)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.androidx.datastore.preferences)
+    implementation(libs.androidx.work.runtime.ktx)
     implementation("${libs.jna.get()}@aar")
 }

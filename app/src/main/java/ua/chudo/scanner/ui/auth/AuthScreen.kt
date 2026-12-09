@@ -98,6 +98,8 @@ import ua.chudo.scanner.ui.theme.Mine
 import ua.chudo.scanner.ui.theme.ThemeMode
 import ua.chudo.scanner.data.AuthRepository
 import ua.chudo.scanner.data.Backend
+import ua.chudo.scanner.data.Maintenance
+import ua.chudo.scanner.data.MaintenanceCheck
 import ua.chudo.scanner.data.PasswordRequests
 import ua.chudo.scanner.data.ResetClaim
 import ua.chudo.scanner.data.ResetFailed
@@ -245,9 +247,15 @@ fun Throwable.authMessage(): String = run {
 fun AuthGate(content: @Composable (Employee) -> Unit) {
     val app = LocalContext.current.chudoApp
     val state by app.auth.state.collectAsStateWithLifecycle()
+    val pause = rememberMaintenance((state as? AuthState.Ready)?.employee?.uid)
+    if (pause?.blocks == true) {
+        NoticePage(R.drawable.ic_redesign_clock, "Технічна перерва", pause.text, null)
+        return
+    }
     when (val s = state) {
         is AuthState.Ready -> {
             // Остальные экраны (поиск, наличие) открываются сразу в городе сотрудника.
+            NoticePermission(s.employee.uid)
             LaunchedEffect(s.employee.uid) {
                 if (s.employee.region.isNotEmpty() && app.prefs.region.value.code != s.employee.region) {
                     app.prefs.setRegion(s.employee.region)
@@ -257,6 +265,45 @@ fun AuthGate(content: @Composable (Employee) -> Unit) {
         }
         else -> AuthScreen(s)
     }
+}
+
+/**
+ * «Повідомлення співробітникам»: дозвіл на сповіщення (Android 13+) — один раз після входу;
+ * при кожному відкритті — одразу перевіряємо нові повідомлення.
+ */
+@Composable
+private fun NoticePermission(uid: String) {
+    val context = LocalContext.current
+    val ask = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { ua.chudo.scanner.data.Notices.checkNow(context) }
+    LaunchedEffect(uid) {
+        val granted = android.os.Build.VERSION.SDK_INT < 33 || androidx.core.content.ContextCompat.checkSelfPermission(
+            context, android.Manifest.permission.POST_NOTIFICATIONS,
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (granted) ua.chudo.scanner.data.Notices.checkNow(context) else ask.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+    }
+}
+
+/**
+ * «Технічна перерва»: питаємо сервер при запуску, після входу і раз на хвилину (під час перерви — кожні 30 с).
+ * Немає мережі чи відповіді — лишаємо останній відомий стан.
+ */
+@Composable
+private fun rememberMaintenance(uid: String?): Maintenance? {
+    var pause by remember { mutableStateOf<Maintenance?>(null) }
+    LaunchedEffect(uid) {
+        while (true) {
+            try {
+                MaintenanceCheck.load()?.let { pause = it }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+            kotlinx.coroutines.delay(if (pause?.blocks == true) 30_000L else 60_000L)
+        }
+    }
+    return pause
 }
 
 /** Після скидання адміном: новий пароль двічі, далі — у застосунок. Вийти можна, обійти — ні. */

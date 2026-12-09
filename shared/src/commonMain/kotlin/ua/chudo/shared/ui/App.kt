@@ -180,6 +180,8 @@ fun App(onSurfaceColor: (androidx.compose.ui.graphics.Color) -> Unit = {}) {
         CompositionLocalProvider(LocalGraph provides graph) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 val state by graph.auth.state.collectAsStateWithLifecycle()
+                val pause = rememberMaintenance((state as? AuthState.Ready)?.employee?.uid)
+                if (pause?.blocks == true) { MaintenancePage(pause.text); return@Surface }
                 when (val s = state) {
                     is AuthState.Ready -> DeviceKeyGate(s.employee) {
                         if (s.employee.mustChangePassword) TemporaryPasswordScreen(s.employee) else MainScreens(s.employee)
@@ -191,11 +193,35 @@ fun App(onSurfaceColor: (androidx.compose.ui.graphics.Color) -> Unit = {}) {
     }
 }
 
+/**
+ * «Технічна перерва»: питаємо сервер при запуску, після входу і раз на хвилину (під час перерви — кожні 30 с).
+ * Немає мережі чи відповіді — лишаємо останній відомий стан.
+ */
+@Composable
+private fun rememberMaintenance(uid: String?): ua.chudo.shared.data.Maintenance? {
+    val graph = LocalGraph.current
+    var pause by remember { mutableStateOf<ua.chudo.shared.data.Maintenance?>(null) }
+    LaunchedEffect(uid) {
+        while (true) {
+            try {
+                graph.auth.maintenance()?.let { pause = it }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+            kotlinx.coroutines.delay(if (pause?.blocks == true) 30_000L else 60_000L)
+        }
+    }
+    return pause
+}
+
 @Composable
 @OptIn(kotlin.time.ExperimentalTime::class)
 private fun MainScreens(employee: Employee) {
     val graph = LocalGraph.current
     val nav = remember(employee.uid) { Navigator(Screen.Home) }
+    // Повідомлення адміна мережі — вікном (Safari не показує системних сповіщень).
+    NoticeDialogs(employee.uid)
     // Кожен відкритий екран (пошук, товар, каталог…) — у стрічку дій адмінки.
     val shown = nav.current
     LaunchedEffect(shown) { graph.trail.add(trailFor(shown)) }
