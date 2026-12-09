@@ -1634,7 +1634,7 @@ select is(app.firebase_ok(), false, 'під час перерви доступу
 select is((select count(*)::int from shops), 0, 'магазини не видно');
 select tests.login('adm22');
 select is(app.firebase_ok(), false, 'адмін магазину теж чекає');
-select tests.login('pc22');
+select tests.login('pc62');
 select is(app.firebase_ok(), true, 'комп''ютер друку працює');
 select tests.anon();
 select is((select active from maintenance_state()), true, 'екран перерви — і до входу');
