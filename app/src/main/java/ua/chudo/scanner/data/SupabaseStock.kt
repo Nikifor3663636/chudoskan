@@ -117,6 +117,18 @@ object SupabaseStock {
     /** Усі ціни магазину {код → ціна} одним запитом — для копії на телефоні. */
     suspend fun storePricesAll(): Map<String, Double> = db.postgrest.rpc("store_prices_all").decodeAs()
 
+    /** Ціна інтернет-магазину з 1С («Розничная И») за кодом BOC…; `null` — ціни немає. */
+    suspend fun onlinePrice(code: String): Double? =
+        db.from("online_prices").select(Columns.list("price")) { filter { eq("code", code) }; limit(1) }
+            .decodeList<SbPriceRow>().firstOrNull()?.price
+
+    /** Усі ціни інтернет-магазину з 1С {код → ціна} одним запитом — для копії на телефоні. */
+    suspend fun onlinePricesAll(): Map<String, Double> = db.postgrest.rpc("online_prices_all").decodeAs()
+
+    /** Коли востаннє завантажували ціни інтернет-магазину з 1С (мс); `null` — ще ні. */
+    suspend fun onlinePricesUpdatedAt(): Long? =
+        db.from("meta_online_prices").select(Columns.list("updated_at")).decodeList<MetaRow>().firstOrNull()?.updatedAt.let(::parseTime)?.time
+
     /** Коли востаннє завантажували ціни магазину (мс); `null` — ще ні або немає доступу. */
     suspend fun storePricesUpdatedAt(): Long? =
         db.from("meta_store_prices").select(Columns.list("updated_at")).decodeList<MetaRow>().firstOrNull()?.updatedAt.let(::parseTime)?.time

@@ -246,6 +246,13 @@ class NetworkStockLookup(
         return live({ it.price(c) }) { SupabaseStock.storePrice(c) }
     }
 
+    /** Ціна інтернет-магазину з 1С за кодом BOC…; без інтернету — з копії на телефоні; `null` — ціни немає. */
+    suspend fun onlinePrice(code: String): Double? {
+        val c = code.trim().uppercase().ifEmpty { return null }
+        if (!Backend.isSupabase) return null
+        return live({ it.onlinePrice(c) }) { SupabaseStock.onlinePrice(c) }
+    }
+
     suspend fun nomenclature(query: String): List<SbNomenclatureRow> =
         if (Backend.isSupabase) SupabaseStock.nomenclature(query) else emptyList()
 

@@ -27,6 +27,9 @@ internal data class NetworkStockFile(
     /** Ціни магазину {BOC… → ціна} і коли їх завантажив адмін. */
     val prices: Map<String, Double> = emptyMap(),
     val pricesAt: Long? = null,
+    /** Ціни інтернет-магазину з 1С {BOC… → ціна} і коли їх завантажили (для товарів, яких немає на сайті, і без інтернету). */
+    val online: Map<String, Double> = emptyMap(),
+    val onlineAt: Long? = null,
 )
 
 /** Пошук у копії: за штрихкодом, кодом 1С і артикулом — як запити до stock. */
@@ -45,6 +48,7 @@ internal class NetworkStockIndex(val file: NetworkStockFile) {
         else -> emptyList()
     }.take(10)
     fun price(code: String): Double? = file.prices[code.trim().uppercase()]
+    fun onlinePrice(code: String): Double? = file.online[code.trim().uppercase()]
     fun articles(articles: List<String>): List<SbStockRow> = articles.flatMap { byArticle[it.trim()].orEmpty() }
 }
 
@@ -78,13 +82,14 @@ class NetworkStockCopy(context: Context) {
         return try {
             val info = SupabaseStock.info()?.updatedAt?.time
             val pricesAt = runCatching { SupabaseStock.storePricesUpdatedAt() }.getOrNull()
+            val onlineAt = runCatching { SupabaseStock.onlinePricesUpdatedAt() }.getOrNull()
             val saved = index()?.file
-            if (saved != null && saved.updatedAt == info && saved.pricesAt == pricesAt && now - saved.savedAt < REFRESH_MS && shopId in saved.ownCodes) {
+            if (saved != null && saved.updatedAt == info && saved.pricesAt == pricesAt && saved.onlineAt == onlineAt && now - saved.savedAt < REFRESH_MS && shopId in saved.ownCodes) {
                 // Адмін сховав ціну магазину — прибираємо її і з копії.
                 saved.withoutHiddenPrices(StorePriceAccess.visible)?.let { write(it); return true }
                 return false
             }
-            download(shopId, lookup, info, pricesAt, now)
+            download(shopId, lookup, info, pricesAt, onlineAt, now)
             true
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -93,7 +98,7 @@ class NetworkStockCopy(context: Context) {
         }
     }
 
-    private suspend fun download(shopId: String, lookup: NetworkStockLookup, updatedAt: Long?, pricesAt: Long?, now: Long) {
+    private suspend fun download(shopId: String, lookup: NetworkStockLookup, updatedAt: Long?, pricesAt: Long?, onlineAt: Long?, now: Long) {
         val rows = ArrayList<SbStockRow>(24_000)
         while (true) {
             val page = SupabaseStock.catalogPage(rows.size, PAGE)
@@ -107,9 +112,11 @@ class NetworkStockCopy(context: Context) {
         // Ціни не прочитались — лишаються ті, що вже були в копії.
         val old = index()?.file
         val prices = if (pricesAt == null) null else runCatching { SupabaseStock.storePricesAll() }.getOrNull()
+        val online = if (onlineAt == null) null else runCatching { SupabaseStock.onlinePricesAll() }.getOrNull()
         val file = NetworkStockFile(
             updatedAt, now, stores, ownCodes, rows,
             prices ?: old?.prices.orEmpty(), if (prices != null) pricesAt else old?.pricesAt,
+            online ?: old?.online.orEmpty(), if (online != null) onlineAt else old?.onlineAt,
         ).let { it.withoutHiddenPrices(StorePriceAccess.visible) ?: it }
         write(file)
     }
