@@ -6,6 +6,10 @@
 
 Windows 10 або 11. Права адміністратора не потрібні, ключі вводити не треба.
 
+**Windows 7 SP1 / 8.1** — окремий установник `ChudoScanPrint-…-win7-x64.exe` / `…-win7-x86.exe` (на .NET 6:
+.NET 8 там не запускається). Потрібні оновлення Windows: KB3063858 і Universal C Runtime (KB2999226 або
+Visual C++ 2015–2022 Redistributable) — установник перевіряє UCRT і попередить. TLS 1.2 програма вмикає сама.
+
 ## Встановлення в 3 кроки
 
 1. **Завантажити установник** з [релізів](https://github.com/Nikifor3663636/chudoskan/releases?q=printer-v&expanded=true)
@@ -38,9 +42,10 @@ Windows 10 або 11. Права адміністратора не потріб�
 ## Для розробника
 
 ```
-ChudoScan.Print.Core/    net8.0: класифікація черг Windows, код підключення, декодування растра, загальний стан
+ChudoScan.Print.Core/    net8.0 і net6.0: класифікація черг Windows, код підключення, декодування растра, загальний стан
 ChudoScan.Print.Tests/   xUnit
-ChudoScan.Print/         net8.0-windows, WinForms: Supabase Auth, друк через драйвер Windows або RAW для GoDEX
+ChudoScan.Print/         net8.0-windows (з -p:Win7=true — net6.0-windows), WinForms: Supabase Auth, друк через драйвер Windows або RAW для GoDEX
+                         LegacyTls.cs — на Windows < 10 явний TLS 1.2 для HTTP і Realtime (CHUDOSCAN_LEGACY_TLS=1 — увімкнути для перевірки)
 installer/               Inno Setup: без прав адміністратора, автозапуск HKCU\…\Run, опис для користувача (info-uk.txt)
 tools/IconGen/           логотип → ChudoScan.Print/Assets: dotnet run --project printer/tools/IconGen -- printer/ChudoScan.Print/Assets
 ```

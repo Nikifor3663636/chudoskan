@@ -11,7 +11,7 @@ public sealed record DriverRaster(bool Label, IReadOnlyList<RasterPage> Pages)
     {
         using var raster = new MemoryStream(data);
         Span<byte> header = stackalloc byte[4];
-        raster.ReadExactly(header);
+        ReadExactly(raster, header);
         if (!header.SequenceEqual("WPR1"u8)) throw InvalidJob();
         var media = raster.ReadByte();
         if (media is not (0 or 1)) throw InvalidJob();
@@ -48,7 +48,7 @@ public sealed record DriverRaster(bool Label, IReadOnlyList<RasterPage> Pages)
             if (control is -1 or 128) throw InvalidJob();
             var length = control < 128 ? control + 1 : 257 - control;
             if (length > output.Length) throw InvalidJob();
-            if (control < 128) stream.ReadExactly(output[..length]);
+            if (control < 128) ReadExactly(stream, output[..length]);
             else
             {
                 var value = stream.ReadByte();
@@ -62,8 +62,19 @@ public sealed record DriverRaster(bool Label, IReadOnlyList<RasterPage> Pages)
     private static int ReadInt(Stream stream)
     {
         Span<byte> bytes = stackalloc byte[4];
-        stream.ReadExactly(bytes);
+        ReadExactly(stream, bytes);
         return System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(bytes);
+    }
+
+    /// <summary>Stream.ReadExactly з'явився лише в .NET 7, а збірка для Windows 7 — на .NET 6.</summary>
+    private static void ReadExactly(Stream stream, Span<byte> buffer)
+    {
+        while (!buffer.IsEmpty)
+        {
+            var read = stream.Read(buffer);
+            if (read == 0) throw InvalidJob();
+            buffer = buffer[read..];
+        }
     }
 
     private static InvalidDataException InvalidJob() => new("Некоректне завдання друку через драйвер Windows.");
