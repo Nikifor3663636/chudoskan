@@ -225,6 +225,16 @@ data class StoreItem(val barcode: String, val item: NetItem, val qty: Double)
 object StockSearch {
     private val CODE = Regex("^[A-Za-z]{3}\\d{6}$")
 
+    /**
+     * Той самий товар під іншим записом штрихкоду: UPC-A з 12 цифр сканер і пошук перетворюють на EAN-13
+     * з нулем попереду (840148225510 → 0840148225510), а 1С зберігає як є. Спершу — точний, потім — інший запис.
+     */
+    fun barcodeVariants(bc: String): List<String> = when {
+        bc.length == 13 && bc[0] == '0' -> listOf(bc, bc.substring(1))
+        bc.length == 12 -> listOf(bc, "0$bc")
+        else -> listOf(bc)
+    }
+
     /** «BOC022446» — код 1С (BOC/BUK/DPK/ODR…). */
     fun isCode(q: String) = CODE.matches(q.trim())
 

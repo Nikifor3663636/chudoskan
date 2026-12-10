@@ -158,9 +158,10 @@ class OfflineStock(private val context: Context) {
 
     internal suspend fun byBarcode(employee: Employee, barcode: String): NetAvailability? {
         val snapshot = load(employee) ?: return null
-        val item = snapshot.rows.findBarcode(barcode) ?: return null
+        var bc = barcode
+        val item = NetworkAvailability.barcodeVariants(barcode).firstNotNullOfOrNull { v -> snapshot.rows.findBarcode(v)?.also { bc = v } } ?: return null
         return NetAvailability(
-            barcode, NetItem(item.name, item.code, item.article, mapOf(snapshot.shopCode to item.quantity)),
+            bc, NetItem(item.name, item.code, item.article, mapOf(snapshot.shopCode to item.quantity)),
             snapshot.shopCode, item.quantity, emptyList(), null, Date(snapshot.updatedAt),
         )
     }

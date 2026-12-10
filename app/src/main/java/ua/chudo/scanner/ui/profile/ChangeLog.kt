@@ -8,6 +8,12 @@ internal class Release(val version: String, val items: List<Pair<ChangeTag, Stri
 /** Історія змін — від нової до старої. Нова версія — додати зверху. */
 internal val RELEASES = listOf(
     Release(
+        "3.3.102",
+        listOf(
+            ChangeTag.BETTER to "Товари з 12-значним штрихкодом (американські, напр. Pour Palz) знаходяться скануванням і пошуком: назва, код BOC, артикул і залишки по магазинах.",
+        ),
+    ),
+    Release(
         "3.3.101",
         listOf(
             ChangeTag.NEW to "Повідомлення від адміністрації приходять сповіщенням на телефон — навіть коли застосунок закритий.",

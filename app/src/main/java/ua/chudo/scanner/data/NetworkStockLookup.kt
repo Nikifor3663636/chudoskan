@@ -26,6 +26,16 @@ data class NetAvailability(
 
 object NetworkAvailability {
     /**
+     * Той самий товар під іншим записом штрихкоду: UPC-A з 12 цифр сканер і пошук перетворюють на EAN-13
+     * з нулем попереду (840148225510 → 0840148225510), а 1С зберігає як є. Спершу — точний, потім — інший запис.
+     */
+    fun barcodeVariants(bc: String): List<String> = when {
+        bc.length == 13 && bc[0] == '0' -> listOf(bc, bc.substring(1))
+        bc.length == 12 -> listOf(bc, "0$bc")
+        else -> listOf(bc)
+    }
+
+    /**
      * Свій магазин — за кодом 1С; «магазини міста» — склади з тим самим city (без свого), кількість > 0,
      * за спаданням кількості, при рівній — за кодом.
      */
@@ -198,11 +208,14 @@ class NetworkStockLookup(
 
     /** Лише залишки 1С; `null` — товару з таким штрихкодом немає в залишках. */
     private suspend fun stockByBarcode(shopId: String, barcode: String): NetAvailability? {
-        val bc = barcode.filter(Char::isDigit).ifEmpty { return null }
-        // Скан — один запит за штрихкодом.
-        val item = if (Backend.isSupabase) live({ c -> c.barcode(bc)?.item() ?: NO_ITEM }) { SupabaseStock.byBarcode(bc) ?: NO_ITEM }.takeIf { it !== NO_ITEM } ?: return null
-        else db.collection(NetworkStockRepository.STOCK).document(bc).get().await().toNetItem() ?: return null
-        return availability(shopId, bc, item)
+        val digits = barcode.filter(Char::isDigit).ifEmpty { return null }
+        // Скан — один запит за штрихкодом; інший запис UPC-A/EAN-13 — лише коли точного немає.
+        for (bc in NetworkAvailability.barcodeVariants(digits)) {
+            val item = if (Backend.isSupabase) live({ c -> c.barcode(bc)?.item() ?: NO_ITEM }) { SupabaseStock.byBarcode(bc) ?: NO_ITEM }.takeIf { it !== NO_ITEM }
+            else db.collection(NetworkStockRepository.STOCK).document(bc).get().await().toNetItem()
+            if (item != null) return availability(shopId, bc, item)
+        }
+        return null
     }
 
     /**
@@ -261,8 +274,9 @@ class NetworkStockLookup(
      * картка з назвою, кодом і артикулом з довідника, кількість 0 — «немає в наявності».
      */
     suspend fun knownByBarcode(shopId: String, barcode: String): NetAvailability? {
-        val bc = barcode.filter(Char::isDigit).ifEmpty { return null }
-        val r = nomenclature(bc).firstOrNull { bc in it.barcodes } ?: return null
+        val digits = barcode.filter(Char::isDigit).ifEmpty { return null }
+        var bc = digits
+        val r = NetworkAvailability.barcodeVariants(digits).firstNotNullOfOrNull { v -> nomenclature(v).firstOrNull { v in it.barcodes }?.also { bc = v } } ?: return null
         return availability(shopId, bc, NetItem(r.title, r.code, r.article, emptyMap()))
     }
 

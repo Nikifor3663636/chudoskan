@@ -72,9 +72,12 @@ class NetworkStock(private val auth: AuthRepository) {
     /** Лише залишки 1С; `null` — товару з таким штрихкодом немає в залишках. */
     private suspend fun stockByBarcode(shopId: String, barcode: String): NetAvailability? {
         val bc = barcode.filter(Char::isDigit).ifEmpty { return null }
-        val row = json.decodeFromString<List<StockRow>>(auth.supabaseGet("stock?select=barcode,name,code,article,q&barcode=eq.$bc&limit=1"))
-            .firstOrNull() ?: return null
-        return availability(shopId, row)
+        for (v in StockSearch.barcodeVariants(bc)) {
+            val row = json.decodeFromString<List<StockRow>>(auth.supabaseGet("stock?select=barcode,name,code,article,q&barcode=eq.$v&limit=1"))
+                .firstOrNull() ?: continue
+            return availability(shopId, row)
+        }
+        return null
     }
 
     /** Перший товар 1С з цим артикулом (сайт → 1С, коли штрихкоду немає). */
@@ -165,8 +168,9 @@ class NetworkStock(private val auth: AuthRepository) {
      * картка з назвою, кодом і артикулом з довідника, кількість 0 — «немає в наявності».
      */
     suspend fun knownByBarcode(shopId: String, barcode: String): NetAvailability? {
-        val bc = barcode.filter(Char::isDigit).ifEmpty { return null }
-        val r = nomenclature(bc).firstOrNull { bc in it.barcodes } ?: return null
+        val digits = barcode.filter(Char::isDigit).ifEmpty { return null }
+        var bc = digits
+        val r = StockSearch.barcodeVariants(digits).firstNotNullOfOrNull { v -> nomenclature(v).firstOrNull { v in it.barcodes }?.also { bc = v } } ?: return null
         return NetworkAvailability.of(bc, NetItem(r.title, r.code, r.article, emptyMap()), storeCode(shopId), stores(), updatedAt())
     }
 
