@@ -84,7 +84,7 @@ data class OfflineSnapshot(val shopId: String, val storeCode: String, val update
         return exactAt.sorted().map { rows[it] } + named
     }
 
-    fun byBarcode(barcode: String): OfflineItem? = barcodeIndex[barcode]
+    fun byBarcode(barcode: String): OfflineItem? = StockSearch.barcodeVariants(barcode).firstNotNullOfOrNull { barcodeIndex[it] }
 
     /** Рядок за артикулом сайту (картка товару: «у вашому магазині N шт»). */
     fun byArticle(article: String?): OfflineItem? {
