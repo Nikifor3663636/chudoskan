@@ -176,7 +176,11 @@ fun AuthScreen(state: AuthState) {
 /** «Технічна перерва»: адмін мережі вимкнув застосунок на час робіт. */
 @Composable
 fun MaintenancePage(text: String) {
-    NoticePage(Res.drawable.ic_redesign_clock, "Технічна перерва", text, null)
+    AuthPage {
+        Spacer(Modifier.weight(1f))
+        AuthStateBlock(Res.drawable.ic_redesign_clock, "Технічна перерва", text)
+        Spacer(Modifier.weight(1f))
+    }
 }
 
 @Composable

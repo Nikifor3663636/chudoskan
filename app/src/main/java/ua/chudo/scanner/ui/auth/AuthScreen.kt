@@ -249,7 +249,11 @@ fun AuthGate(content: @Composable (Employee) -> Unit) {
     val state by app.auth.state.collectAsStateWithLifecycle()
     val pause = rememberMaintenance((state as? AuthState.Ready)?.employee?.uid)
     if (pause?.blocks == true) {
-        NoticePage(R.drawable.ic_redesign_clock, "Технічна перерва", pause.text, null)
+        AuthPage {
+            Spacer(Modifier.weight(1f))
+            AuthStateBlock(R.drawable.ic_redesign_clock, "Технічна перерва", pause.text)
+            Spacer(Modifier.weight(1f))
+        }
         return
     }
     when (val s = state) {
