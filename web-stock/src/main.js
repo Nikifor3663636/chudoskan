@@ -2331,9 +2331,9 @@ async function pricesView(notice = '') {
       await readXlsx(new Uint8Array(await file.arrayBuffer()), report.row,
         p => { const bar = $('#cat-bar'); if (bar) bar.style.width = `${Math.round(p * 100)}%`; });
       const result = report.finish();
-      if (me === account && shell.isConnected) previewPrices(file, result, meta?.items ?? 0);
+      if (me === account && drop.isConnected) previewPrices(file, result, meta?.items ?? 0);
     } catch (error) {
-      if (!shell.isConnected) return;
+      if (!drop.isConnected) return;
       pricesView(`<div class="banner error" role="alert">${navIcon('close')}<span><b>Файл не прийнято.</b> ${esc(errorText(error))}</span></div>`);
     }
   }
