@@ -74,13 +74,37 @@ Name: "{userdesktop}\ЧудоСкан Друк"; Filename: "{app}\ChudoScanPrint
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "ChudoScanPrint"; ValueData: """{app}\ChudoScanPrint.exe"" --hidden"; Flags: uninsdeletevalue
 
 [Run]
-Filename: "{app}\ChudoScanPrint.exe"; Description: "Запустити «ЧудоСкан Друк»"; Flags: nowait postinstall
+Filename: "{app}\ChudoScanPrint.exe"; Description: "Запустити «ЧудоСкан Друк»"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\ChudoScanPrint.exe"; Parameters: "--hidden"; Flags: nowait skipifnotsilent; Check: IsAutoUpdate
 
 [UninstallRun]
 Filename: "{cmd}"; Parameters: "/C taskkill /IM ChudoScanPrint.exe /F"; Flags: runhidden; RunOnceId: "StopApp"
 
-#ifdef Win7
 [Code]
+function IsAutoUpdate(): Boolean;
+begin
+  Result := ExpandConstant('{param:AUTOUPDATE|0}') = '1';
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  I: Integer;
+begin
+  Result := '';
+  if not IsAutoUpdate() then Exit;
+  for I := 1 to 120 do
+  begin
+    if not CheckForMutexes('Local\ChudoScanPrint') then
+    begin
+      Sleep(500);
+      Exit;
+    end;
+    Sleep(250);
+  end;
+  Result := 'ЧудоСкан Друк ще працює. Повторіть пізніше.';
+end;
+
+#ifdef Win7
 // .NET 6 на Windows 7 потребує Universal C Runtime (оновлення KB2999226 або Visual C++ 2015–2022).
 function InitializeSetup(): Boolean;
 begin

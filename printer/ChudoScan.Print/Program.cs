@@ -42,6 +42,7 @@ internal static class Program
         }) { IsBackground = true };
         waiter.Start();
 
+        try { AutoUpdate.Cleanup(); } catch (Exception e) { Log.Error("Очищення оновлень", e); }
         agent.Start();
         var hidden = args.Contains("--hidden", StringComparer.OrdinalIgnoreCase);
         if (hidden)

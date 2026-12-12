@@ -17,6 +17,55 @@ public sealed class MainForm : Form
     private static readonly Color Red = Color.FromArgb(180, 38, 32);
     private static readonly Color Amber = Color.FromArgb(143, 86, 0);
 
+    private readonly CancellationTokenSource _updateStop = new();
+    private DateTime _nextCheck = DateTime.UtcNow.AddMinutes(1);
+    private PrintUpdate? _pending;
+    private bool _checking;
+
+    private void UpdateNotice(string message)
+    {
+        Log.Info(message);
+        if (Visible) Say(message);
+        else _tray.ShowBalloonTip(5000, "ЧудоСкан Друк", message, ToolTipIcon.Info);
+    }
+
+    private async Task CheckUpdatesAsync(bool manual)
+    {
+        if (_checking || _exiting || IsDisposed) return;
+        if (!manual && DateTime.UtcNow < _nextCheck) return;
+        _checking = true;
+        try
+        {
+            if (_pending == null)
+            {
+                if (manual) UpdateNotice("Перевіряю оновлення…");
+                var token = _updateStop.Token;
+                _pending = await Task.Run(() => AutoUpdate.DownloadAsync(token), token);
+                if (token.IsCancellationRequested || IsDisposed) return;
+                if (_pending == null)
+                {
+                    _nextCheck = DateTime.UtcNow.AddHours(6);
+                    if (manual) UpdateNotice("Встановлено актуальну версію.");
+                    return;
+                }
+                UpdateNotice($"Оновлення {_pending.Version} готове. Програма перезапуститься після друку.");
+                _nextCheck = DateTime.UtcNow.AddSeconds(15);
+                return;
+            }
+            var update = _pending;
+            if (_agent.TryInstall(() => AutoUpdate.Install(update))) ExitApp();
+            else if (manual) UpdateNotice("Чекаю завершення друку.");
+        }
+        catch (Exception e)
+        {
+            if (IsDisposed || _exiting) return;
+            _pending = null;
+            _nextCheck = DateTime.UtcNow.AddMinutes(30);
+            Log.Error("Оновлення", e);
+            if (manual) UpdateNotice("Не вдалося оновити. Повторю спробу через 30 хвилин.");
+        }
+        finally { _checking = false; }
+    }
     private readonly AgentService _agent;
     private readonly NotifyIcon _tray = new();
     private readonly System.Windows.Forms.Timer _tick = new() { Interval = 30_000 };
@@ -103,6 +152,7 @@ public sealed class MainForm : Form
             if (_printers.SelectedItem is QueueOption queue) Say(await _agent.TestPrinterAsync(queue.Printer.Name));
             else Say("Виберіть принтер Windows.");
         }));
+        menu.Items.Add("Перевірити оновлення", null, async (_, _) => await CheckUpdatesAsync(true));
         menu.Items.Add("Журнал", null, (_, _) => OpenLog());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Вийти", null, (_, _) => ExitApp());
@@ -110,6 +160,7 @@ public sealed class MainForm : Form
 
         _agent.StatusChanged += s => { if (IsHandleCreated) BeginInvoke(() => Render(s)); };
         _tick.Tick += (_, _) => Render(_agent.Status);
+        _tick.Tick += async (_, _) => await CheckUpdatesAsync(false);
         _tick.Start();
         Render(_agent.Status);
     }
@@ -331,6 +382,7 @@ public sealed class MainForm : Form
     {
         if (disposing)
         {
+            _updateStop.Cancel();
             _tick.Dispose();
             _logo.Dispose();
             _tray.Icon?.Dispose();

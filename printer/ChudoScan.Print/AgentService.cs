@@ -39,6 +39,32 @@ public sealed class AgentService : IDisposable
     private string? _code;
     private DateTimeOffset? _codeExpires;
     private IReadOnlyList<GodexPrinter> _printers = [];
+    private readonly SemaphoreSlim _updateGate = new(1, 1);
+    private long _idleSince = Environment.TickCount64;
+
+    // No new job may be claimed between the idle check and application exit.
+    public bool TryInstall(Action install)
+    {
+        if (!_updateGate.Wait(0)) return false;
+        try
+        {
+            if (_queue > 0 || Environment.TickCount64 - _idleSince < 30000)
+            {
+                _updateGate.Release();
+                return false;
+            }
+            install();
+            return true;
+        }
+        catch { _updateGate.Release(); throw; }
+    }
+
+    private async Task RunPrintAsync(Func<Task> action, CancellationToken ct)
+    {
+        await _updateGate.WaitAsync(ct);
+        try { await action(); }
+        finally { _idleSince = Environment.TickCount64; _updateGate.Release(); }
+    }
     private int _queue;
     private int _printedToday;
     private DateOnly _today = DateOnly.FromDateTime(DateTime.Now);
@@ -198,7 +224,7 @@ public sealed class AgentService : IDisposable
             }
             var job = await _store.NextQueuedAsync(ct);
             SetConnected(true);
-            if (job != null) await PrintJobAsync(job, ct);
+            if (job != null) await RunPrintAsync(() => PrintJobAsync(job, ct), ct);
             else await SleepAsync(PollEvery, ct);
         }
     }
@@ -287,6 +313,13 @@ public sealed class AgentService : IDisposable
     // ---------- Дії з вікна ----------
 
     public async Task<string> TestPrinterAsync(string name)
+    {
+        string result = "";
+        await RunPrintAsync(async () => { result = await SendTestAsync(name); }, _stop.Token);
+        return result;
+    }
+
+    private async Task<string> SendTestAsync(string name)
     {
         RefreshPrinters();
         var target = _printers.FirstOrDefault(p => p.Name == name)
