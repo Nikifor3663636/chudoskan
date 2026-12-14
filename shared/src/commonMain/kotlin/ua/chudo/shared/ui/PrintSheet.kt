@@ -94,6 +94,8 @@ import ua.chudo.shared.res.ic_redesign_printer
 /** Вибраний на цьому iPhone Brother (екран «Принтери»). */
 const val PREFERRED_PRINTER = "printer.a4"
 private const val PREFERRED_LABEL_PRINTER = "printer.label"
+/** Браузер: людина сама обрала системне вікно друку (AirPrint) замість ПК магазину. */
+private const val AIRPRINT = "airprint"
 
 /** Аркуші A4 на Brother; етикетки 40×24 друкує ПК магазину на Godex. */
 val PhoneTemplates = listOf(Template.TAG_68x38, Template.BIG_140x100)
@@ -210,16 +212,36 @@ fun PrintSheet(
     val hasLabelChoice = preferredLabel != null && preferredLabel != "auto"
     val hasPaperChoice = preferred != null && preferred != "auto"
     val labelPrinter = if (hasLabelChoice) labelChoices?.firstOrNull { it.id == preferredLabel } else all?.let(Printers::forLabels)
-    val printer = if (hasPaperChoice) paperChoices?.firstOrNull { it.id == preferred }
-        else if (web) null else all?.let { Printers.forPhone(it) }
-    val airPrint = web && (!hasPaperChoice || all?.any { it.id == preferred && !it.viaAgent } == true)
+    // Браузер: «Автоматично» — одразу на ПК магазину («ЧудоСкан Друк»); AirPrint — лише якщо обрали його
+    // або в ПК немає черги A4.
+    val chosenAirPrint = web && preferred == AIRPRINT
+    val printer = when {
+        chosenAirPrint -> null
+        hasPaperChoice -> paperChoices?.firstOrNull { it.id == preferred }
+        web -> all?.let(Printers::forBrowserPaper)
+        else -> all?.let { Printers.forPhone(it) }
+    }
+    val airPrint = web && (chosenAirPrint || !hasPaperChoice && all != null && printer == null)
+    // Чому ПК не дає принтер — замість «недоступний».
+    val noAgentKind = when {
+        all == null -> null
+        labels && labelPrinter == null -> ua.chudo.shared.print.LabelKind.STICKY
+        !labels && web && !hasPaperChoice && printer == null -> ua.chudo.shared.print.LabelKind.PLAIN
+        else -> null
+    }
+    var agentNote by remember(noAgentKind) { mutableStateOf<String?>(null) }
+    LaunchedEffect(noAgentKind, employee?.shopId) {
+        val shop = employee?.shopId ?: return@LaunchedEffect
+        val kind = noAgentKind ?: return@LaunchedEffect
+        agentNote = Printers.whyNoAgent(graph.auth, shop, kind) { ua.chudo.shared.formatDateTime(it) }
+    }
     val line = when {
         labels -> when {
             all == null -> PrinterLine(null, "Шукаю принтер…", null)
-            labelPrinter == null -> PrinterLine(null, "Принтер етикеток через ПК недоступний", false)
+            labelPrinter == null -> PrinterLine(null, agentNote ?: "Принтер етикеток через ПК недоступний", false)
             else -> PrinterLine(labelPrinter.title, "через ПК магазину", true)
         }
-        airPrint -> PrinterLine("AirPrint", "у вікні друку оберіть принтер", null)
+        airPrint -> PrinterLine("AirPrint", if (chosenAirPrint || agentNote == null) "у вікні друку оберіть принтер" else "ПК недоступний: $agentNote", null)
         all == null -> PrinterLine(null, "Шукаю принтер…", null)
         printersFailed -> PrinterLine(null, "Не вдалося завантажити принтери", false)
         printer == null -> PrinterLine(null, "Виберіть принтер", false)
@@ -235,7 +257,7 @@ fun PrintSheet(
         val withPromo = promo && canPromo && !labels
         when {
             labels -> {
-                val lp = labelPrinter ?: run { error = "Виберіть підключений принтер етикеток."; return }
+                val lp = labelPrinter ?: run { error = agentNote ?: "Виберіть підключений принтер етикеток."; return }
                 val shop = employee?.shopId ?: return
                 busy = true; error = null
                 scope.launch {
@@ -539,7 +561,9 @@ private fun PrinterPicker(printers: List<ShopPrinter>?, preferred: String?, labe
                     Text("Вибір запам’ятається на цьому телефоні.", fontSize = 14.sp, color = m.textSecondary)
                 }
                 HorizontalDivider(color = m.line)
-                PrinterChoice(if (airPrintOption) "AirPrint" else "Автоматично", null, Res.drawable.ic_redesign_printer, preferred == null || preferred == "auto") { onSelect("auto") }
+                // Браузер: «Автоматично» — ПК магазину (без ПК — AirPrint); AirPrint можна обрати й окремо.
+                PrinterChoice("Автоматично", if (airPrintOption) "одразу на ПК магазину" else null, Res.drawable.ic_redesign_printer, preferred == null || preferred == "auto") { onSelect("auto") }
+                if (airPrintOption) PrinterChoice("AirPrint", "вікно друку iPhone", Res.drawable.ic_redesign_printer, preferred == AIRPRINT) { onSelect(AIRPRINT) }
             }
             if (printers == null) item {
                 Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {

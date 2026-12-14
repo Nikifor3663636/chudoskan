@@ -36,4 +36,32 @@ class PrintersTest {
         assertEquals("b3", Printers.forPhone(two, preferredId = "b3")?.id)
         assertEquals("b1", Printers.forPhone(two, preferredId = "g1")?.id) // Godex з телефона не друкується
     }
+
+    @Test fun browserPaperGoesToPcQueue() {
+        val tcp = ShopPrinter("b1", "Brother", "", LabelKind.PLAIN, "192.168.1.40")
+        val pc = ShopPrinter("agent:pc1:HL", "HL", "", LabelKind.PLAIN, "", transport = "agent", agentId = "pc1", printerName = "HL", windowsDriver = true)
+        assertEquals("agent:pc1:HL", Printers.forBrowserPaper(listOf(tcp, pc))?.id)
+        assertNull(Printers.forBrowserPaper(listOf(tcp)))
+    }
+
+    @OptIn(kotlin.time.ExperimentalTime::class)
+    @Test fun explainsWhyPcGivesNoPrinter() {
+        val now = 1_800_000_000_000L
+        fun agents(json: String) = kotlinx.serialization.json.Json.parseToJsonElement(json) as kotlinx.serialization.json.JsonArray
+        val t = { _: Long -> "12:00" }
+        val fresh = kotlin.time.Instant.fromEpochMilliseconds(now - 10_000).toString()
+        val old = kotlin.time.Instant.fromEpochMilliseconds(now - 3_600_000).toString()
+        assertEquals(
+            "ЧудоСкан Друк не підключено до магазину: адмін вводить код з ПК у «Принтерах»",
+            Printers.agentNote(agents("""[{"uid":"pc1","pc_name":"KASA","online":true,"last_seen":"$fresh"}]"""), emptySet(), now, LabelKind.STICKY, t),
+        )
+        assertEquals(
+            "ПК «KASA» не в мережі з 12:00 — увімкніть ПК і ЧудоСкан Друк",
+            Printers.agentNote(agents("""[{"uid":"pc1","pc_name":"KASA","online":true,"last_seen":"$old"}]"""), setOf("pc1"), now, LabelKind.STICKY, t),
+        )
+        assertEquals(
+            "На ПК «KASA» немає принтера етикеток 40×24 — підключіть принтер у ЧудоСкан Друк",
+            Printers.agentNote(agents("""[{"uid":"pc1","pc_name":"KASA","online":true,"last_seen":"$fresh","printers":[]}]"""), setOf("pc1"), now, LabelKind.STICKY, t),
+        )
+    }
 }
