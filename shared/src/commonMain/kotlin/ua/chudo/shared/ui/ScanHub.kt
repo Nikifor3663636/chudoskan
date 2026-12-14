@@ -177,6 +177,8 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
     var cartStatus by remember { mutableStateOf<String?>(null) }
     var lastCart by remember { mutableStateOf<String?>(null) }
     var settings by remember { mutableStateOf(false) }
+    // Відкрите вікно «Друк цінника» з картки товару.
+    var printing by remember { mutableStateOf(false) }
     // Поле внизу: штрихкод, артикул або назва; знайдене — замість камери.
     var query by remember { mutableStateOf("") }
     val online = rememberOnline()
@@ -334,8 +336,9 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
                     modifier = Modifier.weight(1f).fillMaxWidth().padding(16.dp))
             } else if (web) Box(Modifier.weight(1f).fillMaxWidth().padding(16.dp)) {
                 // У браузері відео камери — окремий шар поверх застосунку: під налаштуваннями
-                // його не сховати, тож камеру на цей час вимикаємо (інакше картинка камери закриває екран).
-                if (!settings) BarcodeScannerView(Modifier.fillMaxSize(), onCode = ::accept, onUnavailable = { error = it })
+                // його не сховати, тож під налаштуваннями й вікном друку цінника камеру вимикаємо
+                // (інакше картинка камери закриває екран).
+                if (!settings && !printing) BarcodeScannerView(Modifier.fillMaxSize(), onCode = ::accept, onUnavailable = { error = it })
             } else Spacer(Modifier.weight(1f))
             if (tab == ScanTab.PRODUCT && c != null) {
                 val inCart = lines.firstOrNull { it.barcode == c }?.qty ?: 0
@@ -345,6 +348,7 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
                     inCart = inCart, tagged = tags.any { it.barcode == c }, canTag = tag != null, tagCount = tagCopies[c] ?: 1,
                     tagsTotal = tags.size, onOpenTags = { nav.go(Screen.Labels) },
                     continuous = options.continuous,
+                    onPrinting = { printing = it },
                     onNext = { code = null; summary = null },
                     onCart = { graph.cart.add(c) },
                     // Уже в цінниках — ще один цінник цього товару.
@@ -692,6 +696,8 @@ private fun ScanSheet(
     tagsTotal: Int = 0, onOpenTags: () -> Unit = {},
     /** «Сканувати підряд»: наступний код сам оновлює картку — кнопка «Сканувати далі» не потрібна. */
     continuous: Boolean = false,
+    /** Вікно друку цінника відкрилось (true) чи закрилось (false) — у браузері на цей час ховаємо камеру. */
+    onPrinting: (Boolean) -> Unit = {},
     onNext: () -> Unit, onCart: () -> Unit, onTag: () -> Unit, onHide: () -> Unit,
 ) {
     // Жест «вниз»: картка їде за пальцем; відпустили нижче порогу чи швидко змахнули — прибираємо, інакше повертаємо.
@@ -752,6 +758,12 @@ private fun ScanSheet(
                     code, storePrice,
                 )
                 PrintSheet(listOf(tag), onDismiss = { printing = false }, onDone = { printing = false })
+                // Закрили вікно чи саму картку (новий код, «сховати») — камера знову видна.
+                val reportPrinting by androidx.compose.runtime.rememberUpdatedState(onPrinting)
+                androidx.compose.runtime.DisposableEffect(Unit) {
+                    reportPrinting(true)
+                    onDispose { reportPrinting(false) }
+                }
             }
             if (!continuous) {
                 Spacer(Modifier.height(10.dp))
