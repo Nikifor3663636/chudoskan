@@ -98,6 +98,43 @@ object Printers {
         all.filter { it.phonePrintable }.let { ok ->
             ok.firstOrNull { it.id == preferredId } ?: ok.minWithOrNull(compareBy({ it.viaAgent }, { it.title }))
         }
+
+    /** Браузер: аркуш A4 — через черги Windows на ПК магазину («ЧудоСкан Друк»), перша за назвою. */
+    fun forBrowserPaper(all: List<ShopPrinter>): ShopPrinter? =
+        all.filter { it.viaAgent && it.phonePrintable }.minByOrNull { it.title }
+
+    /** Чому ПК магазину не дає принтер [kind]: щоб людина знала, що виправити. Помилка мережі — null. */
+    @OptIn(kotlin.time.ExperimentalTime::class)
+    suspend fun whyNoAgent(auth: AuthRepository, shopId: String, kind: LabelKind, time: (Long) -> String): String? = try {
+        val paired = Json.parseToJsonElement(auth.restGet("devices?select=uid&shop_id=eq.$shopId")).jsonArray
+            .mapNotNull { it.jsonObject.text("uid") }.toSet()
+        val agents = Json.parseToJsonElement(auth.restGet("agents?select=uid,pc_name,online,last_seen,printers&shop_id=eq.$shopId")).jsonArray
+        agentNote(agents, paired, Clock.System.now().toEpochMilliseconds(), kind, time)
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
+
+    /** [whyNoAgent] без мережі: agents (`uid`, `pc_name`, `online`, `last_seen`, `printers`) + підключені uid. */
+    @OptIn(kotlin.time.ExperimentalTime::class)
+    fun agentNote(agents: JsonArray, paired: Set<String>, nowMs: Long, kind: LabelKind, time: (Long) -> String): String {
+        val what = if (kind == LabelKind.STICKY) "принтера етикеток 40×24" else "черги A4 через Windows"
+        val mine = agents.mapNotNull { it as? JsonObject }.filter { it.text("uid") in paired }
+        if (mine.isEmpty()) return "ЧудоСкан Друк не підключено до магазину: адмін вводить код з ПК у «Принтерах»"
+        fun name(a: JsonObject) = a.text("pc_name")?.ifBlank { null }?.let { "ПК «$it»" } ?: "ПК магазину"
+        fun seen(a: JsonObject) = runCatching { Instant.parse(a.text("last_seen").orEmpty().replace(' ', 'T')).toEpochMilliseconds() }.getOrNull()
+        val live = mine.filter { a ->
+            val s = seen(a)
+            a["online"]?.jsonPrimitive?.booleanOrNull != false && s != null && nowMs - s < 180_000
+        }
+        if (live.isEmpty()) {
+            val last = mine.maxByOrNull { seen(it) ?: 0L }!!
+            val at = seen(last)?.let { " з ${time(it)}" }.orEmpty()
+            return "${name(last)} не в мережі$at — увімкніть ПК і ЧудоСкан Друк"
+        }
+        return "На ${name(live.first())} немає $what — підключіть принтер у ЧудоСкан Друк"
+    }
 }
 
 /** Надіслати байти на принтер (TCP 9100). Лише iPhone; веб і Android-модуль shared — помилка. */
