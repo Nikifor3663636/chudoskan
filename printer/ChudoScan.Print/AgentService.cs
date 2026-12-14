@@ -72,6 +72,9 @@ public sealed class AgentService : IDisposable
     /// <summary>Остання відмова сервера, поки коду підключення немає; показуємо замість порожнього «Підключіть комп'ютер».</summary>
     private string? _pairingError;
 
+    /// <summary>Час сервера (за заголовком Date) — для строку дії коду підключення.</summary>
+    public static ServerClock Clock { get; } = new();
+
     public string PcName { get; } = Environment.MachineName;
     public static string Version { get; } = typeof(AgentService).Assembly.GetName().Version?.ToString(3) ?? "1.0.0";
     public event Action<AgentStatus>? StatusChanged;
@@ -168,7 +171,7 @@ public sealed class AgentService : IDisposable
         _shopId = null;
         while (!ct.IsCancellationRequested)
         {
-            var now = DateTimeOffset.UtcNow;
+            var now = Clock.Now();
             if (_code == null || _codeExpires == null || PairingCode.IsExpired(_codeExpires.Value, now)) await NewCodeAsync(ct);
             Publish();
             await SleepAsync(PollEvery, ct);
@@ -193,13 +196,17 @@ public sealed class AgentService : IDisposable
         for (var attempt = 0; attempt < 5; attempt++)
         {
             var code = PairingCode.New();
-            var expires = PairingCode.ExpiresAt(DateTimeOffset.UtcNow);
+            // За часом сервера: інакше ПК, чий годинник поспішає > 1 хв або відстає > 15 хв, не отримає коду.
+            var expires = PairingCode.ExpiresAt(Clock.Now());
             // false — такий код уже зайнятий іншим ПК.
             if (!await _store.CreatePairingAsync(code, PcName, expires, ct)) continue;
             _code = code;
             _codeExpires = expires;
             _pairingError = null;
-            Log.Info("Новий код підключення");
+            var skew = Clock.Offset;
+            Log.Info(skew.Duration() >= TimeSpan.FromMinutes(1)
+                ? $"Новий код підключення (годинник ПК {(skew < TimeSpan.Zero ? "поспішає" : "відстає")} на {(int)skew.Duration().TotalMinutes} хв — рахуємо за часом сервера)"
+                : "Новий код підключення");
             return;
         }
         throw new InvalidOperationException("Не вдалося створити код підключення");

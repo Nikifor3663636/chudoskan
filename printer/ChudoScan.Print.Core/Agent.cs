@@ -30,6 +30,31 @@ public static class PairingCode
         Math.Max(0, (int)Math.Ceiling((expiresAt - now).TotalMinutes));
 }
 
+/// <summary>
+/// Час сервера з заголовка Date його відповідей. Годинник ПК у магазині часто відстає або поспішає,
+/// а сервер приймає код, лише якщо expires_at ∈ (now, now + 16 хв] за його часом.
+/// </summary>
+public sealed class ServerClock
+{
+    private long _offsetTicks;
+
+    /// <summary>Різниця «сервер − ПК»; 0, поки сервер не відповів.</summary>
+    public TimeSpan Offset => TimeSpan.FromTicks(Interlocked.Read(ref _offsetTicks));
+
+    /// <summary>Date має точність до секунди, тож поправку меншу за 2 с ігноруємо, щоб час не стрибав.</summary>
+    public void Observe(DateTimeOffset? serverDate, DateTimeOffset localNow)
+    {
+        if (serverDate is not { } server) return;
+        var offset = server - localNow;
+        if ((offset - Offset).Duration() < TimeSpan.FromSeconds(2)) return;
+        Interlocked.Exchange(ref _offsetTicks, offset.Ticks);
+    }
+
+    public DateTimeOffset Now(DateTimeOffset localNow) => localNow + Offset;
+
+    public DateTimeOffset Now() => Now(DateTimeOffset.UtcNow);
+}
+
 /// <summary>Завдання printJobs/{id} — те, що потрібно для обслуговування черги.</summary>
 public sealed record JobInfo(string Id, string Status, int Attempts, DateTimeOffset? At, DateTimeOffset? StartedAt, DateTimeOffset? DoneAt);
 

@@ -228,3 +228,57 @@ public class TestLabelTests
         Assert.Equal(text.Length, bytes.Length);
     }
 }
+
+public class ServerClockTests
+{
+    private static readonly DateTimeOffset Local = new(2026, 12, 14, 9, 54, 0, TimeSpan.Zero);
+
+    [Fact]
+    public void WithoutServerUsesLocalTime()
+    {
+        var clock = new ServerClock();
+        clock.Observe(null, Local);
+        Assert.Equal(Local, clock.Now(Local));
+    }
+
+    [Fact]
+    public void PcAheadElevenMinutesGetsCodeTheServerAccepts()
+    {
+        // Годинник ПК поспішає на 11 хв (ADMINTZ): сервер приймає expires_at ∈ (now, now + 16 хв].
+        var server = Local.AddMinutes(-11);
+        var clock = new ServerClock();
+        clock.Observe(server, Local);
+        var expires = PairingCode.ExpiresAt(clock.Now(Local));
+        Assert.True(expires > server && expires <= server.AddMinutes(16));
+        Assert.Equal(15, PairingCode.MinutesLeft(expires, clock.Now(Local)));
+    }
+
+    [Fact]
+    public void PcBehindTwentyMinutesGetsCodeTheServerAccepts()
+    {
+        var server = Local.AddMinutes(20);
+        var clock = new ServerClock();
+        clock.Observe(server, Local);
+        var expires = PairingCode.ExpiresAt(clock.Now(Local));
+        Assert.True(expires > server && expires <= server.AddMinutes(16));
+    }
+
+    [Fact]
+    public void SubSecondJitterDoesNotMoveTheClock()
+    {
+        var clock = new ServerClock();
+        clock.Observe(Local.AddMinutes(-11), Local);
+        var offset = clock.Offset;
+        clock.Observe(Local.AddMinutes(-11).AddSeconds(1), Local.AddMilliseconds(100));
+        Assert.Equal(offset, clock.Offset);
+    }
+
+    [Fact]
+    public void FixedPcClockIsPickedUp()
+    {
+        var clock = new ServerClock();
+        clock.Observe(Local.AddMinutes(-11), Local);
+        clock.Observe(Local, Local);
+        Assert.Equal(TimeSpan.Zero, clock.Offset);
+    }
+}

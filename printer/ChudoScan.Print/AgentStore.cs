@@ -265,6 +265,7 @@ public sealed class SupabaseAgentStore : IAgentStore, IDisposable
         if (prefer != null) req.Headers.Add("Prefer", prefer);
         if (body != null) req.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
         var r = await _http.SendAsync(req, timeout.Token);
+        AgentService.Clock.Observe(r.Headers.Date, DateTimeOffset.UtcNow);
         if (r.IsSuccessStatusCode || r.StatusCode == allow) return r;
         var text = await r.Content.ReadAsStringAsync(ct);
         var status = (int)r.StatusCode;

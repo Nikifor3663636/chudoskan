@@ -209,7 +209,7 @@ public sealed class MainForm : Form
         {
             _code.Text = $"{s.Code[..3]} {s.Code[3..]}";
             _code.Visible = true;
-            var left = s.CodeExpires is { } exp ? PairingCode.MinutesLeft(exp, DateTimeOffset.UtcNow) : 0;
+            var left = s.CodeExpires is { } exp ? PairingCode.MinutesLeft(exp, AgentService.Clock.Now()) : 0;
             _note.Text = $"Введіть код у застосунку: «Профіль → Принтери → Підключити комп'ютер». Дійсний ще {left} хв.";
         }
         else

@@ -145,6 +145,7 @@ public sealed class FirestoreGateway(HttpClient http, AgentAuthClient auth, AppS
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         if (body != null) req.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
         var r = await http.SendAsync(req, timeout.Token);
+        AgentService.Clock.Observe(r.Headers.Date, DateTimeOffset.UtcNow);
         if (r.IsSuccessStatusCode) return r;
         if (allowNotFound && r.StatusCode == HttpStatusCode.NotFound) return r;
         // Невдалий commit з умовою currentDocument — FAILED_PRECONDITION (400) або ABORTED (409).
