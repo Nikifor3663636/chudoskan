@@ -271,7 +271,8 @@ public sealed class SupabaseAgentStore : IAgentStore, IDisposable
         r.Dispose();
         // 401/403 і 42501 (RLS) — ПК не підключено або відключено.
         if (status is 401 or 403 || text.Contains("42501", StringComparison.Ordinal))
-            throw new PermissionDeniedException("Немає доступу (ПК не підключено до магазину)");
+            throw new PermissionDeniedException(
+                $"Немає доступу (ПК не підключено до магазину): {method} {path.Split('?')[0]} → HTTP {status} {(text.Length > 200 ? text[..200] : text)}");
         throw new HttpRequestException($"Supabase: HTTP {status}");
     }
 

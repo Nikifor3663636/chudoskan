@@ -69,6 +69,8 @@ public sealed class AgentService : IDisposable
     private int _printedToday;
     private DateOnly _today = DateOnly.FromDateTime(DateTime.Now);
     private string? _lastError;
+    /// <summary>Остання відмова сервера, поки коду підключення немає; показуємо замість порожнього «Підключіть комп'ютер».</summary>
+    private string? _pairingError;
 
     public string PcName { get; } = Environment.MachineName;
     public static string Version { get; } = typeof(AgentService).Assembly.GetName().Version?.ToString(3) ?? "1.0.0";
@@ -119,12 +121,17 @@ public sealed class AgentService : IDisposable
             {
                 break;
             }
-            catch (PermissionDeniedException)
+            catch (PermissionDeniedException e)
             {
                 // devices/{uid} видалили або правила не пускають — знову код.
-                Log.Info("Доступ до магазину закрито — показуємо код підключення");
+                // Якщо відмовили й у створенні коду, без паузи це був би цикл кожні 1–2 с без коду на екрані.
+                if (_pairingError != e.Message) Log.Info($"Доступ до магазину закрито — показуємо код підключення ({e.Message})");
+                _pairingError = e.Message;
                 _shopId = null;
+                _code = null;
+                _codeExpires = null;
                 Publish();
+                await SleepAsync(PollEvery, ct);
             }
             catch (Exception e) when (e is HttpRequestException or TaskCanceledException or TimeoutException)
             {
@@ -173,6 +180,7 @@ public sealed class AgentService : IDisposable
                 if (_code != null) await TryAsync(() => _store.DeletePairingAsync(_code, ct));
                 _code = null;
                 _codeExpires = null;
+                _pairingError = null;
                 Log.Info($"ПК підключено до магазину {device}");
                 return;
             }
@@ -190,6 +198,7 @@ public sealed class AgentService : IDisposable
             if (!await _store.CreatePairingAsync(code, PcName, expires, ct)) continue;
             _code = code;
             _codeExpires = expires;
+            _pairingError = null;
             Log.Info("Новий код підключення");
             return;
         }
@@ -370,6 +379,9 @@ public sealed class AgentService : IDisposable
     {
         var paired = _shopId != null;
         var (state, text) = Overall.Of(_connected, paired, _printers, _lastError);
+        if (state == OverallState.Pairing && _code == null && _pairingError != null)
+            text = "Сервер не дав створити код підключення. Натисніть «Перевірити зв’язок»; якщо не допоможе — " +
+                   "закрийте програму, перейменуйте %LOCALAPPDATA%\\ChudoScan\\auth.dat і запустіть знову.";
         if (DateOnly.FromDateTime(DateTime.Now) != _today) { _today = DateOnly.FromDateTime(DateTime.Now); _printedToday = 0; }
         Status = new AgentStatus(state, text, _connected, paired, _shopId, paired ? null : _code, paired ? null : _codeExpires, _printers, _queue, _printedToday, _lastError);
         StatusChanged?.Invoke(Status);
