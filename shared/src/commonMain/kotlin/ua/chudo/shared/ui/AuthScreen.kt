@@ -1,5 +1,6 @@
 package ua.chudo.shared.ui
 
+import ua.chudo.shared.NativeCover
 import ua.chudo.shared.keyboardTarget
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -469,7 +470,7 @@ private fun ProfileFlow(needsAccount: Boolean, sub: String?, onBack: () -> Unit)
 @Composable
 private fun JobSheet(selected: ua.chudo.shared.auth.JobTitle?, onPick: (ua.chudo.shared.auth.JobTitle) -> Unit, onDismiss: () -> Unit) {
     val m = Mine.colors
-    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss, containerColor = m.sheet, contentColor = m.text) {
+    NativeCover { androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss, containerColor = m.sheet, contentColor = m.text) {
         Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 30.dp)) {
             Text("Посада", Modifier.padding(start = 4.dp, bottom = 10.dp), fontSize = 20.sp, fontWeight = FontWeight.Bold)
             val shape = RoundedCornerShape(16.dp)
@@ -491,7 +492,7 @@ private fun JobSheet(selected: ua.chudo.shared.auth.JobTitle?, onPick: (ua.chudo
                 fontSize = 13.sp, color = m.textTertiary,
             )
         }
-    }
+    } }
 }
 
 /** Поле анкети, під яким показуємо помилку. */

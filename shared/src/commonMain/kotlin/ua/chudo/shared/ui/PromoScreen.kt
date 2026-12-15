@@ -1,5 +1,6 @@
 package ua.chudo.shared.ui
 
+import ua.chudo.shared.NativeCover
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -100,7 +101,7 @@ internal fun PromoList() {
         }
     }
     opened?.let { c ->
-        AlertDialog(
+        NativeCover { AlertDialog(
             onDismissRequest = { opened = null },
             title = { Text(c.title) },
             text = {
@@ -111,7 +112,7 @@ internal fun PromoList() {
                 }
             },
             confirmButton = { TextButton({ opened = null }) { Text("Закрити") } },
-        )
+        ) }
     }
 }
 

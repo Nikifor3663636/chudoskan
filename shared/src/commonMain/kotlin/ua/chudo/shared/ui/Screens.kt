@@ -1,5 +1,6 @@
 package ua.chudo.shared.ui
 
+import ua.chudo.shared.NativeCover
 import ua.chudo.shared.keyboardTarget
 import ua.chudo.shared.res.ic_redesign_external_link
 import ua.chudo.shared.res.ic_redesign_scan_barcode
@@ -215,7 +216,7 @@ fun Throwable.uiMessage(): String = when (this) {
 fun RegionPicker(selected: String, onPick: (String) -> Unit, onDismiss: () -> Unit) {
     val graph = LocalGraph.current
     var filter by remember { mutableStateOf("") }
-    AlertDialog(
+    NativeCover { AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Місто для наявності") },
         text = {
@@ -233,7 +234,7 @@ fun RegionPicker(selected: String, onPick: (String) -> Unit, onDismiss: () -> Un
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Закрити") } },
-    )
+    ) }
 }
 
 @Composable
@@ -402,7 +403,7 @@ fun ProfileScreen(employee: Employee, nav: Navigator) {
     if (editName) {
         var name by remember { mutableStateOf(employee.name) }
         var error by remember { mutableStateOf<String?>(null) }
-        AlertDialog(
+        NativeCover { AlertDialog(
             onDismissRequest = { editName = false },
             title = { Text("Ім'я та прізвище") },
             text = {
@@ -422,7 +423,7 @@ fun ProfileScreen(employee: Employee, nav: Navigator) {
                 }) { Text("Зберегти") }
             },
             dismissButton = { TextButton(onClick = { editName = false }) { Text("Скасувати") } },
-        )
+        ) }
     }
     if (changePassword) {
         var current by remember { mutableStateOf("") }
@@ -430,7 +431,7 @@ fun ProfileScreen(employee: Employee, nav: Navigator) {
         var repeat by remember { mutableStateOf("") }
         var error by remember { mutableStateOf<String?>(null) }
         var busy by remember { mutableStateOf(false) }
-        AlertDialog(
+        NativeCover { AlertDialog(
             onDismissRequest = { if (!busy) changePassword = false },
             title = { Text("Змінити пароль") },
             text = {
@@ -460,16 +461,16 @@ fun ProfileScreen(employee: Employee, nav: Navigator) {
                 }) { Text("Зберегти") }
             },
             dismissButton = { TextButton(onClick = { changePassword = false }) { Text("Скасувати") } },
-        )
+        ) }
     }
     if (confirmLogout) {
-        AlertDialog(
+        NativeCover { AlertDialog(
             onDismissRequest = { confirmLogout = false },
             title = { Text("Вийти з акаунта?") },
             text = { Text(formatPhone(employee.phone)) },
             confirmButton = { TextButton(onClick = { confirmLogout = false; graph.auth.signOut() }) { Text("Вийти") } },
             dismissButton = { TextButton(onClick = { confirmLogout = false }) { Text("Скасувати") } },
-        )
+        ) }
     }
 }
 

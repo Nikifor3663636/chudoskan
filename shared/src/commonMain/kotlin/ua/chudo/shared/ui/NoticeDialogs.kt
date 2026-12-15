@@ -1,5 +1,6 @@
 package ua.chudo.shared.ui
 
+import ua.chudo.shared.NativeCover
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -51,11 +52,11 @@ fun NoticeDialogs(uid: String) {
         }
     }
     queue.firstOrNull()?.let { notice ->
-        AlertDialog(
+        NativeCover { AlertDialog(
             onDismissRequest = { queue = queue.drop(1) },
             title = { Text(notice.title) },
             text = { Text(notice.body) },
             confirmButton = { TextButton(onClick = { queue = queue.drop(1) }) { Text("Зрозуміло") } },
-        )
+        ) }
     }
 }

@@ -145,6 +145,33 @@ expect fun Modifier.nativeTextInput(
 ): Modifier
 
 /**
+ * Відкриті вікна поверх екрана (діалоги, нижні аркуші) — рівні [NativeCover]. У браузері справжні HTML-поля
+ * ([nativeTextInput]) і відео камери лежать над усім застосунком: під відкритим вікном вони ховаються,
+ * інакше перехоплюють дотики до вікна (відкривається клавіатура поля під ним) чи закривають його.
+ */
+object NativeCovers {
+    /** Рівні відкритих вікон; поле рівня L сховане, коли відкрите вікно рівня > L. */
+    val open = androidx.compose.runtime.mutableStateListOf<Int>()
+
+    /** Чи накрите вікном те, що лежить на рівні [layer]. */
+    fun covers(layer: Int): Boolean = open.any { it > layer }
+}
+
+/** Рівень вікна, в якому лежить поле: 0 — сам екран. */
+val LocalNativeLayer = androidx.compose.runtime.staticCompositionLocalOf { 0 }
+
+/** Обгортка вікна (діалог, аркуш): поки воно відкрите, справжні поля й камера під ним сховані, а в ньому — працюють. */
+@androidx.compose.runtime.Composable
+fun NativeCover(content: @androidx.compose.runtime.Composable () -> Unit) {
+    val level = LocalNativeLayer.current + 1
+    androidx.compose.runtime.DisposableEffect(level) {
+        NativeCovers.open.add(level)
+        onDispose { NativeCovers.open.remove(level) }
+    }
+    androidx.compose.runtime.CompositionLocalProvider(LocalNativeLayer provides level, content = content)
+}
+
+/**
  * Ключі входу (passkey, Face ID) — лише веб-застосунок: домен сторінки; null — платформа без них
  * (Android і iOS-застосунок прив'язуються інакше).
  */

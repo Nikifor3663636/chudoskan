@@ -1,5 +1,6 @@
 package ua.chudo.shared.ui
 
+import ua.chudo.shared.NativeCover
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -619,7 +620,7 @@ private fun ScannerOptionsSheet(
     onChange: (ua.chudo.shared.data.ScannerOptions) -> Unit,
     onClose: () -> Unit,
 ) {
-    AlertDialog(
+    NativeCover { AlertDialog(
         onDismissRequest = onClose,
         title = { Text("Сканер") },
         text = {
@@ -630,7 +631,7 @@ private fun ScannerOptionsSheet(
             }
         },
         confirmButton = { androidx.compose.material3.TextButton(onClick = onClose) { Text("Готово") } },
-    )
+    ) }
 }
 
 @Composable

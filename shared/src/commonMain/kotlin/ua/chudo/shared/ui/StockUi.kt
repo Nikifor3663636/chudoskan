@@ -1,5 +1,6 @@
 package ua.chudo.shared.ui
 
+import ua.chudo.shared.NativeCover
 import kotlinx.coroutines.async
 
 import androidx.compose.foundation.background
@@ -176,11 +177,11 @@ internal fun NetworkAvailabilityDialog(item: NetItem, ownCode: String?, ownName:
     val cities by produceState<List<NetCity>?>(null, item) {
         value = NetworkAvailability.cities(item, optional { graph.stock.stores() }.orEmpty(), ownCode, ownName)
     }
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    NativeCover { Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             NetworkAvailabilityContent(cities, title, onClose)
         }
-    }
+    } }
 }
 
 @Composable

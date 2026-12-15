@@ -1,5 +1,6 @@
 package ua.chudo.shared.ui
 
+import ua.chudo.shared.NativeCover
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -53,7 +54,7 @@ val TERMINAL_STEPS = listOf("Введіть суму на терміналі м�
 @Composable
 fun TerminalPay(amountKop: Long, onClose: () -> Unit, onPaid: () -> Unit, onDone: () -> Unit) {
     var paid by remember { mutableStateOf(false) }
-    Dialog(onDismissRequest = { if (paid) onDone() else onClose() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    NativeCover { Dialog(onDismissRequest = { if (paid) onDone() else onClose() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val m = Mine.colors
         Column(Modifier.fillMaxSize().background(m.bg).safeDrawingPadding()) {
             if (paid) PaidState(amountKop, onDone) else {
@@ -87,7 +88,7 @@ fun TerminalPay(amountKop: Long, onClose: () -> Unit, onPaid: () -> Unit, onDone
                 }
             }
         }
-    }
+    } }
 }
 
 @Composable

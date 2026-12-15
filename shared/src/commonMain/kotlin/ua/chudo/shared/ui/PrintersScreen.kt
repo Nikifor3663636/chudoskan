@@ -1,5 +1,6 @@
 package ua.chudo.shared.ui
 
+import ua.chudo.shared.NativeCover
 import ua.chudo.shared.keyboardTarget
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -346,7 +347,7 @@ fun pairTitle(connected: Boolean) = if (connected) "Підключити ще о
 private fun ManualDialog(onDismiss: () -> Unit, onAdd: (String, LabelKind) -> Unit) {
     var ip by remember { mutableStateOf("") }
     var kind by remember { mutableStateOf(LabelKind.PLAIN) }
-    AlertDialog(
+    NativeCover { AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Додати вручну") },
         text = {
@@ -361,7 +362,7 @@ private fun ManualDialog(onDismiss: () -> Unit, onAdd: (String, LabelKind) -> Un
         },
         confirmButton = { TextButton(enabled = validIp(ip), onClick = { onAdd(ip.trim(), kind) }) { Text("Додати") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Скасувати") } },
-    )
+    ) }
 }
 
 /** «Підключити комп'ютер»: 6 цифр з вікна програми «ЧудоСкан Друк». */
@@ -371,12 +372,12 @@ private fun PairDialog(onDismiss: () -> Unit, onPair: (String, (String) -> Unit)
     var code by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Mine.colors.card, contentColor = Mine.colors.text) {
+    NativeCover { ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Mine.colors.card, contentColor = Mine.colors.text) {
         PairPad(code, busy, error) { k ->
             code = pairKey(code, k); error = null
             if (k != '⌫' && code.length == 6) { busy = true; onPair(code) { error = it; busy = false; code = "" } }
         }
-    }
+    } }
 }
 
 /** «Не друкує? Що перевірити» — як на Android. */
@@ -384,7 +385,7 @@ private fun PairDialog(onDismiss: () -> Unit, onPair: (String, (String) -> Unit)
 @Composable
 private fun PrinterGuide(onClose: () -> Unit) {
     val m = Mine.colors
-    ModalBottomSheet(onDismissRequest = onClose, containerColor = m.sheet, contentColor = m.text) {
+    NativeCover { ModalBottomSheet(onDismissRequest = onClose, containerColor = m.sheet, contentColor = m.text) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 30.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("Не друкує? Що перевірити", fontSize = 22.sp, fontWeight = FontWeight.Bold)
             Text(
@@ -403,7 +404,7 @@ private fun PrinterGuide(onClose: () -> Unit) {
             GuideStep(6, "Godex на комп'ютері (USB)", "Встанови на ПК програму «ЧудоСкан Друк» і підключи її кодом: «Профіль → Принтери → Підключити комп'ютер». Тоді Godex видно в розділі «Через комп'ютер».")
             GuideStep(7, "Godex друкує блідо або повільно", "«Змінити» → щільність і швидкість. «Як у самотесті» — застосунок не змінює налаштувань принтера.")
         }
-    }
+    } }
 }
 
 @Composable
