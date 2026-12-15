@@ -76,6 +76,8 @@ globalThis.chudoPickCode = chudoPickCode;
 // Як на Android: автозум для дрібних кодів, ліхтарик у темряві, негатив (світлий код на темному), перефокус.
 const CHUDO_SCAN = {
   GAP_MS: 60, // не частіше одного розпізнавання на 60 мс
+  ZXING_GAP_MS: 90, // Safari (ZXing у JS): пауза між кадрами — щоб не гріти старі iPhone
+  ZXING_MAX_W: 1280, // видиму частину кадру зменшуємо до такої ширини перед ZXing
   INVERT_AFTER_MS: 1200, // довго нічого — кожен 3-й кадр пробуємо негатив
   REFOCUS_MS: 2500, // довго нічого — перефокус
   DARK_LUMA: 40, // середня яскравість кадру (0–255) нижче — темно
@@ -146,36 +148,89 @@ globalThis.chudoScan.live = {
     }
     this.startZxing(v, onCode, failed);
   },
+  // Safari (iPhone): ZXing, як вбудований розпізнавач на Android. Читаємо лише видиму у віконці частину кадру
+  // (швидше, і не ловимо сусідній товар), камера 1920×1080 (дрібні коди), довго нічого — негатив,
+  // дрібний код — автозум.
   startZxing(v, onCode, failed) {
     if (this.video !== v) return;
     // Без TRY_HARDER: він перебирає в ~24 рази більше рядків кадру й на старих iPhone гальмує застосунок
     // (є у «Сфотографувати» — там один кадр).
-    const hints = new Map([[ZXing.DecodeHintType.POSSIBLE_FORMATS, chudoFormats()]]);
-    this.reader = new ZXing.BrowserMultiFormatReader(hints, 150);
-    const reader = this.reader;
-    let last = null;
-    this.watch(v);
-    reader
-      .decodeFromConstraints({ video: { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } } }, v, (result) => {
-        if (this.video !== v || !result) return;
-        // Центр коду — середнє точок, які знайшов ZXing; точок немає — вважаємо видимим.
-        const pts = (result.getResultPoints && result.getResultPoints()) || [];
-        let text = result.getText();
-        if (pts.length) {
-          const x = pts.reduce((s, p) => s + p.getX(), 0) / pts.length;
-          const y = pts.reduce((s, p) => s + p.getY(), 0) / pts.length;
-          text = chudoPickCode([{ text, x, y }], chudoVisibleRect(v));
-          if (!text) { last = null; return; }
-        }
-        this.seenAt = chudoNow();
-        // EAN/UPC/ITF-14 з правильною контрольною — одразу; інше — коли збіглося двічі поспіль.
-        if (chudoGtinOk(text) || text === last) onCode(text);
-        last = text;
-      })
-      .then(() => {
-        if (this.video !== v) reader.reset();
+    const reader = new ZXing.MultiFormatReader();
+    reader.setHints(new Map([[ZXing.DecodeHintType.POSSIBLE_FORMATS, chudoFormats()]]));
+    navigator.mediaDevices
+      .getUserMedia({ video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30, max: 30 } } })
+      .then((stream) => {
+        if (this.video !== v) { stream.getTracks().forEach((t) => t.stop()); return; }
+        this.stream = stream;
+        v.srcObject = stream;
+        const played = v.play && v.play();
+        if (played && played.catch) played.catch(() => {});
+        this.watch(v);
+        let last = null;
+        let lastAt = 0;
+        let frame = 0;
+        const next = () => {
+          if (this.video !== v) return;
+          // ZXing у JS повільніший за вбудований розпізнавач — пауза між кадрами більша.
+          const wait = Math.max(0, CHUDO_SCAN.ZXING_GAP_MS - (chudoNow() - lastAt));
+          this.timer = setTimeout(() => {
+            if (this.video !== v) return;
+            if (document.hidden) return next();
+            if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(tick); else tick();
+          }, wait);
+        };
+        const tick = () => {
+          if (this.video !== v) return;
+          lastAt = chudoNow();
+          if (!(v.readyState >= 2)) return next();
+          frame++;
+          const r = chudoVisibleRect(v);
+          // Кожен другий кадр — негатив (світлий код на темному), як у ZXing для відео.
+          const invert = frame % 2 === 0;
+          const hit = this.zxingDecode(reader, v, r, invert);
+          const visible = hit ? [hit].filter((f) => chudoPickCode([f], r)) : [];
+          if (visible.length) this.seenAt = chudoNow();
+          const text = chudoPickCode(visible, r);
+          if (text && visible[0].w && visible[0].w < r.w * CHUDO_SCAN.SMALL_CODE) this.autoZoom();
+          // EAN/UPC/ITF-14 з правильною контрольною — одразу; інше — коли збіглося двічі поспіль.
+          if (text && (chudoGtinOk(text) || text === last)) onCode(text);
+          if (!invert || text) last = text;
+          next();
+        };
+        next();
       })
       .catch(failed);
+  },
+  // Видима частина кадру → ZXing (полотно до ZXING_MAX_W px завширшки). Знайдене: {text, x, y, w} у пікселях
+  // відео (w — ширина коду за крайніми точками ZXing) або null.
+  zxingDecode(reader, v, vis, invert) {
+    try {
+      // Цілі пікселі: дробове зміщення браузер згладжує, і тонкі смуги дрібного коду розмиваються.
+      const x0 = Math.floor(vis.x), y0 = Math.floor(vis.y);
+      const r = { x: x0, y: y0, w: Math.ceil(vis.x + vis.w) - x0, h: Math.ceil(vis.y + vis.h) - y0 };
+      const scale = Math.min(1, CHUDO_SCAN.ZXING_MAX_W / r.w);
+      const w = Math.max(1, Math.round(r.w * scale)), h = Math.max(1, Math.round(r.h * scale));
+      const c = this.zxCanvas || (this.zxCanvas = document.createElement("canvas"));
+      if (c.width !== w) c.width = w;
+      if (c.height !== h) c.height = h;
+      c.getContext("2d", { willReadFrequently: true }).drawImage(v, r.x, r.y, r.w, r.h, 0, 0, w, h);
+      let source = new ZXing.HTMLCanvasElementLuminanceSource(c);
+      if (invert) source = source.invert();
+      let result;
+      try {
+        result = reader.decodeWithState(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(source)));
+      } finally {
+        reader.reset();
+      }
+      const text = String(result.getText() || "").trim();
+      const pts = (result.getResultPoints && result.getResultPoints()) || [];
+      if (!pts.length) return { text, x: r.x + r.w / 2, y: r.y + r.h / 2, w: 0 };
+      const xs = pts.map((p) => p.getX()), ys = pts.map((p) => p.getY());
+      const cx = xs.reduce((s, x) => s + x, 0) / xs.length, cy = ys.reduce((s, y) => s + y, 0) / ys.length;
+      return { text, x: r.x + cx / scale, y: r.y + cy / scale, w: (Math.max(...xs) - Math.min(...xs)) / scale };
+    } catch (e) {
+      return null; // у кадрі коду немає (NotFoundException) чи кадр ще не готовий
+    }
   },
   startNative(v, have, onCode, failed) {
     if (this.video !== v) return;
