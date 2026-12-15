@@ -1,5 +1,6 @@
 package ua.chudo.shared.ui
 
+import ua.chudo.shared.NativeCover
 import ua.chudo.shared.keyboardTarget
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -159,7 +160,7 @@ fun OrdersScreen(employee: Employee, nav: Navigator) {
         scope.launch { snackbar.showSnackbar(orderScanMessage(repo.scan(code))) }
     }
     issue?.let { o ->
-        AlertDialog(
+        NativeCover { AlertDialog(
             onDismissRequest = { issue = null },
             title = { Text("Видати № ${o.number}?") },
             text = { Text("${o.customer} · ${money(o.total)}" + if (o.paid) "" else "\nОплата при отриманні: візьми ${money(o.total)}.") },
@@ -169,7 +170,7 @@ fun OrdersScreen(employee: Employee, nav: Navigator) {
                 }
             },
             dismissButton = { TextButton(onClick = { issue = null }) { Text("Скасувати") } },
-        )
+        ) }
     }
 }
 
@@ -398,13 +399,13 @@ private fun PickRow(line: OrderLine, enabled: Boolean, onToggle: () -> Unit) {
 @Composable
 private fun ManualCode(onDismiss: () -> Unit, onSubmit: (String) -> Unit) {
     var value by remember { mutableStateOf("") }
-    AlertDialog(
+    NativeCover { AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Ввести код") },
         text = { androidx.compose.material3.OutlinedTextField(value, { value = it.filter(Char::isLetterOrDigit) }, Modifier.keyboardTarget(), singleLine = true, label = { Text("Штрихкод") }) },
         confirmButton = { TextButton(onClick = { onSubmit(value) }, enabled = value.isNotBlank()) { Text("Готово") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Скасувати") } },
-    )
+    ) }
 }
 
 /** Підказка під списком збирання, як у прототипі. */

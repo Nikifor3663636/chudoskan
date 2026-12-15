@@ -1,5 +1,6 @@
 package ua.chudo.shared.ui
 
+import ua.chudo.shared.NativeCover
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -162,7 +163,7 @@ private fun PhotoViewer(images: List<String>, index: Int, onClose: () -> Unit) {
     val pager = rememberPagerState(initialPage = index) { images.size }
     val scope = rememberCoroutineScope()
     var zoom by rememberSaveable(pager.currentPage) { mutableStateOf(false) }
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    NativeCover { Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.fillMaxSize().background(Color(0xFF0C0D0F)).safeDrawingPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(
                 Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
@@ -207,7 +208,7 @@ private fun PhotoViewer(images: List<String>, index: Int, onClose: () -> Unit) {
                 }
             }
         }
-    }
+    } }
 }
 
 @Composable

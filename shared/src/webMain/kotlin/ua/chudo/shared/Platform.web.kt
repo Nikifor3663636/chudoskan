@@ -140,10 +140,18 @@ actual fun BarcodeScannerView(modifier: Modifier, onCode: (String) -> Unit, onUn
                 ScannerCamera.torchDriver = {}
             }
         }
+        // Відео — окремий шар над застосунком: під відкритим вікном (NativeCover) ховаємо, інакше закриває вікно.
+        val covered = NativeCovers.covers(LocalNativeLayer.current)
+        val coveredNow by androidx.compose.runtime.rememberUpdatedState(covered)
+        val place = remember { floatArrayOf(0f, 0f, 0f, 0f) }
+        androidx.compose.runtime.SideEffect {
+            if (covered) livePlace(0f, 0f, 0f, 0f) else livePlace(place[0], place[1], place[2], place[3])
+        }
         androidx.compose.foundation.layout.Box(
             modifier.onGloballyPositioned { c ->
                 val r = c.boundsInWindow()
-                livePlace(r.left / density, r.top / density, r.width / density, r.height / density)
+                place[0] = r.left / density; place[1] = r.top / density; place[2] = r.width / density; place[3] = r.height / density
+                if (!coveredNow) livePlace(place[0], place[1], place[2], place[3])
             },
         )
         return
@@ -383,14 +391,21 @@ actual fun Modifier.nativeTextInput(
         androidx.compose.ui.text.input.ImeAction.Send -> "send"
         else -> ""
     }
+    // Під відкритим вікном (NativeCover) справжнє поле ховаємо: воно лежить над усім застосунком і інакше
+    // перехоплює дотики до вікна. Сховане поле втрачає фокус — клавіатура закривається.
+    val covered = NativeCovers.covers(LocalNativeLayer.current)
+    val coveredNow by androidx.compose.runtime.rememberUpdatedState(covered)
+    val place = remember { floatArrayOf(0f, 0f, 0f, 0f) }
     androidx.compose.runtime.SideEffect {
         jsNativeSet(id, value, kind.ordinal, enabled, hint, textColor.css(), caretColor.css())
         jsNativeFont(id, fontSize, monospace)
+        if (covered) jsNativePlace(id, 0f, 0f, 0f, 0f) else jsNativePlace(id, place[0], place[1], place[2], place[3])
     }
     this
         .onGloballyPositioned { c ->
             val r = c.boundsInWindow()
-            jsNativePlace(id, r.left / density, r.top / density, r.width / density, r.height / density)
+            place[0] = r.left / density; place[1] = r.top / density; place[2] = r.width / density; place[3] = r.height / density
+            if (!coveredNow) jsNativePlace(id, place[0], place[1], place[2], place[3])
         }
         // FocusRequester.requestFocus() («Далі» з поля телефону) — у справжнє поле; фокус Compose одразу відпускаємо,
         // щоб наступний запит знову спрацював.

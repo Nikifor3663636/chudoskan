@@ -1,5 +1,6 @@
 package ua.chudo.shared.ui
 
+import ua.chudo.shared.NativeCover
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -156,7 +157,7 @@ fun MyShopScreen(employee: Employee, nav: Navigator, passwordsOnly: Boolean = fa
 
     member?.let { m ->
         val actions = ShopAdminRules.actions(m, employee.uid)
-        AlertDialog(
+        NativeCover { AlertDialog(
             onDismissRequest = { member = null },
             title = { Text(m.name.ifBlank { formatPhone(m.phone) }) },
             text = {
@@ -181,18 +182,18 @@ fun MyShopScreen(employee: Employee, nav: Navigator, passwordsOnly: Boolean = fa
                 }
             },
             confirmButton = { TextButton(onClick = { member = null }) { Text("Закрити") } },
-        )
+        ) }
     }
     confirm?.let { (m, a) ->
-        AlertDialog(
+        NativeCover { AlertDialog(
             onDismissRequest = { confirm = null },
             text = { Text(ShopAdminRules.confirmText(a, m)) },
             confirmButton = { TextButton(onClick = { confirm = null; act { graph.shopAdmin.apply(employee.uid, m, a) } }) { Text(a.title) } },
             dismissButton = { TextButton(onClick = { confirm = null }) { Text("Скасувати") } },
-        )
+        ) }
     }
     password?.let { (who, temp) ->
-        AlertDialog(
+        NativeCover { AlertDialog(
             onDismissRequest = { password = null },
             title = { Text("Тимчасовий пароль") },
             text = {
@@ -202,7 +203,7 @@ fun MyShopScreen(employee: Employee, nav: Navigator, passwordsOnly: Boolean = fa
                 }
             },
             confirmButton = { TextButton(onClick = { password = null }) { Text("Готово") } },
-        )
+        ) }
     }
 }
 

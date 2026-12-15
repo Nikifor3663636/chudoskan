@@ -1,5 +1,6 @@
 package ua.chudo.shared.ui
 
+import ua.chudo.shared.NativeCover
 import ua.chudo.shared.keyboardTarget
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -62,7 +63,7 @@ internal fun ManualScanInput(onClose: () -> Unit, onSubmit: (String) -> Unit) {
     val m = Mine.colors
     var text by rememberSaveable { mutableStateOf("") }
     fun submit() { text.trim().takeIf { it.isNotEmpty() }?.let(onSubmit) }
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    NativeCover { Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.fillMaxSize().background(m.bg).safeDrawingPadding().imePadding()) {
             Row(Modifier.fillMaxWidth().height(64.dp).background(m.card).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
@@ -133,5 +134,5 @@ internal fun ManualScanInput(onClose: () -> Unit, onSubmit: (String) -> Unit) {
             }
             Spacer(Modifier.fillMaxWidth().height(22.dp).background(m.card))
         }
-    }
+    } }
 }

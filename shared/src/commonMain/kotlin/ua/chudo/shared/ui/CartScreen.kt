@@ -1,5 +1,6 @@
 package ua.chudo.shared.ui
 
+import ua.chudo.shared.NativeCover
 import kotlinx.coroutines.launch
 
 import androidx.compose.foundation.BorderStroke
@@ -163,13 +164,13 @@ fun CartScreen(nav: Navigator) {
             }
         }
     }
-    if (confirmClear) AlertDialog(
+    if (confirmClear) NativeCover { AlertDialog(
         onDismissRequest = { confirmClear = false },
         title = { Text("Очистити кошик?") },
         text = { Text("Усі ${lines.size} товарів буде прибрано.") },
         confirmButton = { TextButton(onClick = { confirmClear = false; graph.cart.clear() }) { Text("Очистити") } },
         dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Скасувати") } },
-    )
+    ) }
     terminal?.let { amount ->
         TerminalPay(
             amount, onClose = { terminal = null },
@@ -181,12 +182,12 @@ fun CartScreen(nav: Navigator) {
         )
     }
     sent?.let { text ->
-        AlertDialog(
+        NativeCover { AlertDialog(
             onDismissRequest = { sent = null },
             title = { Text("Переслати касиру") },
             text = { Text(text) },
             confirmButton = { TextButton(onClick = { sent = null }) { Text("Добре") } },
-        )
+        ) }
     }
     if (cashier && lines.isNotEmpty()) CashierView(lines.filter { !it.loading }, onClose = { cashier = false })
 }
@@ -318,7 +319,7 @@ private fun CashierView(lines: List<CartLine>, onClose: () -> Unit) {
         onDispose { ua.chudo.shared.setMaxBrightness(false) }
     }
     val ink = Color(0xFF111111)
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    NativeCover { Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.fillMaxSize().background(Color.White).safeDrawingPadding()) {
             Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) { Icon(painterResource(Res.drawable.ic_redesign_x), "Закрити", Modifier.size(24.dp), tint = ink) }
@@ -340,7 +341,7 @@ private fun CashierView(lines: List<CartLine>, onClose: () -> Unit) {
                 CashierButton("Далі", Modifier.weight(1f), if (idx < lines.lastIndex) ({ i = idx + 1 }) else null, Res.drawable.ic_redesign_chevron_right, next = true)
             }
         }
-    }
+    } }
 }
 
 @Composable

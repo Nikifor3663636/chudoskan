@@ -1,5 +1,6 @@
 package ua.chudo.shared.ui
 
+import ua.chudo.shared.NativeCover
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -304,7 +305,7 @@ fun PrintSheet(
         }
     }
 
-    ModalBottomSheet(
+    NativeCover { ModalBottomSheet(
         onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = m.sheet, contentColor = m.text, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
@@ -373,7 +374,7 @@ fun PrintSheet(
                 }
             }
         }
-    }
+    } }
     if (choosing) PrinterPicker(
         if (labels) labelChoices else paperChoices,
         if (labels) preferredLabel else preferred,
@@ -497,7 +498,7 @@ private fun PrintPreview(items: List<LabelItem>, format: Template, quantity: Int
                 sheetPreview(cells, format, promo, landscape, loadTagFonts())?.let(::monoBitmap)
             }
         }
-        AlertDialog(
+        NativeCover { AlertDialog(
             onDismissRequest = { showSheet = false },
             title = { Text("Аркуш A4") },
             text = {
@@ -509,7 +510,7 @@ private fun PrintPreview(items: List<LabelItem>, format: Template, quantity: Int
                 }
             },
             confirmButton = { TextButton(onClick = { showSheet = false }) { Text("Закрити") } },
-        )
+        ) }
     }
 }
 
@@ -553,7 +554,7 @@ private fun PrinterStatusLine(p: PrinterLine, enabled: Boolean, onClick: () -> U
 @Composable
 private fun PrinterPicker(printers: List<ShopPrinter>?, preferred: String?, labels: Boolean, airPrintOption: Boolean, onDismiss: () -> Unit, onSelect: (String) -> Unit) {
     val m = Mine.colors
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = m.sheet, contentColor = m.text, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
+    NativeCover { ModalBottomSheet(onDismissRequest = onDismiss, containerColor = m.sheet, contentColor = m.text, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
         LazyColumn(Modifier.fillMaxWidth()) {
             item {
                 Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
@@ -580,7 +581,7 @@ private fun PrinterPicker(printers: List<ShopPrinter>?, preferred: String?, labe
                 }
             }
         }
-    }
+    } }
 }
 
 @Composable
