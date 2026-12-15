@@ -75,8 +75,8 @@ fun AppAssistChip(
 
 /**
  * Поле пошуку чи коду: на iPhone у браузері — справжнє HTML-поле поверх (клавіатура з першого дотику,
- * як на екрані входу), деінде — звичайне поле Compose. Текст тоді малює справжнє поле, тож колір
- * тексту Compose — [typedColor].
+ * як на екрані входу), деінде — звичайне поле Compose. Текст і тоді малює Compose ([typedColor]),
+ * справжнє поле прозоре.
  */
 fun androidx.compose.ui.Modifier.typing(
     value: String,
@@ -91,6 +91,8 @@ fun androidx.compose.ui.Modifier.typing(
     if (!ua.chudo.shared.nativeTextInputs) keyboardTarget()
     else nativeTextInput(value, ua.chudo.shared.NativeInputKind.TEXT, true, imeAction, textColor, caretColor, onValue, {}, onIme, fontSize, monospace)
 
-/** Колір тексту поля Compose під справжнім полем: на iPhone у браузері — прозорий (текст малює HTML-поле). */
-fun typedColor(c: androidx.compose.ui.graphics.Color): androidx.compose.ui.graphics.Color =
-    if (ua.chudo.shared.nativeTextInputs) androidx.compose.ui.graphics.Color.Transparent else c
+/**
+ * Колір тексту поля Compose. Текст завжди малює Compose; справжнє HTML-поле на iPhone у браузері прозоре —
+ * лише курсор (Safari на iPhone не завжди перемальовує текст такого поля над canvas).
+ */
+fun typedColor(c: androidx.compose.ui.graphics.Color): androidx.compose.ui.graphics.Color = c

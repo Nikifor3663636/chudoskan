@@ -49,7 +49,7 @@
 
   // ---- Справжні HTML-поля поверх полів Compose (вхід, анкета) — Modifier.nativeTextInput. ----
   // Дотик потрапляє в справжній <input>, і будь-який браузер iPhone відкриває клавіатуру сам.
-  // Текст показує це поле (шрифт той самий), поле Compose під ним малює рамку й підказку.
+  // Текст (маску номера, крапки пароля), рамку й підказку малює поле Compose під ним; це поле прозоре, крім курсора.
   const natives = new Map();
   const KINDS = [
     { type: "text", mode: "text", auto: "on", cap: "sentences" },               // TEXT
@@ -84,8 +84,10 @@
     el.setAttribute("autocapitalize", kd.cap);
     if (hint) el.setAttribute("enterkeyhint", hint); else el.removeAttribute("enterkeyhint");
     el.disabled = !enabled;
-    el.style.color = color;
-    el.style.webkitTextFillColor = color;
+    // Текст малює поле Compose під цим полем: Safari на iPhone не завжди перемальовує текст <input> над canvas,
+    // і введене було не видно. Тут лише курсор; [color] не потрібен.
+    el.style.color = "transparent";
+    el.style.webkitTextFillColor = "transparent";
     el.style.caretColor = caret;
     // Не чіпаємо значення, якщо воно те саме: інакше курсор стрибає в кінець посеред введення.
     if (el.value !== value) el.value = value;
