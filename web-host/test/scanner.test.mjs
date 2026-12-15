@@ -20,12 +20,12 @@ test("живий скан кладе відео в <html>, а не в <body>", a
   const body = { kids: [], appendChild(e) { this.kids.push(e); } };
   // #app зсунутий на виріз екрана iPhone; спершу його немає (null) — тоді без зсуву.
   let app = null;
-  class Reader { decodeFromConstraints() { return Promise.resolve(); } reset() {} }
+  class Reader { setHints() {} reset() {} }
   const ctx = {
     document: { documentElement: html, body, createElement: el, addEventListener() {}, getElementById: () => app },
-    ZXing: { BarcodeFormat: {}, DecodeHintType: {}, BrowserMultiFormatReader: Reader },
+    ZXing: { BarcodeFormat: {}, DecodeHintType: {}, MultiFormatReader: Reader },
     window: {},
-    navigator: { mediaDevices: { getUserMedia() {} } },
+    navigator: { mediaDevices: { getUserMedia: () => new Promise(() => {}) } },
   };
   ctx.globalThis = ctx;
   vm.runInNewContext(src, ctx);
@@ -46,12 +46,12 @@ test("живий скан кладе відео в <html>, а не в <body>", a
 
 test("зум і ліхтарик — лише якщо камера їх уміє", async () => {
   const html = { kids: [], appendChild(e) { this.kids.push(e); } };
-  class Reader { decodeFromConstraints() { return Promise.resolve(); } reset() {} }
+  class Reader { setHints() {} reset() {} }
   const ctx = {
     document: { documentElement: html, body: { appendChild() {} }, createElement: el, addEventListener() {}, getElementById: () => null },
-    ZXing: { BarcodeFormat: {}, DecodeHintType: {}, BrowserMultiFormatReader: Reader },
+    ZXing: { BarcodeFormat: {}, DecodeHintType: {}, MultiFormatReader: Reader },
     window: {},
-    navigator: { mediaDevices: { getUserMedia() {} } },
+    navigator: { mediaDevices: { getUserMedia: () => new Promise(() => {}) } },
   };
   ctx.globalThis = ctx;
   vm.runInNewContext(src, ctx);
@@ -101,9 +101,9 @@ function liveCtx(extra = {}) {
   const html = { kids: [], appendChild(e) { this.kids.push(e); } };
   const ctx = {
     document: { documentElement: html, body: { appendChild() {} }, createElement: el, addEventListener() {}, getElementById: () => null },
-    ZXing: { BarcodeFormat: { EAN_13: 1, CODE_128: 2, ITF: 3 }, DecodeHintType: { POSSIBLE_FORMATS: "f", TRY_HARDER: "t" }, BrowserMultiFormatReader: class {} },
+    ZXing: { BarcodeFormat: { EAN_13: 1, CODE_128: 2, ITF: 3 }, DecodeHintType: { POSSIBLE_FORMATS: "f", TRY_HARDER: "t" }, MultiFormatReader: class { setHints() {} reset() {} } },
     window: {},
-    navigator: { mediaDevices: { getUserMedia() {} } },
+    navigator: { mediaDevices: { getUserMedia: () => new Promise(() => {}) } },
     setTimeout, clearTimeout,
     ...extra,
   };
@@ -122,28 +122,57 @@ test("контрольна цифра: EAN-13, EAN-8, ITF-14", () => {
 });
 
 test("ZXing: EAN — з першого кадру, Code 128 — коли прочитано двічі; формати й без TRY_HARDER", async () => {
-  let callback; let hints;
-  class Reader {
-    constructor(h) { hints = h; }
-    decodeFromConstraints(_c, _v, cb) { callback = cb; return Promise.resolve(); }
-    reset() {}
-  }
-  const { ctx } = liveCtx();
-  ctx.ZXing.BrowserMultiFormatReader = Reader;
+  let hints;
+  class Reader { setHints(h) { hints = h; } reset() {} }
+  const { ctx, html } = liveCtx();
+  ctx.ZXing.MultiFormatReader = Reader;
+  ctx.navigator.mediaDevices.getUserMedia = () => Promise.resolve({ getTracks: () => [], getVideoTracks: () => [] });
   vm.runInNewContext(src, ctx);
+  const live = ctx.chudoScan.live;
+  // Кадри по черзі: EAN, Code 128 двічі, EAN з хибною контрольною, далі порожньо.
+  const frames = ["4823115906120", "BOC294611", "BOC294611", "4823115906121"];
+  live.zxingDecode = () => { const t = frames.shift(); return t ? { text: t, x: 0.5, y: 0.5, w: 0 } : null; };
   const got = [];
-  ctx.chudoScan.live.start((code) => got.push(code), () => {});
+  live.start((code) => got.push(code), () => {});
+  html.kids[0].readyState = 4;
+  await new Promise((r) => setTimeout(r, 800));
+  live.stop();
   assert.deepEqual([...hints.get("f")], [1, 2, 3]);
   assert.equal(hints.has("t"), false);
-  const r = (text) => ({ getText: () => text });
-  callback(r("4823115906120"));
-  callback(r("BOC294611"));
-  assert.deepEqual(got, ["4823115906120"]);
-  callback(r("BOC294611"));
   assert.deepEqual(got, ["4823115906120", "BOC294611"]);
-  callback(r("4823115906121")); // хибна контрольна, один раз — не приймаємо
-  assert.equal(got.length, 2);
-  ctx.chudoScan.live.stop();
+});
+
+test("ZXing читає лише видиму частину кадру (зменшену) і повертає координати в кадр відео", () => {
+  const { ctx } = liveCtx();
+  let drawn; let inverted = false;
+  ctx.document.createElement = () => ({ getContext: () => ({ drawImage: (...a) => { drawn = a.slice(1); } }) });
+  class Source { constructor(c) { this.c = c; } invert() { inverted = true; return this; } }
+  Object.assign(ctx.ZXing, {
+    HTMLCanvasElementLuminanceSource: Source,
+    HybridBinarizer: class { constructor(s) { this.s = s; } },
+    BinaryBitmap: class { constructor(b) { this.b = b; } },
+  });
+  vm.runInNewContext(src, ctx);
+  const pt = (x, y) => ({ getX: () => x, getY: () => y });
+  let resets = 0;
+  const reader = {
+    decodeWithState: () => ({ getText: () => " 4823115906120 ", getResultPoints: () => [pt(100, 200), pt(500, 200)] }),
+    reset: () => { resets++; },
+  };
+  // Видима частина 2560×1440 з (100, 50): зменшуємо до 1280 завширшки — масштаб 0,5.
+  const hit = ctx.chudoScan.live.zxingDecode(reader, {}, { x: 100, y: 50, w: 2560, h: 1440 }, true);
+  assert.deepEqual(drawn, [100, 50, 2560, 1440, 0, 0, 1280, 720]);
+  assert.equal(inverted, true);
+  assert.equal(resets, 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(hit)), { text: "4823115906120", x: 100 + 300 / 0.5, y: 50 + 200 / 0.5, w: 400 / 0.5 });
+  // Дробові межі віконця — до цілих пікселів (інакше браузер згладжує й тонкі смуги дрібного коду розмиваються).
+  ctx.chudoScan.live.zxingDecode(reader, {}, { x: 307.62, y: 0, w: 664.76, h: 720 }, false);
+  assert.deepEqual(drawn, [307, 0, 666, 720, 0, 0, 666, 720]);
+  assert.equal(resets, 2);
+  // Коду немає — ZXing кидає NotFoundException: null, і читач усе одно скинуто.
+  reader.decodeWithState = () => { throw new Error("NotFound"); };
+  assert.equal(ctx.chudoScan.live.zxingDecode(reader, {}, { x: 0, y: 0, w: 640, h: 480 }, false), null);
+  assert.equal(resets, 3);
 });
 
 test("є вбудований BarcodeDetector — ним, а не ZXing", async () => {
@@ -186,11 +215,11 @@ test("скан бере лише код у віконці й найближчи�
 
 test("place не чіпає стиль відео, якщо місце не змінилося", () => {
   const html = { appendChild() {} };
-  class Reader { decodeFromConstraints() { return Promise.resolve(); } reset() {} }
+  class Reader { setHints() {} reset() {} }
   const ctx = {
     document: { documentElement: html, createElement: el, addEventListener() {}, getElementById: () => null },
-    ZXing: { BarcodeFormat: {}, DecodeHintType: {}, BrowserMultiFormatReader: Reader },
-    window: {}, navigator: { mediaDevices: { getUserMedia() {} } },
+    ZXing: { BarcodeFormat: {}, DecodeHintType: {}, MultiFormatReader: Reader },
+    window: {}, navigator: { mediaDevices: { getUserMedia: () => new Promise(() => {}) } },
   };
   ctx.globalThis = ctx;
   vm.runInNewContext(src, ctx);
