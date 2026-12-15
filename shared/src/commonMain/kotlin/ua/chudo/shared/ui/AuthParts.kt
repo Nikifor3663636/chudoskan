@@ -259,8 +259,12 @@ fun MinePhoneField(
 internal fun spacedPhone(digits: String): String =
     buildString { digits.forEachIndexed { i, c -> if (i == 2 || i == 5 || i == 7) append(' '); append(c) } }
 
-/** iPhone у браузері: текст показує справжнє HTML-поле зверху, поле Compose малює лише рамку й підказку. */
-private fun fieldText(color: Color): Color = if (nativeTextInputs) Color.Transparent else color
+/**
+ * Текст поля завжди малює Compose (з маскою номера й крапками пароля). На iPhone у браузері справжнє HTML-поле
+ * зверху прозоре — лише клавіатура й курсор: Safari на iPhone не завжди перемальовує текст такого поля над
+ * canvas, і введене було не видно.
+ */
+private fun fieldText(color: Color): Color = color
 
 /**
  * Поле входу: на iPhone у браузері — справжнє HTML-поле поверх (клавіатура з першого дотику в будь-якому
