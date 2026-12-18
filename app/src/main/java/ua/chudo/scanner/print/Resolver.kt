@@ -53,9 +53,12 @@ fun isRegistryId(id: String) = !id.startsWith("usb-") && !id.startsWith("m-agent
  *    ([Pick.confirmationRequired]) с альтернативой — молча на другом не печатаем;
  * 1. принтер, выбранный в этой сессии, отвечает → он;
  * 2. принтер вида на USB этого телефона;
+ * 2а. A4: ПК-агент на связи и у него есть A4-очередь → печать через компьютер (там принтер,
+ *     который магазин сам добавил в Windows). Сеть ТРЦ общая: первым ответивший сетевой A4
+ *     часто чужой, и лист выходит в другом магазине;
  * 3. из реестра магазина — тот, кто первым ответил на isAlive();
  * 4. никто не ответил → фоновый поиск до 6 с (новый IP пишется в реестр);
- * 5. в сети не нашли, но ПК-агент на связи → печать через компьютер;
+ * 5. в сети не нашли, но ПК-агент на связи → печать через компьютер (етикетки);
  * 6. ничего → `null`: одно сообщение «Принтер … не знайдено» и «Спробувати ще».
  */
 class PrinterResolver(private val src: PrinterSource) {
@@ -81,11 +84,15 @@ class PrinterResolver(private val src: PrinterSource) {
         }
         val network = src.registry().filter { it.kind == kind && it.transport == Link.TCP && it.ip.isNotEmpty() }
         val cached = cache[kind]?.let { id -> network.firstOrNull { it.id == id } }
+        if (kind == LabelKind.PLAIN) {
+            src.usb(kind)?.let { return remember(kind, Pick(it, Via.USB)) }
+            src.agent(kind)?.let { return remember(kind, Pick(it, Via.AGENT)) }
+        }
         if (cached != null && alive(cached)) return remember(kind, Pick(cached, Via.CACHE))
-        src.usb(kind)?.let { return remember(kind, Pick(it, Via.USB)) }
+        if (kind != LabelKind.PLAIN) src.usb(kind)?.let { return remember(kind, Pick(it, Via.USB)) }
         firstAlive(network.filter { it.id != cached?.id })?.let { return remember(kind, Pick(it, Via.REGISTRY)) }
         src.discover(kind)?.let { return remember(kind, Pick(it, Via.DISCOVERY)) }
-        src.agent(kind)?.let { return remember(kind, Pick(it, Via.AGENT)) }
+        if (kind != LabelKind.PLAIN) src.agent(kind)?.let { return remember(kind, Pick(it, Via.AGENT)) }
         cache.remove(kind)
         return null
     }

@@ -209,13 +209,30 @@ class RegistryAndPickTest {
         val moved = mfc.copy(ip = "192.0.2.77") // тот же id, новый IP
         val src = Fake(reg = listOf(mfc), found = moved)
         assertEquals(Pick(moved, Via.DISCOVERY), PrinterResolver(src).resolve(LabelKind.PLAIN))
-        assertEquals(listOf("discover"), src.calls)
+        assertEquals(listOf("agent", "discover"), src.calls) // A4: сначала ПК магазина
     }
 
     @Test fun notFoundOnNetworkThenAgent() = runBlocking {
         val src = Fake(reg = listOf(godex), agent = pc)
         assertEquals(Pick(pc, Via.AGENT), PrinterResolver(src).resolve(LabelKind.STICKY))
         assertEquals(listOf("discover", "agent"), src.calls)
+    }
+
+    @Test fun a4GoesThroughShopPcBeforeForeignNetworkPrinters() = runBlocking {
+        // Сеть ТРЦ общая: MFC и HL отвечают, но печатать надо через ПК магазина.
+        val pcA4 = PrinterRecord("pc-a4", "Brother MFC-L2700DN", LabelKind.PLAIN, transport = Link.AGENT, agentId = "pc-kasa", printerName = "Brother MFC-L2700DN")
+        val src = Fake(reg = listOf(mfc, hl), alive = mapOf("mfc" to 0, "hl" to 0), agent = pcA4)
+        val r = PrinterResolver(src)
+        assertEquals(Pick(pcA4, Via.AGENT), r.resolve(LabelKind.PLAIN))
+        assertEquals(listOf("agent"), src.calls)
+        // ПК выключили — как раньше, первый ответивший сетевой.
+        src.agent = null
+        assertEquals(Via.REGISTRY, r.resolve(LabelKind.PLAIN)!!.via)
+    }
+
+    @Test fun labelsStillPreferNetworkOverPc() = runBlocking {
+        val src = Fake(reg = listOf(godex), alive = mapOf("g" to 0), agent = pc)
+        assertEquals(Pick(godex, Via.REGISTRY), PrinterResolver(src).resolve(LabelKind.STICKY))
     }
 
     @Test fun usbBeforeNetworkSearch() = runBlocking {
