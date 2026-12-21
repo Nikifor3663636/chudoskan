@@ -29,7 +29,7 @@ import { MAINTENANCE_DEFAULT, MAINTENANCE_MAX, maintenanceOffQuestion, maintenan
 import { activityChartHtml, activityDays, activitySince } from './activity.js';
 import { parseReportRust } from './rustReport.js';
 import { loadSnapshot, saveSnapshot, useSnapshot } from './snapshot.js';
-import { asError, backend, commitStock, ensureRole, signIn, staffUid, supabaseClient, uploadStock } from './supabase.js';
+import { asError, backend, commitStock, ensureRole, signIn, signOutHere, staffUid, supabaseClient, uploadStock } from './supabase.js';
 
 const BATCH = 450; // Firestore — до 500 операцій у пачці
 const PAGE = 2000;
@@ -70,7 +70,7 @@ const db = fb ? getFirestore(fb) : null;
 const SNAP_KEY = `stock:${cfg?.projectId ?? 'chudoostriv'}`;
 // BACKEND = supabase: дані в Postgres, вхід — Supabase Auth.
 const sb = sbMode ? supabaseClient() : null;
-const logout = () => (sb ? sb.auth.signOut() : signOut(auth));
+const logout = () => (sb ? signOutHere(sb) : signOut(auth));
 
 /** {data, error} від supabase-js → data або виняток. */
 function must(r) { if (r.error) throw asError(r.error); return r.data; }
