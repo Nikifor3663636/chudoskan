@@ -6,9 +6,9 @@ import { formatPhone, phoneDigits, shopLines } from './admin.js';
 import { feedText } from './feed.js';
 import { asError, signIn, supabaseClient } from './supabase.js';
 import {
-  ACTIVITY_DAYS, PERIODS, dateTime, deviceList, exportName, filterTeam, ipList, isActive, jobOf, kyivDay, lastDevice, lastIp, lastVisitAt, logKind, logSheet,
-  mergeLog, periodRange, setShopNames, shopOptions, shopText, shortTime, sortTeam, statusText, summarySheet, teamTotals, visitCount, visitList,
-  visitSheet, visitTimes,
+  ACTIVITY_DAYS, PERIODS, dateTime, deviceList, exportName, filterTeam, ipList, initials, isActive, jobKey, jobLabel, jobOptions, kyivDay, lastDevice, lastIp, lastVisitAt, logKind, logSheet,
+  mergeLog, periodHeading, periodRange, setShopNames, shopOptions, shopText, shortTime, sortTeam, statusText, summarySheet, teamTotals, visitCount, visitList,
+  visitSheet,
 } from './team.js';
 import { esc } from './ui.js';
 import { workbookBytes } from './xlsxWrite.js';
@@ -24,9 +24,50 @@ const app = $('#app');
 const fmt = n => new Intl.NumberFormat('uk-UA').format(n ?? 0);
 
 const state = {
-  access: 'none', me: null, period: 'today', custom: {}, range: null,
-  rows: [], shop: '', query: '', sort: 'last', dir: 'desc', loading: false, error: null,
+  access: 'none', me: null, period: 'today', custom: {}, range: null, customPending: false,
+  rows: [], shop: '', job: '', query: '', sort: 'last', dir: 'desc', loading: false, error: null,
 };
+
+const SORT_CHOICES = [
+  ['last', 'Остання активність'],
+  ['login', 'Останній захід'],
+  ['name', 'Співробітник'],
+  ['shop', 'Магазин'],
+  ['logins', 'Заходи'],
+  ['actions', 'Дії'],
+  ['devices', 'Пристрої'],
+];
+
+function pinChrome() {
+  const top = document.querySelector('.top');
+  const controls = document.querySelector('.controls');
+  const root = document.documentElement;
+  root.style.setProperty('--top-h', `${top?.offsetHeight ?? 58}px`);
+  const stickFilters = window.matchMedia('(min-width: 701px)').matches;
+  root.style.setProperty('--controls-h', stickFilters ? `${controls?.offsetHeight ?? 0}px` : '0px');
+}
+
+function showPeriodHeading() {
+  const box = $('#period');
+  if (!box) return;
+  box.textContent = periodHeading(state.range, { customPending: state.customPending });
+}
+
+/** Ім’я і посада поруч; не вміщуються в рядок — посада переноситься нижче. */
+function nameWithJob(row, tag = 'b', attrs = '') {
+  return `<span class="name-job"><${tag}${attrs}>${esc(row.name || row.uid)}</${tag}><span class="job j-${jobKey(row)}">${esc(jobLabel(row))}</span></span>`;
+}
+
+const avatar = row => `<span class="avatar" aria-hidden="true">${esc(initials(row.name || row.uid))}</span>`;
+
+function actionParts(row) {
+  return [['скан', row.scans], ['пошук', row.searches], ['кошик', row.carts], ['друк', row.prints], ['адмінка', row.admin_actions]]
+    .filter(([, n]) => Number(n) > 0).map(([label, n]) => `${label} ${fmt(n)}`).join(' · ');
+}
+
+function actionCount(row) {
+  return Number(row.actions) + Number(row.admin_actions ?? 0);
+}
 
 function timed(promise, ms, what) {
   let t;
@@ -125,27 +166,39 @@ function shellView() {
   app.innerHTML = `<header class="top">
       <div class="brand"><span class="logo" aria-hidden="true">ЧО</span><div><b>Співробітники</b>
         <small>${state.access === 'network' ? 'Уся мережа' : esc(shopText({ shop_id: state.me.shopId }))}</small></div></div>
-      <div class="row"><span class="muted who">${esc(state.me.name)}</span><button type="button" class="text" id="out">Вийти</button></div>
+      <div class="row account"><span class="muted who">${esc(state.me.name)}</span><button type="button" class="text" id="out">Вийти</button></div>
     </header>
-    <main>
-      <section class="card controls" aria-label="Період і відбір">
-        <div class="chips" role="group" aria-label="Період">${PERIODS.map(([key, label]) =>
+    <section class="hero" aria-label="Підсумки">
+      <h1 class="period" id="period"></h1>
+      <div class="tiles" id="tiles"></div>
+    </section>
+      <section class="controls" aria-label="Період і відбір">
+        <div class="bar"><div class="chips" role="group" aria-label="Період">${PERIODS.map(([key, label]) =>
           `<button type="button" data-period="${key}" aria-pressed="${state.period === key}">${label}</button>`).join('')}</div>
+          <div class="filter-actions">
+            <button type="button" class="tonal" id="refresh">Оновити</button>
+            <button type="button" class="primary" id="export">Експорт в Excel</button>
+          </div></div>
         <div class="custom" id="custom" ${state.period === 'custom' ? '' : 'hidden'}>
           <label>з <input type="date" id="from" max="${today}" value="${esc(state.custom.from ?? '')}"></label>
           <label>по <input type="date" id="to" max="${today}" value="${esc(state.custom.to ?? today)}"></label>
           <button type="button" class="tonal" id="apply">Показати</button>
+          <p class="muted custom-hint" id="custom-hint">Оберіть дати «з» і «по». Звіт оновиться, коли обидві дати заповнені, або натисніть «Показати».</p>
+          <p class="error custom-error" id="custom-error" hidden></p>
         </div>
         <div class="filters">
-          <input type="search" id="query" placeholder="Ім’я, ЧО 22, IP, пристрій" aria-label="Пошук" maxlength="100" value="${esc(state.query)}">
-          <select id="shop" aria-label="Магазин" ${state.access === 'network' ? '' : 'hidden'}><option value="">Усі магазини</option></select>
-          <span class="grow"></span>
-          <button type="button" class="tonal" id="refresh">Оновити</button>
-          <button type="button" class="primary" id="export">Експорт в Excel</button>
+          <label class="field search-field"><span>Пошук</span>
+            <input type="search" id="query" placeholder="Ім’я, магазин, IP або пристрій" aria-label="Пошук" maxlength="100" value="${esc(state.query)}"></label>
+          <label class="field shop-field" ${state.access === 'network' ? '' : 'hidden'}><span>Магазин</span>
+            <select id="shop" aria-label="Магазин"><option value="">Усі магазини</option></select></label>
+          <label class="field job-field"><span>Посада</span>
+            <select id="job" aria-label="Посада"><option value="">Усі посади</option></select></label>
+          <label class="field sort-field"><span>Сортування</span>
+            <select id="sort" aria-label="Сортування">${SORT_CHOICES.map(([key, label]) =>
+              `<option value="${key}" ${state.sort === key ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
         </div>
       </section>
-      <p class="period" id="period"></p>
-      <section class="tiles" id="tiles" aria-label="Підсумки"></section>
+    <main>
       <section class="card" id="table" aria-live="polite"><p class="muted">Завантаження…</p></section>
       <p class="muted note">Захід — вхід у застосунок, вебверсію чи адмінку або початок роботи після перерви понад 30 хвилин.
         Якщо за період заходів не було — показано останні відомі час, IP і телефон. Дії в застосунках зберігаються ${ACTIVITY_DAYS} днів. Час — київський.</p>
@@ -156,22 +209,76 @@ function shellView() {
     state.period = button.dataset.period;
     app.querySelectorAll('[data-period]').forEach(b => b.setAttribute('aria-pressed', String(b === button)));
     $('#custom').hidden = state.period !== 'custom';
-    if (state.period === 'custom') $('#from').focus();
-    else load();
+    if (state.period === 'custom') {
+      prefillCustomDates();
+      applyCustom(false);
+      $('#from').focus();
+    } else {
+      state.customPending = false;
+      load();
+    }
+    pinChrome();
   });
-  $('#apply').onclick = () => { state.custom = { from: $('#from').value, to: $('#to').value }; load(); };
+  const onCustomDate = () => applyCustom(false);
+  $('#from').onchange = onCustomDate;
+  $('#to').onchange = onCustomDate;
+  $('#apply').onclick = () => applyCustom(true);
   $('#query').oninput = event => { state.query = event.target.value; renderTable(); };
   $('#shop').onchange = event => { state.shop = event.target.value; renderTable(); };
+  $('#job').onchange = event => { state.job = event.target.value; renderTable(); };
+  $('#sort').onchange = event => {
+    state.sort = event.target.value;
+    state.dir = state.sort === 'name' || state.sort === 'shop' ? 'asc' : 'desc';
+    renderTable();
+  };
   $('#refresh').onclick = () => load();
   $('#export').onclick = () => exportAll();
+  window.addEventListener('resize', pinChrome);
+  pinChrome();
+}
+
+function prefillCustomDates() {
+  const today = kyivDay(new Date());
+  const appliedFrom = state.range ? kyivDay(state.range.from) : today;
+  const appliedTo = state.range ? kyivDay(new Date(state.range.to.getTime() - 1)) : today;
+  if (!$('#from').value) $('#from').value = state.custom.from || appliedFrom;
+  if (!$('#to').value) $('#to').value = state.custom.to || appliedTo;
+  state.custom = { from: $('#from').value, to: $('#to').value };
+}
+
+function setCustomError(message) {
+  const box = $('#custom-error');
+  if (!box) return;
+  box.hidden = !message;
+  box.textContent = message || '';
+}
+
+function applyCustom(force) {
+  if (state.period !== 'custom') return;
+  state.custom = { from: $('#from')?.value ?? '', to: $('#to')?.value ?? '' };
+  const range = periodRange('custom', new Date(), state.custom);
+  if (range.error) {
+    state.customPending = true;
+    setCustomError(force || (state.custom.from && state.custom.to) ? range.error : '');
+    showPeriodHeading();
+    return;
+  }
+  setCustomError('');
+  load();
 }
 
 async function load() {
   const range = periodRange(state.period, new Date(), state.custom);
-  if (range.error) { $('#period').innerHTML = `<span class="error">${esc(range.error)}</span>`; return; }
+  if (range.error) {
+    state.customPending = state.period === 'custom';
+    setCustomError(range.error);
+    showPeriodHeading();
+    return;
+  }
   state.range = range;
+  state.customPending = false;
   state.loading = true;
-  $('#period').textContent = range.label;
+  showPeriodHeading();
   $('#table').innerHTML = '<p class="muted">Завантаження…</p>';
   try {
     state.rows = must(await timed(sb.rpc('team_report', { p_from: range.from.toISOString(), p_to: range.to.toISOString() }),
@@ -188,7 +295,14 @@ async function load() {
     if (state.shop && !shops.some(item => item.id === state.shop)) state.shop = '';
     shop.innerHTML = `<option value="">Усі магазини</option>${shops.map(item => `<option value="${esc(item.id)}" ${item.id === state.shop ? 'selected' : ''}>${esc(item.label)}</option>`).join('')}`;
   }
+  const job = $('#job');
+  if (job) {
+    const jobs = jobOptions(state.rows);
+    if (state.job && !jobs.some(item => item.id === state.job)) state.job = '';
+    job.innerHTML = `<option value="">Усі посади</option>${jobs.map(item => `<option value="${item.id}" ${item.id === state.job ? 'selected' : ''}>${esc(item.label)} (${fmt(item.count)})</option>`).join('')}`;
+  }
   renderTable();
+  pinChrome();
 }
 
 const visibleRows = () => sortTeam(filterTeam(state.rows, state), state.sort, state.dir);
@@ -196,6 +310,8 @@ const visibleRows = () => sortTeam(filterTeam(state.rows, state), state.sort, st
 function renderTable() {
   const box = $('#table');
   if (!box) return;
+  const sort = $('#sort');
+  if (sort && sort.value !== state.sort) sort.value = state.sort;
   if (state.error) {
     box.innerHTML = `<p class="error" role="alert">${esc(errorText(state.error))}</p><button type="button" id="retry">Повторити</button>`;
     $('#retry').onclick = () => load();
@@ -210,48 +326,69 @@ function renderTable() {
     [fmt(totals.actions), 'дій'],
     [fmt(totals.devices), 'пристроїв'],
     [fmt(totals.ips), 'IP-адрес'],
-  ].map(([value, label]) => `<div class="tile"><b>${value}</b><span>${label}</span></div>`).join('');
+  ].map(([value, label], i) => `<div class="tile"><b>${value}</b><span>${label}</span>${i ? '' : `<div class="meter"><i style="width:${totals.people ? Math.round(totals.active / totals.people * 100) : 0}%"></i></div>`}</div>`).join('');
   const now = new Date();
   const head = (key, label, cls = '') => {
     const sorted = state.sort === key;
     const sortState = sorted ? (state.dir === 'asc' ? 'ascending' : 'descending') : 'none';
     return `<th scope="col" class="${cls}" aria-sort="${sortState}"><button type="button" data-sort="${key}">${label}${sorted ? (state.dir === 'asc' ? ' ↑' : ' ↓') : ''}</button></th>`;
   };
-  box.innerHTML = rows.length ? `<div class="table-wrap" tabindex="0" role="region" aria-label="Співробітники"><table>
+  const status = row => (statusText(row) ? `<span class="state">${esc(statusText(row))}</span>` : '');
+  box.innerHTML = rows.length ? `<div class="table-wrap staff-table" tabindex="0" role="region" aria-label="Співробітники"><table class="staff">
+    <colgroup>
+      <col class="c-name"><col class="c-shop"><col class="c-visit"><col class="c-ip"><col class="c-phone">
+      <col class="c-logins"><col class="c-actions"><col class="c-devices"><col class="c-last">
+    </colgroup>
     <thead><tr>
       ${head('name', 'Співробітник')}${head('shop', 'Магазин')}${head('login', 'Останній захід')}
       <th scope="col">IP</th><th scope="col">Телефон</th>
       ${head('logins', 'Заходи')}${head('actions', 'Дій', 'num')}${head('devices', 'Пристроїв / IP', 'num')}${head('last', 'Остання активність')}
     </tr></thead>
     <tbody>${rows.map((row, i) => {
-      const status = statusText(row);
       const devices = deviceList(row);
       const ips = ipList(row);
-      const parts = [['скан', row.scans], ['пошук', row.searches], ['кошик', row.carts], ['друк', row.prints], ['адмінка', row.admin_actions]]
-        .filter(([, n]) => Number(n) > 0).map(([label, n]) => `${label} ${fmt(n)}`).join(' · ');
+      const parts = actionParts(row);
       return `<tr data-row="${i}" class="${isActive(row) ? '' : 'idle'}" tabindex="0">
-        <td><span class="two"><b>${esc(row.name || row.uid)}</b><small>${esc([jobOf(row) || 'посада не вказана', status].filter(Boolean).join(' · '))}</small></span></td>
-        <td>${esc(shopText(row))}</td>
+        <td><div class="who-cell">${avatar(row)}<span class="two">${nameWithJob(row)}${status(row)}</span></div></td>
+        <td class="shop">${esc(shopText(row))}</td>
         <td class="mono" title="${esc(dateTime(lastVisitAt(row)))}">${esc(shortTime(lastVisitAt(row), now) || '—')}</td>
         <td class="mono">${esc(lastIp(row) || '—')}</td>
-        <td class="device" title="${esc(lastDevice(row))}">${esc(lastDevice(row) || '—')}</td>
-        <td class="visits" title="${esc(visitTimes(row, now))}"><span class="two"><b>${fmt(visitCount(row))}</b><small class="mono">${esc(visitTimes(row, now, 6))}${visitCount(row) > 6 ? ' …' : ''}</small></span></td>
-        <td class="num"><span class="two"><b>${fmt(Number(row.actions) + Number(row.admin_actions ?? 0))}</b><small>${esc(parts)}</small></span></td>
+        <td class="device">${esc(lastDevice(row) || '—')}</td>
+        <td class="num">${fmt(visitCount(row))}</td>
+        <td class="num"><span class="two"><b>${fmt(actionCount(row))}</b><small>${esc(parts)}</small></span></td>
         <td class="num" title="${esc([...devices, ...ips].join('\n'))}">${fmt(devices.length)} / ${fmt(ips.length)}</td>
         <td class="mono" title="${esc(dateTime(row.last_at))}">${esc(shortTime(row.last_at, now) || '—')}</td>
       </tr>`;
-    }).join('')}</tbody></table></div>`
+    }).join('')}</tbody></table></div>
+    <div class="people">${rows.map((row, i) => {
+      const devices = deviceList(row);
+      const ips = ipList(row);
+      const parts = actionParts(row);
+      return `<article class="person-card ${isActive(row) ? '' : 'idle'}" data-row="${i}" tabindex="0" role="button">
+        <div class="person-card-head">${avatar(row)}<span class="two">${nameWithJob(row)}${status(row)}<span class="shop">${esc(shopText(row))}</span></span></div>
+        <dl class="person-facts">
+          <div><dt>Останній захід</dt><dd class="mono">${esc(shortTime(lastVisitAt(row), now) || '—')}</dd></div>
+          <div><dt>Остання активність</dt><dd class="mono">${esc(shortTime(row.last_at, now) || '—')}</dd></div>
+          <div class="wide"><dt>IP</dt><dd class="mono">${esc(lastIp(row) || '—')}</dd></div>
+          <div class="wide"><dt>Телефон</dt><dd>${esc(lastDevice(row) || '—')}</dd></div>
+          <div><dt>Заходи</dt><dd>${fmt(visitCount(row))}</dd></div>
+          <div class="wide"><dt>Дії</dt><dd>${fmt(actionCount(row))}${parts ? ` · ${esc(parts)}` : ''}</dd></div>
+          <div><dt>Пристроїв / IP</dt><dd>${fmt(devices.length)} / ${fmt(ips.length)}</dd></div>
+        </dl>
+      </article>`;
+    }).join('')}</div>`
     : `<p class="muted">${state.rows.length ? 'За цим відбором нікого.' : 'Немає співробітників.'}</p>`;
-  box.querySelectorAll('[data-sort]').forEach(button => button.onclick = () => {
+  box.querySelectorAll('[data-sort]').forEach(button => button.onclick = event => {
+    event.stopPropagation();
     const key = button.dataset.sort;
     if (state.sort === key) state.dir = state.dir === 'asc' ? 'desc' : 'asc';
     else { state.sort = key; state.dir = key === 'name' || key === 'shop' ? 'asc' : 'desc'; }
     renderTable();
   });
-  box.querySelectorAll('[data-row]').forEach(tr => {
-    const open = () => openPerson(rows[Number(tr.dataset.row)]);
-    tr.onclick = open;
-    tr.onkeydown = event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); open(); } };
+  box.querySelectorAll('[data-row]').forEach(el => {
+    const open = () => openPerson(rows[Number(el.dataset.row)]);
+    el.onclick = open;
+    el.onkeydown = event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); open(); } };
   });
 }
 
@@ -311,6 +448,36 @@ function alertBox(text) {
   if (box) box.innerHTML = `<span class="error" role="alert">${esc(text)}</span>`;
 }
 
+function visitRows(row) {
+  return visitList(row).map(item => `<tr><td class="mono">${esc(dateTime(item.at))}</td><td class="mono">${esc(item.ip || '—')}</td><td class="device">${esc(item.device || '—')}</td></tr>`).join('');
+}
+
+function visitStack(row) {
+  return visitList(row).map(item => `<article class="stack-row">
+    <b>${esc(dateTime(item.at))}</b>
+    <span class="mono">${esc(item.ip || '—')}</span>
+    <span>${esc(item.device || '—')}</span>
+  </article>`).join('');
+}
+
+function logRows(log) {
+  return log.slice(0, CARD_SHOW).map(item => `<tr>
+      <td class="mono">${esc(dateTime(item.at, true))}</td>
+      <td><span class="two"><span>${esc(feedText(item))}</span><small>${esc(logKind(item))}</small></span></td>
+      <td><span class="two"><span>${esc(item.device || '—')}</span><small class="mono">${esc(item.ip || '')}</small></span></td>
+    </tr>`).join('');
+}
+
+function logStack(log) {
+  return log.slice(0, CARD_SHOW).map(item => `<article class="stack-row">
+    <b>${esc(dateTime(item.at, true))}</b>
+    <span>${esc(feedText(item))}</span>
+    <span class="muted">${esc(logKind(item))}</span>
+    <span>${esc(item.device || '—')}</span>
+    <span class="mono">${esc(item.ip || '—')}</span>
+  </article>`).join('');
+}
+
 // ---------- Картка співробітника ----------
 
 async function openPerson(row) {
@@ -320,11 +487,13 @@ async function openPerson(row) {
   document.addEventListener('keydown', onKey);
   const devices = deviceList(row);
   const ips = ipList(row);
+  const visits = visitList(row);
   drawer.innerHTML = `<div class="scrim" id="scrim"></div>
     <aside class="panel" role="dialog" aria-modal="true" aria-labelledby="person-title">
-      <header><div><h2 id="person-title">${esc(row.name || row.uid)}</h2>
-        <small>${esc([jobOf(row), shopText(row), statusText(row)].filter(Boolean).join(' · '))} · ${esc(state.range.label)}</small></div>
-        <button type="button" class="text" id="close" aria-label="Закрити">✕</button></header>
+      <header class="person-stick">${avatar(row)}<div class="two">${nameWithJob(row, 'h2', ' id="person-title"')}
+        <small>${esc([shopText(row), statusText(row)].filter(Boolean).join(' · '))} · ${esc(state.range.label)}</small></div>
+        <button type="button" id="close" aria-label="Закрити">Закрити</button></header>
+      ${jobKey(row) === 'none' ? '<p class="job-hint">Посаду ще ніхто не поставив. Адміністратор може вибрати її в картці співробітника в <a href="../stock/">адмінці</a>.</p>' : ''}
       <dl class="facts">
         <dt>Останній захід</dt><dd>${esc(dateTime(lastVisitAt(row)) || '—')}</dd>
         <dt>Останній IP</dt><dd class="mono">${esc(lastIp(row) || '—')}</dd>
@@ -333,16 +502,24 @@ async function openPerson(row) {
         <dt>Пристрої за період</dt><dd>${devices.length ? devices.map(esc).join('<br>') : '—'}</dd>
         <dt>IP за період</dt><dd class="mono">${ips.length ? ips.map(esc).join('<br>') : '—'}</dd>
       </dl>
-      <h3>Заходи</h3>
-      ${visitList(row).length ? `<table class="log"><thead><tr><th scope="col">Час</th><th scope="col">IP</th><th scope="col">Телефон</th></tr></thead>
-        <tbody>${visitList(row).map(item => `<tr><td class="mono">${esc(dateTime(item.at))}</td><td class="mono">${esc(item.ip || '—')}</td><td>${esc(item.device || '—')}</td></tr>`).join('')}</tbody></table>`
+      <nav class="person-jumps" aria-label="Розділи картки">
+        <a href="#person-visits">Заходи</a>
+        <a href="#person-log-title">Журнал дій</a>
+        <button type="button" class="tonal" id="person-export" disabled>Excel</button>
+      </nav>
+      <h3 id="person-visits">Заходи</h3>
+      ${visits.length ? `<table class="log visit-table"><colgroup><col class="c-visit-at"><col class="c-visit-ip"><col class="c-visit-device"></colgroup><thead><tr><th scope="col">Час</th><th scope="col">IP</th><th scope="col">Телефон</th></tr></thead>
+        <tbody>${visitRows(row)}</tbody></table>
+        <div class="stack visit-stack">${visitStack(row)}</div>`
         : '<p class="muted">За період заходів немає.</p>'}
-      <div class="row between"><h3>Журнал дій</h3><button type="button" class="tonal" id="person-export" disabled>Excel</button></div>
+      <h3 id="person-log-title">Журнал дій</h3>
       <div id="person-log"><p class="muted">Завантаження…</p></div>
     </aside>`;
   $('#scrim').onclick = close;
   $('#close').onclick = close;
   $('#close').focus();
+  const stick = drawer.querySelector('.person-stick');
+  if (stick) document.documentElement.style.setProperty('--person-stick-h', `${stick.offsetHeight + 8}px`);
   let log = [];
   try {
     log = await loadLog(row.uid);
@@ -352,12 +529,9 @@ async function openPerson(row) {
   }
   const box = $('#person-log');
   if (!box) return;
-  box.innerHTML = log.length ? `<table class="log"><thead><tr><th scope="col">Час</th><th scope="col">Дія</th><th scope="col">Пристрій · IP</th></tr></thead>
-    <tbody>${log.slice(0, CARD_SHOW).map(item => `<tr>
-      <td class="mono">${esc(dateTime(item.at, true))}</td>
-      <td><span class="two"><span>${esc(feedText(item))}</span><small>${esc(logKind(item))}</small></span></td>
-      <td><span class="two"><span>${esc(item.device || '—')}</span><small class="mono">${esc(item.ip || '')}</small></span></td>
-    </tr>`).join('')}</tbody></table>
+  box.innerHTML = log.length ? `<table class="log log-table"><thead><tr><th scope="col">Час</th><th scope="col">Дія</th><th scope="col">Пристрій · IP</th></tr></thead>
+    <tbody>${logRows(log)}</tbody></table>
+    <div class="stack log-stack">${logStack(log)}</div>
     ${log.length > CARD_SHOW ? `<p class="muted">Показано ${fmt(CARD_SHOW)} з ${fmt(log.length)} — усі в Excel.</p>` : ''}`
     : '<p class="muted">За період дій немає.</p>';
   const button = $('#person-export');

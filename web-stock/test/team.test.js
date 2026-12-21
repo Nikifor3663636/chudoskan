@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { unzipSync, strFromU8 } from 'fflate';
 import {
-  addDays, dateTime, exportName, filterTeam, jobOf, kyivMidnight, lastDevice, lastIp, lastVisitAt, logSheet, visitCount, visitList, visitSheet, visitTimes, mergeLog, periodRange, setShopNames, shopOptions, shopText, sortTeam, summarySheet, teamTotals,
+  addDays, dateTime, exportName, filterTeam, initials, jobKey, jobLabel, jobOf, jobOptions, kyivMidnight, lastDevice, lastIp, lastVisitAt, logSheet, visitCount, visitList, visitSheet, visitTimes, mergeLog, periodHeading, periodRange, setShopNames, shopOptions, shopText, sortTeam, summarySheet, teamTotals,
 } from '../src/team.js';
 import { columnName, sheetName, workbookBytes, xmlText } from '../src/xlsxWrite.js';
 
@@ -45,6 +45,14 @@ test('свій період: включно, перевірки', () => {
   assert.ok(periodRange('custom', now, { from: '2026-12-01', to: '2026-12-08' }).to > now, 'по сьогодні — до цієї миті');
 });
 
+test('підпис періоду завжди про цифри на екрані', () => {
+  const now = new Date('2026-12-08T10:00:00Z');
+  const yesterday = periodRange('yesterday', now);
+  assert.equal(periodHeading(yesterday), yesterday.label);
+  assert.equal(periodHeading(yesterday, { customPending: true }), `На екрані: ${yesterday.label}. Свій період ще не застосовано.`);
+  assert.equal(periodHeading(null, { customPending: true }), 'Свій період ще не застосовано.');
+});
+
 test('відбір і сортування', () => {
   const rows = [
     person('Оля', { shop_id: '5', actions: 3, last_at: '2026-12-08T09:00:00Z', ips: '10.0.0.1', devices: 'iPhone 13' }),
@@ -67,6 +75,16 @@ test('відбір і сортування', () => {
   assert.equal(shopText({}), '—');
   setShopNames([]);
   assert.deepEqual(teamTotals(rows), { people: 3, active: 2, logins: 1, actions: 3, devices: 1, ips: 1 });
+});
+
+test('посада: відбір, кількість і «Без посади»', () => {
+  const rows = [person('Оля'), person('Іра', { job_title: '', requested_job_title: 'cashier' }), person('Тарас', { job_title: null })];
+  assert.deepEqual(rows.map(jobKey), ['seller', 'cashier', 'none']);
+  assert.deepEqual(filterTeam(rows, { job: 'none' }).map(r => r.uid), ['Тарас']);
+  assert.deepEqual(filterTeam(rows, { job: 'cashier' }).map(r => r.uid), ['Іра'], 'посада з анкети теж рахується');
+  assert.deepEqual(jobOptions(rows).map(item => [item.id, item.count]), [['cashier', 1], ['seller', 1], ['none', 1]]);
+  assert.equal(initials('Олена  Коваль Іванівна'), 'ОК');
+  assert.equal(initials(''), '?');
 });
 
 test('журнал без повторів між сторінками', () => {
@@ -116,6 +134,9 @@ test('посада з анкети й IP/пристрій з останньої 
   assert.equal(jobOf({ job_title: 'seller', requested_job_title: 'manager' }), jobOf({ job_title: 'seller' }));
   assert.match(jobOf({ job_title: '', requested_job_title: 'cashier' }), /\(з анкети\)$/);
   assert.equal(jobOf({ job_title: '' }), '');
+  assert.equal(jobLabel({ job_title: 'seller' }), 'Продавець-консультант');
+  assert.equal(jobLabel({ job_title: '', requested_job_title: 'cashier' }), 'Касир (з анкети)');
+  assert.equal(jobLabel({ job_title: null }), 'посада не вказана');
   const android = { last_seen_ip: '10.0.0.5', last_seen_device: 'Xiaomi, Android 13' };
   assert.equal(lastIp(android), '10.0.0.5');
   assert.equal(lastDevice(android), 'Xiaomi, Android 13');
