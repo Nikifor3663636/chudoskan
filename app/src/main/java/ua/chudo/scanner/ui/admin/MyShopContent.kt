@@ -56,6 +56,7 @@ fun myShopGroups(staff: List<StaffMember>): Pair<List<StaffMember>, List<StaffMe
 
 fun staffRole(s: StaffMember): String = when {
     s.superAdmin -> "Адмін мережі"
+    s.blocked -> "Заблоковано"
     !s.approved -> "Доступ вимкнено"
     else -> ua.chudo.scanner.data.Team.subtitle(s.job, s.admin)
 }

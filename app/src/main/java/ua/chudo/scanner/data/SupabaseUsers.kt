@@ -45,6 +45,7 @@ data class UserRow(
     @SerialName("job_title") val jobTitle: String = "",
     @SerialName("requested_job_title") val requestedJobTitle: String? = null,
     @SerialName("highlight_counts") val highlightCounts: Boolean = false,
+    val blocked: Boolean = false,
 ) {
     fun employee(fallbackPhone: String) = Employee(
         uid = uid, name = name, phone = phone.ifEmpty { fallbackPhone }, region = region, shop = shop, shopId = shopId,
@@ -56,7 +57,7 @@ data class UserRow(
     )
 
     fun staff() = StaffMember(uid, name, phone, shopId, shop, region, approved, admin, superAdmin, parseTime(changedAt),
-        JobTitle.of(jobTitle), requestedJob = JobTitle.of(requestedJobTitle))
+        JobTitle.of(jobTitle), requestedJob = JobTitle.of(requestedJobTitle), blocked = blocked)
 }
 
 @Serializable
@@ -194,6 +195,11 @@ object SupabaseUsers {
     suspend fun agents(): List<AgentInfo> = db.from("agents").select().decodeList<AgentRow>().map { a ->
         val seen = parseTime(a.lastSeen)?.time ?: 0
         AgentInfo(a.uid, a.shopId, a.pcName, online = a.online && System.currentTimeMillis() - seen < NetworkAdminRepository.AGENT_ONLINE_MS)
+    }
+
+    /** Блокування як у вебадмінці: rpc set_staff_blocked (blocked, approved, admin, журнал). */
+    suspend fun setBlocked(uid: String, blocked: Boolean) {
+        db.postgrest.rpc("set_staff_blocked", buildJsonObject { put("p_uid", uid); put("p_blocked", blocked) })
     }
 
     /** Поля з [NetworkAdmin.update] (Firestore-імена) → колонки users; changed_at ставить сервер. */
