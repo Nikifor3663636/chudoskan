@@ -120,11 +120,24 @@ test('запит пароля: співробітник — лише з тим �
   assert.match(rows[2].hint, /Реєстрацію/);
 });
 
-test('застарілі залишки — від 2 днів', () => {
-  const now = Date.parse('2026-11-30T12:00:00Z');
-  assert.equal(stockStale('2026-11-30T08:00:00Z', now), null);
-  assert.equal(stockStale('2026-11-27T08:00:00Z', now), 3);
-  assert.equal(stockStale(null, now), null);
+test('залишки не з поточного дня магазину', () => {
+  const now = Date.parse('2026-11-30T12:00:00Z'); // 14:00 у Києві
+  assert.equal(stockStale('2026-11-30T08:00:00Z', now), false);
+  assert.equal(stockStale('2026-11-29T21:30:00Z', now), true); // 23:30 учора в Києві, менше доби
+  assert.equal(stockStale('2026-11-27T08:00:00Z', now), true);
+  assert.equal(stockStale(null, now), false);
+});
+
+test('попередження про залишки без кількості й підпис продавця без часу', async () => {
+  const { readFileSync } = await import('node:fs');
+  const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  const home = readFileSync(new URL('../../app/src/main/java/ua/chudo/scanner/ui/home/HomeScreen.kt', import.meta.url), 'utf8');
+  const overview = readFileSync(new URL('../src/admin.js', import.meta.url), 'utf8');
+  assert.match(main, /Залишки не за сьогодні — завантажте свіжий звіт 1С/);
+  assert.doesNotMatch(main, /tile\('stock', meta\?\.items/);
+  assert.doesNotMatch(main, /Залишки не оновлювались \$\{fmt\(stale\)\}/);
+  assert.match(overview, /stockStale\(updatedAt, now = Date\.now\(\)\)/);
+  assert.match(home, /at\?\.let \{ "Залишки оновлено" \}/);
 });
 
 test('ПІБ: пробіли прибираються, порожнє й задовге — ні', async () => {

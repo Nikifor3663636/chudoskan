@@ -2,7 +2,6 @@ package ua.chudo.scanner.data
 
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Date
@@ -38,9 +37,13 @@ class AdminTextTest {
     }
 
     @Test fun staleStock() {
-        assertNull(AdminText.stockStale(null, now))
-        assertNull(AdminText.stockStale(Date(now - 86_400_000L), now))
-        assertEquals(3L, AdminText.stockStale(Date(now - 3 * 86_400_000L), now))
+        // 2026-11-30 14:00 Київ = 12:00 UTC
+        val shopNoon = 1_796_040_000_000L
+        assertEquals(false, AdminText.stockStale(null, shopNoon))
+        assertEquals(false, AdminText.stockStale(Date(shopNoon - 4 * 3_600_000L), shopNoon))
+        // 2026-11-29 23:30 Київ — учорашній день магазину, хоча минуло менше доби
+        assertEquals(true, AdminText.stockStale(Date(shopNoon - 14 * 3_600_000L - 30 * 60_000L), shopNoon))
+        assertEquals(true, AdminText.stockStale(Date(shopNoon - 3 * 86_400_000L), shopNoon))
     }
 
     @Test fun shopShortName() {
