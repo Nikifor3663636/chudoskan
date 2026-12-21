@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { unzipSync, strFromU8 } from 'fflate';
 import {
-  addDays, dateTime, exportName, filterTeam, jobOf, kyivMidnight, lastDevice, lastIp, lastVisitAt, logSheet, visitCount, visitList, visitSheet, visitTimes, mergeLog, periodRange, setShopNames, shopOptions, shopText, sortTeam, summarySheet, teamTotals,
+  addDays, dateTime, exportName, filterTeam, jobOf, kyivMidnight, lastDevice, lastIp, lastVisitAt, logSheet, visitCount, visitList, visitSheet, visitTimes, mergeLog, periodHeading, periodRange, setShopNames, shopOptions, shopText, sortTeam, summarySheet, teamTotals,
 } from '../src/team.js';
 import { columnName, sheetName, workbookBytes, xmlText } from '../src/xlsxWrite.js';
 
@@ -43,6 +43,14 @@ test('свій період: включно, перевірки', () => {
   assert.ok(periodRange('custom', now, { from: '2026-01-01', to: '2026-12-01' }).error, 'понад 93 дні');
   assert.ok(periodRange('custom', now, { from: '', to: '2026-12-01' }).error);
   assert.ok(periodRange('custom', now, { from: '2026-12-01', to: '2026-12-08' }).to > now, 'по сьогодні — до цієї миті');
+});
+
+test('підпис періоду завжди про цифри на екрані', () => {
+  const now = new Date('2026-12-08T10:00:00Z');
+  const yesterday = periodRange('yesterday', now);
+  assert.equal(periodHeading(yesterday), yesterday.label);
+  assert.equal(periodHeading(yesterday, { customPending: true }), `На екрані: ${yesterday.label}. Свій період ще не застосовано.`);
+  assert.equal(periodHeading(null, { customPending: true }), 'Свій період ще не застосовано.');
 });
 
 test('відбір і сортування', () => {

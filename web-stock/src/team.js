@@ -77,6 +77,16 @@ export function periodRange(kind, now = new Date(), custom = {}) {
   }
 }
 
+/**
+ * Підпис над підсумками завжди про цифри на екрані.
+ * Якщо обрано «Свій період», а дати ще не застосовано — це сказано прямо, і лишається попередній період.
+ */
+export function periodHeading(range, { customPending = false } = {}) {
+  const label = range?.label || '';
+  if (!customPending) return label;
+  return label ? `На екрані: ${label}. Свій період ще не застосовано.` : 'Свій період ще не застосовано.';
+}
+
 /** '2026-12-08' → '08.12.2026'. */
 export function dayText(day) {
   const [y, m, d] = String(day).split('-');
