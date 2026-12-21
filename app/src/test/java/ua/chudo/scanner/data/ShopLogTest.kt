@@ -18,6 +18,8 @@ class ShopLogTest {
         assertEquals("Адмін мережі → Денис Т.", shopLogLine(entry("disable", by = "sup"), names).detail)
         assertEquals("Олена Коваль → КАСА-22", shopLogLine(entry("pairPc", target = "КАСА-22"), names).detail)
         assertEquals("Скинуто пароль", shopLogLine(entry("passwordReset"), names).title)
+        assertEquals("Заблоковано", shopLogLine(entry("block"), names).title)
+        assertEquals("Розблоковано", shopLogLine(entry("unblock"), names).title)
     }
 
     @Test fun unknownActionAndDetails() {

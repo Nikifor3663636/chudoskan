@@ -432,6 +432,7 @@ fun StaffAdminScreen(employee: Employee, onBack: () -> Unit, shopFilter: String?
     val error by vm.error.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
     var pendingOnly by rememberSaveable { mutableStateOf(pendingFirst) }
+    var blockedOnly by rememberSaveable { mutableStateOf(false) }
     var city by rememberSaveable { mutableStateOf<String?>(null) }
     var shop by rememberSaveable { mutableStateOf(shopFilter) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -468,7 +469,8 @@ fun StaffAdminScreen(employee: Employee, onBack: () -> Unit, shopFilter: String?
         item { MineSearchField(query, { query = it }, "Ім'я, телефон або магазин", {}) }
         item {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                MineChip("Очікують" + (d?.staff?.count { it.pending }?.takeIf { it > 0 }?.let { " · $it" } ?: ""), pendingOnly, { pendingOnly = !pendingOnly })
+                MineChip("Очікують" + (d?.staff?.count { it.pending }?.takeIf { it > 0 }?.let { " · $it" } ?: ""), pendingOnly, { pendingOnly = !pendingOnly; if (pendingOnly) blockedOnly = false })
+                MineChip("Заблоковані" + (d?.staff?.count { it.blocked }?.takeIf { it > 0 }?.let { " · $it" } ?: ""), blockedOnly, { blockedOnly = !blockedOnly; if (blockedOnly) pendingOnly = false })
                 if (!ownShopOnly) {
                     shop?.let { id -> MineChip("Магазин: ${d?.entries?.firstOrNull { it.shopId == id }?.title ?: "обраний"} ✕", true, { shop = null }) }
                     d?.entries?.map { it.city }?.filter { it.isNotBlank() }?.distinct()?.sorted()?.forEach { c ->
@@ -487,14 +489,14 @@ fun StaffAdminScreen(employee: Employee, onBack: () -> Unit, shopFilter: String?
                     ResetRow(r, busy, onReset = { vm.resetPassword(it, onPassword = { p -> tempPassword = it to p }) { msg -> message = msg } }, onDismiss = { vm.dismissReset(it) { msg -> message = msg } })
                 }
             }
-            val list = NetworkAdmin.filterStaff(d.staff, pendingOnly, shop, city, ::cityOf, query)
+            val list = NetworkAdmin.filterStaff(d.staff, pendingOnly, shop, city, ::cityOf, query, blockedOnly)
             if (list.isEmpty()) item { Text("Нікого не знайдено.", fontSize = 15.sp, color = m.textSecondary) }
             items(list, key = { it.uid }) { s ->
                 MineCard(Modifier.clickable { chosen = s }, padding = 16.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(s.name.ifBlank { s.phone }, Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
-                            when { s.superAdmin -> "Адмін мережі"; s.pending -> "Очікує"; !s.approved -> "Вимкнено"; s.admin -> "Адмін"; else -> "" },
+                            when { s.blocked -> "Заблоковано"; s.superAdmin -> "Адмін мережі"; s.pending -> "Очікує"; !s.approved -> "Вимкнено"; s.admin -> "Адмін"; else -> "" },
                             fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (s.pending) m.accent else m.textSecondary,
                         )
                     }
@@ -532,7 +534,7 @@ fun StaffAdminScreen(employee: Employee, onBack: () -> Unit, shopFilter: String?
                         MineButton(a.title, {
                             chosen = null
                             if (a == StaffAction.TRANSFER) transfer = s else confirm = Triple(s, a, null)
-                        }, Modifier.fillMaxWidth(), tone = if (a == StaffAction.DISABLE || a == StaffAction.REJECT) MineTone.DANGER else MineTone.OUTLINE, enabled = !busy)
+                        }, Modifier.fillMaxWidth(), tone = if (a == StaffAction.BLOCK || a == StaffAction.REJECT) MineTone.DANGER else MineTone.OUTLINE, enabled = !busy)
                     }
                 }
             },

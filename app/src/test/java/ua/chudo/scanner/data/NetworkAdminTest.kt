@@ -25,6 +25,7 @@ class NetworkAdminTest {
         StaffMember("u3", "Петро", "+380503333333", "odesa_b", "вул. Дерибасівська, 2", "odesa", approved = false),
         StaffMember("u4", "Без магазину", "+380504444444", "", "", "", approved = false),
         StaffMember("u5", "Новий магазин", "+380505555555", "lviv_c", "пл. Ринок, 5", "lviv", approved = true),
+        StaffMember("u6", "Заблокована", "+380506666666", "kyiv_a", "вул. Хрещатик, 1", "kyiv", approved = false, blocked = true),
         StaffMember("boss", "Мережа", "+380509999999", "kyiv_a", "вул. Хрещатик, 1", "kyiv", approved = true, superAdmin = true),
     )
     private val agents = listOf(
@@ -42,7 +43,7 @@ class NetworkAdminTest {
         assertEquals("22", kyiv.code) // через stores.shopId
         assertEquals("Київ", kyiv.city)
         assertEquals(2, kyiv.staff) // u1 і boss
-        assertEquals(1, kyiv.pending)
+        assertEquals(1, kyiv.pending) // u2; заблокована u6 не «очікує»
         assertEquals(1, kyiv.pcsOnline)
         assertEquals(Date(1), kyiv.stockUpdatedAt)
 
@@ -75,27 +76,31 @@ class NetworkAdminTest {
     @Test fun staffFilters() {
         val cityOf: (StaffMember) -> String = { regions[it.region] ?: it.region }
         assertEquals(listOf("u2", "u3"), NetworkAdmin.filterStaff(staff, pendingOnly = true, shopId = null, city = null, cityOf = cityOf).map { it.uid })
-        assertEquals(listOf("u2", "boss", "u1"), NetworkAdmin.filterStaff(staff, false, "kyiv_a", null, cityOf).map { it.uid })
+        assertEquals(listOf("u2", "u6", "boss", "u1"), NetworkAdmin.filterStaff(staff, false, "kyiv_a", null, cityOf).map { it.uid })
         assertEquals(listOf("u3"), NetworkAdmin.filterStaff(staff, false, null, "одеса", cityOf).map { it.uid })
         assertEquals(listOf("u5"), NetworkAdmin.filterStaff(staff, false, null, null, cityOf, query = "ринок").map { it.uid })
-        // Відхилений (без магазину) — не «очікує».
+        assertEquals(listOf("u6"), NetworkAdmin.filterStaff(staff, false, null, null, cityOf, blockedOnly = true).map { it.uid })
+        // Відхилений (без магазину) — не «очікує». Заблокований теж не «очікує».
         assertFalse(staff.single { it.uid == "u4" }.pending)
+        assertFalse(staff.single { it.uid == "u6" }.pending)
+        assertTrue(staff.single { it.uid == "u6" }.blocked)
     }
 
     @Test fun actionsForSuperAdminAndShopAdmin() {
         val pending = staff.single { it.uid == "u3" }
         val admin = staff.single { it.uid == "u1" }
-        assertEquals(listOf(StaffAction.APPROVE, StaffAction.REJECT, StaffAction.TRANSFER), NetworkAdmin.actions(pending, "boss", superAdmin = true))
-        assertEquals(listOf(StaffAction.REMOVE_ADMIN, StaffAction.TRANSFER, StaffAction.DISABLE), NetworkAdmin.actions(admin, "boss", superAdmin = true))
+        assertEquals(listOf(StaffAction.APPROVE, StaffAction.REJECT, StaffAction.TRANSFER, StaffAction.BLOCK), NetworkAdmin.actions(pending, "boss", superAdmin = true))
+        assertEquals(listOf(StaffAction.REMOVE_ADMIN, StaffAction.TRANSFER, StaffAction.BLOCK), NetworkAdmin.actions(admin, "boss", superAdmin = true))
+        assertEquals(listOf(StaffAction.UNBLOCK), NetworkAdmin.actions(staff.single { it.uid == "u6" }, "boss", superAdmin = true))
         // Адмін магазину: без переведення й відхилення.
-        assertEquals(listOf(StaffAction.APPROVE), NetworkAdmin.actions(staff.single { it.uid == "u2" }, "u1", superAdmin = false))
+        assertEquals(listOf(StaffAction.APPROVE, StaffAction.BLOCK), NetworkAdmin.actions(staff.single { it.uid == "u2" }, "u1", superAdmin = false))
         // Себе й адміна мережі — не змінюємо.
         assertTrue(NetworkAdmin.actions(admin, "u1", superAdmin = false).isEmpty())
         assertTrue(NetworkAdmin.actions(staff.single { it.uid == "boss" }, "u1", superAdmin = true).isEmpty())
     }
 
     @Test fun updatesOnlyAllowedFieldsWithApprovedBy() {
-        val allowed = setOf("approved", "admin", "shopId", "region", "shop", "approvedBy")
+        val allowed = setOf("approved", "admin", "shopId", "region", "shop", "approvedBy", "blocked")
         StaffAction.entries.forEach { a ->
             val u = NetworkAdmin.update(a, "boss", shops[1])
             assertTrue("$a: ${u.keys}", allowed.containsAll(u.keys))
@@ -103,7 +108,8 @@ class NetworkAdminTest {
         }
         assertEquals(true, NetworkAdmin.update(StaffAction.APPROVE, "boss")["approved"])
         assertEquals("", NetworkAdmin.update(StaffAction.REJECT, "boss")["shopId"])
-        assertEquals(mapOf("approved" to false, "admin" to false, "approvedBy" to "boss"), NetworkAdmin.update(StaffAction.DISABLE, "boss"))
+        assertEquals(mapOf("blocked" to true, "approved" to false, "admin" to false, "approvedBy" to "boss"), NetworkAdmin.update(StaffAction.BLOCK, "boss"))
+        assertEquals(mapOf("blocked" to false, "approved" to true, "approvedBy" to "boss"), NetworkAdmin.update(StaffAction.UNBLOCK, "boss"))
         val t = NetworkAdmin.update(StaffAction.TRANSFER, "boss", shops[1])
         assertEquals("odesa_b", t["shopId"])
         assertEquals("вул. Дерибасівська, 2", t["shop"])
