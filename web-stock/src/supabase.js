@@ -28,10 +28,17 @@ export async function ensureRole(user, url = SUPABASE_URL) {
   return true;
 }
 
-/** Клієнт із власним входом Supabase Auth (сесія — у localStorage браузера). */
-export function supabaseClient(url = SUPABASE_URL, key = SUPABASE_KEY) {
-  return createClient(url, key);
+/**
+ * Клієнт із власним входом Supabase Auth (сесія — у localStorage браузера).
+ * /stock/ і /team/ — на одному домені: без окремого storageKey вхід одного акаунта витісняв би іншого.
+ */
+export function supabaseClient(url = SUPABASE_URL, key = SUPABASE_KEY, { storageKey } = {}) {
+  return createClient(url, key, storageKey ? { auth: { storageKey } } : undefined);
 }
+/** Вхід у звіт для керівництва (/team/) — окремо від адмінки. */
+export const TEAM_STORAGE_KEY = 'chudo-team-auth';
+/** Вийти лише тут: інші сторінки й пристрої цього акаунта лишаються у вході. */
+export const signOutHere = client => client.auth.signOut({ scope: 'local' });
 
 /** uid співробітника в базі: перенесений із Firebase — його старий uid (app_metadata.fb_uid), новий — id Supabase. */
 export function staffUid(user) {

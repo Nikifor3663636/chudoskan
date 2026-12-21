@@ -4,7 +4,7 @@
 
 import { formatPhone, phoneDigits, shopLines } from './admin.js';
 import { feedText } from './feed.js';
-import { asError, signIn, supabaseClient } from './supabase.js';
+import { SUPABASE_KEY, SUPABASE_URL, TEAM_STORAGE_KEY, asError, signIn, signOutHere, supabaseClient } from './supabase.js';
 import {
   ACTIVITY_DAYS, PERIODS, dateTime, deviceList, exportName, filterTeam, ipList, initials, isActive, jobKey, jobLabel, jobOptions, kyivDay, lastDevice, lastIp, lastVisitAt, logKind, logSheet,
   mergeLog, periodHeading, periodRange, setShopNames, shopOptions, shopText, shortTime, sortTeam, statusText, summarySheet, teamTotals, visitCount, visitList,
@@ -18,7 +18,7 @@ const LOG_PAGE = 2000;
 const LOG_MAX = 100_000;
 const CARD_SHOW = 500;
 
-const sb = supabaseClient();
+const sb = supabaseClient(SUPABASE_URL, SUPABASE_KEY, { storageKey: TEAM_STORAGE_KEY });
 const $ = sel => document.querySelector(sel);
 const app = $('#app');
 const fmt = n => new Intl.NumberFormat('uk-UA').format(n ?? 0);
@@ -129,7 +129,7 @@ function noAccessView() {
     <p>Звіт бачать адмін мережі й співробітники з позначкою «Керівництво». Керуючий і заступник — свій магазин,
       якщо в картці співробітника ввімкнено «Журнал дій свого магазину».</p>
     <button type="button" id="out">Вийти</button></main>`;
-  $('#out').onclick = () => sb.auth.signOut();
+  $('#out').onclick = () => signOutHere(sb);
 }
 
 async function onSession(session) {
@@ -151,7 +151,7 @@ async function onSession(session) {
     app.innerHTML = `<main class="login card"><p class="error" role="alert">${esc(errorText(e))}</p>
       <div class="row"><button type="button" id="again">Повторити</button><button type="button" id="out">Вийти</button></div></main>`;
     $('#again').onclick = () => onSession(session);
-    $('#out').onclick = () => sb.auth.signOut();
+    $('#out').onclick = () => signOutHere(sb);
   }
 }
 
@@ -204,7 +204,7 @@ function shellView() {
         Якщо за період заходів не було — показано останні відомі час, IP і телефон. Дії в застосунках зберігаються ${ACTIVITY_DAYS} днів. Час — київський.</p>
     </main>
     <div id="drawer"></div>`;
-  $('#out').onclick = () => sb.auth.signOut();
+  $('#out').onclick = () => signOutHere(sb);
   app.querySelectorAll('[data-period]').forEach(button => button.onclick = () => {
     state.period = button.dataset.period;
     app.querySelectorAll('[data-period]').forEach(b => b.setAttribute('aria-pressed', String(b === button)));
