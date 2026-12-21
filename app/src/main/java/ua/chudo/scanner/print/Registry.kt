@@ -26,13 +26,13 @@ object PrinterIds {
 }
 
 /**
- * Общий реестр принтеров магазина (Firestore):
- * - `shops/{shopId}/printers/{printerId}`: model, kind, ip, port, transport, agentId?, printerName?, lastSeen, lastOkBy, density?, speed?;
- * - `shops/{shopId}.printerSubnets`: подсети, где искать принтеры (пополняются подсетью каждого найденного).
+ * Общий реестр принтеров магазина: по умолчанию Supabase, при `BACKEND=firestore` —
+ * `shops/{shopId}/printers/{printerId}` и `shops/{shopId}.printerSubnets`.
  * Любой телефон, нашедший принтер или напечатавший, делает upsert; остальные получают список слушателем и не сканируют.
  */
-class PrinterRegistry(private val db: FirebaseFirestore, val shopId: String) {
-    private val shop get() = db.collection("shops").document(shopId)
+class PrinterRegistry(private val db: FirebaseFirestore?, val shopId: String) {
+    private fun firestore() = checkNotNull(db) { "Printer registry needs Firestore when BACKEND=firestore" }
+    private val shop get() = firestore().collection("shops").document(shopId)
     private val printers get() = shop.collection("printers")
 
     private val sb get() = ua.chudo.scanner.data.Backend.isSupabase
@@ -110,6 +110,9 @@ class PrinterRegistry(private val db: FirebaseFirestore, val shopId: String) {
 
     companion object {
         const val NAME_MAX = 40
+
+        /** Supabase не требует Firestore; откат `BACKEND=firestore` без него реестр не подключает. */
+        fun canAttach(isSupabase: Boolean, firestoreReady: Boolean): Boolean = isSupabase || firestoreReady
 
         /** Назва принтера: пробіли по краях не рахуються; довша за [NAME_MAX] — помилка. */
         fun cleanName(name: String): String {
