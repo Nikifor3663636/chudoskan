@@ -278,3 +278,15 @@ internal fun OfflineStockSection(shopId: String) {
 internal suspend fun siteKeyFor(barcode: String, article: String, find: suspend (String) -> String?): String? =
     barcode.trim().takeIf { it.isNotEmpty() }?.let { find(it) }
         ?: article.trim().takeIf { it.isNotEmpty() }?.let { find(it) }
+
+/**
+ * Пакет цінників: спершу артикул 1С, потім штрихкод.
+ * Сайт штрихкоди не індексує — пошук одразу за штрихкодом може піти в UPCitemdb.
+ */
+internal suspend fun siteKeyForTag(barcode: String, article: String, find: suspend (String) -> String?): String? {
+    val art = article.trim()
+    val bc = barcode.trim()
+    if (art.isNotEmpty()) find(art)?.let { return it }
+    if (bc.isNotEmpty() && !bc.equals(art, ignoreCase = true)) return find(bc)
+    return null
+}

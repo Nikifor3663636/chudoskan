@@ -120,8 +120,17 @@ fun LabelBatchScreen(nav: Navigator) {
                 list.chunked(4).flatMap { chunk ->
                     chunk.map { c ->
                         async {
-                            val site = siteKeyFor(c.barcode, cleanArticle(c.article)) { q -> optional { (graph.repo.lookup(q) as? LookupResult.Single)?.urlKey } }
-                                ?.let { key -> optional { graph.repo.details(key) } }
+                            val article = cleanArticle(c.article)
+                            val site = siteKeyForTag(c.barcode, article) { q ->
+                                optional {
+                                    // Артикул і назва з 1С — як у кошику: UPCitemdb лише якщо 1С не допомогла.
+                                    (graph.repo.lookup(
+                                        q,
+                                        articles = listOfNotNull(article.takeIf { it.isNotEmpty() }),
+                                        names = listOfNotNull(c.name.takeIf { it.isNotBlank() }),
+                                    ) as? LookupResult.Single)?.urlKey
+                                }
+                            }?.let { key -> optional { graph.repo.details(key) } }
                             TagData.merge(
                                 site?.let { TagData.Site(it.name, it.article, it.price?.finalPrice, it.price?.regularPrice) },
                                 TagData.OneC(c.barcode, c.name, c.code, c.article), c.barcode,

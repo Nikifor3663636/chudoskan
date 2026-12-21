@@ -377,11 +377,14 @@ class StockViewModel(
     }
 
     /**
-     * Ціна й назва з сайту: за штрихкодом, а не знайшли — за артикулом 1С (як у вебі й у «Друкувати цінник»).
-     * Раніше шукали лише за штрихкодом — і пакет пропускав товари, що мають ціну на сайті.
+     * Ціна й назва з сайту для пакета: спершу артикул 1С, потім штрихкод — як у кошику.
+     * Пошук одразу за штрихкодом може піти в UPCitemdb, якщо сайт код не знає.
      */
     private suspend fun siteData(av: NetAvailability): TagData.Site? {
-        val key = siteKey(av) ?: return null
+        val article = ua.chudo.scanner.data.cleanArticle(av.item.article)
+        val key = siteKeyForTag(av.barcode, article) { q ->
+            try { ((repo.lookup(q, av) {}) as? LookupResult.Single)?.urlKey } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+        } ?: return null
         val p = repo.details(key)
         return TagData.Site(p.name, p.article, p.price?.finalPrice, p.price?.regularPrice)
     }
@@ -1120,6 +1123,18 @@ private fun ImportDialog(vm: StockViewModel, e: Employee) {
 internal suspend fun siteKeyFor(barcode: String, article: String, find: suspend (String) -> String?): String? =
     barcode.trim().takeIf { it.isNotEmpty() }?.let { find(it) }
         ?: article.trim().takeIf { it.isNotEmpty() }?.let { find(it) }
+
+/**
+ * Пакет цінників: спершу артикул 1С, потім штрихкод.
+ * Сайт штрихкоди не індексує — пошук одразу за штрихкодом може піти в UPCitemdb.
+ */
+internal suspend fun siteKeyForTag(barcode: String, article: String, find: suspend (String) -> String?): String? {
+    val art = article.trim()
+    val bc = barcode.trim()
+    if (art.isNotEmpty()) find(art)?.let { return it }
+    if (bc.isNotEmpty() && !bc.equals(art, ignoreCase = true)) return find(bc)
+    return null
+}
 
 /** «Товар на сайті · арт. 5785 ›»: картка товару, знайденого за штрихкодом або артикулом. */
 @Composable
