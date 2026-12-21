@@ -99,17 +99,22 @@
     table.staff tbody tr { cursor: pointer; }
     table.staff tbody tr:hover, table.staff tbody tr:focus-visible { background: var(--hover); }
     table.staff col.c-name { width: 16%; }
-    table.staff col.c-shop { width: 18%; }
+    table.staff col.c-shop { width: 15%; }
     table.staff col.c-visit { width: 8%; }
     table.staff col.c-ip { width: 12%; }
     table.staff col.c-phone { width: 16%; }
     table.staff col.c-logins { width: 7%; }
     table.staff col.c-actions { width: 9%; }
-    table.staff col.c-devices { width: 7%; }
-    table.staff col.c-last { width: 7%; }
+    table.staff col.c-devices { width: 8%; }
+    table.staff col.c-last { width: 9%; }
     tr.idle { color: var(--muted); }
     .two { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
     .two small { color: var(--muted); overflow-wrap: anywhere; }
+    .name-job { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; }
+    .name-job > * { min-width: 0; overflow-wrap: anywhere; }
+    .name-job h2 { margin: 0; }
+    .job { font-size: 13px; }
+    .job.none { color: var(--muted); }
     td.shop, td.device { overflow-wrap: anywhere; word-break: break-word; white-space: normal; }
     .people { display: none; }
     .note { margin-top: 12px; }
@@ -137,9 +142,14 @@
     .stack-row b { display: block; }
     .stack-row .muted, .stack-row .mono { display: block; }
 
-    @media (max-width: 900px) and (min-width: 701px) {
+    @media (max-width: 1100px) and (min-width: 701px) {
       table.staff { font-size: 13px; }
       table.staff th, table.staff td { padding: 7px 5px; }
+      table.staff thead th { font-size: 12px; }
+    }
+    @media (max-width: 900px) and (min-width: 701px) {
+      table.staff thead th { font-size: 10px; }
+      table.staff th, table.staff td { padding: 7px 4px; }
     }
 
     @media (max-width: 700px) {
@@ -164,6 +174,7 @@
       .person-card.idle { color: var(--muted); }
       .person-card-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
       .person-card-head b { font-size: 16px; }
+      .person-card-head > .mono { flex: none; }
       .person-card small, .person-card .shop { overflow-wrap: anywhere; }
       .person-facts { display: grid; gap: 2px; margin: 6px 0 0; }
       .person-facts div { display: grid; gap: 0; }

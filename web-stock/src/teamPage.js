@@ -6,7 +6,7 @@ import { formatPhone, phoneDigits, shopLines } from './admin.js';
 import { feedText } from './feed.js';
 import { asError, signIn, supabaseClient } from './supabase.js';
 import {
-  ACTIVITY_DAYS, PERIODS, dateTime, deviceList, exportName, filterTeam, ipList, isActive, jobOf, kyivDay, lastDevice, lastIp, lastVisitAt, logKind, logSheet,
+  ACTIVITY_DAYS, PERIODS, dateTime, deviceList, exportName, filterTeam, ipList, isActive, jobLabel, jobOf, kyivDay, lastDevice, lastIp, lastVisitAt, logKind, logSheet,
   mergeLog, periodHeading, periodRange, setShopNames, shopOptions, shopText, shortTime, sortTeam, statusText, summarySheet, teamTotals, visitCount, visitList,
   visitSheet,
 } from './team.js';
@@ -51,6 +51,11 @@ function showPeriodHeading() {
   const box = $('#period');
   if (!box) return;
   box.textContent = periodHeading(state.range, { customPending: state.customPending });
+}
+
+/** Ім’я і посада поруч; не вміщуються в рядок — посада переноситься нижче. */
+function nameWithJob(row, tag = 'b', attrs = '') {
+  return `<span class="name-job"><${tag}${attrs}>${esc(row.name || row.uid)}</${tag}><span class="job${jobOf(row) ? '' : ' none'}">${esc(jobLabel(row))}</span></span>`;
 }
 
 function actionParts(row) {
@@ -316,7 +321,7 @@ function renderTable() {
     const sortState = sorted ? (state.dir === 'asc' ? 'ascending' : 'descending') : 'none';
     return `<th scope="col" class="${cls}" aria-sort="${sortState}"><button type="button" data-sort="${key}">${label}${sorted ? (state.dir === 'asc' ? ' ↑' : ' ↓') : ''}</button></th>`;
   };
-  const personMeta = row => [jobOf(row) || 'посада не вказана', statusText(row)].filter(Boolean).join(' · ');
+  const status = row => (statusText(row) ? `<small>${esc(statusText(row))}</small>` : '');
   box.innerHTML = rows.length ? `<div class="table-wrap staff-table" tabindex="0" role="region" aria-label="Співробітники"><table class="staff">
     <colgroup>
       <col class="c-name"><col class="c-shop"><col class="c-visit"><col class="c-ip"><col class="c-phone">
@@ -332,7 +337,7 @@ function renderTable() {
       const ips = ipList(row);
       const parts = actionParts(row);
       return `<tr data-row="${i}" class="${isActive(row) ? '' : 'idle'}" tabindex="0">
-        <td><span class="two"><b>${esc(row.name || row.uid)}</b><small>${esc(personMeta(row))}</small></span></td>
+        <td><span class="two">${nameWithJob(row)}${status(row)}</span></td>
         <td class="shop">${esc(shopText(row))}</td>
         <td class="mono" title="${esc(dateTime(lastVisitAt(row)))}">${esc(shortTime(lastVisitAt(row), now) || '—')}</td>
         <td class="mono">${esc(lastIp(row) || '—')}</td>
@@ -348,8 +353,8 @@ function renderTable() {
       const ips = ipList(row);
       const parts = actionParts(row);
       return `<article class="person-card ${isActive(row) ? '' : 'idle'}" data-row="${i}" tabindex="0" role="button">
-        <span class="person-card-head"><b>${esc(row.name || row.uid)}</b><span class="mono">${esc(shortTime(row.last_at, now) || '—')}</span></span>
-        <small>${esc(personMeta(row))}</small>
+        <span class="person-card-head">${nameWithJob(row)}<span class="mono">${esc(shortTime(row.last_at, now) || '—')}</span></span>
+        ${status(row)}
         <span class="shop">${esc(shopText(row))}</span>
         <dl class="person-facts">
           <div><dt>Останній захід</dt><dd class="mono">${esc(shortTime(lastVisitAt(row), now) || '—')}</dd></div>
@@ -475,8 +480,8 @@ async function openPerson(row) {
   const visits = visitList(row);
   drawer.innerHTML = `<div class="scrim" id="scrim"></div>
     <aside class="panel" role="dialog" aria-modal="true" aria-labelledby="person-title">
-      <header class="person-stick"><div><h2 id="person-title">${esc(row.name || row.uid)}</h2>
-        <small>${esc([jobOf(row), shopText(row), statusText(row)].filter(Boolean).join(' · '))} · ${esc(state.range.label)}</small></div>
+      <header class="person-stick"><div>${nameWithJob(row, 'h2', ' id="person-title"')}
+        <small>${esc([shopText(row), statusText(row)].filter(Boolean).join(' · '))} · ${esc(state.range.label)}</small></div>
         <button type="button" id="close" aria-label="Закрити"><span class="close-x" aria-hidden="true">✕</span><span class="close-text">Закрити</span></button></header>
       <dl class="facts">
         <dt>Останній захід</dt><dd>${esc(dateTime(lastVisitAt(row)) || '—')}</dd>
