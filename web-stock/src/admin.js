@@ -258,7 +258,17 @@ export function stockStale(updatedAt, now = Date.now(), days = 2) {
   return age >= days ? age : null;
 }
 
+/** Хто відкриває /team/: team_access() = network | shop | none; без відповіді сервера — ті самі поля users. */
+export function canOpenTeamReport(account) {
+  if (!account) return false;
+  if (account.teamAccess === 'network' || account.teamAccess === 'shop') return true;
+  if (account.teamAccess === 'none') return false;
+  if (account.superAdmin || account.leadership) return true;
+  return Boolean(account.auditAccess) && ['manager', 'senior'].includes(account.jobTitle) && Boolean(account.shopId);
+}
+
 export function canViewSection(key, account) {
+  if (key === 'team') return canOpenTeamReport(account);
   if (['audit', 'security', 'deviceAccess', 'online', 'settings', 'feed', 'notices'].includes(key)) return account.superAdmin;
   if (key === 'history' || ['stock', 'new', 'promo', 'nomenclature', 'prices'].includes(key)) return account.canImport;
   if (key === 'staff') return account.superAdmin || account.shopAdmin || defaultPerms(account.jobTitle).has('block_staff');

@@ -8,7 +8,7 @@ import {
 } from 'firebase/firestore';
 import { match, parseReport, plan, storesToWrite, StockFileError } from './report.js';
 import {
-  adminQuery, adminSections, auditTitle, canViewSection, detailsText, JOB_TITLES, lastSeenText, permissionRows, defaultPerms, resetErrorText, sectionKey,
+  adminQuery, adminSections, auditTitle, canOpenTeamReport, canViewSection, detailsText, JOB_TITLES, lastSeenText, permissionRows, defaultPerms, resetErrorText, sectionKey,
   formatPhone, phoneDigits, nextSort, sortable, transferPatch, proxyBase, siteProduct, siteSearchBody, stockByShop, STAFF_LOG, staffActions, staffPatch, stockStale, commandMatches, enrichRows, importDrop, navCount, PAGE_SIZE, shopLines, toCsv,
   cleanStaffName, lastAppLogin, staffNameError,
 } from './admin.js';
@@ -198,8 +198,8 @@ async function onUser(user) {
   try {
     let u;
     if (sb) {
-      const r = must(await timed(sb.from('users').select('name, approved, admin, stock_admin, super_admin, job_title, shop_id').eq('uid', uid).maybeSingle(), READ_TIMEOUT, 'перевірка прав')) ?? {};
-      u = { name: r.name, approved: r.approved, admin: r.admin, stockAdmin: r.stock_admin, superAdmin: r.super_admin, jobTitle: r.job_title, shopId: r.shop_id };
+      const r = must(await timed(sb.from('users').select('name, approved, admin, stock_admin, super_admin, job_title, shop_id, leadership, audit_access').eq('uid', uid).maybeSingle(), READ_TIMEOUT, 'перевірка прав')) ?? {};
+      u = { name: r.name, approved: r.approved, admin: r.admin, stockAdmin: r.stock_admin, superAdmin: r.super_admin, jobTitle: r.job_title, shopId: r.shop_id, leadership: r.leadership, auditAccess: r.audit_access };
     } else {
       await timed(ensureRole(user), READ_TIMEOUT, 'підготовка входу').catch(() => {});
       u = (await timed(getDoc(doc(db, 'users', uid)), READ_TIMEOUT, 'перевірка прав')).data() ?? {};
@@ -215,7 +215,13 @@ async function onUser(user) {
     }
     // Вхід у вебадмінку — у «Події безпеки» (раз на 10 хв; помилка не заважає працювати).
     if (sb) sb.rpc('note_web_login', { p_agent: browserLabel() }).then(() => {}, () => {});
-    me = { uid, name: (u.name || 'Адмін').slice(0, 100), canImport, shopAdmin, superAdmin: u.superAdmin === true, jobTitle: u.jobTitle, shopId: u.shopId };
+    me = { uid, name: (u.name || 'Адмін').slice(0, 100), canImport, shopAdmin, superAdmin: u.superAdmin === true, jobTitle: u.jobTitle, shopId: u.shopId,
+      leadership: u.leadership === true, auditAccess: u.auditAccess === true };
+    // Хто відкриває /team/: відповідь сервера, інакше поля профілю. Вхід на /team/ не змінюємо.
+    if (sb) {
+      me.teamAccess = await timed(sb.rpc('team_access'), READ_TIMEOUT, 'звіт для керівництва').then(r => (r.error ? undefined : r.data), () => undefined);
+    }
+    me.canOpenTeam = Boolean(sb) && canOpenTeamReport(me);
     // Власник мережі призначає адмінів мережі (міграція network_roles); немає функції — просто ні.
     if (sb && me.superAdmin) me.owner = await timed(sb.rpc('am_network_owner'), READ_TIMEOUT, 'права').then(r => r.data === true, () => false);
     await loadCounts();
@@ -258,6 +264,7 @@ const navIcons = {
   promo: 'sell', prices: 'payments', nomenclature: 'list_alt', history: 'history', search: 'search', out: 'logout', keyboard: 'keyboard',
   download: 'download', clock: 'schedule', overview: 'space_dashboard', online: 'sensors', passwords: 'password', close: 'close',
   settings: 'settings', notices: 'campaign', phone: 'smartphone', eye: 'visibility', lock: 'lock', copy: 'content_copy', menu: 'menu', menuOpen: 'menu_open',
+  team: 'groups',
   themeAuto: 'brightness_auto', themeLight: 'light_mode', themeDark: 'dark_mode', upload: 'upload_file',
 };
 const navIcon = key => `<span class="icon ms" aria-hidden="true">${navIcons[key] ?? 'circle'}</span>`;
@@ -308,11 +315,18 @@ function navItems() {
     ['Безпека', [{ key: 'feed', label: 'Стрічка дій' }, { key: 'online', label: 'Онлайн і прив’язка' }, sections.deviceAccess, sections.security, sections.audit]],
     ['Дані', [imports.prices, imports.nomenclature, imports.history]],
     ['Налаштування', [{ key: 'notices', label: 'Повідомлення співробітникам' }, { key: 'settings', label: 'Налаштування мережі' }]],
+    ['Звіти', [{ key: 'team', label: 'Звіт для керівництва', href: '../team/' }]],
   ].map(([label, items]) => [label, items.filter(item =>
     (sb || item.key === 'stock') && canViewSection(item.key, me))]);
 }
 
+/** Окремий вхід /team/: відкриваємо сторінку, сесію адмінки не чіпаємо. */
+function openTeamReport() {
+  window.open(new URL('../team/', location.href).href, '_blank', 'noopener');
+}
+
 function navigateTo(kind) {
+  if (kind === 'team') { openTeamReport(); return; }
   if (kind === 'overview') overviewView();
   else if (kind === 'online') onlineView();
   else if (kind === 'feed') feedView();
@@ -447,8 +461,16 @@ function importWorkspace(active, heading, content, actions = '', sub = '') {
     event.currentTarget.setAttribute('aria-expanded', String(!folded));
   };
   $('#cmd').onclick = openCommands;
-  const navigate = kind => { if (kind !== active) navigateTo(kind); };
-  $('.mobile-nav').onchange = event => navigate(event.currentTarget.value);
+  const navigate = kind => { if (kind === 'team' || kind !== active) navigateTo(kind); };
+  $('.mobile-nav').onchange = event => {
+    const kind = event.currentTarget.value;
+    if (kind === 'team') {
+      event.currentTarget.value = active;
+      openTeamReport();
+      return;
+    }
+    navigate(kind);
+  };
   app.querySelectorAll('[data-kind]').forEach(button => {
     button.onclick = () => navigate(button.dataset.kind);
   });
@@ -1964,6 +1986,7 @@ async function overviewView() {
     me.canImport ? ['new', 'Новинки'] : null,
     canViewSection('staff', me) ? ['staff', 'Співробітники'] : null,
     canViewSection('settings', me) ? ['settings', 'Налаштування мережі'] : null,
+    me.canOpenTeam ? ['team', 'Звіт для керівництва'] : null,
   ].filter(Boolean);
   importWorkspace('overview', 'Огляд', `
     ${quick.length ? `<nav class="quick-actions" aria-label="Швидкі дії">${quick.map(([go, label]) => `<button type="button" class="assist-chip" data-go="${go}">${navIcon(go)}${label}</button>`).join('')}</nav>` : ''}

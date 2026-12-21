@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  adminQuery, adminSections, AGENT_STALE_MS, canViewSection, commandMatches, enrichRows, importDrop, navCount, PAGE_SIZE,
+  adminQuery, adminSections, AGENT_STALE_MS, canOpenTeamReport, canViewSection, commandMatches, enrichRows, importDrop, navCount, PAGE_SIZE,
   lastSeenText, periodText, printerState, sectionKey, shopLines, shopStats, staffActions, staffPatch, toCsv,
 } from '../src/admin.js';
 
@@ -22,6 +22,32 @@ test('admin navigation follows the employee roles', () => {
   assert.equal(canViewSection('deviceAccess', shop), false);
   assert.equal(canViewSection('deviceAccess', stock), false);
   assert.equal(canViewSection('deviceAccess', network), true);
+  assert.equal(canViewSection('team', network), true);
+  assert.equal(canViewSection('team', shop), false);
+  assert.equal(canViewSection('team', stock), false);
+});
+
+test('web admin links to /team/ and leaves the report login alone', async () => {
+  const { readFileSync } = await import('node:fs');
+  const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  const team = readFileSync(new URL('../src/teamPage.js', import.meta.url), 'utf8');
+  assert.match(main, /href: '\.\.\/team\/'/);
+  assert.match(main, /Звіт для керівництва/);
+  assert.match(main, /team_access/);
+  assert.match(team, /TEAM_STORAGE_KEY/);
+  assert.match(team, /Номер і пароль — ті самі, що в застосунку й адмінці/);
+});
+
+test('team report link is shown to people who can open /team/', () => {
+  assert.equal(canOpenTeamReport({ superAdmin: true }), true);
+  assert.equal(canOpenTeamReport({ leadership: true }), true);
+  assert.equal(canOpenTeamReport({ auditAccess: true, jobTitle: 'manager', shopId: '22' }), true);
+  assert.equal(canOpenTeamReport({ auditAccess: true, jobTitle: 'senior', shopId: '22' }), true);
+  assert.equal(canOpenTeamReport({ shopAdmin: true, jobTitle: 'manager', shopId: '22' }), false);
+  assert.equal(canOpenTeamReport({ canImport: true }), false);
+  assert.equal(canOpenTeamReport({ teamAccess: 'network' }), true);
+  assert.equal(canOpenTeamReport({ teamAccess: 'shop' }), true);
+  assert.equal(canOpenTeamReport({ teamAccess: 'none', superAdmin: true }), false);
 });
 
 test('admin search uses one whitelisted field, escaped text and stable pagination', () => {
