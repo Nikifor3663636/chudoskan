@@ -17,7 +17,7 @@ import kotlin.math.roundToLong
 
 /**
  * Рядок кошика. Гроші — у копійках (Long), щоб сума збігалася до копійки.
- * Ціна — магазину (як на касі й на цінниках), без неї — із сайту; назва — із сайту; код 1С, артикул і залишок — із залишків мережі.
+ * Ціна — лише магазину (як на касі й на цінниках); назва — із сайту; код 1С, артикул і залишок — із залишків мережі.
  */
 @Serializable
 data class CartLine(
@@ -27,9 +27,9 @@ data class CartLine(
     val code1C: String = "",
     val image: String? = null,
     val urlKey: String? = null,
-    /** Ціна магазину (1С), а без неї — з сайту з урахуванням акції; `null` — ціни немає. */
+    /** Ціна магазину (1С); `null` — ціни магазину немає, рядок без ціни. */
     val priceKop: Long? = null,
-    /** Звичайна ціна (без акції), якщо вона більша за [priceKop]. */
+    /** Звичайна ціна, якщо вона більша за [priceKop]. У кошику ціна магазину без закресленої. */
     val regularKop: Long? = null,
     val qty: Int = 1,
     /** Скільки в 1С у своєму магазині; `null` — невідомо. */
@@ -49,14 +49,10 @@ object Cart {
     fun kop(uah: Double?): Long? = uah?.takeIf { it.isFinite() && it > 0 }?.let { (it * 100).roundToLong() }
 
     /**
-     * Ціна рядка — як проб'є каса: магазину (роздрібна 1С, без «старої» ціни); немає — з сайту з акцією.
-     * Повертає ціну й звичайну ціну (для закресленої), обидві в копійках.
+     * Ціна рядка — як проб'є каса: лише магазину (роздрібна 1С, без «старої» ціни).
+     * Немає ціни магазину — рядок без ціни. Повертає ціну й звичайну ціну, обидві в копійках.
      */
-    fun prices(store: Double?, siteFinal: Double?, siteRegular: Double?): Pair<Long?, Long?> {
-        kop(store)?.let { return it to null }
-        val p = kop(siteFinal)
-        return p to kop(siteRegular)?.takeIf { p != null && it > p }
-    }
+    fun prices(store: Double?): Pair<Long?, Long?> = kop(store) to null
 
     fun lineSum(l: CartLine): Long? = l.priceKop?.let { it * l.qty }
 
@@ -178,28 +174,28 @@ class CartRepository(
         trail?.add("cart_add", "code" to bc)
     }
 
-    /** «У кошик» з картки: назва, ціна й фото вже є. Без штрихкоду ключ — «site:<url_key>». */
+    /** «У кошик» з картки: назва й фото вже є. Ціну ставимо лише магазину, коли вона знайдеться. Без штрихкоду ключ — «site:<url_key>». */
     fun addProduct(p: ProductDetails, barcode: String?, av: NetAvailability?) {
         val key = barcode?.takeIf(String::isNotBlank) ?: (Cart.SITE + p.urlKey)
-        val price = Cart.kop(p.price?.finalPrice)
         val line = CartLine(
             barcode = key, name = p.name, article = p.article.orEmpty(), code1C = av?.item?.code.orEmpty(),
-            image = p.images.firstOrNull(), urlKey = p.urlKey, priceKop = price,
-            regularKop = Cart.kop(p.price?.regularPrice)?.takeIf { price != null && it > price },
+            image = p.images.firstOrNull(), urlKey = p.urlKey, priceKop = null, regularKop = null,
             inShop = av?.own,
         )
-        _lines.update { Cart.addKnown(it, line) }
+        _lines.update { cur ->
+            Cart.addKnown(cur, line).map { if (it.barcode == key) it.copy(priceKop = null, regularKop = null) else it }
+        }
         save()
         trail?.add("cart_add", "code" to line.ean.ifBlank { barcode ?: p.urlKey }, "name" to p.name)
         if (Cart.isSiteKey(key)) findEan(key, line.code1C, line.article)
         applyStorePrice(key, line.code1C)
     }
 
-    /** Ціна магазину знайшлася — замінює ціну сайту в рядку (каса проб'є саме її). */
+    /** Ціна магазину — єдина ціна рядка. Немає її — рядок лишається без ціни. */
     private fun applyStorePrice(key: String, code1C: String) {
-        if (code1C.isBlank() || !stock.available) return
         scope.launch {
-            val kop = Cart.kop(storePrice(code1C)) ?: return@launch
+            val kop = if (code1C.isBlank() || !stock.available) null else Cart.kop(storePrice(code1C))
+            if (kop == null) return@launch
             _lines.update { cur -> cur.map { if (it.barcode == key) it.copy(priceKop = kop, regularKop = null) else it } }
             save()
         }
@@ -268,7 +264,7 @@ class CartRepository(
             _lines.update { cur ->
                 cur.map { l ->
                     if (l.barcode != bc) l else {
-                        val (price, regular) = Cart.prices(store, site?.price?.finalPrice, site?.price?.regularPrice)
+                        val (price, regular) = Cart.prices(store)
                         l.copy(
                             name = site?.name ?: av?.item?.name?.ifBlank { null } ?: "Невідомий товар $bc",
                             article = site?.article ?: av?.item?.article?.let(::cleanArticle).orEmpty(),
