@@ -47,8 +47,26 @@ data class AdminProduct(val barcode: String, val name: String, val article: Stri
 }
 
 enum class PasswordStatus(val key: String, val title: String) {
-    NEW("new", "Нові"), DONE("done", "Скинуто"), REJECTED("rejected", "Відхилено")
+    NEW("new", "Нові"), ALLOWED("allowed", "Чекають нового пароля"), DONE("done", "Скинуто"), REJECTED("rejected", "Відхилено")
 }
+
+/** Порожній список запитів пароля — як фільтри вебадмінки. */
+fun passwordListEmpty(status: PasswordStatus): String = when (status) {
+    PasswordStatus.NEW -> "Нових запитів немає."
+    PasswordStatus.ALLOWED -> "Ніхто не чекає нового пароля."
+    else -> "Записів немає."
+}
+
+/**
+ * Як адмін скидає пароль: запит із секретом — `password_reset_allow`, стара версія без секрету —
+ * тимчасовий пароль. Те саме розгалуження, що в web-stock (`row.self_service`).
+ */
+fun passwordResetUsesAllow(selfService: Boolean): Boolean = selfService
+
+/** Текст підтвердження «Скинути пароль» — як passwordQuestion у вебадмінці. */
+fun passwordResetConfirm(selfService: Boolean, who: String, phone: String): String =
+    if (selfService) "Скинути пароль для $who ($phone)? Співробітник одразу придумає новий пароль на своєму телефоні — нічого передавати не треба. Дозвіл діє 24 години."
+    else "Скинути пароль для $who ($phone)? Запит зі старої версії застосунку — буде створено тимчасовий пароль, передайте його особисто. Під час входу застосунок попросить придумати новий."
 
 /**
  * Підпис і підказка для запиту пароля: є в цьому магазині — ім’я; є в іншому — «Ім’я · інший магазин»;
@@ -76,8 +94,10 @@ data class AdminPasswordRequest(
     val uid: String?,
     val who: String?,
     val hint: String? = null,
+    /** Запит із секретом телефона: адмін дозволяє, співробітник сам ставить пароль. */
+    val selfService: Boolean = false,
 ) {
-    fun request() = PasswordRequest(id, phone, createdAt, uid, who)
+    fun request() = PasswordRequest(id, phone, createdAt, uid, who, selfService, status.key)
 }
 
 /** Рядок журналу дій з іменами замість uid. */
@@ -146,7 +166,8 @@ object AdminText {
     val AUDIT_TITLES = mapOf(
         "approve" to "Підтверджено анкету", "reject" to "Відхилено анкету", "makeAdmin" to "Призначено адміном", "removeAdmin" to "Знято адміна",
         "transfer" to "Переведено в інший магазин", "disable" to "Вимкнено доступ", "block" to "Заблоковано", "unblock" to "Розблоковано",
-        "passwordReset" to "Скинуто пароль", "passwordReject" to "Відхилено запит пароля",
+        "passwordReset" to "Скинуто пароль", "passwordResetAllow" to "Дозволено придумати новий пароль",
+        "passwordSelfSet" to "Співробітник задав новий пароль", "passwordReject" to "Відхилено запит пароля",
         "pairPc" to "Підключено комп’ютер", "devicePair" to "Підключено комп’ютер", "unpairPc" to "Відключено комп’ютер",
         "linkStore" to "Прив’язано склад 1С", "printerRename" to "Перейменовано принтер", "printerDelete" to "Видалено принтер",
         "actAs" to "Адмін мережі працював у магазині", "jobTitle" to "Змінено посаду",
@@ -242,6 +263,7 @@ object AdminConsole {
         @SerialName("shop_id") val shopId: String = "",
         @SerialName("created_at") val createdAt: String? = null,
         val status: String = "new",
+        @SerialName("self_service") val selfService: Boolean = false,
     )
 
     @Serializable
@@ -381,7 +403,7 @@ object AdminConsole {
 
     /** Запити пароля зі всіх магазинів за станом; нові — найсвіжіші першими. */
     suspend fun passwordRequests(status: PasswordStatus): List<AdminPasswordRequest> {
-        val rows = db.from("password_requests").select(Columns.list("id", "phone", "shop_id", "created_at", "status")) {
+        val rows = db.from("password_requests").select(Columns.list("id", "phone", "shop_id", "created_at", "status", "self_service")) {
             filter { eq("status", status.key) }
             order("created_at", Order.DESCENDING)
             limit(100)
@@ -399,7 +421,7 @@ object AdminConsole {
             AdminPasswordRequest(
                 r.id, r.phone, r.shopId, shops[r.shopId] ?: r.shopId, parseTime(r.createdAt),
                 PasswordStatus.entries.firstOrNull { it.key == r.status } ?: PasswordStatus.NEW,
-                uid = user?.uid, who = who, hint = hint,
+                uid = user?.uid, who = who, hint = hint, selfService = r.selfService,
             )
         }
     }

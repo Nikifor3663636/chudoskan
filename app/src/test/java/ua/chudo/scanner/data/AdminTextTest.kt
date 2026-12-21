@@ -59,6 +59,7 @@ class AdminTextTest {
         assertEquals("«Іван» → «Іван Петренко»", d("""{"from":"Іван","to":"Іван Петренко"}"""))
         assertEquals("", AdminText.detailsText(null))
         assertEquals("Змінено ПІБ", AdminText.auditTitle("staff.name"))
+        assertEquals("Дозволено придумати новий пароль", AdminText.auditTitle("passwordResetAllow"))
         assertEquals("custom", AdminText.auditTitle("custom"))
     }
 

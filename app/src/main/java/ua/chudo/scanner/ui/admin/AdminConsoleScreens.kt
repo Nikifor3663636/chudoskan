@@ -145,7 +145,7 @@ fun AdminHomeScreen(employee: Employee, onBack: () -> Unit, onGo: (AdminDest) ->
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Tile(num(d.pending ?: 0), "Анкети чекають", "Підтвердити або відхилити", (d.pending ?: 0) > 0, Modifier.weight(1f)) { onGo(AdminDest.STAFF_PENDING) }
-                        Tile(num(d.passwords ?: 0), "Запити пароля", "Скинути тимчасовим", (d.passwords ?: 0) > 0, Modifier.weight(1f)) { onGo(AdminDest.PASSWORDS) }
+                        Tile(num(d.passwords ?: 0), "Запити пароля", "Дозволити новий пароль", (d.passwords ?: 0) > 0, Modifier.weight(1f)) { onGo(AdminDest.PASSWORDS) }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Tile(num(d.approved), "Співробітники", d.blocked?.takeIf { it > 0 }?.let { "${num(it)} заблоковано" } ?: "Активні", false, Modifier.weight(1f)) { onGo(AdminDest.STAFF) }
@@ -365,7 +365,7 @@ fun AdminProductsScreen(onBack: () -> Unit) {
 
 // ---------- Запити пароля ----------
 
-/** «Запити пароля» з усіх магазинів: скинути тимчасовим паролем або відхилити; історія — «Скинуто» / «Відхилено». */
+/** «Запити пароля» з усіх магазинів: дозволити новий пароль (як вебадмінка) або відхилити; історія — «Чекають нового пароля» / «Скинуто» / «Відхилено». */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AdminPasswordsScreen(employee: Employee, onBack: () -> Unit) {
@@ -418,7 +418,7 @@ fun AdminPasswordsScreen(employee: Employee, onBack: () -> Unit) {
         error?.let { item { AdminNote(it, warning = true) } }
         val l = list
         if (l == null && error == null) item { AdminLoading() }
-        if (l != null && l.isEmpty()) item { AdminNote(if (status == PasswordStatus.NEW) "Нових запитів немає." else "Записів немає.") }
+        if (l != null && l.isEmpty()) item { AdminNote(ua.chudo.scanner.data.passwordListEmpty(status)) }
         items(l.orEmpty(), key = { it.id }) { r ->
             MineCard(padding = 16.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -440,11 +440,16 @@ fun AdminPasswordsScreen(employee: Employee, onBack: () -> Unit) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { reset = null },
             title = { Text("Скинути пароль?") },
-            text = { Text("${r.who} (${r.phone}). Буде створено тимчасовий пароль — передайте його особисто. Під час входу застосунок попросить придумати новий.") },
+            text = { Text(ua.chudo.scanner.data.passwordResetConfirm(r.selfService, r.who ?: r.phone, r.phone)) },
             confirmButton = {
                 androidx.compose.material3.TextButton(onClick = {
                     reset = null
-                    act { temp = r to PasswordRequests.reset(r.id) }
+                    act {
+                        if (ua.chudo.scanner.data.passwordResetUsesAllow(r.selfService)) {
+                            PasswordRequests.allow(r.id)
+                            message = "Готово: ${r.who ?: r.phone} придумає новий пароль у застосунку."
+                        } else temp = r to PasswordRequests.reset(r.id)
+                    }
                 }) { Text("Скинути") }
             },
             dismissButton = { androidx.compose.material3.TextButton(onClick = { reset = null }) { Text("Скасувати") } },
