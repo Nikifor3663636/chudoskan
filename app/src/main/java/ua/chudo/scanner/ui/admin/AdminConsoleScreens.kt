@@ -153,7 +153,7 @@ fun AdminHomeScreen(employee: Employee, onBack: () -> Unit, onGo: (AdminDest) ->
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         val stale = AdminText.stockStale(d.stock?.updatedAt)
-                        Tile(num(d.stock?.items?.toLong()), "Товари в залишках", d.stock?.let { "Оновлено ${whenText(it.updatedAt)}" } ?: "Ще не завантажували", stale != null, Modifier.weight(1f)) { onGo(AdminDest.STOCK) }
+                        Tile(if (d.stock == null) "—" else if (stale) "Не сьогодні" else "Сьогодні", "Залишки мережі", d.stock?.let { "Оновлено ${whenText(it.updatedAt)}" } ?: "Ще не завантажували", stale, Modifier.weight(1f)) { onGo(AdminDest.STOCK) }
                         Tile(num(d.shops), "Магазини", d.computers?.let { "Комп’ютерів з Godex: ${num(it)}" } ?: "", false, Modifier.weight(1f)) { onGo(AdminDest.SHOPS) }
                     }
                 }
@@ -202,7 +202,7 @@ private fun Attention(d: AdminOverview, onGo: (AdminDest) -> Unit) {
             "${d.brokenPrinters.size} — принтери без зв’язку: " + d.brokenPrinters.take(3).joinToString(", ") { "${it.name} (${it.shop})" } +
                 (if (d.brokenPrinters.size > 3) "…" else "") to AdminDest.PRINTERS,
         )
-        AdminText.stockStale(d.stock?.updatedAt)?.let { add("Залишки не оновлювались $it дн — завантажте свіжий звіт 1С" to AdminDest.STOCK) }
+        if (AdminText.stockStale(d.stock?.updatedAt)) add("Залишки не за сьогодні — завантажте свіжий звіт 1С" to AdminDest.STOCK)
     }
     MineCard(padding = 16.dp) {
         Text("Потребує уваги", fontSize = 18.sp, fontWeight = FontWeight.Bold)

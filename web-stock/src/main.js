@@ -1951,12 +1951,12 @@ async function overviewView() {
   const broken = printerRows.filter(row => ['offline', 'error'].includes(row.state?.kind));
   const stale = stockStale(meta?.updated_at);
   const tile = (go, value, label, note, attention = false) => `<button type="button" class="tile${attention ? ' attn' : ''}" data-go="${go}">
-    <span class="tile-icon">${navIcon(go.split(':')[0])}</span><b>${value == null ? '—' : fmt(value)}</b><span>${label}</span>${note ? `<small>${note}</small>` : ''}</button>`;
+    <span class="tile-icon">${navIcon(go.split(':')[0])}</span><b>${value == null ? '—' : typeof value === 'number' ? fmt(value) : esc(String(value))}</b><span>${label}</span>${note ? `<small>${note}</small>` : ''}</button>`;
   const attention = [
     counts.pending ? `<li><button type="button" class="link" data-go="staff:pending">${fmt(counts.pending)} — анкети чекають підтвердження</button></li>` : '',
     counts.passwords ? `<li><button type="button" class="link" data-go="passwords">${fmt(counts.passwords)} — запити на скидання пароля</button></li>` : '',
     broken.length ? `<li><button type="button" class="link" data-go="printers">${fmt(broken.length)} — принтери Godex без зв’язку: ${esc(broken.slice(0, 3).map(row => `${row.name || row.model} (${row.shop})`).join(', '))}${broken.length > 3 ? '…' : ''}</button></li>` : '',
-    stale && me.canImport ? `<li><button type="button" class="link" data-go="stock">Залишки не оновлювались ${fmt(stale)} дн — завантажте свіжий звіт 1С</button></li>` : '',
+    stale && me.superAdmin ? `<li><button type="button" class="link" data-go="stock">Залишки не за сьогодні — завантажте свіжий звіт 1С</button></li>` : '',
   ].filter(Boolean);
   // Швидкі дії — чипи M3, як у консолі адміністратора Google.
   const quick = [
@@ -1974,7 +1974,7 @@ async function overviewView() {
       ${liveNow ? tile('online', liveNow.online, 'Онлайн зараз', `${fmt(liveNow.nophone)} без прив’язки · ${fmt(liveNow.pending)} чекають підтвердження`, liveNow.pending > 0) : ''}
       ${promoNow ? tile('promo', promoNow.active, 'Акції сьогодні', `${fmt(promoNow.network)} для всієї мережі · ${fmt(promoNow.stores)} для окремих ЧО`) : ''}
       ${tile('printers', counts.printers, 'Принтери', broken.length ? `${fmt(broken.length)} без зв’язку` : 'Усі на зв’язку', broken.length > 0)}
-      ${!me.canImport ? '' : tile('stock', meta?.items, 'Товари в залишках', meta ? `Оновлено ${esc(when(meta.updated_at))}` : 'Ще не завантажувались', Boolean(stale))}
+      ${!me.canImport ? '' : tile('stock', !meta ? '—' : stale ? 'Не сьогодні' : 'Сьогодні', 'Залишки мережі', meta ? `Оновлено ${esc(when(meta.updated_at))}` : 'Ще не завантажувались', Boolean(stale))}
     </div>
     ${activityRows ? activityChartHtml(activityDays(activityRows)) : ''}
     <div class="card">

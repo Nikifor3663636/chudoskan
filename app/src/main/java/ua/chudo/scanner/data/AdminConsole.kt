@@ -14,7 +14,10 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
+import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 
 // Адмінка мережі в застосунку — ті самі дані й права, що у вебадмінці (web-stock): читає й пише лише те,
 // що дозволяють RLS-політики Supabase адміну мережі.
@@ -133,11 +136,16 @@ object AdminText {
         return PrinterLink(PrinterLinkKind.NETWORK, if (seen != null) "Друкував ${ago(now - seen)}" else "Ще не друкував")
     }
 
-    /** Скільки днів залишкам, якщо звіт 1С не завантажували [days] і більше днів; інакше null. */
-    fun stockStale(updatedAt: Date?, now: Long = System.currentTimeMillis(), days: Int = 2): Long? {
-        val at = updatedAt?.time ?: return null
-        val age = (now - at) / 86_400_000L
-        return if (age >= days) age else null
+    /** Залишки не з поточного дня магазину (Київ). Немає дати — false. */
+    fun stockStale(updatedAt: Date?, now: Long = System.currentTimeMillis()): Boolean {
+        val at = updatedAt?.time ?: return false
+        return kyivDay(at) != kyivDay(now)
+    }
+
+    private fun kyivDay(ms: Long): String {
+        val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        fmt.timeZone = TimeZone.getTimeZone("Europe/Kyiv")
+        return fmt.format(Date(ms))
     }
 
     /** «ЧО 22 Одеса · ТРЦ Gagarin Plaza» → «ЧО 22 Одеса». */

@@ -250,12 +250,14 @@ export function resetErrorText(status, error) {
   return `Не вдалося скинути пароль (${status || 'немає зв’язку'}). Спробуйте ще раз.`;
 }
 
-/** Скільки днів залишкам: попередження на «Огляді», якщо звіт 1С не завантажували довше за [days]. */
-export function stockStale(updatedAt, now = Date.now(), days = 2) {
+/** Київський день 'YYYY-MM-DD' — магазинний день мережі. */
+export const kyivDay = (ms = Date.now()) => new Date(ms).toLocaleDateString('sv-SE', { timeZone: 'Europe/Kyiv' });
+
+/** Залишки не з поточного дня магазину: попередження адміну мережі на «Огляді». Немає дати — не попереджаємо. */
+export function stockStale(updatedAt, now = Date.now()) {
   const at = Date.parse(updatedAt ?? '');
-  if (!Number.isFinite(at)) return null;
-  const age = Math.floor((now - at) / 86400000);
-  return age >= days ? age : null;
+  if (!Number.isFinite(at)) return false;
+  return kyivDay(at) !== kyivDay(now);
 }
 
 export function canViewSection(key, account) {
