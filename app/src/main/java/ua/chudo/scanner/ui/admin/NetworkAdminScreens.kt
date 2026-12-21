@@ -106,11 +106,17 @@ class NetworkAdminViewModel(
     val error = _error.asStateFlow()
     private val _busy = MutableStateFlow(false)
     val busy = _busy.asStateFlow()
+    private var passwordStatus = ua.chudo.scanner.data.PasswordStatus.NEW
 
     init {
         load()
         // Нова анкета чи зміна прав — перечитати (Supabase Realtime; з Firestore потік порожній).
         viewModelScope.launch { runCatching { repo.staffChanges().collect { load() } } }
+    }
+
+    fun showPasswords(status: ua.chudo.scanner.data.PasswordStatus) {
+        passwordStatus = status
+        load()
     }
 
     fun load() = viewModelScope.launch {
@@ -121,7 +127,7 @@ class NetworkAdminViewModel(
                     val staff = async { repo.staff(employee.homeShopId) }
                     val resets = async {
                         if (ua.chudo.scanner.data.Backend.isSupabase) {
-                            runCatching { ua.chudo.scanner.data.PasswordRequests.pending(employee.homeShopId) }.getOrDefault(emptyList())
+                            runCatching { ua.chudo.scanner.data.PasswordRequests.forShop(employee.homeShopId, passwordStatus) }.getOrDefault(emptyList())
                         } else emptyList()
                     }
                     val log = async { runCatching { repo.shopHistory(employee.homeShopId) }.getOrDefault(emptyList()) }
@@ -168,6 +174,26 @@ class NetworkAdminViewModel(
             _busy.value = true
             try {
                 onPassword(ua.chudo.scanner.data.PasswordRequests.reset(request.id))
+                load()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ua.chudo.scanner.data.ResetFailed) {
+                onDone(e.message.orEmpty())
+            } catch (e: Exception) {
+                onDone(e.authMessage())
+            } finally {
+                _busy.value = false
+            }
+        }
+
+    /** Запит із секретом: дозволяємо, пароль співробітник придумає сам. */
+    fun allowPassword(request: ua.chudo.scanner.data.PasswordRequest, onDone: (String) -> Unit) =
+        viewModelScope.launch {
+            if (_busy.value) return@launch
+            _busy.value = true
+            try {
+                ua.chudo.scanner.data.PasswordRequests.allow(request.id)
+                onDone("Готово: ${request.name ?: request.phone} придумає новий пароль у застосунку.")
                 load()
             } catch (e: CancellationException) {
                 throw e
@@ -432,6 +458,7 @@ fun StaffAdminScreen(employee: Employee, onBack: () -> Unit, shopFilter: String?
     val error by vm.error.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
     var pendingOnly by rememberSaveable { mutableStateOf(pendingFirst) }
+    var blockedOnly by rememberSaveable { mutableStateOf(false) }
     var city by rememberSaveable { mutableStateOf<String?>(null) }
     var shop by rememberSaveable { mutableStateOf(shopFilter) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -442,9 +469,14 @@ fun StaffAdminScreen(employee: Employee, onBack: () -> Unit, shopFilter: String?
     var renameFor by remember { mutableStateOf<StaffMember?>(null) }
     var loginsFor by remember { mutableStateOf<StaffMember?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
+    var passwordStatus by rememberSaveable { mutableStateOf(ua.chudo.scanner.data.PasswordStatus.NEW) }
+    var confirmReset by remember { mutableStateOf<ua.chudo.scanner.data.PasswordRequest?>(null) }
     // Лише в пам’яті: після закриття вікна пароль більше ніде не видно.
     var tempPassword by remember { mutableStateOf<Pair<ua.chudo.scanner.data.PasswordRequest, String>?>(null) }
     tempPassword?.let { (r, pass) -> TempPasswordDialog(r, pass) { tempPassword = null } }
+    LaunchedEffect(passwordStatus, passwordsOnly) {
+        if (passwordsOnly) vm.showPasswords(passwordStatus)
+    }
     val m = Mine.colors
     val d = data
     val cityOfShop = d?.entries.orEmpty().filter { it.shopId != null }.associate { it.shopId!! to it.city }
@@ -455,7 +487,9 @@ fun StaffAdminScreen(employee: Employee, onBack: () -> Unit, shopFilter: String?
         resets = d?.resets.orEmpty(),
         log = d?.history.orEmpty(),
         passwordsOnly = passwordsOnly,
-        onReset = { r -> vm.resetPassword(r, onPassword = { tempPassword = r to it }) { message = it } },
+        passwordStatus = passwordStatus,
+        onPasswordStatus = { passwordStatus = it },
+        onReset = { confirmReset = it },
         onDismissReset = { r -> vm.dismissReset(r) { message = it } },
         canReject = { s -> StaffAction.REJECT in NetworkAdmin.actions(s, employee.uid, false) },
         onBack = onBack,
@@ -468,7 +502,8 @@ fun StaffAdminScreen(employee: Employee, onBack: () -> Unit, shopFilter: String?
         item { MineSearchField(query, { query = it }, "Ім'я, телефон або магазин", {}) }
         item {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                MineChip("Очікують" + (d?.staff?.count { it.pending }?.takeIf { it > 0 }?.let { " · $it" } ?: ""), pendingOnly, { pendingOnly = !pendingOnly })
+                MineChip("Очікують" + (d?.staff?.count { it.pending }?.takeIf { it > 0 }?.let { " · $it" } ?: ""), pendingOnly, { pendingOnly = !pendingOnly; if (pendingOnly) blockedOnly = false })
+                MineChip("Заблоковані" + (d?.staff?.count { it.blocked }?.takeIf { it > 0 }?.let { " · $it" } ?: ""), blockedOnly, { blockedOnly = !blockedOnly; if (blockedOnly) pendingOnly = false })
                 if (!ownShopOnly) {
                     shop?.let { id -> MineChip("Магазин: ${d?.entries?.firstOrNull { it.shopId == id }?.title ?: "обраний"} ✕", true, { shop = null }) }
                     d?.entries?.map { it.city }?.filter { it.isNotBlank() }?.distinct()?.sorted()?.forEach { c ->
@@ -484,17 +519,17 @@ fun StaffAdminScreen(employee: Employee, onBack: () -> Unit, shopFilter: String?
             if (d.resets.isNotEmpty()) {
                 item { Text("Запити на пароль · ${d.resets.size}", Modifier.padding(horizontal = 4.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = m.text) }
                 items(d.resets, key = { "r-" + it.id }) { r ->
-                    ResetRow(r, busy, onReset = { vm.resetPassword(it, onPassword = { p -> tempPassword = it to p }) { msg -> message = msg } }, onDismiss = { vm.dismissReset(it) { msg -> message = msg } })
+                    ResetRow(r, busy, onReset = { confirmReset = it }, onDismiss = { vm.dismissReset(it) { msg -> message = msg } })
                 }
             }
-            val list = NetworkAdmin.filterStaff(d.staff, pendingOnly, shop, city, ::cityOf, query)
+            val list = NetworkAdmin.filterStaff(d.staff, pendingOnly, shop, city, ::cityOf, query, blockedOnly)
             if (list.isEmpty()) item { Text("Нікого не знайдено.", fontSize = 15.sp, color = m.textSecondary) }
             items(list, key = { it.uid }) { s ->
                 MineCard(Modifier.clickable { chosen = s }, padding = 16.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(s.name.ifBlank { s.phone }, Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
-                            when { s.superAdmin -> "Адмін мережі"; s.pending -> "Очікує"; !s.approved -> "Вимкнено"; s.admin -> "Адмін"; else -> "" },
+                            when { s.blocked -> "Заблоковано"; s.superAdmin -> "Адмін мережі"; s.pending -> "Очікує"; !s.approved -> "Вимкнено"; s.admin -> "Адмін"; else -> "" },
                             fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (s.pending) m.accent else m.textSecondary,
                         )
                     }
@@ -532,7 +567,7 @@ fun StaffAdminScreen(employee: Employee, onBack: () -> Unit, shopFilter: String?
                         MineButton(a.title, {
                             chosen = null
                             if (a == StaffAction.TRANSFER) transfer = s else confirm = Triple(s, a, null)
-                        }, Modifier.fillMaxWidth(), tone = if (a == StaffAction.DISABLE || a == StaffAction.REJECT) MineTone.DANGER else MineTone.OUTLINE, enabled = !busy)
+                        }, Modifier.fillMaxWidth(), tone = if (a == StaffAction.BLOCK || a == StaffAction.REJECT) MineTone.DANGER else MineTone.OUTLINE, enabled = !busy)
                     }
                 }
             },
@@ -631,6 +666,21 @@ fun StaffAdminScreen(employee: Employee, onBack: () -> Unit, shopFilter: String?
                 }
             },
             confirmButton = { TextButton(onClick = { loginsFor = null }) { Text("Закрити") } },
+        )
+    }
+    confirmReset?.let { r ->
+        AlertDialog(
+            onDismissRequest = { confirmReset = null },
+            title = { Text("Скинути пароль?") },
+            text = { Text(ua.chudo.scanner.data.passwordResetConfirm(r.selfService, r.name ?: r.phone, r.phone)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmReset = null
+                    if (ua.chudo.scanner.data.passwordResetUsesAllow(r.selfService)) vm.allowPassword(r) { message = it }
+                    else vm.resetPassword(r, onPassword = { tempPassword = r to it }) { message = it }
+                }) { Text("Скинути") }
+            },
+            dismissButton = { TextButton(onClick = { confirmReset = null }) { Text("Скасувати") } },
         )
     }
     confirm?.let { (s, a, target) ->

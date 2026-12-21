@@ -3,6 +3,8 @@ package ua.chudo.scanner.data
 import androidx.core.content.edit
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.postgrest.query.Columns
+import io.github.jan.supabase.postgrest.query.Order
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
@@ -52,6 +54,9 @@ data class PasswordRequest(
     /** Співробітник з тим самим номером саме в цьому магазині; null — такого немає (скинути не вийде). */
     val uid: String?,
     val name: String?,
+    /** Запит із секретом цього телефону (`password_requests.self_service`). */
+    val selfService: Boolean = false,
+    val status: String = "new",
 )
 
 /** Секрет запиту «Забув пароль», надісланого з цього телефону (лише на ньому, у базі — sha256). */
@@ -75,10 +80,17 @@ class ResetFailed(message: String) : Exception(message)
 
 /** Помилка функції reset-password → зрозумілий текст. */
 fun resetError(code: Int, error: String?): String = when {
-    error == "no_employee" -> "Співробітника з цим номером у вашому магазині немає. Відхиліть запит."
-    error == "closed" -> "Запит уже закрито."
-    code == 401 || code == 403 || error == "forbidden" -> "Немає прав скинути цей пароль."
+    error == "no_employee" || error == "no such employee in this shop" -> "Співробітника з цим номером у вашому магазині немає. Відхиліть запит."
+    error == "closed" || error == "request is closed" -> "Запит уже закрито."
+    error == "request has no claim" -> "Цей запит зі старої версії застосунку — потрібен тимчасовий пароль."
+    code == 401 || code == 403 || error == "forbidden" || error == "not allowed" -> "Немає прав скинути цей пароль."
     else -> "Не вдалося скинути пароль ($code). Спробуйте ще раз."
+}
+
+/** Помилка rpc password_reset_allow → той самий зрозумілий текст, що у вебадмінці. */
+fun allowResetError(code: String?, message: String?): String {
+    val error = message.orEmpty()
+    return resetError(if (code == "42501" || error.contains("not allowed")) 403 else 0, error.ifBlank { null })
 }
 
 /**
@@ -141,17 +153,52 @@ object PasswordRequests {
     private const val NOT_ALLOWED = "Дозвіл на новий пароль закінчився або його скасовано. Надішліть запит ще раз."
 
     @Serializable
-    private data class Row(
+    private data class ShopRequestRow(
         val id: String,
         val phone: String,
+        @SerialName("shop_id") val shopId: String = "",
         @SerialName("created_at") val createdAt: String? = null,
-        val uid: String? = null,
-        val name: String? = null,
+        val status: String = "new",
+        @SerialName("self_service") val selfService: Boolean = false,
     )
 
-    suspend fun pending(shopId: String): List<PasswordRequest> =
-        db.postgrest.rpc("password_requests_for", buildJsonObject { put("p_shop", shopId) }).decodeList<Row>()
-            .map { PasswordRequest(it.id, it.phone, parseTime(it.createdAt), it.uid, it.name?.ifBlank { null }) }
+    @Serializable
+    private data class ShopUserName(val uid: String, val name: String = "", val phone: String = "", @SerialName("shop_id") val shopId: String = "")
+
+    suspend fun pending(shopId: String): List<PasswordRequest> = forShop(shopId, PasswordStatus.NEW)
+
+    /** Запити магазину за станом, з іменем і `self_service` — як список паролів у вебадмінці. */
+    suspend fun forShop(shopId: String, status: PasswordStatus): List<PasswordRequest> {
+        val rows = db.from("password_requests").select(Columns.list("id", "phone", "shop_id", "created_at", "status", "self_service")) {
+            filter { eq("shop_id", shopId); eq("status", status.key) }
+            order("created_at", Order.DESCENDING)
+            limit(50)
+        }.decodeList<ShopRequestRow>()
+        val phones = rows.map { it.phone }.distinct()
+        val users = if (phones.isEmpty()) emptyList() else runCatching {
+            db.from("users").select(Columns.list("uid", "name", "phone", "shop_id")) { filter { isIn("phone", phones) } }.decodeList<ShopUserName>()
+        }.getOrDefault(emptyList())
+        return rows.map { r ->
+            val user = users.firstOrNull { it.phone == r.phone && it.shopId == r.shopId }
+            PasswordRequest(r.id, r.phone, parseTime(r.createdAt), user?.uid, user?.name?.ifBlank { null }, r.selfService, r.status)
+        }
+    }
+
+    /**
+     * Запит із секретом: адмін дозволяє, співробітник сам придумує пароль (rpc password_reset_allow).
+     * Журнал пише сервер (`passwordResetAllow`).
+     */
+    suspend fun allow(id: String) {
+        try {
+            db.postgrest.rpc("password_reset_allow", buildJsonObject { put("p_id", id) })
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: io.github.jan.supabase.postgrest.exception.PostgrestRestException) {
+            throw ResetFailed(allowResetError(e.code, e.message))
+        } catch (e: Exception) {
+            throw ResetFailed(allowResetError(null, e.message))
+        }
+    }
 
     suspend fun reject(id: String, adminUid: String) {
         db.from("password_requests").update(buildJsonObject {

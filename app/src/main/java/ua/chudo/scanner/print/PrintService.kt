@@ -94,7 +94,9 @@ class PrintService(context: Context) {
     /** После входа: слушаем реестр и подсети своего магазина (другие телефоны не сканируют — берут отсюда). */
     fun attach(shopId: String) {
         if (shopId.isEmpty() || shopId == this.shopId && listening != null) return
-        val db = firestore ?: return
+        val db = firestore
+        // Реестр на Supabase читает сам; Firestore нужен только для отката BACKEND=firestore.
+        if (!PrinterRegistry.canAttach(ua.chudo.scanner.data.Backend.isSupabase, db != null)) return
         this.shopId = shopId
         _records.value = null
         LabelKind.entries.forEach { resolver.forget(it) }

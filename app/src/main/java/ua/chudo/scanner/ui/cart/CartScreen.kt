@@ -361,7 +361,7 @@ private fun CartTotals(lines: List<CartLine>) {
             Text("Знижка", fontSize = 15.sp, color = m.textSecondary)
             Text("−${cartPrice(savings)}", fontSize = 15.sp, color = m.onDanger)
         }
-        Text("Ціни магазину, а без них — з сайту. Остаточна сума — на касі.", fontSize = 13.sp, color = m.textSecondary)
+        Text("Ціни магазину. Товар без ціни магазину лишається без ціни і не входить у суму. Остаточна сума — на касі.", fontSize = 13.sp, color = m.textSecondary)
         when {
             loading > 0 -> Text("Шукаю ціну ще для $loading товар(ів)…", fontSize = 13.sp, color = m.textSecondary)
             unpriced > 0 -> Text("У сумі не враховано товари без ціни: $unpriced", fontSize = 13.sp, color = m.warningText)

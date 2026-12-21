@@ -34,7 +34,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ua.chudo.scanner.R
 import ua.chudo.scanner.data.PasswordRequest
+import ua.chudo.scanner.data.PasswordStatus
 import ua.chudo.scanner.data.StaffMember
+import ua.chudo.scanner.data.passwordListEmpty
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import ua.chudo.scanner.ui.common.MineChip
 import ua.chudo.scanner.ui.common.formatPhone
 import ua.chudo.scanner.ui.common.maskPhone
 import androidx.compose.foundation.border
@@ -51,6 +56,7 @@ fun myShopGroups(staff: List<StaffMember>): Pair<List<StaffMember>, List<StaffMe
 
 fun staffRole(s: StaffMember): String = when {
     s.superAdmin -> "Адмін мережі"
+    s.blocked -> "Заблоковано"
     !s.approved -> "Доступ вимкнено"
     else -> ua.chudo.scanner.data.Team.subtitle(s.job, s.admin)
 }
@@ -80,6 +86,8 @@ fun MyShopContent(
     onDismissReset: (PasswordRequest) -> Unit = {},
     log: List<ua.chudo.scanner.data.AdminLogEntry> = emptyList(),
     passwordsOnly: Boolean = false,
+    passwordStatus: PasswordStatus = PasswordStatus.NEW,
+    onPasswordStatus: (PasswordStatus) -> Unit = {},
 ) {
     val m = Mine.colors
     LazyColumn(Modifier.fillMaxSize().background(m.bg).statusBarsPadding()) {
@@ -104,7 +112,8 @@ fun MyShopContent(
                 CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp, color = m.accent)
             }
         } else if (passwordsOnly) {
-            if (resets.isEmpty()) item { Note(NO_PASSWORD_REQUESTS, m.textSecondary) }
+            item { PasswordStatusChips(passwordStatus, onPasswordStatus) }
+            if (resets.isEmpty()) item { Note(if (passwordStatus == PasswordStatus.NEW) NO_PASSWORD_REQUESTS else passwordListEmpty(passwordStatus), m.textSecondary) }
             items(resets, key = { "r-" + it.id }) { r -> ResetRow(r, busy, onReset, onDismissReset) }
             item { Box(Modifier.height(16.dp)) }
         } else {
@@ -183,10 +192,13 @@ internal fun ResetRow(r: PasswordRequest, busy: Boolean, onReset: (PasswordReque
                     fontSize = 16.sp, color = m.textTertiary,
                 )
                 if (r.uid == null) Text("Цього номера немає серед співробітників магазину", fontSize = 16.sp, color = m.warningText)
+                if (r.status == PasswordStatus.ALLOWED.key) Text("Чекає новий пароль", fontSize = 16.sp, color = m.textSecondary)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (r.uid != null) SmallAction("Скинути", primary = true, enabled = !busy) { onReset(r) }
-                SmallAction("Відхилити", primary = false, enabled = !busy) { onDismiss(r) }
+            if (r.status == PasswordStatus.NEW.key) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (r.uid != null) SmallAction("Скинути", primary = true, enabled = !busy) { onReset(r) }
+                    SmallAction("Відхилити", primary = false, enabled = !busy) { onDismiss(r) }
+                }
             }
         }
     }
@@ -261,6 +273,18 @@ fun TempPasswordDialog(r: PasswordRequest, password: String, onDone: () -> Unit)
         },
         confirmButton = { SmallAction("Готово", primary = true, enabled = true, onClick = onDone) },
     )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PasswordStatusChips(status: PasswordStatus, onStatus: (PasswordStatus) -> Unit) {
+    FlowRow(
+        Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        PasswordStatus.entries.forEach { s -> MineChip(s.title, status == s, { onStatus(s) }) }
+    }
 }
 
 @Composable

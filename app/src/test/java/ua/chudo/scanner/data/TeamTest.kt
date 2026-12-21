@@ -53,5 +53,7 @@ class TeamTest {
         assertEquals(JobTitle.SENIOR, row.staff().job)
         assertEquals(JobTitle.SENIOR, row.employee("").jobTitle)
         assertNull(UserRow(uid = "u").staff().job)
+        assertEquals(true, UserRow(uid = "u", blocked = true).staff().blocked)
+        assertEquals(false, UserRow(uid = "u", approved = false, blocked = true).staff().pending)
     }
 }

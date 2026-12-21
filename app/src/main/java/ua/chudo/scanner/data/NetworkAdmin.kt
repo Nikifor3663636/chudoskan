@@ -25,9 +25,11 @@ data class StaffMember(
     /** Код 1С магазину (ЧО NN), якщо магазин прив'язано. */
     val code: String? = null,
     val requestedJob: JobTitle? = null,
+    /** Як у вебадмінці: blocked = true завжди разом із approved = false. */
+    val blocked: Boolean = false,
 ) {
-    /** Ще не підтверджений і має магазин (відхилені — з порожнім shopId). */
-    val pending: Boolean get() = !approved && shopId.isNotEmpty()
+    /** Ще не підтверджений і має магазин (відхилені — з порожнім shopId; заблоковані — окремо). */
+    val pending: Boolean get() = !approved && !blocked && shopId.isNotEmpty()
 }
 
 /** Документ shops/{shopId}. */
@@ -60,7 +62,8 @@ enum class StaffAction(val log: String, val title: String) {
     MAKE_ADMIN("makeAdmin", "Зробити адміном"),
     REMOVE_ADMIN("removeAdmin", "Зняти адміна"),
     TRANSFER("transfer", "Перевести в інший магазин"),
-    DISABLE("disable", "Вимкнути доступ"),
+    BLOCK("block", "Заблокувати"),
+    UNBLOCK("unblock", "Розблокувати"),
 }
 
 /** Чисті правила адміністрування — без Firestore, щоб покрити тестами. */
@@ -114,11 +117,12 @@ object NetworkAdmin {
     /** Фільтри «Співробітників»: «Очікують», магазин, місто (за кодом магазину → місто складу). */
     fun filterStaff(
         staff: List<StaffMember>, pendingOnly: Boolean, shopId: String?, city: String?, cityOf: (StaffMember) -> String,
-        query: String = "",
+        query: String = "", blockedOnly: Boolean = false,
     ): List<StaffMember> {
         val q = query.trim().lowercase()
         return staff.asSequence()
             .filter { !pendingOnly || it.pending }
+            .filter { !blockedOnly || it.blocked }
             .filter { shopId == null || it.shopId == shopId }
             .filter { city == null || cityOf(it).equals(city, ignoreCase = true) }
             .filter { q.isEmpty() || it.name.lowercase().contains(q) || it.phone.contains(q) || it.shop.lowercase().contains(q) || it.code == q }
@@ -130,12 +134,13 @@ object NetworkAdmin {
     /** Які дії доступні: адмін мережі — усі доречні; адмін магазину — у своєму магазині, без переведення й відхилення. */
     fun actions(m: StaffMember, actorUid: String, superAdmin: Boolean): List<StaffAction> {
         if (m.uid == actorUid || m.superAdmin) return emptyList() // себе й адмінів мережі не змінюємо з телефону
+        if (m.blocked) return listOf(StaffAction.UNBLOCK)
         return buildList {
             if (!m.approved && m.shopId.isNotEmpty()) add(StaffAction.APPROVE)
             if (!m.approved && m.shopId.isNotEmpty() && superAdmin) add(StaffAction.REJECT)
             if (m.approved) add(if (m.admin) StaffAction.REMOVE_ADMIN else StaffAction.MAKE_ADMIN)
             if (superAdmin) add(StaffAction.TRANSFER)
-            if (m.approved) add(StaffAction.DISABLE)
+            if (m.shopId.isNotEmpty()) add(StaffAction.BLOCK)
         }
     }
 
@@ -148,7 +153,8 @@ object NetworkAdmin {
         StaffAction.REJECT -> mapOf("approved" to false, "admin" to false, "shopId" to "", "approvedBy" to actorUid)
         StaffAction.MAKE_ADMIN -> mapOf("admin" to true, "approvedBy" to actorUid)
         StaffAction.REMOVE_ADMIN -> mapOf("admin" to false, "approvedBy" to actorUid)
-        StaffAction.DISABLE -> mapOf("approved" to false, "admin" to false, "approvedBy" to actorUid)
+        StaffAction.BLOCK -> mapOf("blocked" to true, "approved" to false, "admin" to false, "approvedBy" to actorUid)
+        StaffAction.UNBLOCK -> mapOf("blocked" to false, "approved" to true, "approvedBy" to actorUid)
         StaffAction.TRANSFER -> requireNotNull(target) { "Оберіть магазин" }.let { s ->
             // Новий магазин — без прав адміна старого.
             mapOf("shopId" to s.id, "shop" to s.address, "region" to s.region, "admin" to false, "approvedBy" to actorUid)
@@ -162,7 +168,8 @@ object NetworkAdmin {
         StaffAction.MAKE_ADMIN -> "Зробити ${m.name} адміном магазину «${m.shop}»?"
         StaffAction.REMOVE_ADMIN -> "Зняти з ${m.name} права адміна магазину?"
         StaffAction.TRANSFER -> "Перевести ${m.name} у магазин «${target?.address.orEmpty()}»? Права адміна буде знято."
-        StaffAction.DISABLE -> "Вимкнути доступ ${m.name}? Застосунок перестане показувати дані магазину."
+        StaffAction.BLOCK -> "Заблокувати ${m.name}? Вхід закриється на всіх пристроях одразу. Історію дій буде збережено."
+        StaffAction.UNBLOCK -> "Розблокувати ${m.name}? Доступ відкриється знову."
     }
 }
 
@@ -193,6 +200,11 @@ class NetworkAdminRepository(private val db: FirebaseFirestore) {
     }
 
     suspend fun apply(actorUid: String, m: StaffMember, action: StaffAction, target: ShopDoc? = null) {
+        // Веб блокує через set_staff_blocked: blocked + approved=false, журнал пише сервер.
+        if (Backend.isSupabase && (action == StaffAction.BLOCK || action == StaffAction.UNBLOCK)) {
+            SupabaseUsers.setBlocked(m.uid, action == StaffAction.BLOCK)
+            return
+        }
         if (Backend.isSupabase) SupabaseUsers.apply(m.uid, NetworkAdmin.update(action, actorUid, target))
         else db.collection("users").document(m.uid).update(NetworkAdmin.update(action, actorUid, target) + ("changedAt" to FieldValue.serverTimestamp())).await()
         log(actorUid, action.log, m.uid, target?.id ?: m.shopId)
@@ -241,6 +253,7 @@ class NetworkAdminRepository(private val db: FirebaseFirestore) {
         approved = getBoolean("approved") == true, admin = getBoolean("admin") == true, superAdmin = getBoolean("superAdmin") == true,
         changedAt = getTimestamp("changedAt")?.toDate(),
         requestedJob = JobTitle.of(getString("requestedJobTitle")),
+        blocked = getBoolean("blocked") == true,
     )
 
     companion object {

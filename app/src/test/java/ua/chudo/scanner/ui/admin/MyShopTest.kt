@@ -17,12 +17,14 @@ class MyShopTest {
             member("2", "Андрій Мельник", approved = true),
             member("3", "Олена Коваль", approved = true, admin = true),
             member("4", "Вимкнений", approved = false, shopId = ""),
+            member("5", "Заблокована", approved = false).copy(blocked = true),
         )
         val (pending, team) = myShopGroups(staff)
         assertEquals(listOf("1"), pending.map { it.uid })
-        assertEquals(listOf("3", "2", "4"), team.map { it.uid })
+        assertEquals(listOf("3", "2", "4", "5"), team.map { it.uid })
         assertEquals("Адмін магазину", staffRole(team[0]))
         assertEquals("Доступ вимкнено", staffRole(team[2]))
+        assertEquals("Заблоковано", staffRole(team[3]))
     }
 
     @Test fun teamIsOrderedByJob() {

@@ -1,6 +1,7 @@
 package ua.chudo.scanner.data
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -50,6 +51,21 @@ class PasswordRequestsTest {
         assertEquals("Немає прав скинути цей пароль.", resetError(403, "forbidden"))
         assertEquals("Немає прав скинути цей пароль.", resetError(401, null))
         assertTrue(resetError(502, "update failed").contains("502"))
+        assertEquals("Запит уже закрито.", resetError(0, "request is closed"))
+        assertTrue(resetError(0, "request has no claim").contains("тимчасовий пароль"))
+        assertEquals("Немає прав скинути цей пароль.", allowResetError("42501", "not allowed"))
+    }
+
+    @Test fun phoneResetMatchesWebAllowFlow() {
+        assertTrue(passwordResetUsesAllow(true))
+        assertFalse(passwordResetUsesAllow(false))
+        assertTrue(passwordResetConfirm(true, "Іра", "+380671234567").contains("придумає новий пароль"))
+        assertTrue(passwordResetConfirm(true, "Іра", "+380671234567").contains("нічого передавати не треба"))
+        assertTrue(passwordResetConfirm(false, "Іра", "+380671234567").contains("тимчасовий пароль"))
+        assertEquals("Чекають нового пароля", PasswordStatus.ALLOWED.title)
+        assertEquals(listOf("new", "allowed", "done", "rejected"), PasswordStatus.entries.map { it.key })
+        assertEquals("Ніхто не чекає нового пароля.", passwordListEmpty(PasswordStatus.ALLOWED))
+        assertEquals("Нових запитів немає.", passwordListEmpty(PasswordStatus.NEW))
     }
 
     @Test fun requestTimeIsHuman() {
