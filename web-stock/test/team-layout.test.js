@@ -56,6 +56,9 @@ test('картка людини на телефоні — повна сторі�
   assert.match(phone, /\.stack \{ display: block; \}/);
   assert.match(page, /class="stack visit-stack"/);
   assert.match(page, /class="stack log-stack"/);
+  assert.match(page, /<td class="device">/);
+  assert.match(html, /\.visit-table col\.c-visit-device \{ width: 48%; \}/);
+  assert.match(html, /\.visit-table td\.device \{[^}]*white-space: normal;/);
 });
 
 test('посада — поруч з ім’ям у таблиці, картці на телефоні й картці людини', () => {

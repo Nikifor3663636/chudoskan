@@ -449,7 +449,7 @@ function alertBox(text) {
 }
 
 function visitRows(row) {
-  return visitList(row).map(item => `<tr><td class="mono">${esc(dateTime(item.at))}</td><td class="mono">${esc(item.ip || '—')}</td><td>${esc(item.device || '—')}</td></tr>`).join('');
+  return visitList(row).map(item => `<tr><td class="mono">${esc(dateTime(item.at))}</td><td class="mono">${esc(item.ip || '—')}</td><td class="device">${esc(item.device || '—')}</td></tr>`).join('');
 }
 
 function visitStack(row) {
@@ -508,7 +508,7 @@ async function openPerson(row) {
         <button type="button" class="tonal" id="person-export" disabled>Excel</button>
       </nav>
       <h3 id="person-visits">Заходи</h3>
-      ${visits.length ? `<table class="log visit-table"><thead><tr><th scope="col">Час</th><th scope="col">IP</th><th scope="col">Телефон</th></tr></thead>
+      ${visits.length ? `<table class="log visit-table"><colgroup><col class="c-visit-at"><col class="c-visit-ip"><col class="c-visit-device"></colgroup><thead><tr><th scope="col">Час</th><th scope="col">IP</th><th scope="col">Телефон</th></tr></thead>
         <tbody>${visitRows(row)}</tbody></table>
         <div class="stack visit-stack">${visitStack(row)}</div>`
         : '<p class="muted">За період заходів немає.</p>'}
