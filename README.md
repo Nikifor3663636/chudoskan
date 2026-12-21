@@ -13,7 +13,7 @@
 <p align="center">
   <a href="https://github.com/Nikifor3663636/chudoskan/actions/workflows/android.yml"><img src="https://github.com/Nikifor3663636/chudoskan/actions/workflows/android.yml/badge.svg" alt="Android"></a>
   <a href="https://github.com/Nikifor3663636/chudoskan/actions/workflows/printer.yml"><img src="https://github.com/Nikifor3663636/chudoskan/actions/workflows/printer.yml/badge.svg" alt="ЧудоСкан Друк"></a>
-  <a href="https://github.com/Nikifor3663636/chudoskan/actions/workflows/rules.yml"><img src="https://github.com/Nikifor3663636/chudoskan/actions/workflows/rules.yml/badge.svg" alt="Правила Firestore"></a>
+  <a href="https://github.com/Nikifor3663636/chudoskan/actions/workflows/supabase.yml"><img src="https://github.com/Nikifor3663636/chudoskan/actions/workflows/supabase.yml/badge.svg" alt="Supabase"></a>
   <a href="https://github.com/Nikifor3663636/chudoskan/releases/latest"><img src="https://img.shields.io/github/v/release/Nikifor3663636/chudoskan?label=%D0%B2%D0%B5%D1%80%D1%81%D1%96%D1%8F&color=FF7500" alt="Версія"></a>
   <img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white" alt="Android 8.0+">
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?logo=windows&logoColor=white" alt="Windows 10, 11">
@@ -60,7 +60,8 @@
 > (13 слайдів: що вміє, скріни, чому вигідно й скільки коштує) · [PDF](docs/prezentaciya/ChudoSkan-prezentaciya.pdf)
 
 **Зміст** · [Як це працює](#-як-це-працює) · [Встановлення](#-встановлення) · [Можливості](#-можливості) ·
-[Друк](#-друк) · [Залишки мережі](#-залишки-мережі) · [Ролі](#-ролі) · [Для розробника](#-для-розробника) ·
+[Друк](#-друк) · [Залишки мережі](#-залишки-мережі) · [Адмінка](#-адмінка) · [Звіт для керівництва](#-звіт-для-керівництва) ·
+[Ролі](#-ролі) · [Для розробника](#-для-розробника) ·
 [Безпека](#-безпека) · [Дорожня карта](#-дорожня-карта)
 
 ---
@@ -70,11 +71,12 @@
 ```mermaid
 flowchart LR
     seller(["👤 Продавець"]) --> app["📱 ЧудоСкан<br/>Android · iPhone · веб"]
-    admin(["🧑‍💼 Адмін мережі"]) -->|"звіт 1С .xlsx<br/>раз на день"| app
+    admin(["🧑‍💼 Адмін"]) -->|"адмінка /stock/"| stock["💻 Адмінка<br/>GitHub Pages"]
+    lead(["👔 Керівництво"]) -->|"звіт /team/"| team["📊 Звіт для керівництва"]
 
     app -->|"ціна · фото · наявність"| site[("🌐 chudo-ostriv.com.ua")]
-    app <-->|"вхід"| fb[("🔥 Firebase Auth")]
-    app <-->|"залишки · принтери · анкети"| sb[("🐘 Supabase<br/>Postgres + RLS")]
+    app & stock & team <-->|"вхід"| auth[("🔑 Supabase Auth<br/>Firebase — перенесення")]
+    app & stock & team <-->|"дані · права"| sb[("🐘 Supabase<br/>Postgres + RLS")]
     app -->|"Wi-Fi · порт 9100"| brother["🖨 Brother<br/>цінники A4"]
     sb -->|"завдання друку"| pc["💻 ЧудоСкан Друк<br/>ПК магазину"]
     pc -->|USB| godex["🏷 Godex<br/>етикетки 40×24"]
@@ -82,16 +84,19 @@ flowchart LR
     classDef brand fill:#FF7500,stroke:#C25500,color:#fff;
     classDef store fill:#FFF3E8,stroke:#FF7500,color:#5A2A00;
     classDef dev fill:#F4F4F4,stroke:#888,color:#222;
-    class app brand;
-    class site,fb,sb store;
-    class brother,godex,pc dev;
+    class app,stock brand;
+    class site,auth,sb store;
+    class brother,godex,pc,team dev;
 ```
 
 | Частина | Хто користується | Що робить |
 |---|---|---|
-| **📱 Застосунок** | Продавці й адміни | Скан, пошук, залишки, цінники, замовлення, адміністрування |
-| **🔥 Firebase** | — (хмара) | Вхід за телефоном, ролі, залишки мережі, реєстр принтерів, черга друку |
-| **💻 ЧудоСкан Друк** | Комп'ютер з Godex | Працює у фоні, бере етикетки з черги й друкує на Godex |
+| **📱 Застосунок** | Продавці й адміни | Скан, пошук, залишки, цінники, замовлення |
+| **💻 Адмінка `/stock/`** | Адміни мережі, магазину й залишків | Співробітники, магазини, принтери, ПК, імпорт 1С, безпека, журнал |
+| **📊 Звіт `/team/`** | Керівництво | Окремий вхід: співробітники за період, візити, дії, Excel |
+| **🔑 Вхід** | Усі клієнти | Supabase Auth (номер + пароль). Акаунт лише з Firebase переноситься `auth-migrate` |
+| **🐘 Supabase** | — (хмара) | Дані мережі й права RLS |
+| **💻 ЧудоСкан Друк** | Комп'ютер з принтером | Працює у фоні, бере завдання з черги й друкує |
 
 ## 📲 Встановлення
 
@@ -134,7 +139,7 @@ flowchart LR
 flowchart LR
     tag["🏷 Цінник у картці<br/>або пакет із «Залишків»"] --> render["Один малюнок:<br/>що бачиш — те й друкується"]
     render -->|"A4 · PCL 300 dpi"| wifi["Wi-Fi магазину"] --> brother["🖨 Brother"]
-    render -->|"40×24 · EZPL"| queue[("Черга printJobs")] --> pc["💻 ЧудоСкан Друк"] --> godex["🏷 Godex"]
+    render -->|"40×24 · EZPL або A4 через ПК"| queue[("Черга print_jobs")] --> pc["💻 ЧудоСкан Друк"] --> godex["🏷 Godex / принтер ПК"]
 
     classDef brand fill:#FF7500,stroke:#C25500,color:#fff;
     classDef soft fill:#FFF3E8,stroke:#FF7500,color:#5A2A00;
@@ -149,7 +154,8 @@ flowchart LR
 | Крупногабарит 140×100 | Brother | 4 альбомно |
 | Крупногабарит 148×105 | Brother | 2 книжно |
 
-- Штрихкод, код і артикул — **з 1С**, назва й ціна — **з сайту**. Немає ціни на сайті — цінник не друкується.
+- Штрихкод, код, артикул і ціна — **з 1С** (роздрібна ціна магазину). Немає ціни магазину — цінник не друкується.
+  Стара ціна з сайту закреслюється, коли на сайті акція.
 - Обраний принтер не відповідає (USB вийняли, ПК вимкнено) — застосунок **питає**, а не друкує мовчки на іншому.
 - Телефон сам знаходить принтери в мережі магазину; «Принтери» бачать лише адміни.
 
@@ -163,16 +169,16 @@ sequenceDiagram
     actor A as 🧑‍💼 Адмін мережі
     participant C as 1С
     participant App as 📱 ЧудоСкан
-    participant F as 🔥 Firestore
     actor P as 👤 Продавець
+    participant S as 🐘 Supabase
     A->>C: «Ведомость по партиям товаров на складах», «по» = сьогодні
     C-->>A: .xlsx — склади в колонках
-    A->>App: Профіль → Залишки мережі → файл
-    App->>App: розбір і порівняння з минулим файлом
-    App->>F: тільки змінені товари
+    A->>App: адмінка /stock/ або телефон → файл
+    App->>App: розбір звіту
+    App->>S: stock_upload_begin / chunk / commit
     P->>App: скан штрихкоду
-    App->>F: один документ товару
-    F-->>App: свій магазин + магазини міста
+    App->>S: один рядок товару
+    S-->>App: свій магазин + магазини міста
 ```
 
 <details>
@@ -193,9 +199,28 @@ sequenceDiagram
 Захист від помилок: магазин без жодного товару у файлі **не обнуляється**; товарів менше половини від
 минулого разу — застосунок **перепитає**; новий склад — питання **«Який це магазин?»** з підказкою.
 
-**З комп'ютера:** [nikifor3663636.github.io/chudoskan/stock](https://nikifor3663636.github.io/chudoskan/stock/) —
-увійти тим самим номером і паролем і перетягнути звіт .xlsx. Завантажувати можуть лише адміни залишків;
-продавці залишки тільки бачать.
+**З комп'ютера:** жива адмінка — [nikifor3663636.github.io/chudoskan/stock/](https://nikifor3663636.github.io/chudoskan/stock/).
+Залишки, новинки, акції, ціни магазину й номенклатуру завантажує адмін залишків або мережі.
+Продавці залишки тільки бачать.
+
+## 💻 Адмінка
+
+Жива адмінка мережі — **GitHub Pages `/stock/`**:
+[nikifor3663636.github.io/chudoskan/stock/](https://nikifor3663636.github.io/chudoskan/stock/).
+Вхід тим самим номером і паролем, що в застосунку.
+
+Сюди входять адмін мережі, адмін магазину, адмін залишків і співробітник із правом блокувати персонал.
+Розділи залежать від ролі: огляд, товари, імпорт 1С, магазини, співробітники, запити пароля, принтери,
+комп'ютери, стрічка дій, прив'язка пристроїв, події безпеки, журнал, повідомлення й налаштування мережі.
+
+## 📊 Звіт для керівництва
+
+Окрема сторінка **[nikifor3663636.github.io/chudoskan/team/](https://nikifor3663636.github.io/chudoskan/team/)**
+з **своїм входом**, окремим від адмінки. «Вийти» закриває лише цю сторінку в цьому браузері.
+
+Номер і пароль ті самі, що в застосунку. Звіт бачать адмін мережі й співробітники з позначкою «Керівництво»
+(уся мережа); керуючий і заступник із «Журналом дій свого магазину» — свій магазин.
+Період, пошук, магазин, картка співробітника й експорт в Excel.
 
 ## 👥 Ролі
 
@@ -214,8 +239,9 @@ flowchart LR
 | Роль | Як призначити |
 |---|---|
 | Співробітник | Реєструється сам, підтверджує адмін магазину або мережі |
-| Адмін магазину (`admin`) | Адмін мережі в застосунку |
-| Адмін мережі (`superAdmin`) · адмін залишків (`stockAdmin`) | Лише в консолі Firebase |
+| Адмін магазину (`admin`) | Адмін мережі в адмінці `/stock/` |
+| Адмін мережі (`super_admin`) · адмін залишків (`stock_admin`) | Адмінка `/stock/` (власник мережі) або Supabase Dashboard |
+| Керівництво (`leadership`) | Адмін мережі в картці співробітника на `/stock/` |
 
 ## 🛠 Для розробника
 
@@ -224,36 +250,39 @@ flowchart TB
     subgraph clients["Клієнти"]
         app["app/<br/>Android · Kotlin · Compose"]
         shared["shared/<br/>Kotlin Multiplatform<br/>iPhone + веб (Wasm)"]
+        admin["web-stock/<br/>адмінка /stock/<br/>і звіт /team/"]
         printer["printer/<br/>C# .NET 8 · WinForms"]
     end
     core[["core/<br/>Rust: штрихкоди, GraphQL сайту,<br/>наявність, захист від блокувань"]]
     proxy["proxy/<br/>Cloudflare Worker<br/>CORS для веб-версії"]
-    fb[("Firebase<br/>firestore.rules + rules-tests/")]
+    sb[("Supabase<br/>Auth + Postgres RLS")]
 
     app -- UniFFI --> core
     shared -- "C ABI · JSON" --> core
     shared -. веб .-> proxy
-    app -.-> fb
-    shared -.-> fb
-    printer -.-> fb
+    app -.-> sb
+    shared -.-> sb
+    admin -.-> sb
+    printer -.-> sb
 
     classDef brand fill:#FF7500,stroke:#C25500,color:#fff;
     classDef soft fill:#FFF3E8,stroke:#FF7500,color:#5A2A00;
     class core brand;
-    class proxy,fb soft;
+    class proxy,sb soft;
 ```
 
 | Папка | Що всередині |
 |---|---|
 | [`core/`](core) | 🦀 Rust-ядро без мережі: запити й розбір відповідей сайту, EAN/UPC, міста |
 | [`app/`](app) | 🤖 Android: `data/` · `print/` · `ui/{home,scan,results,product,stock,orders,admin,auth,profile}` |
-| [`shared/`](shared) | 🍏🌐 Kotlin Multiplatform: екрани iPhone і веб-версія, Firebase через REST |
+| [`shared/`](shared) | 🍏🌐 Kotlin Multiplatform: екрани iPhone і веб-версія, Supabase Auth і REST |
 | [`printer/`](printer) | 💻 «ЧудоСкан Друк»: Core, тести, WinForms, установник Inno Setup |
-| [`supabase/`](supabase) | 🐘 Supabase: схема й RLS (`migrations/`), pgTAP-тести прав (`tests/`), Edge Functions `ensure-role`, `reset-password` |
+| [`supabase/`](supabase) | 🐘 Supabase: схема й RLS (`migrations/`), pgTAP-тести прав (`tests/`), Edge Functions `auth-migrate`, `ensure-role`, `reset-password` |
+| [`security/`](security) | 🛡 Шлюз прив'язки телефону (Render) |
 | [`scripts/`](scripts) | Перенесення Firestore → Supabase, `backfill-role`, вигрузка 1С `upload-stock-csv` (`npm test`) |
-| [`rules-tests/`](rules-tests) | 🔒 Тести `firestore.rules` на емуляторі (до вимкнення Firestore) |
+| [`rules-tests/`](rules-tests) | 🔒 Тести закритих `firestore.rules` на емуляторі (шлях відкату) |
 | [`proxy/`](proxy) | ☁️ Посередник Cloudflare Workers (сайт мережі не віддає CORS) |
-| [`web-stock/`](web-stock) | 📤 Сторінка «Залишки мережі» для ПК: звіт 1С .xlsx → Supabase / Firestore (`npm test`, `npm run build`) |
+| [`web-stock/`](web-stock) | 💻 Жива адмінка `/stock/` і звіт `/team/` (`npm test`, `npm run build`) |
 | [`docs/`](docs) | Сторінка встановлення, відео, знімки екрана |
 
 <details>
@@ -287,30 +316,34 @@ dotnet publish printer/ChudoScan.Print -c Release -r win-x64 --self-contained -p
 <details>
 <summary><b>🐘 Supabase</b></summary>
 
-Проєкт `chudoskan` (eu-central-1), Firebase як Third-Party Auth. Пароль бази й секретні ключі — у `.env.local` (не в git).
+Проєкт `chudoskan` (eu-central-1). Живі клієнти входять через Supabase Auth; старі токени Firebase ще приймаються.
+Пароль бази й секретні ключі — у `.env.local` (не в git).
 
 ```bash
 supabase link --project-ref wbboztsxzuxfocdqjyzk
 supabase db push                                  # міграції supabase/migrations
 supabase start && supabase test db                # pgTAP-тести прав (як у CI, потрібен Docker)
+supabase functions deploy auth-migrate --no-verify-jwt
 supabase functions deploy ensure-role --no-verify-jwt
 supabase functions deploy reset-password --no-verify-jwt   # скидання пароля адміном магазину
-supabase secrets set --env-file <файл з FIREBASE_SERVICE_ACCOUNT>
 ```
 
-Де дані — **`BACKEND = firestore | supabase`**: Android `./gradlew :app:assembleDebug -Pbackend=supabase`,
-ЧудоСкан Друк — `appsettings.json` «backend», у CI — змінна репозиторію `BACKEND`. Адмін мережі / залишків —
-у Supabase Dashboard: `users.super_admin` / `stock_admin` = true.
+Де дані — **`BACKEND = supabase`** за замовчуванням. Відкат — **`BACKEND=firestore`** і повторна збірка,
+але Firestore зараз **закритий**: правила забороняють читання й запис. Повернути Firestore можна лише разом
+із попередніми правилами з історії git. У CI порожня змінна репозиторію `BACKEND` означає `supabase`.
+Адмін мережі / залишків: `users.super_admin` / `stock_admin` = true.
 
 </details>
 
 <details>
-<summary><b>🔒 Правила Firestore</b></summary>
+<summary><b>🔒 Firestore (закритий шлях відкату)</b></summary>
 
 ```bash
 cd rules-tests && npm ci && npm test      # емулятор запускається сам (потрібна Java)
-firebase deploy --only firestore:rules
 ```
+
+Поточні [`firestore.rules`](firestore.rules) забороняють будь-яке читання й запис. Публікувати старі правила —
+лише разом із рішенням повернути `BACKEND=firestore`.
 
 </details>
 
@@ -326,13 +359,16 @@ bash scripts/build-ios-core.sh                    # ядро для iPhone
 </details>
 
 <details>
-<summary><b>🔥 Консоль Firebase</b></summary>
+<summary><b>🔥 Firebase (перенесення акаунтів)</b></summary>
+
+Живий вхід клієнтів — Supabase Auth. Firebase лишається, щоб `auth-migrate` перевірив пароль акаунта,
+який ще не перенесено, і щоб стара сесія Firebase працювала до вимкнення.
 
 1. Android-застосунок `com.chudoostriv.app`; `google-services.json` → `app/` (у git не потрапляє;
-   для CI — секрет `GOOGLE_SERVICES_JSON`).
-2. **Authentication → Sign-in method:** **Email/Password** (вхід за телефоном) і **Anonymous**
-   (вхід «ЧудоСкан Друк»).
-3. **Адмін мережі:** `users/<uid>` → `superAdmin = true`, `approved = true`. Адмін залишків — `stockAdmin = true`.
+   для CI — секрет `GOOGLE_SERVICES_JSON`). Потрібен для резерву Firestore і для перенесення.
+2. **Authentication → Sign-in method:** **Email/Password** (логін з номера) і **Anonymous**
+   (старий вхід «ЧудоСкан Друк»; новий ПК отримує логін через `auth-migrate`).
+3. Ролі мережі ставляться в Supabase (`users.super_admin` / `stock_admin`), не в консолі Firebase.
 
 </details>
 
@@ -340,21 +376,25 @@ bash scripts/build-ios-core.sh                    # ядро для iPhone
 |---|---|
 | [`android.yml`](.github/workflows/android.yml) | Rust fmt · clippy · test → lint → unit-тести → APK |
 | [`supabase.yml`](.github/workflows/supabase.yml) | Міграції Supabase + pgTAP-тести прав на локальній базі |
-| [`rules.yml`](.github/workflows/rules.yml) | Правила Firestore на емуляторі |
+| [`rules.yml`](.github/workflows/rules.yml) | Закриті правила Firestore на емуляторі |
+| [`security.yml`](.github/workflows/security.yml) | Шлюз прив'язки телефону: fmt · clippy · test |
 | [`printer.yml`](.github/workflows/printer.yml) | .NET-тести → установники x64/x86 → перевірка на приватні ключі |
-| [`ios.yml`](.github/workflows/ios.yml) · [`pages.yml`](.github/workflows/pages.yml) | Збірка iPhone · публікація веб-версії |
+| [`ios.yml`](.github/workflows/ios.yml) · [`pages.yml`](.github/workflows/pages.yml) | Збірка iPhone · GitHub Pages: встановлення, веб, `/stock/`, `/team/` |
+| [`gateway-keepalive.yml`](.github/workflows/gateway-keepalive.yml) | Будить шлюз пристроїв у робочі години |
 
 Як усе влаштовано всередині — **[ARCHITECTURE.md](ARCHITECTURE.md)**.
 
 ## 🔒 Безпека
 
 - Доступ вирішує **сервер**: RLS-політики Supabase ([`supabase/migrations`](supabase/migrations)) — ролі, свій магазин,
-  колонки за білим списком, лише токени нашого проєкту Firebase; перевірені [pgTAP-тестами](supabase/tests/rls.test.sql).
-  До вимкнення Firestore — так само [`firestore.rules`](firestore.rules) з [тестами на емуляторі](rules-tests/rules.test.js).
-- ПК з Godex входить **анонімно** й отримує права лише свого магазину після підключення кодом;
+  колонки за білим списком; приймаються токени Supabase Auth цього проєкту і, поки Firebase не вимкнено, токени
+  нашого Firebase. Перевірені [pgTAP-тестами](supabase/tests/rls.test.sql).
+- **Firestore закритий:** [`firestore.rules`](firestore.rules) забороняють читання й запис. Живі дані — у Supabase; Firestore лишається шляхом відкату.
+- Вхід `/stock/` і `/team/` зберігається окремо: вихід зі звіту не виходить з адмінки.
+- ПК магазину після `auth-migrate` має власний логін і отримує права лише свого магазину після підключення кодом;
   «Відключити» одразу закриває доступ.
 - Жодних ключів сервісних акаунтів, паролів і токенів у репозиторії, програмах і журналах.
-- Дії адмінів пишуться в журнал `admin_log` (`adminLog` у Firestore).
+- Дії адмінів пишуться в журнал `admin_log`.
 - Знайшли вразливість? Повідомте приватно — **[SECURITY.md](SECURITY.md)**.
 
 ## 🗺 Дорожня карта
@@ -366,30 +406,25 @@ bash scripts/build-ios-core.sh                    # ядро для iPhone
 - [x] Ролі й «Адміністрування мережі»
 - [x] Кошик покупця: скан підряд, сума, «Показати касиру»
 - [x] Залишки без інтернету: офлайн-копія свого магазину на телефоні
-- [x] Веб для iPhone (Safari) — екрани 1:1 з Android 3.3.28 (PR #79)
+- [x] Веб для iPhone (Safari) на GitHub Pages `/app/`
+- [x] Дані в Supabase, Firestore закритий як шлях відкату
+- [x] Жива адмінка GitHub Pages `/stock/`
+- [x] Звіт для керівництва `/team/` з окремим входом
+- [x] Презентація для керівництва й магазинів
 
-### Що залишилось (стан на 30.11.2026)
+### Що залишилось (стан на 21.12.2026)
 
 **Веб / iPhone**
-- [x] Перенести веб із GitHub Pages на Cloudflare Pages: той самий домен для застосунку й посередника сайту (викладка — коли в репозиторії є секрети `CLOUDFLARE_API_TOKEN` і `CLOUDFLARE_ACCOUNT_ID`), щоб пошук, магазини міста й сканер працювали без обмежень браузера.
+- [x] Cloudflare Pages: той самий домен для застосунку й посередника сайту, коли в репозиторії є секрети `CLOUDFLARE_API_TOKEN` і `CLOUDFLARE_ACCOUNT_ID`. Жива сторінка встановлення, веб, адмінка й звіт — GitHub Pages.
 - [x] Прибрати «Планування магазину» з вебу повністю.
-- [ ] Пройти всі екрани вебу на iPhone після входу й звірити зі знімками еталона Android 3.3.28 (знімки еталона зроблено з телефона на 3.3.28).
-- [ ] «Принтери» у вебі: браузер не перевіряє, чи Brother на зв'язку, і не шукає принтери в Wi-Fi — це робить Android-телефон.
-- [ ] Кольори помилок: в Android 3.3.28 текст помилки входу майже не видно (`m.danger`), у вебі — червоний; вирішити, як має бути всюди.
-- [x] Каталог, новинки, акції, «Сканер і офлайн» — вигляд як в Android 3.3.28 (шапка, рядки на картках, пошук-пігулка, перемикачі). Кошик і замовлення перенесено раніше.
-- [x] Швидкість і зручність на iPhone: файли застосунку з кешу без очікування мережі, wasm і шрифти вантажаться одразу, заставка з індикатором; нижня панель не ховається під полоску «Додому»; «Назад» Safari й жест від лівого краю повертають на попередній екран; у «Показати касиру» екран не згасає.
-
-**Вхід і реєстрація (застосунок і адмінка)**
-- [ ] Зручніший екран входу й реєстрації в Android і в адмінці: один стиль, великі поля, зрозумілі помилки, вибір магазину зі списком.
+- [ ] «Принтери» у вебі: браузер не шукає Brother у Wi-Fi — це робить Android-телефон. Друк із вебу йде через ПК магазину.
 
 **Адмінка**
-- [ ] Адмін мережі бачить і контролює все в одному місці: співробітники всіх магазинів (підтвердити, заблокувати, посада, права, скинути пароль), магазини й склади 1С, принтери й ПК, завантаження залишків, журнал дій.
-- [ ] Розділи з `ZAVDANNIA-29-11.md` (розділ 4): ціни й фото в «Товарах», «Останній вхід», «Заблоковані», стан принтерів і черга, «Імпорт з 1С» окремим розділом.
+- [ ] Посилання на звіт `/team/` у бічному меню адмінки `/stock/`.
 
 **Інше**
 - [ ] Оплата з кошика: фіскальний чек через ПРРО, картка / готівка
 - [ ] Замовлення з сайту замість демо-даних, сповіщення
-- [ ] Презентація для керівництва: усе про застосунок і адмінку, економія порівняно з терміналами Zebra
 
 ---
 
