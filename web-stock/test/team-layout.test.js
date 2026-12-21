@@ -41,6 +41,7 @@ test('на телефоні чіпи періоду переносяться, ф
   assert.match(page, /placeholder="Ім’я, магазин, IP або пристрій"/);
   assert.match(page, /<span>Пошук<\/span>/);
   assert.match(page, /<span>Магазин<\/span>/);
+  assert.match(page, /<span>Посада<\/span>/);
 });
 
 test('картка людини на телефоні — повна сторінка з Закрити і переходами', () => {
@@ -59,9 +60,9 @@ test('картка людини на телефоні — повна сторі�
 
 test('посада — поруч з ім’ям у таблиці, картці на телефоні й картці людини', () => {
   assert.match(page, /esc\(jobLabel\(row\)\)/);
-  assert.match(page, /<td><span class="two">\$\{nameWithJob\(row\)\}/);
-  assert.match(page, /class="person-card-head">\$\{nameWithJob\(row\)\}/);
-  assert.match(page, /<header class="person-stick"><div>\$\{nameWithJob\(row, 'h2', ' id="person-title"'\)\}/);
+  assert.match(page, /<td><div class="who-cell">\$\{avatar\(row\)\}<span class="two">\$\{nameWithJob\(row\)\}/);
+  assert.match(page, /class="person-card-head">\$\{avatar\(row\)\}<span class="two">\$\{nameWithJob\(row\)\}/);
+  assert.match(page, /<header class="person-stick">\$\{avatar\(row\)\}<div class="two">\$\{nameWithJob\(row, 'h2', ' id="person-title"'\)\}/);
   assert.match(html, /\.name-job \{[^}]*flex-wrap: wrap;/);
   assert.match(html, /\.name-job > \* \{[^}]*overflow-wrap: anywhere;/);
 });

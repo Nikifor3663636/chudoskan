@@ -124,6 +124,16 @@ export function jobOf(row) {
   const asked = jobText(row?.requested_job_title);
   return asked ? `${asked} (з анкети)` : '';
 }
+/** Код посади для відбору й кольору мітки: з картки, інакше — з анкети, інакше — 'none'. */
+export const jobKey = row => [row?.job_title, row?.requested_job_title].find(jobText) ?? 'none';
+/** Посади для відбору з кількістю людей; «Без посади» — останньою, щоб було видно, кому її ще не поставили. */
+export function jobOptions(rows) {
+  return [...Object.entries(JOB_TITLES), ['none', 'Без посади']]
+    .map(([id, label]) => ({ id, label, count: (rows ?? []).filter(row => jobKey(row) === id).length }))
+    .filter(item => item.count);
+}
+/** Ініціали для аватара: «Олена Коваль» → «ОК». */
+export const initials = name => String(name ?? '').trim().split(/\s+/).slice(0, 2).map(part => [...part][0] ?? '').join('').toLocaleUpperCase('uk') || '?';
 /** Посада для показу поруч з ім’ям: порожня — сказано прямо. */
 export const jobLabel = row => jobOf(row) || 'посада не вказана';
 /** IP і пристрій: останнього входу, інакше — останньої дії за період, інакше — останні відомі взагалі. */
@@ -170,10 +180,11 @@ const list = value => String(value ?? '').split(';').map(item => item.trim()).fi
 export const deviceList = row => list(row.devices);
 export const ipList = row => list(row.ips);
 
-/** Відбір: магазин, пошук (ім'я, ЧО, IP, пристрій), лише активні. */
-export function filterTeam(rows, { shop = '', query = '', activeOnly = false } = {}) {
+/** Відбір: магазин, посада, пошук (ім'я, ЧО, IP, пристрій), лише активні. */
+export function filterTeam(rows, { shop = '', job = '', query = '', activeOnly = false } = {}) {
   const q = String(query).trim().toLocaleLowerCase('uk');
   return (rows ?? []).filter(row => (!shop || row.shop_id === shop)
+    && (!job || jobKey(row) === job)
     && (!activeOnly || isActive(row))
     && (!q || [row.name, row.shop_id && `чо ${row.shop_id}`, shopText(row), jobOf(row), row.ips, row.devices, lastIp(row), lastDevice(row)]
       .some(value => String(value ?? '').toLocaleLowerCase('uk').includes(q))));

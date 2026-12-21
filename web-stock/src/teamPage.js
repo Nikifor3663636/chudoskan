@@ -6,7 +6,7 @@ import { formatPhone, phoneDigits, shopLines } from './admin.js';
 import { feedText } from './feed.js';
 import { asError, signIn, supabaseClient } from './supabase.js';
 import {
-  ACTIVITY_DAYS, PERIODS, dateTime, deviceList, exportName, filterTeam, ipList, isActive, jobLabel, jobOf, kyivDay, lastDevice, lastIp, lastVisitAt, logKind, logSheet,
+  ACTIVITY_DAYS, PERIODS, dateTime, deviceList, exportName, filterTeam, ipList, initials, isActive, jobKey, jobLabel, jobOptions, kyivDay, lastDevice, lastIp, lastVisitAt, logKind, logSheet,
   mergeLog, periodHeading, periodRange, setShopNames, shopOptions, shopText, shortTime, sortTeam, statusText, summarySheet, teamTotals, visitCount, visitList,
   visitSheet,
 } from './team.js';
@@ -25,7 +25,7 @@ const fmt = n => new Intl.NumberFormat('uk-UA').format(n ?? 0);
 
 const state = {
   access: 'none', me: null, period: 'today', custom: {}, range: null, customPending: false,
-  rows: [], shop: '', query: '', sort: 'last', dir: 'desc', loading: false, error: null,
+  rows: [], shop: '', job: '', query: '', sort: 'last', dir: 'desc', loading: false, error: null,
 };
 
 const SORT_CHOICES = [
@@ -55,8 +55,10 @@ function showPeriodHeading() {
 
 /** Ім’я і посада поруч; не вміщуються в рядок — посада переноситься нижче. */
 function nameWithJob(row, tag = 'b', attrs = '') {
-  return `<span class="name-job"><${tag}${attrs}>${esc(row.name || row.uid)}</${tag}><span class="job${jobOf(row) ? '' : ' none'}">${esc(jobLabel(row))}</span></span>`;
+  return `<span class="name-job"><${tag}${attrs}>${esc(row.name || row.uid)}</${tag}><span class="job j-${jobKey(row)}">${esc(jobLabel(row))}</span></span>`;
 }
+
+const avatar = row => `<span class="avatar" aria-hidden="true">${esc(initials(row.name || row.uid))}</span>`;
 
 function actionParts(row) {
   return [['скан', row.scans], ['пошук', row.searches], ['кошик', row.carts], ['друк', row.prints], ['адмінка', row.admin_actions]]
@@ -166,10 +168,17 @@ function shellView() {
         <small>${state.access === 'network' ? 'Уся мережа' : esc(shopText({ shop_id: state.me.shopId }))}</small></div></div>
       <div class="row account"><span class="muted who">${esc(state.me.name)}</span><button type="button" class="text" id="out">Вийти</button></div>
     </header>
-    <main>
-      <section class="card controls" aria-label="Період і відбір">
-        <div class="chips" role="group" aria-label="Період">${PERIODS.map(([key, label]) =>
+    <section class="hero" aria-label="Підсумки">
+      <h1 class="period" id="period"></h1>
+      <div class="tiles" id="tiles"></div>
+    </section>
+      <section class="controls" aria-label="Період і відбір">
+        <div class="bar"><div class="chips" role="group" aria-label="Період">${PERIODS.map(([key, label]) =>
           `<button type="button" data-period="${key}" aria-pressed="${state.period === key}">${label}</button>`).join('')}</div>
+          <div class="filter-actions">
+            <button type="button" class="tonal" id="refresh">Оновити</button>
+            <button type="button" class="primary" id="export">Експорт в Excel</button>
+          </div></div>
         <div class="custom" id="custom" ${state.period === 'custom' ? '' : 'hidden'}>
           <label>з <input type="date" id="from" max="${today}" value="${esc(state.custom.from ?? '')}"></label>
           <label>по <input type="date" id="to" max="${today}" value="${esc(state.custom.to ?? today)}"></label>
@@ -182,18 +191,14 @@ function shellView() {
             <input type="search" id="query" placeholder="Ім’я, магазин, IP або пристрій" aria-label="Пошук" maxlength="100" value="${esc(state.query)}"></label>
           <label class="field shop-field" ${state.access === 'network' ? '' : 'hidden'}><span>Магазин</span>
             <select id="shop" aria-label="Магазин"><option value="">Усі магазини</option></select></label>
+          <label class="field job-field"><span>Посада</span>
+            <select id="job" aria-label="Посада"><option value="">Усі посади</option></select></label>
           <label class="field sort-field"><span>Сортування</span>
             <select id="sort" aria-label="Сортування">${SORT_CHOICES.map(([key, label]) =>
               `<option value="${key}" ${state.sort === key ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
-          <span class="grow"></span>
-          <div class="filter-actions">
-            <button type="button" class="tonal" id="refresh">Оновити</button>
-            <button type="button" class="primary" id="export">Експорт в Excel</button>
-          </div>
         </div>
       </section>
-      <p class="period" id="period"></p>
-      <section class="tiles" id="tiles" aria-label="Підсумки"></section>
+    <main>
       <section class="card" id="table" aria-live="polite"><p class="muted">Завантаження…</p></section>
       <p class="muted note">Захід — вхід у застосунок, вебверсію чи адмінку або початок роботи після перерви понад 30 хвилин.
         Якщо за період заходів не було — показано останні відомі час, IP і телефон. Дії в застосунках зберігаються ${ACTIVITY_DAYS} днів. Час — київський.</p>
@@ -220,6 +225,7 @@ function shellView() {
   $('#apply').onclick = () => applyCustom(true);
   $('#query').oninput = event => { state.query = event.target.value; renderTable(); };
   $('#shop').onchange = event => { state.shop = event.target.value; renderTable(); };
+  $('#job').onchange = event => { state.job = event.target.value; renderTable(); };
   $('#sort').onchange = event => {
     state.sort = event.target.value;
     state.dir = state.sort === 'name' || state.sort === 'shop' ? 'asc' : 'desc';
@@ -289,6 +295,12 @@ async function load() {
     if (state.shop && !shops.some(item => item.id === state.shop)) state.shop = '';
     shop.innerHTML = `<option value="">Усі магазини</option>${shops.map(item => `<option value="${esc(item.id)}" ${item.id === state.shop ? 'selected' : ''}>${esc(item.label)}</option>`).join('')}`;
   }
+  const job = $('#job');
+  if (job) {
+    const jobs = jobOptions(state.rows);
+    if (state.job && !jobs.some(item => item.id === state.job)) state.job = '';
+    job.innerHTML = `<option value="">Усі посади</option>${jobs.map(item => `<option value="${item.id}" ${item.id === state.job ? 'selected' : ''}>${esc(item.label)} (${fmt(item.count)})</option>`).join('')}`;
+  }
   renderTable();
   pinChrome();
 }
@@ -314,14 +326,14 @@ function renderTable() {
     [fmt(totals.actions), 'дій'],
     [fmt(totals.devices), 'пристроїв'],
     [fmt(totals.ips), 'IP-адрес'],
-  ].map(([value, label]) => `<div class="tile"><b>${value}</b><span>${label}</span></div>`).join('');
+  ].map(([value, label], i) => `<div class="tile"><b>${value}</b><span>${label}</span>${i ? '' : `<div class="meter"><i style="width:${totals.people ? Math.round(totals.active / totals.people * 100) : 0}%"></i></div>`}</div>`).join('');
   const now = new Date();
   const head = (key, label, cls = '') => {
     const sorted = state.sort === key;
     const sortState = sorted ? (state.dir === 'asc' ? 'ascending' : 'descending') : 'none';
     return `<th scope="col" class="${cls}" aria-sort="${sortState}"><button type="button" data-sort="${key}">${label}${sorted ? (state.dir === 'asc' ? ' ↑' : ' ↓') : ''}</button></th>`;
   };
-  const status = row => (statusText(row) ? `<small>${esc(statusText(row))}</small>` : '');
+  const status = row => (statusText(row) ? `<span class="state">${esc(statusText(row))}</span>` : '');
   box.innerHTML = rows.length ? `<div class="table-wrap staff-table" tabindex="0" role="region" aria-label="Співробітники"><table class="staff">
     <colgroup>
       <col class="c-name"><col class="c-shop"><col class="c-visit"><col class="c-ip"><col class="c-phone">
@@ -337,7 +349,7 @@ function renderTable() {
       const ips = ipList(row);
       const parts = actionParts(row);
       return `<tr data-row="${i}" class="${isActive(row) ? '' : 'idle'}" tabindex="0">
-        <td><span class="two">${nameWithJob(row)}${status(row)}</span></td>
+        <td><div class="who-cell">${avatar(row)}<span class="two">${nameWithJob(row)}${status(row)}</span></div></td>
         <td class="shop">${esc(shopText(row))}</td>
         <td class="mono" title="${esc(dateTime(lastVisitAt(row)))}">${esc(shortTime(lastVisitAt(row), now) || '—')}</td>
         <td class="mono">${esc(lastIp(row) || '—')}</td>
@@ -353,16 +365,14 @@ function renderTable() {
       const ips = ipList(row);
       const parts = actionParts(row);
       return `<article class="person-card ${isActive(row) ? '' : 'idle'}" data-row="${i}" tabindex="0" role="button">
-        <span class="person-card-head">${nameWithJob(row)}<span class="mono">${esc(shortTime(row.last_at, now) || '—')}</span></span>
-        ${status(row)}
-        <span class="shop">${esc(shopText(row))}</span>
+        <div class="person-card-head">${avatar(row)}<span class="two">${nameWithJob(row)}${status(row)}<span class="shop">${esc(shopText(row))}</span></span></div>
         <dl class="person-facts">
           <div><dt>Останній захід</dt><dd class="mono">${esc(shortTime(lastVisitAt(row), now) || '—')}</dd></div>
           <div><dt>Остання активність</dt><dd class="mono">${esc(shortTime(row.last_at, now) || '—')}</dd></div>
-          <div><dt>IP</dt><dd class="mono">${esc(lastIp(row) || '—')}</dd></div>
-          <div><dt>Телефон</dt><dd>${esc(lastDevice(row) || '—')}</dd></div>
+          <div class="wide"><dt>IP</dt><dd class="mono">${esc(lastIp(row) || '—')}</dd></div>
+          <div class="wide"><dt>Телефон</dt><dd>${esc(lastDevice(row) || '—')}</dd></div>
           <div><dt>Заходи</dt><dd>${fmt(visitCount(row))}</dd></div>
-          <div><dt>Дії</dt><dd>${fmt(actionCount(row))}${parts ? ` · ${esc(parts)}` : ''}</dd></div>
+          <div class="wide"><dt>Дії</dt><dd>${fmt(actionCount(row))}${parts ? ` · ${esc(parts)}` : ''}</dd></div>
           <div><dt>Пристроїв / IP</dt><dd>${fmt(devices.length)} / ${fmt(ips.length)}</dd></div>
         </dl>
       </article>`;
@@ -480,9 +490,10 @@ async function openPerson(row) {
   const visits = visitList(row);
   drawer.innerHTML = `<div class="scrim" id="scrim"></div>
     <aside class="panel" role="dialog" aria-modal="true" aria-labelledby="person-title">
-      <header class="person-stick"><div>${nameWithJob(row, 'h2', ' id="person-title"')}
+      <header class="person-stick">${avatar(row)}<div class="two">${nameWithJob(row, 'h2', ' id="person-title"')}
         <small>${esc([shopText(row), statusText(row)].filter(Boolean).join(' · '))} · ${esc(state.range.label)}</small></div>
-        <button type="button" id="close" aria-label="Закрити"><span class="close-x" aria-hidden="true">✕</span><span class="close-text">Закрити</span></button></header>
+        <button type="button" id="close" aria-label="Закрити">Закрити</button></header>
+      ${jobKey(row) === 'none' ? '<p class="job-hint">Посаду ще ніхто не поставив. Адміністратор може вибрати її в картці співробітника в <a href="../stock/">адмінці</a>.</p>' : ''}
       <dl class="facts">
         <dt>Останній захід</dt><dd>${esc(dateTime(lastVisitAt(row)) || '—')}</dd>
         <dt>Останній IP</dt><dd class="mono">${esc(lastIp(row) || '—')}</dd>

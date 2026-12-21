@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { unzipSync, strFromU8 } from 'fflate';
 import {
-  addDays, dateTime, exportName, filterTeam, jobLabel, jobOf, kyivMidnight, lastDevice, lastIp, lastVisitAt, logSheet, visitCount, visitList, visitSheet, visitTimes, mergeLog, periodHeading, periodRange, setShopNames, shopOptions, shopText, sortTeam, summarySheet, teamTotals,
+  addDays, dateTime, exportName, filterTeam, initials, jobKey, jobLabel, jobOf, jobOptions, kyivMidnight, lastDevice, lastIp, lastVisitAt, logSheet, visitCount, visitList, visitSheet, visitTimes, mergeLog, periodHeading, periodRange, setShopNames, shopOptions, shopText, sortTeam, summarySheet, teamTotals,
 } from '../src/team.js';
 import { columnName, sheetName, workbookBytes, xmlText } from '../src/xlsxWrite.js';
 
@@ -75,6 +75,16 @@ test('відбір і сортування', () => {
   assert.equal(shopText({}), '—');
   setShopNames([]);
   assert.deepEqual(teamTotals(rows), { people: 3, active: 2, logins: 1, actions: 3, devices: 1, ips: 1 });
+});
+
+test('посада: відбір, кількість і «Без посади»', () => {
+  const rows = [person('Оля'), person('Іра', { job_title: '', requested_job_title: 'cashier' }), person('Тарас', { job_title: null })];
+  assert.deepEqual(rows.map(jobKey), ['seller', 'cashier', 'none']);
+  assert.deepEqual(filterTeam(rows, { job: 'none' }).map(r => r.uid), ['Тарас']);
+  assert.deepEqual(filterTeam(rows, { job: 'cashier' }).map(r => r.uid), ['Іра'], 'посада з анкети теж рахується');
+  assert.deepEqual(jobOptions(rows).map(item => [item.id, item.count]), [['cashier', 1], ['seller', 1], ['none', 1]]);
+  assert.equal(initials('Олена  Коваль Іванівна'), 'ОК');
+  assert.equal(initials(''), '?');
 });
 
 test('журнал без повторів між сторінками', () => {
