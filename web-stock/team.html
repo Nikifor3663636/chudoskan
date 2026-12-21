@@ -110,6 +110,10 @@
     tr.idle { color: var(--muted); }
     .two { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
     .two small { color: var(--muted); overflow-wrap: anywhere; }
+    .who-line { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; min-width: 0; }
+    .who-line .job { color: var(--muted); font-weight: 400; font-size: 13px; overflow-wrap: break-word; }
+    h2.who-line { font-size: 18px; }
+    h2.who-line .job { font-size: 14px; }
     td.shop, td.device { overflow-wrap: anywhere; word-break: break-word; white-space: normal; }
     .people { display: none; }
     .note { margin-top: 12px; }
@@ -163,6 +167,7 @@
       .person-card:hover, .person-card:focus-visible { background: var(--hover); }
       .person-card.idle { color: var(--muted); }
       .person-card-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+      .person-card-head .who-line { flex: 1; }
       .person-card-head b { font-size: 16px; }
       .person-card small, .person-card .shop { overflow-wrap: anywhere; }
       .person-facts { display: grid; gap: 2px; margin: 6px 0 0; }

@@ -57,6 +57,15 @@ test('картка людини на телефоні — повна сторі�
   assert.match(page, /class="stack log-stack"/);
 });
 
+test('посада стоїть біля імені в таблиці, на картці й на екрані людини', () => {
+  assert.match(page, /jobLabel/);
+  assert.match(page, /class="who-line"/);
+  assert.match(page, /class="job"/);
+  assert.match(page, /id="person-title" class="who-line"/);
+  assert.match(html, /\.who-line \{[^}]*flex-wrap: wrap;/);
+  assert.match(html, /\.who-line \.job \{/);
+});
+
 test('свій період не лишає заголовок від попередніх дат', () => {
   assert.match(page, /periodHeading\(state\.range, \{ customPending: state\.customPending \}\)/);
   assert.match(page, /applyCustom\(false\)/);

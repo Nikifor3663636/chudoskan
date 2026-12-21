@@ -124,6 +124,8 @@ export function jobOf(row) {
   const asked = jobText(row?.requested_job_title);
   return asked ? `${asked} (з анкети)` : '';
 }
+/** Підпис посади біля імені; без посади — той самий текст, що вже був у таблиці. */
+export const jobLabel = row => jobOf(row) || 'посада не вказана';
 /** IP і пристрій: останнього входу, інакше — останньої дії за період, інакше — останні відомі взагалі. */
 export const lastIp = row => row?.last_login_ip || row?.last_seen_ip || row?.ever_ip || '';
 export const lastDevice = row => row?.last_login_device || row?.last_seen_device || row?.ever_device || '';
