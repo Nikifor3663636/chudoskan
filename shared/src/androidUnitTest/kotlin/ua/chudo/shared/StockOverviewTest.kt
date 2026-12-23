@@ -16,6 +16,13 @@ class StockOverviewTest {
         assertEquals("21 944", groupThousands(21944))
     }
 
+    @Test fun stockScreenHasNoUpdatedLine() {
+        // «Залишки оновлено» з часом — лише на головній (рішення власника 23.12).
+        val src = listOf(java.io.File("src/commonMain/kotlin/ua/chudo/shared/ui/StockScreen.kt"), java.io.File("shared/src/commonMain/kotlin/ua/chudo/shared/ui/StockScreen.kt"))
+            .first { it.isFile }.readText()
+        org.junit.Assert.assertFalse(src.contains("updatedTitle(") || src.contains("homeStamp("))
+    }
+
     @Test fun storesOwnThenOwnCityThenByCity() {
         val stores = mapOf(
             "5" to StoreDoc("ЧО 5", "Київ", null),

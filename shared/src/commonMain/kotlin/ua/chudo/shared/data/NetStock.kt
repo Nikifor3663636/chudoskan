@@ -140,11 +140,13 @@ object NetworkAvailability {
         return if (local == today) "Залишки оновлено о $time" else "Залишки оновлено $day о $time"
     }
 
-    /** Головна й сканер: «Залишки оновлено» — без дати, часу й «1С» (рішення власника 04.12, 05.12); невідомо — `null`. */
-    @Suppress("UNUSED_PARAMETER")
+    /**
+     * Головна: «Залишки оновлено о 13:51», іншого дня — «Залишки оновлено 27.11 о 13:51»
+     * (рішення власника 23.12: час — лише на головній); невідомо — `null`.
+     */
     fun homeStamp(updatedAt: String?, today: String?, offsetMinutes: Int): String? {
         localParts(updatedAt, offsetMinutes) ?: return null
-        return STOCK_UPDATED
+        return updatedTitle(updatedAt, today, offsetMinutes)
     }
 
     /** UTC-час з бази → (рррр-мм-дд, дд.мм, гг:хв) у місцевому часі; невідомий формат — `null`. */

@@ -246,7 +246,8 @@ fun StockScreen(employee: Employee, nav: Navigator) {
         item {
             if (!online) {
                 Text(offlineNote(snapshot), Modifier.padding(horizontal = 16.dp), fontSize = 14.sp, color = m.warningText)
-            } else StockBanner(info, Modifier.padding(horizontal = 16.dp))
+            }
+            // «Залишки оновлено» з часом — лише на головній (рішення власника 23.12).
         }
         item {
             Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp)) {
@@ -417,20 +418,6 @@ fun storeLoadingText(loaded: Int): String =
 /** «Код BOC022446 · Арт. 39217 · 4823077601234». */
 private fun netIds(code: String, article: String, barcode: String) =
     article.ifBlank { null }?.let { "Арт. $it" } ?: ""
-
-/** Стан складу: зелена крапка й «Залишки оновлено о 09:30» — без назви магазину (рішення власника 23.12). */
-@Composable
-private fun StockBanner(info: StockInfo?, modifier: Modifier = Modifier) {
-    val graph = LocalGraph.current
-    val m = Mine.colors
-    Row(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(m.card).padding(horizontal = 14.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(10.dp).background(if (info?.updatedAt != null) m.success else m.outline, CircleShape))
-        Text(graph.stock.updatedTitle(info?.updatedAt), Modifier.weight(1f), fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, color = m.text)
-    }
-}
 
 /** Поле пошуку-пігулка 52 dp на білому, як рядок пошуку на головній. */
 @Composable
