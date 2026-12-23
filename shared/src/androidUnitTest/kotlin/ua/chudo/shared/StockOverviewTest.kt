@@ -8,10 +8,10 @@ import ua.chudo.shared.data.StoreDoc
 import ua.chudo.shared.data.groupThousands
 
 class StockOverviewTest {
-    @Test fun updatedTitleDateOnly() {
-        // Без дати й часу (рішення власника 04.12).
-        assertEquals("Оновлено", NetworkAvailability.updatedTitle("2026-11-27T11:51:00+00:00", "2026-11-29", 120))
-        assertEquals("Оновлено", NetworkAvailability.updatedTitle("2026-11-27T11:51:00+00:00", "2026-11-27", 120))
+    @Test fun updatedTitleWithTime() {
+        // З часом за Києвом (рішення власника 23.12); іншого дня — ще й дата.
+        assertEquals("Залишки оновлено 27.11 о 13:51", NetworkAvailability.updatedTitle("2026-11-27T11:51:00+00:00", "2026-11-29", 120))
+        assertEquals("Залишки оновлено о 13:51", NetworkAvailability.updatedTitle("2026-11-27T11:51:00+00:00", "2026-11-27", 120))
         assertEquals("Залишки ще не завантажено", NetworkAvailability.updatedTitle(null, "2026-11-27", 120))
         assertEquals("21 944", groupThousands(21944))
     }

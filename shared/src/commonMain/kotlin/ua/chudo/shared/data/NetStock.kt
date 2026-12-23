@@ -131,11 +131,13 @@ object NetworkAvailability {
         return if (local == today) "Залишки з 1С на сьогодні, $time" else "Залишки з 1С на $day, $time"
     }
 
-    /** «Оновлено» — без дати й часу (рішення власника 04.12) / «Залишки ще не завантажено» — як на Android. */
-    @Suppress("UNUSED_PARAMETER")
+    /**
+     * «Залишки оновлено о 09:30», іншого дня — «Залишки оновлено 27.11 о 13:51» (рішення власника 23.12: з часом);
+     * не завантажено — «Залишки ще не завантажено».
+     */
     fun updatedTitle(updatedAt: String?, today: String?, offsetMinutes: Int): String {
-        localParts(updatedAt, offsetMinutes) ?: return "Залишки ще не завантажено"
-        return "Оновлено"
+        val (local, day, time) = localParts(updatedAt, offsetMinutes) ?: return "Залишки ще не завантажено"
+        return if (local == today) "Залишки оновлено о $time" else "Залишки оновлено $day о $time"
     }
 
     /** Головна й сканер: «Залишки оновлено» — без дати, часу й «1С» (рішення власника 04.12, 05.12); невідомо — `null`. */

@@ -1,6 +1,5 @@
 package ua.chudo.shared.ui
 
-import ua.chudo.shared.keyboardTarget
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border

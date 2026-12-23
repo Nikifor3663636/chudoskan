@@ -1,7 +1,6 @@
 package ua.chudo.shared.ui
 
 import ua.chudo.shared.NativeCover
-import ua.chudo.shared.keyboardTarget
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -402,7 +401,7 @@ private fun ManualCode(onDismiss: () -> Unit, onSubmit: (String) -> Unit) {
     NativeCover { AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Ввести код") },
-        text = { androidx.compose.material3.OutlinedTextField(value, { value = it.filter(Char::isLetterOrDigit) }, Modifier.keyboardTarget(), singleLine = true, label = { Text("Штрихкод") }) },
+        text = { AuthTextInput(value, { value = it.filter(Char::isLetterOrDigit) }, placeholder = "Штрихкод") },
         confirmButton = { TextButton(onClick = { onSubmit(value) }, enabled = value.isNotBlank()) { Text("Готово") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Скасувати") } },
     ) }

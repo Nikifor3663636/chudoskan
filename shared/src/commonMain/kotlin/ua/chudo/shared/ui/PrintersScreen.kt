@@ -1,7 +1,6 @@
 package ua.chudo.shared.ui
 
 import ua.chudo.shared.NativeCover
-import ua.chudo.shared.keyboardTarget
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -352,7 +351,7 @@ private fun ManualDialog(onDismiss: () -> Unit, onAdd: (String, LabelKind) -> Un
         title = { Text("Додати вручну") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(ip, { ip = it.filter { c -> c.isDigit() || c == '.' } }, Modifier.keyboardTarget(), singleLine = true, label = { Text("IP принтера") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                AuthTextInput(ip, { ip = it.filter { c -> c.isDigit() || c == '.' } }, placeholder = "IP принтера, напр. 192.168.1.50", keyboard = KeyboardType.Decimal)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AppFilterChip(kind == LabelKind.STICKY, { kind = LabelKind.STICKY }, { Text("Етикетки 40×24") })
                     AppFilterChip(kind == LabelKind.PLAIN, { kind = LabelKind.PLAIN }, { Text("A4") })

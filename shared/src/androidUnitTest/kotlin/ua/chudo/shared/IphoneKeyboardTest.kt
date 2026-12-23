@@ -1,0 +1,42 @@
+package ua.chudo.shared
+
+import androidx.compose.ui.text.input.KeyboardType
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import ua.chudo.shared.ui.nativeKindFor
+import java.io.File
+
+/**
+ * iPhone у браузері й на екрані «Додому»: клавіатура відкривається лише від дотику до справжнього HTML-поля.
+ * Поле Compose з обхідним «запалом» (keyboardTarget) на екрані «Додому» клавіатуру не відкриває.
+ */
+class IphoneKeyboardTest {
+    private val ui = listOf(File("src/commonMain/kotlin/ua/chudo/shared/ui"), File("shared/src/commonMain/kotlin/ua/chudo/shared/ui"))
+        .first { it.isDirectory }
+
+    @Test fun everyFieldIsRealHtmlInputOnIphone() {
+        // keyboardTarget() лишається тільки запасним шляхом у typing() і authInput() для браузерів без справжніх полів.
+        val allowed = setOf("Buttons.kt", "AuthParts.kt")
+        val found = ui.listFiles()!!.filter { it.extension == "kt" && it.name !in allowed }.flatMap { f ->
+            f.readLines().mapIndexedNotNull { i, l -> if (!l.startsWith("import ") && "keyboardTarget()" in l) "${f.name}:${i + 1}" else null }
+        }
+        assertTrue("Поля без справжнього HTML-поля на iPhone:\n" + found.joinToString("\n"), found.isEmpty())
+    }
+
+    @Test fun screensDoNotUseMaterialTextFields() {
+        // OutlinedTextField / TextField не мають справжнього поля на iPhone — тільки AuthTextInput, MinePasswordField, typing().
+        val raw = Regex("""(^|[^A-Za-z.])(OutlinedTextField|TextField)\(""")
+        val found = ui.listFiles()!!.filter { it.extension == "kt" }.flatMap { f ->
+            f.readLines().mapIndexedNotNull { i, l -> if (!l.startsWith("import ") && raw.containsMatchIn(l)) "${f.name}:${i + 1}" else null }
+        }
+        assertTrue("Поля Material без справжнього поля на iPhone:\n" + found.joinToString("\n"), found.isEmpty())
+    }
+
+    @Test fun ipFieldOpensDigitKeyboard() {
+        assertEquals(NativeInputKind.DECIMAL, nativeKindFor(KeyboardType.Decimal))
+        assertEquals(NativeInputKind.DECIMAL, nativeKindFor(KeyboardType.Number))
+        assertEquals(NativeInputKind.PHONE, nativeKindFor(KeyboardType.Phone))
+        assertEquals(NativeInputKind.TEXT, nativeKindFor(KeyboardType.Text))
+    }
+}

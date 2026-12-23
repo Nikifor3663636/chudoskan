@@ -1,7 +1,6 @@
 package ua.chudo.shared.ui
 
 import ua.chudo.shared.NativeCover
-import ua.chudo.shared.keyboardTarget
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable

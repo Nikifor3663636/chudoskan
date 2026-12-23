@@ -6,7 +6,22 @@
 // лишається. Дотик повз поля нічого не робить. Лише iPhone / iPad.
 // Поля входу й анкети надійніше: це справжні <input> поверх Compose (nativeCreate… нижче) —
 // клавіатура відкривається в будь-якому браузері iPhone, бо дотик іде просто в поле.
+/**
+ * Чи лишити в полі те, що набрано, замість значення від застосунку. Застосунок відповідає на кожну букву
+ * із запізненням: якщо його значення — одне з уже відданих нами раніше, а людина тим часом набрала далі,
+ * це відлуння; записати його в поле — стерти щойно набрані букви. Інше значення (очищення, фільтр) — правка.
+ */
+function keepTyped(current, incoming, focused, sent, sinceTyped) {
+  if (current === incoming) return true;
+  // Відлуння приходить за кадр-два; пізніше — це вже дія людини (✕ «Очистити»).
+  if (!focused || !(sinceTyped < 500)) return false;
+  const i = sent.lastIndexOf(incoming);
+  return i >= 0 && i < sent.length - 1 && sent[sent.length - 1] === current;
+}
+if (typeof module === "object" && module.exports) module.exports = { keepTyped };
+
 (function () {
+  if (typeof document === "undefined") return;
   const k = (globalThis.chudoKeyboard = globalThis.chudoKeyboard || { targets: new Map() });
   const ua = navigator.userAgent || "";
   const ios = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -56,7 +71,9 @@
     { type: "tel", mode: "tel", auto: "username", cap: "off" },                 // PHONE (логін — номер телефону)
     { type: "password", mode: "text", auto: "current-password", cap: "off" },   // PASSWORD
     { type: "text", mode: "text", auto: "current-password", cap: "off" },       // PASSWORD_VISIBLE
+    { type: "text", mode: "decimal", auto: "off", cap: "off" },                 // DECIMAL (IP принтера)
   ];
+  k.kinds = KINDS;
 
   k.nativeCreate = (id, onValue, onFocus, onEnter) => {
     const el = document.createElement("input");
@@ -64,9 +81,16 @@
     el.setAttribute("autocorrect", "off");
     el.spellcheck = false;
     el.style.display = "none";
-    el.addEventListener("input", () => onValue(el.value));
-    el.addEventListener("focus", () => onFocus(true));
-    el.addEventListener("blur", () => onFocus(false));
+    // Що вже віддали застосунку: його відповідь із цим самим значенням — запізніле відлуння, не правка.
+    el.chudoSent = [];
+    el.addEventListener("input", () => {
+      el.chudoSent.push(el.value);
+      el.chudoTypedAt = performance.now();
+      if (el.chudoSent.length > 50) el.chudoSent.shift();
+      onValue(el.value);
+    });
+    el.addEventListener("focus", () => { onFocus(true); showHide(); });
+    el.addEventListener("blur", () => { onFocus(false); setTimeout(showHide, 0); });
     el.addEventListener("keydown", (e) => {
       if (e.key === "Enter") { e.preventDefault(); onEnter(); }
     });
@@ -90,7 +114,9 @@
     el.style.webkitTextFillColor = "transparent";
     el.style.caretColor = caret;
     // Не чіпаємо значення, якщо воно те саме: інакше курсор стрибає в кінець посеред введення.
-    if (el.value !== value) el.value = value;
+    if (keepTyped(el.value, value, document.activeElement === el, el.chudoSent, performance.now() - (el.chudoTypedAt || -1e9))) return;
+    el.value = value;
+    el.chudoSent.length = 0;
   };
 
   // Розмір і шрифт тексту — як у поля Compose під ним (пошук 16–17, поле коду 26 моноширинним).
@@ -128,7 +154,48 @@
     const el = natives.get(id);
     natives.delete(id);
     if (el) el.remove();
+    setTimeout(showHide, 0);
   };
+
+  // ---- Кнопка «Сховати клавіатуру» над клавіатурою iPhone ----
+  // На екрані «Додому» й на цифровій клавіатурі iPhone немає кнопки, що ховає клавіатуру, а вона закриває
+  // половину екрана (і сканер). Кнопка стоїть над клавіатурою, поки фокус у справжньому полі.
+  let hideBtn = null;
+  function ensureHide() {
+    if (hideBtn) return hideBtn;
+    hideBtn = document.createElement("button");
+    hideBtn.type = "button";
+    hideBtn.className = "chudo-hide-kb";
+    hideBtn.textContent = "Сховати клавіатуру";
+    hideBtn.setAttribute("aria-label", "Сховати клавіатуру");
+    // mousedown/touchstart з preventDefault — щоб натискання не забрало фокус раніше, ніж ми його знімемо.
+    const hide = (e) => {
+      e.preventDefault();
+      const a = document.activeElement;
+      if (a && a.blur) a.blur();
+      hideBtn.style.display = "none";
+    };
+    hideBtn.addEventListener("touchend", hide);
+    hideBtn.addEventListener("mousedown", (e) => e.preventDefault());
+    hideBtn.addEventListener("click", hide);
+    document.body.appendChild(hideBtn);
+    return hideBtn;
+  }
+  function showHide() {
+    const a = document.activeElement;
+    const typing = !!(a && a.classList && a.classList.contains("chudo-input"));
+    if (!typing) { if (hideBtn) hideBtn.style.display = "none"; return; }
+    const b = ensureHide();
+    const vv = globalThis.visualViewport;
+    const bottom = vv ? vv.offsetTop + vv.height : innerHeight;
+    b.style.display = "block";
+    b.style.top = Math.max(0, bottom - 44) + "px";
+  }
+  k.showHide = showHide;
+  if (globalThis.visualViewport) {
+    visualViewport.addEventListener("resize", showHide);
+    visualViewport.addEventListener("scroll", showHide);
+  }
 
   document.addEventListener("touchend", (e) => {
     const t = e.changedTouches && e.changedTouches[0];

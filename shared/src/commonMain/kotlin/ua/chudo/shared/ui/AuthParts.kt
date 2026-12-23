@@ -211,7 +211,7 @@ fun AuthTextInput(
             cursorBrush = SolidColor(m.accent),
             keyboardOptions = KeyboardOptions(keyboardType = keyboard),
             modifier = Modifier.weight(1f)
-                .authInput(value, NativeInputKind.TEXT, enabled, ImeAction.Default, onChange, { focused = it })
+                .authInput(value, nativeKindFor(keyboard), enabled, ImeAction.Default, onChange, { focused = it })
                 .onFocusChanged { if (!nativeTextInputs) focused = it.isFocused },
             decorationBox = { inner ->
                 if (value.isEmpty() && placeholder.isNotEmpty()) Text(placeholder, fontSize = 17.sp, color = m.textTertiary)
@@ -219,6 +219,13 @@ fun AuthTextInput(
             },
         )
     }
+}
+
+/** Яку клавіатуру відкриває справжнє поле на iPhone: цифрову з крапкою для чисел і IP, звичайну для решти. */
+fun nativeKindFor(keyboard: KeyboardType): NativeInputKind = when (keyboard) {
+    KeyboardType.Decimal, KeyboardType.Number -> NativeInputKind.DECIMAL
+    KeyboardType.Phone -> NativeInputKind.PHONE
+    else -> NativeInputKind.TEXT
 }
 
 /** «+380» сірим і 9 цифр з маскою XX XXX XX XX. Приймає й вставку «0671234567» / «+380…». */

@@ -116,7 +116,7 @@ expect fun gestureBack(onBack: () -> Unit)
 expect fun Modifier.keyboardTarget(): Modifier
 
 /** Яке справжнє HTML-поле ставити поверх поля Compose ([nativeTextInput]). */
-enum class NativeInputKind { TEXT, PHONE, PASSWORD, PASSWORD_VISIBLE }
+enum class NativeInputKind { TEXT, PHONE, PASSWORD, PASSWORD_VISIBLE, DECIMAL }
 
 /**
  * iPhone / iPad у будь-якому браузері: поля входу й анкети — справжні HTML-поля поверх полів Compose.

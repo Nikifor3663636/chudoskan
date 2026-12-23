@@ -1,0 +1,36 @@
+// node --test web-host/test/keyboard.test.mjs — справжні поля вводу на iPhone (keyboard.js).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
+
+const require = createRequire(import.meta.url);
+const { keepTyped } = require("../../shared/src/wasmJsMain/resources/keyboard.js");
+const src = readFileSync(new URL("../../shared/src/wasmJsMain/resources/keyboard.js", import.meta.url), "utf8");
+
+test("запізніле відлуння застосунку не стирає щойно набрані букви", () => {
+  // Набрали «4», «42», «422»; застосунок ще відповідає «42».
+  assert.equal(keepTyped("422", "42", true, ["4", "42", "422"], 40), true);
+  assert.equal(keepTyped("422", "422", true, ["4", "42", "422"], 40), true);
+});
+
+test("правка застосунку (очищення, фільтр, маска) потрапляє в поле", () => {
+  // ✕ «Очистити» — значення, якого людина не набирала.
+  assert.equal(keepTyped("422", "", true, ["4", "42", "422"], 40), false);
+  // Маска номера: «671» → «67 1».
+  assert.equal(keepTyped("671", "67 1", true, ["6", "67", "671"], 40), false);
+});
+
+test("пізніше за пів секунди після набору — це вже дія людини, не відлуння", () => {
+  // Набрали «», «1», «12» і видалили до «»… а потім ✕ через 2 с: «» записується.
+  assert.equal(keepTyped("12", "", true, ["1", "", "1", "12"], 2000), false);
+});
+
+test("поле без фокуса завжди показує значення застосунку", () => {
+  assert.equal(keepTyped("422", "42", false, ["4", "42", "422"], 40), false);
+});
+
+test("IP принтера — цифрова клавіатура з крапкою; є кнопка «Сховати клавіатуру»", () => {
+  assert.match(src, /mode: "decimal"/);
+  assert.match(src, /Сховати клавіатуру/);
+});
