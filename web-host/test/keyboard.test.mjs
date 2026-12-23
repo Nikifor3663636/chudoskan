@@ -48,3 +48,13 @@ test("копіювання: дотик по кнопці дає її текст,
 test("друк: вікно друку відкривається прямо в дотику (window.print у touchend)", () => {
   assert.match(src, /copyHit\(k\.prints, x, y, moved, held\)\) \{ try \{ window\.print\(\); \}/);
 });
+
+test("справжні поля — у шарі над #app, без getBoundingClientRect (курсор не стрибає вгору під клавіатурою)", () => {
+  const place = src.slice(src.indexOf("k.nativePlace"), src.indexOf("k.nativeFocus"));
+  assert.doesNotMatch(place, /getBoundingClientRect/);
+  assert.match(place, /el\.style\.top = \(y - extra\)/);
+  assert.match(src, /inputLayer\(\)\.appendChild\(el\)/);
+  const html = readFileSync(new URL("../../shared/src/wasmJsMain/resources/index.html", import.meta.url), "utf8");
+  assert.match(html, /#chudo-inputs \{ position: fixed; top: env\(safe-area-inset-top\)/);
+  assert.match(html, /\.chudo-input \{ position: absolute;/);
+});

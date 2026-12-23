@@ -100,6 +100,18 @@ function chudoTyping() {
   return !!(a && a.classList && a.classList.contains("chudo-input"));
 }
 
+// Де стоїть #app (position: fixed, відступи — виріз екрана): з його стилю, не залежить від прокрутки.
+function chudoAppOrigin() {
+  const app = typeof document !== "undefined" ? document.getElementById("app") : null;
+  if (!app) return { left: 0, top: 0 };
+  if (typeof getComputedStyle === "function") {
+    const cs = getComputedStyle(app);
+    const left = parseFloat(cs.left), top = parseFloat(cs.top);
+    if (isFinite(left) && isFinite(top)) return { left, top };
+  }
+  return app.getBoundingClientRect();
+}
+
 const chudoNow = () => (globalThis.performance && performance.now ? performance.now() : Date.now());
 
 globalThis.chudoScan.live = {
@@ -388,9 +400,10 @@ globalThis.chudoScan.live = {
     if (!v) return;
     this.lastPlace = [x, y, w, h];
     const show = w > 0 && h > 0 && !chudoTyping();
-    // Координати застосунку — відносно #app (він зсунутий на виріз екрана iPhone).
-    const app = document.getElementById("app");
-    const r = app ? app.getBoundingClientRect() : { left: 0, top: 0 };
+    // Координати застосунку — відносно #app (він зсунутий на виріз екрана iPhone). Зсув беремо зі стилю #app,
+    // а не з getBoundingClientRect(): коли відкрита клавіатура, iOS прокручує сторінку, і прямокутник #app
+    // «їде» на прокрутку — відео опинялося вище віконця сканера.
+    const r = chudoAppOrigin();
     x += r.left;
     y += r.top;
     // Компонування викликає place на кожному кадрі анімації — стиль чіпаємо лише коли щось змінилося.

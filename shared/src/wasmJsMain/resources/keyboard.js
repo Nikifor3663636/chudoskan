@@ -89,6 +89,18 @@ if (typeof module === "object" && module.exports) module.exports = { keepTyped, 
   ];
   k.kinds = KINDS;
 
+  // Шар для справжніх полів — там само, де #app (ті самі відступи від країв). Координати поля від застосунку
+  // (відносно #app) ставимо в шар як є. Не через getBoundingClientRect(): коли відкрита клавіатура, iOS
+  // прокручує сторінку, і #app «їде» на прокрутку — поле на кожній букві стрибало вгору.
+  let layer = null;
+  function inputLayer() {
+    if (layer && layer.isConnected) return layer;
+    layer = document.createElement("div");
+    layer.id = "chudo-inputs";
+    document.body.appendChild(layer);
+    return layer;
+  }
+
   k.nativeCreate = (id, onValue, onFocus, onEnter) => {
     const el = document.createElement("input");
     el.className = "chudo-input";
@@ -108,7 +120,7 @@ if (typeof module === "object" && module.exports) module.exports = { keepTyped, 
     el.addEventListener("keydown", (e) => {
       if (e.key === "Enter") { e.preventDefault(); onEnter(); }
     });
-    document.body.appendChild(el);
+    inputLayer().appendChild(el);
     natives.set(id, el);
   };
 
@@ -146,14 +158,12 @@ if (typeof module === "object" && module.exports) module.exports = { keepTyped, 
     const el = natives.get(id);
     if (!el) return;
     if (!(w > 0 && h > 0)) { el.style.display = "none"; return; }
-    const app = document.getElementById("app");
-    const box = app ? app.getBoundingClientRect() : { left: 0, top: 0 };
     // Рамка поля — 56 dp, а рядок тексту ~24: розтягуємо справжнє поле на всю рамку, щоб дотик
     // біля краю рамки теж влучав у нього (текст у <input> і так по центру).
     const extra = Math.max(0, (52 - h) / 2);
     el.style.display = "block";
-    el.style.left = (box.left + x) + "px";
-    el.style.top = (box.top + y - extra) + "px";
+    el.style.left = x + "px";
+    el.style.top = (y - extra) + "px";
     el.style.width = w + "px";
     el.style.height = (h + 2 * extra) + "px";
   };
