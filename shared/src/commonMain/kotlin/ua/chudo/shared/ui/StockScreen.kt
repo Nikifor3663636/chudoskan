@@ -431,7 +431,7 @@ internal fun MineSearchField(value: String, onChange: (String) -> Unit, placehol
         Spacer(Modifier.width(10.dp))
         BasicTextField(
             value = value, onValueChange = onChange, singleLine = true,
-            textStyle = TextStyle(fontSize = 17.sp, color = typedColor(m.text)),
+            textStyle = fieldTextStyle(17.sp, typedColor(m.text)),
             cursorBrush = SolidColor(m.accent),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { onSubmit() }),

@@ -16,4 +16,13 @@ class RegionPickerTest {
         assertEquals(listOf("Одеса"), regionsForPicker(all, "kyiv", "  оде ").map { it.name })
         assertEquals(emptyList<String>(), regionsForPicker(all, "kyiv", "Львів").map { it.name })
     }
+
+    @Test fun pickerOpensNearlyFullScreenSoResultsStayAboveKeyboard() {
+        // Знайдені міста — одразу під пошуком угорі, а не внизу шторки під клавіатурою.
+        org.junit.Assert.assertTrue(ua.chudo.shared.ui.PICKER_HEIGHT >= 0.85f)
+        val src = listOf(java.io.File("src/commonMain/kotlin/ua/chudo/shared/ui/Screens.kt"), java.io.File("shared/src/commonMain/kotlin/ua/chudo/shared/ui/Screens.kt")).first { it.isFile }.readText()
+        val picker = src.substring(src.indexOf("fun RegionPicker("), src.indexOf("internal fun HistoryRow"))
+        org.junit.Assert.assertTrue(".fillMaxHeight(PICKER_HEIGHT)" in picker)
+        org.junit.Assert.assertFalse("heightIn(max" in picker)
+    }
 }

@@ -207,7 +207,7 @@ fun AuthTextInput(
         leading?.let { Icon(painterResource(it), null, Modifier.size(18.dp), tint = m.textTertiary) }
         BasicTextField(
             value = value, onValueChange = onChange, enabled = enabled, singleLine = true,
-            textStyle = TextStyle(fontSize = 17.sp, color = fieldText(m.text)),
+            textStyle = fieldTextStyle(17.sp, fieldText(m.text)),
             cursorBrush = SolidColor(m.accent),
             keyboardOptions = KeyboardOptions(keyboardType = keyboard),
             modifier = Modifier.weight(1f)
@@ -246,7 +246,7 @@ fun MinePhoneField(
             value = digits,
             onValueChange = { onChange(phoneDigits(it)) },
             enabled = enabled, singleLine = true,
-            textStyle = TextStyle(fontSize = 17.sp, color = fieldText(m.text)),
+            textStyle = fieldTextStyle(17.sp, fieldText(m.text)),
             cursorBrush = SolidColor(m.accent),
             visualTransformation = PhoneMask,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = imeAction),
@@ -315,7 +315,7 @@ fun MinePasswordField(
     AuthInputBox(focused, isError = isError) {
         BasicTextField(
             value = value, onValueChange = onChange, enabled = enabled, singleLine = true,
-            textStyle = TextStyle(fontSize = 17.sp, color = fieldText(m.text)),
+            textStyle = fieldTextStyle(17.sp, fieldText(m.text)),
             cursorBrush = SolidColor(m.accent),
             visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = imeAction),
