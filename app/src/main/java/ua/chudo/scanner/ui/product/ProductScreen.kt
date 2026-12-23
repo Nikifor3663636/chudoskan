@@ -564,7 +564,7 @@ internal fun pricesHidden(own: Double?, site: StockStatus): Boolean =
 @Composable
 private fun StorePrice(price: Double, site: Double?) {
     val m = Mine.colors
-    Text("Ціна в магазині · проб'є каса", fontSize = 13.sp, color = m.textSecondary)
+    Text("Ціна в магазині", fontSize = 13.sp, color = m.textSecondary)
     Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(productPrice(price), Modifier.alignByBaseline(), fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.ExtraBold, color = m.text)
         if (site != null && kotlin.math.abs(site - price) >= 0.01) {
