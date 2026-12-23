@@ -468,7 +468,7 @@ private fun ScanSearchField(value: String, onChange: (String) -> Unit, onSubmit:
         Spacer(Modifier.width(12.dp))
         androidx.compose.foundation.text.BasicTextField(
             value = value, onValueChange = onChange, singleLine = true,
-            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 17.sp, color = typedColor(Color.White)),
+            textStyle = fieldTextStyle(17.sp, typedColor(Color.White)),
             cursorBrush = androidx.compose.ui.graphics.SolidColor(accent),
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { onSubmit() }),

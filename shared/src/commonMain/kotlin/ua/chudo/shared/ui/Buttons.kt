@@ -96,3 +96,11 @@ fun androidx.compose.ui.Modifier.typing(
  * лише курсор (Safari на iPhone не завжди перемальовує текст такого поля над canvas).
  */
 fun typedColor(c: androidx.compose.ui.graphics.Color): androidx.compose.ui.graphics.Color = c
+
+/**
+ * Текст у полях вводу: шрифт IBM Plex без табличних цифр і розрядки — як у справжньому HTML-полі на iPhone
+ * (keyboard.js). Інакше Compose малює текст іншим шрифтом, ніж міряє поле, і курсор відходить від тексту.
+ */
+@androidx.compose.runtime.Composable
+fun fieldTextStyle(fontSize: androidx.compose.ui.unit.TextUnit, color: androidx.compose.ui.graphics.Color): androidx.compose.ui.text.TextStyle =
+    androidx.compose.ui.text.TextStyle(fontFamily = androidx.compose.material3.MaterialTheme.typography.bodyLarge.fontFamily, fontSize = fontSize, color = color)

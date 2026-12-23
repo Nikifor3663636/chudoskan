@@ -219,6 +219,9 @@ internal fun regionsForPicker(all: List<ua.chudo.shared.core.Region>, selected: 
         .sortedBy { it.code != selected }
 }
 
+/** Висота шторки вибору міста — частка екрана. */
+internal const val PICKER_HEIGHT = 0.92f
+
 /** Шторка «Місто для наявності»: пошук, великі рядки під палець, вибране — першим і з галочкою. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
@@ -232,7 +235,9 @@ fun RegionPicker(selected: String, onPick: (String) -> Unit, onDismiss: () -> Un
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = m.sheet, contentColor = m.text,
     ) {
-        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
+        // Шторка майже на весь екран: пошук угорі, знайдені міста одразу під ним — вище клавіатури
+        // (у вебі на iPhone застосунок не знає висоти клавіатури, і список унизу шторки вона закривала).
+        Column(Modifier.fillMaxWidth().fillMaxHeight(PICKER_HEIGHT).padding(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
             Text("Місто для наявності", Modifier.padding(start = 4.dp), fontSize = 22.sp, fontWeight = FontWeight.Bold, color = m.text)
             Text(
                 "Покажемо, в яких магазинах міста товар є за даними сайту.", Modifier.padding(start = 4.dp, top = 4.dp, bottom = 14.dp),
@@ -241,10 +246,10 @@ fun RegionPicker(selected: String, onPick: (String) -> Unit, onDismiss: () -> Un
             AuthTextInput(filter, { filter = it }, placeholder = "Пошук міста", leading = Res.drawable.ic_redesign_search)
             Spacer(Modifier.height(12.dp))
             if (regions.isEmpty()) {
-                Text("Такого міста немає", Modifier.padding(start = 4.dp, top = 8.dp, bottom = 120.dp), fontSize = 16.sp, color = m.textSecondary)
+                Text("Такого міста немає", Modifier.padding(start = 4.dp, top = 8.dp), fontSize = 16.sp, color = m.textSecondary)
             } else {
                 val shape = RoundedCornerShape(16.dp)
-                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp).clip(shape).background(m.bg, shape).selectableGroup()) {
+                LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false).clip(shape).background(m.bg, shape).selectableGroup()) {
                     items(regions, key = { it.code }) { r ->
                         val chosen = r.code == selected
                         if (r != regions.first()) HorizontalDivider(Modifier.padding(start = 16.dp), color = m.line)

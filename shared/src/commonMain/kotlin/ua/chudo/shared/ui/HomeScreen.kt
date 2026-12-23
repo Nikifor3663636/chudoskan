@@ -305,7 +305,7 @@ fun HomeScreen(nav: Navigator) {
                 Spacer(Modifier.width(10.dp))
                 androidx.compose.foundation.text.BasicTextField(
                     value = query, onValueChange = { query = it }, singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = typedColor(m.text)),
+                    textStyle = fieldTextStyle(16.sp, typedColor(m.text)),
                     cursorBrush = androidx.compose.ui.graphics.SolidColor(m.accent),
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
                     keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { searchHome() }),

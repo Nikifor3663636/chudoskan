@@ -49,6 +49,18 @@ class IphoneKeyboardTest {
         assertTrue("openSystemPrint() без перевірки iPhone: $calls", calls.all { "nativeTextInputs" in it })
     }
 
+    @Test fun fieldTextUsesSameFontAsHtmlInput() {
+        // Курсор справжнього поля стоїть там, де текст за шрифтом IBM Plex; Compose має малювати тим самим шрифтом,
+        // інакше курсор відходить від тексту (зміна пароля, ім'я, пошук).
+        val bad = ui.listFiles()!!.filter { it.extension == "kt" }.flatMap { f ->
+            f.readLines().mapIndexedNotNull { i, l ->
+                if ("textStyle = TextStyle(fontSize" in l || "textStyle = androidx.compose.ui.text.TextStyle(fontSize" in l || "bodyLarge.copy(color = typedColor" in l) "${f.name}:${i + 1}" else null
+            }
+        }
+        assertTrue("Поле без fieldTextStyle:\n" + bad.joinToString("\n"), bad.isEmpty())
+        assertEquals(3, File(ui, "AuthParts.kt").readText().split("fieldTextStyle(17.sp").size - 1)
+    }
+
     @Test fun ipFieldOpensDigitKeyboard() {
         assertEquals(NativeInputKind.DECIMAL, nativeKindFor(KeyboardType.Decimal))
         assertEquals(NativeInputKind.DECIMAL, nativeKindFor(KeyboardType.Number))
