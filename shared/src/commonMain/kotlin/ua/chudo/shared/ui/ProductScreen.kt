@@ -166,7 +166,7 @@ fun ProductScreen(urlKey: String, barcode: String?, nav: Navigator, scanned: Str
                             Column(Modifier.fillMaxWidth().padding(start = 16.dp, top = 14.dp, end = 16.dp)) {
                                 p.categories.lastOrNull()?.let { Text(it, Modifier.padding(bottom = 4.dp), fontSize = 13.sp, color = m.textSecondary) }
                                 Text(p.name, fontSize = 21.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold, color = m.text)
-                                ProductCodes(p.article, scanned ?: barcode ?: net?.barcode, net?.item?.code)
+                                ProductCodes(p.article)
                             }
                             val online = onlinePrice?.takeIf { it > 0 } ?: p.price?.finalPrice?.takeIf { it > 0 }
                             if (pricesHidden(net?.own, p.stock) || storePrice != null || online != null || highlights.any { it.kind == "promo" }) GroupCard(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) { Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 16.dp)) {

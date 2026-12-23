@@ -70,7 +70,6 @@ import ua.chudo.scanner.data.HistoryItem
 import ua.chudo.scanner.data.OrderStage
 import ua.chudo.scanner.ui.common.MineSearchField
 import ua.chudo.scanner.ui.common.ProductImage
-import ua.chudo.scanner.ui.common.RegionPickerSheet
 import ua.chudo.scanner.ui.common.StatusDot
 import ua.chudo.scanner.ui.theme.Mine
 import java.text.SimpleDateFormat
@@ -120,7 +119,6 @@ fun HomeScreen(
             }
         }
     }
-    var showRegions by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var stockAt by remember(employee.shopId) { mutableStateOf<Date?>(null) }
 
@@ -157,7 +155,6 @@ fun HomeScreen(
                 greeting(employee.name, java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY))
             },
         ),
-        onRegion = { showRegions = true },
         onScan = onScan,
         onQuery = { query = it },
         onSubmit = { homeQuery(query)?.let { q -> onSearch(q); query = "" } },
@@ -174,15 +171,6 @@ fun HomeScreen(
             UpdateBanner(update) { scope.launch { app.updater.download() } }
         },
     )
-
-    if (showRegions) {
-        RegionPickerSheet(
-            regions = prefs.allRegions,
-            selected = region.code,
-            onPick = { prefs.setRegion(it.code); showRegions = false },
-            onDismiss = { showRegions = false },
-        )
-    }
 }
 
 data class HomeUi(
@@ -253,7 +241,6 @@ fun HomeContent(
     ui: HomeUi,
     onQuery: (String) -> Unit = {},
     onSubmit: () -> Unit = {},
-    onRegion: () -> Unit = {},
     onScan: () -> Unit = {},
     onOpenSearch: (() -> Unit)? = null,
     onLabels: () -> Unit = {},
@@ -284,7 +271,7 @@ fun HomeContent(
                 fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp, color = m.text,
                 maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
-            // Свій магазин — біла пігулка (тап — місто пошуку), поруч кругла кнопка «Сповіщення».
+            // Свій магазин — біла пігулка (лише підпис, без вибору), поруч кругла кнопка «Сповіщення».
             Row(
                 Modifier.fillMaxWidth().padding(start = Mine.spacing16, end = Mine.spacing16, top = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -292,7 +279,7 @@ fun HomeContent(
             ) {
                 Row(
                     Modifier.weight(1f).heightIn(min = 52.dp).clip(Mine.pillShape).background(m.card)
-                        .clickable(onClickLabel = "Змінити місто пошуку", onClick = onRegion).padding(start = 8.dp, end = 14.dp),
+                        .padding(start = 8.dp, end = 14.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -304,7 +291,6 @@ fun HomeContent(
                         fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
-                    HomeIcon(R.drawable.ic_redesign_chevron_down, 18, m.textTertiary)
                 }
                 Box(
                     Modifier.size(52.dp).clip(CircleShape).background(m.card).clickable(onClickLabel = "Відкрити сповіщення", onClick = onNotifications),

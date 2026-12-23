@@ -421,7 +421,7 @@ private fun StockResult(stock: NetAvailability, showNetwork: Boolean) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(stock.item.name.ifBlank { stock.barcode }, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, color = m.text)
-            ProductCodes(stock.item.article, stock.barcode, stock.item.code)
+            ProductCodes(stock.item.article)
             Text("Товару немає на сайті мережі — показуємо залишки магазинів.", Modifier.padding(top = 4.dp), fontSize = 13.sp, color = m.textSecondary)
             val graph = LocalGraph.current
             val shopPrice by androidx.compose.runtime.produceState<Double?>(null, stock.item.code) {
