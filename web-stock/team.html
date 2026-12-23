@@ -119,6 +119,10 @@
     table.staff col.c-actions { width: 9%; }
     table.staff col.c-devices { width: 8%; }
     table.staff col.c-last { width: 9%; }
+    .chips[hidden] { display: none; }
+    table.shops th:first-child { width: 52%; }
+    table.staff tr.total { cursor: default; }
+    table.staff tr.total:hover { background: none; }
     .idle td:not(:first-child), .idle .person-facts { color: var(--muted); }
     .two { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
     .two small { color: var(--muted); overflow-wrap: anywhere; }
@@ -204,6 +208,9 @@
       .filters { flex-direction: column; align-items: stretch; }
       .field { flex: none; width: 100%; }
       .sort-field { display: grid; }
+      .sort-field.off { display: none; }
+      table.shops { background: var(--card); border-radius: 18px; }
+      table.shops .extra { display: none; }
       .field input, .field select, .custom input { font-size: 16px; }
       .filter-actions { flex-direction: column; }
       .filter-actions button, .custom button, .custom input[type="date"] { width: 100%; min-height: var(--tap); }

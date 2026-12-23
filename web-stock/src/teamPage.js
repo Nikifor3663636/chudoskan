@@ -7,7 +7,7 @@ import { feedText } from './feed.js';
 import { SUPABASE_KEY, SUPABASE_URL, TEAM_STORAGE_KEY, asError, signIn, signOutHere, supabaseClient } from './supabase.js';
 import {
   ACTIVITY_DAYS, PERIODS, dateTime, deviceList, exportName, filterTeam, ipList, initials, isActive, jobKey, jobLabel, jobOptions, kyivDay, lastDevice, lastIp, lastVisitAt, logKind, logSheet,
-  mergeLog, periodHeading, periodRange, setShopNames, shopOptions, shopText, shortTime, sortTeam, statusText, summarySheet, teamTotals, visitCount, visitList,
+  mergeLog, periodHeading, periodRange, setShopNames, shopOptions, shopSheet, shopSummary, shopText, shortTime, sortTeam, statusText, summarySheet, teamTotals, visitCount, visitList,
   visitSheet,
 } from './team.js';
 import { esc } from './ui.js';
@@ -25,7 +25,7 @@ const fmt = n => new Intl.NumberFormat('uk-UA').format(n ?? 0);
 
 const state = {
   access: 'none', me: null, period: 'today', custom: {}, range: null, customPending: false,
-  rows: [], shop: '', job: '', query: '', sort: 'last', dir: 'desc', loading: false, error: null,
+  view: 'people', rows: [], shop: '', job: '', query: '', sort: 'last', dir: 'desc', loading: false, error: null,
 };
 
 const SORT_CHOICES = [
@@ -186,6 +186,10 @@ function shellView() {
           <p class="muted custom-hint" id="custom-hint">Оберіть дати «з» і «по». Звіт оновиться, коли обидві дати заповнені, або натисніть «Показати».</p>
           <p class="error custom-error" id="custom-error" hidden></p>
         </div>
+        <div class="chips" role="group" aria-label="Звіт" ${state.access === 'network' ? '' : 'hidden'}>
+          <button type="button" data-view="people" aria-pressed="${state.view === 'people'}">Співробітники</button>
+          <button type="button" data-view="shops" aria-pressed="${state.view === 'shops'}">Магазини</button>
+        </div>
         <div class="filters">
           <label class="field search-field"><span>Пошук</span>
             <input type="search" id="query" placeholder="Ім’я, магазин, IP або пристрій" aria-label="Пошук" maxlength="100" value="${esc(state.query)}"></label>
@@ -219,6 +223,7 @@ function shellView() {
     }
     pinChrome();
   });
+  app.querySelectorAll('[data-view]').forEach(button => button.onclick = () => setView(button.dataset.view));
   const onCustomDate = () => applyCustom(false);
   $('#from').onchange = onCustomDate;
   $('#to').onchange = onCustomDate;
@@ -234,6 +239,14 @@ function shellView() {
   $('#refresh').onclick = () => load();
   $('#export').onclick = () => exportAll();
   window.addEventListener('resize', pinChrome);
+  pinChrome();
+}
+
+function setView(view) {
+  state.view = view;
+  app.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === view)));
+  $('.sort-field').classList.toggle('off', view === 'shops');
+  if (!state.loading) renderTable();
   pinChrome();
 }
 
@@ -327,6 +340,7 @@ function renderTable() {
     [fmt(totals.devices), 'пристроїв'],
     [fmt(totals.ips), 'IP-адрес'],
   ].map(([value, label], i) => `<div class="tile"><b>${value}</b><span>${label}</span>${i ? '' : `<div class="meter"><i style="width:${totals.people ? Math.round(totals.active / totals.people * 100) : 0}%"></i></div>`}</div>`).join('');
+  if (state.view === 'shops') { renderShops(box, rows); return; }
   const now = new Date();
   const head = (key, label, cls = '') => {
     const sorted = state.sort === key;
@@ -392,6 +406,27 @@ function renderTable() {
   });
 }
 
+// ---------- Магазини: скільки людей у кожному ----------
+
+function renderShops(box, people) {
+  const shops = shopSummary(people);
+  if (!shops.length) { box.innerHTML = `<p class="muted">${state.rows.length ? 'За цим відбором нікого.' : 'Немає співробітників.'}</p>`; return; }
+  const totals = teamTotals(people);
+  const cells = item => `<td class="num"><b>${fmt(item.people)}</b></td><td class="num">${fmt(item.active)}</td>
+    <td class="num extra">${fmt(item.logins)}</td><td class="num extra">${fmt(item.actions)}</td>`;
+  box.innerHTML = `<table class="staff shops">
+    <thead><tr><th scope="col">Магазин</th><th scope="col" class="num">Людей</th><th scope="col" class="num">Працювали</th>
+      <th scope="col" class="num extra">Заходів</th><th scope="col" class="num extra">Дій</th></tr></thead>
+    <tbody><tr class="total"><td><b>Магазинів: ${fmt(shops.filter(item => item.id).length)}</b></td>${cells(totals)}</tr>
+    ${shops.map(item => `<tr ${item.id ? `data-shop="${esc(item.id)}" tabindex="0" title="Показати співробітників"` : 'class="total"'}>
+      <td class="shop"><span class="two"><b>${esc(item.label)}</b><small>${esc(item.jobs)}</small></span></td>${cells(item)}</tr>`).join('')}</tbody></table>`;
+  box.querySelectorAll('[data-shop]').forEach(el => {
+    const open = () => { state.shop = el.dataset.shop; $('#shop').value = state.shop; setView('people'); };
+    el.onclick = open;
+    el.onkeydown = event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); open(); } };
+  });
+}
+
 // ---------- Журнал: сторінками від нових до старих ----------
 
 async function loadLog(uid, onProgress = () => {}) {
@@ -425,6 +460,7 @@ function download(bytes, name) {
 
 async function exportAll() {
   if (!state.range || state.loading) return;
+  if (state.view === 'shops') { download(workbookBytes([shopSheet(visibleRows())]), exportName('Магазини', state.range)); return; }
   const button = $('#export');
   button.disabled = true;
   try {
@@ -434,7 +470,7 @@ async function exportAll() {
     // Один співробітник у відборі — лише його журнал; інакше — увесь видимий журнал, відібраний за людьми з таблиці.
     const log = (await loadLog(uids.size === 1 ? [...uids][0] : null, n => { button.textContent = `Збираю дії… ${fmt(n)}`; }))
       .filter(row => uids.has(row.uid));
-    download(workbookBytes([summarySheet(rows), visitSheet(rows), logSheet(log)]), exportName('Співробітники', state.range));
+    download(workbookBytes([summarySheet(rows), shopSheet(rows), visitSheet(rows), logSheet(log)]), exportName('Співробітники', state.range));
   } catch (e) {
     alertBox(errorText(e));
   } finally {
