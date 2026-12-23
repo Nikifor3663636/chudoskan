@@ -175,10 +175,10 @@ fun ProductScreen(urlKey: String, barcode: String?, nav: Navigator, scanned: Str
                                     Text("Немає в наявності", Modifier.padding(top = 10.dp), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = m.textSecondary)
                                 } else {
                                     // Ціна магазину (як на касі) і ціна інтернет-магазину (рішення власника 09.12; до того — лише магазину).
-                                    BothPrices(storePrice, online)
+                                    BothPrices(storePrice, online, Modifier.padding(top = 10.dp), p.price?.regularPrice)
                                     highlights.firstOrNull { it.kind == "promo" }?.let { promo ->
                                         promoLines(promo.endsOn, promo.promoPrice, p.price?.finalPrice).forEach { line ->
-                                            Text(line, Modifier.padding(top = 4.dp), fontSize = 13.sp, color = if (line.startsWith("Акція ·")) m.onDanger else m.textSecondary)
+                                            Text(line, Modifier.padding(top = 4.dp), fontSize = 13.sp, color = if (line.startsWith("Акція ·")) SiteColors.salePrice else m.textSecondary)
                                         }
                                     }
                                 }

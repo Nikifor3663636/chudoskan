@@ -820,7 +820,7 @@ private fun ManyList(
                 }
                 Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     item.price?.let {
-                        Text(Cart.money((it.finalPrice * 100).roundToLong()), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = m.text)
+                        Text(Cart.money((it.finalPrice * 100).roundToLong()), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = if (it.regularPrice > it.finalPrice + 0.001) ua.chudo.scanner.ui.product.SiteColors.salePrice else m.text)
                     }
                     val price = item.price
                     if (price != null && price.regularPrice > price.finalPrice + 0.001) {

@@ -3,12 +3,16 @@ package ua.chudo.scanner.ui.product
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import ua.chudo.scanner.data.CardLabel
 
 /** Картка товару за прототипом: мітка «Акція −N%» на фото і підписи пігулок з кодами. */
 class ProductProtoTest {
-    @Test fun discountBadgeLikePrototype() {
-        assertEquals("Акція −33%", discountBadge(33.4))
-        assertNull(discountBadge(0.5))
+    @Test fun badgesLikeSite() {
+        assertEquals("NEW", siteBadgeText(CardLabel.NEW, 0.0, short = false))
+        assertEquals("-25%", siteBadgeText(CardLabel.PROMO, 25.03, short = true))
+        assertEquals("-17% Акція", siteBadgeText(CardLabel.PROMO, 17.7, short = false))
+        assertEquals("Акція", siteBadgeText(CardLabel.PROMO, 0.5, short = true))
+        assertEquals("Хіт", siteBadgeText(CardLabel.HIT, 0.0, short = false))
     }
 
     @Test fun serviceCategoriesHidden() {
@@ -16,6 +20,12 @@ class ProductProtoTest {
         assertEquals("Складні візочки-книжки", visibleCategory(listOf("Складні візочки-книжки")))
         assertNull(visibleCategory(listOf("новинки склад")))
         assertNull(visibleCategory(emptyList()))
+    }
+
+    @Test fun twoPricesFitHalfCard() {
+        assertEquals(28, pairPriceSize("649 грн", "969 грн"))
+        assertEquals(24, pairPriceSize("649 грн", "1 999 грн"))
+        assertEquals(20, pairPriceSize("12 999,50 грн", "649 грн"))
     }
 
     @Test fun codeChips() {
