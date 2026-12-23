@@ -330,7 +330,7 @@ fun ProductPage(
                 Text(it, Modifier.padding(bottom = 6.dp), fontSize = 13.sp, color = m.textSecondary)
             }
             Text(p.name, fontSize = 21.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold, color = m.text)
-            ProductCodes(p.article, barcode ?: net?.barcode ?: own?.barcode, net?.item?.code)
+            ProductCodes(p.article)
             val promoLine = highlights.firstOrNull { it.kind == HighlightKind.PROMO.key }
             val hidden = pricesHidden(net?.own ?: own?.qty, p.stock)
             val online = onlinePrice?.takeIf { it > 0 } ?: p.price?.finalPrice?.takeIf { it > 0 }
@@ -837,12 +837,10 @@ internal fun discountBadge(discount: Double): String? = if (discount >= 1) "Ак
 /** Коди для звірки товару. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-internal fun ProductCodes(article: String?, barcode: String?, code1C: String?) {
-    // Артикул, код 1С (BOC…) і штрихкод — усі три, щоб звірити товар; дотик копіює.
+internal fun ProductCodes(article: String?) {
+    // Лише артикул: штрихкод і код 1С (BOC…) на картці не показуємо (рішення власника 23.12); дотик копіює.
     val values = listOfNotNull(
         article?.let { ua.chudo.scanner.data.cleanArticle(it) }?.takeIf(String::isNotBlank)?.let { "Арт." to it },
-        code1C?.trim()?.takeIf(String::isNotBlank)?.let { "Код" to it },
-        barcode?.trim()?.takeIf(String::isNotBlank)?.let { "Штрихкод" to it },
     )
     if (values.isEmpty()) return
     val clipboard = LocalClipboard.current

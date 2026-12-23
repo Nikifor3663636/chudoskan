@@ -68,7 +68,6 @@ import ua.chudo.shared.localOffsetMinutes
 import ua.chudo.shared.res.Res
 import ua.chudo.shared.res.ic_redesign_badge_percent
 import ua.chudo.shared.res.ic_redesign_bell
-import ua.chudo.shared.res.ic_redesign_chevron_down
 import ua.chudo.shared.res.ic_redesign_chevron_left
 import ua.chudo.shared.res.ic_redesign_clipboard_list
 import ua.chudo.shared.res.ic_redesign_history
@@ -138,7 +137,6 @@ fun HomeScreen(nav: Navigator) {
     val region by graph.prefs.region.collectAsStateWithLifecycle()
     val history by graph.prefs.history.collectAsStateWithLifecycle()
     val online = rememberOnline()
-    var pickRegion by remember { mutableStateOf(false) }
     var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     val stamp by produceState<String?>(null, online) {
         if (!online || !graph.stock.available) return@produceState
@@ -186,11 +184,11 @@ fun HomeScreen(nav: Navigator) {
                 handoffs.any { !it.read } ||
                     employee?.let { e -> ua.chudo.shared.data.hasUnreadNotifications(graph.activity.list(e.uid, e.shopId), graph.activity.readAt(e.uid, e.shopId)) } ?: false
             }
-            // Свій магазин — біла пігулка (тап — місто пошуку), поруч кругла кнопка «Сповіщення».
+            // Свій магазин — біла пігулка (лише підпис, без вибору), поруч кругла кнопка «Сповіщення».
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(
                     Modifier.weight(1f).heightIn(min = 52.dp).clip(Mine.pillShape).background(m.card)
-                        .clickable(onClickLabel = "Змінити місто пошуку") { pickRegion = true }.padding(start = 8.dp, end = 14.dp),
+                        .padding(start = 8.dp, end = 14.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(Modifier.size(32.dp).background(m.accentTone, CircleShape), contentAlignment = Alignment.Center) {
@@ -200,7 +198,6 @@ fun HomeScreen(nav: Navigator) {
                         employee?.shop?.ifBlank { null } ?: region.name, Modifier.weight(1f),
                         fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = m.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
-                    HomeIcon(Res.drawable.ic_redesign_chevron_down, 18, m.textTertiary)
                 }
                 Box(
                     Modifier.size(52.dp).clip(CircleShape).background(m.card).clickable(onClickLabel = "Відкрити сповіщення") { nav.go(Screen.Notifications) },
@@ -330,7 +327,6 @@ fun HomeScreen(nav: Navigator) {
             }
         }
     }
-    if (pickRegion) RegionPicker(region.code, onPick = { graph.prefs.setRegion(it); pickRegion = false }, onDismiss = { pickRegion = false })
 }
 
 @Composable
