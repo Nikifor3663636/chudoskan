@@ -50,6 +50,8 @@ kotlin {
     // composeCompatibilityBrowserDistribution збирає обидві версії, chudoscan.js сам обирає потрібну.
     js {
         outputModuleName.set("chudoscan")
+        // ES2015 замість ES5: справжні класи й генератори — менший і швидший код у Safari (є з iOS 10).
+        compilerOptions { target.set("es2015") }
         browser {
             commonWebpackConfig { outputFileName = "chudoscan.js" }
         }
