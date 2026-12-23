@@ -267,3 +267,33 @@ test("негатив кадру: світлий код на темному ст�
   assert.equal(out, canvas);
   assert.deepEqual([...data], [245, 235, 225, 255, 5, 15, 25, 255]);
 });
+
+test("негатив пробуємо лише коли довго нічого не знайдено, і то кожен 3-й кадр", () => {
+  const ctx = { document: { addEventListener() {} }, navigator: {}, window: {} };
+  ctx.globalThis = ctx;
+  vm.runInNewContext(src, ctx);
+  const tries = (since) => [1, 2, 3, 4, 5, 6].filter((f) => ctx.chudoTryInvert(f, since)).length;
+  assert.equal(tries(300), 0); // щойно почали — лише звичайні кадри
+  assert.equal(tries(5000), 2); // довго нічого — 2 з 6
+});
+
+test("поки набирають у справжньому полі, відео камери сховане", () => {
+  const html = { kids: [], appendChild(e) { this.kids.push(e); } };
+  let active = null;
+  const ctx = {
+    document: { documentElement: html, body: html, createElement: el, addEventListener() {}, getElementById: () => null, get activeElement() { return active; } },
+    ZXing: { BarcodeFormat: {}, DecodeHintType: {}, MultiFormatReader: class { setHints() {} reset() {} } },
+    window: {}, setTimeout: () => 0,
+    navigator: { mediaDevices: { getUserMedia: () => new Promise(() => {}) } },
+  };
+  ctx.globalThis = ctx;
+  vm.runInNewContext(src, ctx);
+  const live = ctx.chudoScan.live;
+  live.start(() => {}, () => {});
+  const v = html.kids[0];
+  live.place(10, 20, 300, 200);
+  assert.equal(v.style.display, "block");
+  active = { classList: { contains: (c) => c === "chudo-input" } };
+  live.place(10, 20, 300, 200);
+  assert.equal(v.style.display, "none");
+});

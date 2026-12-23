@@ -87,6 +87,19 @@ const CHUDO_SCAN = {
 };
 globalThis.CHUDO_SCAN = CHUDO_SCAN;
 
+// Чи пробувати цей кадр як негатив: перші INVERT_AFTER_MS без коду — ні, далі кожен 3-й.
+function chudoTryInvert(frame, sinceSeenMs) {
+  return sinceSeenMs > CHUDO_SCAN.INVERT_AFTER_MS && frame % 3 === 0;
+}
+globalThis.chudoTryInvert = chudoTryInvert;
+
+// Поки людина набирає штрихкод у справжньому полі (iPhone), відео камери ховаємо: клавіатура зсуває
+// екран, і відео опинялося поверх поля й списку знайденого.
+function chudoTyping() {
+  const a = typeof document !== "undefined" ? document.activeElement : null;
+  return !!(a && a.classList && a.classList.contains("chudo-input"));
+}
+
 const chudoNow = () => (globalThis.performance && performance.now ? performance.now() : Date.now());
 
 globalThis.chudoScan.live = {
@@ -185,8 +198,9 @@ globalThis.chudoScan.live = {
           if (!(v.readyState >= 2)) return next();
           frame++;
           const r = chudoVisibleRect(v);
-          // Кожен другий кадр — негатив (світлий код на темному), як у ZXing для відео.
-          const invert = frame % 2 === 0;
+          // Негатив (світлий код на темному) — лише коли довго нічого не знайдено, і то кожен 3-й кадр:
+          // інакше звичайні коди читаються вдвічі рідше.
+          const invert = chudoTryInvert(frame, chudoNow() - (this.seenAt || 0));
           const hit = this.zxingDecode(reader, v, r, invert);
           const visible = hit ? [hit].filter((f) => chudoPickCode([f], r)) : [];
           if (visible.length) this.seenAt = chudoNow();
@@ -372,14 +386,15 @@ globalThis.chudoScan.live = {
   place(x, y, w, h) {
     const v = this.video;
     if (!v) return;
-    const show = w > 0 && h > 0;
+    this.lastPlace = [x, y, w, h];
+    const show = w > 0 && h > 0 && !chudoTyping();
     // Координати застосунку — відносно #app (він зсунутий на виріз екрана iPhone).
     const app = document.getElementById("app");
     const r = app ? app.getBoundingClientRect() : { left: 0, top: 0 };
     x += r.left;
     y += r.top;
     // Компонування викликає place на кожному кадрі анімації — стиль чіпаємо лише коли щось змінилося.
-    const key = [x, y, w, h].map(Math.round).join(",");
+    const key = [x, y, w, h, show].map((n) => (typeof n === "number" ? Math.round(n) : n)).join(",");
     if (v.__placed === key) return;
     v.__placed = key;
     Object.assign(v.style, { left: x + "px", top: y + "px", width: w + "px", height: h + "px", display: show ? "block" : "none" });
@@ -423,6 +438,15 @@ globalThis.chudoScan.live = {
 
 // Safari на iPhone вмикає звук лише після дотику: при першому дотику створюємо й «будимо» Web Audio,
 // щоб «пік» сканера звучав і далі (вібрації в Safari на iPhone немає — обмеження Apple).
+if (typeof document !== "undefined") {
+  const replace = () => setTimeout(() => {
+    const l = globalThis.chudoScan.live;
+    if (l.video && l.lastPlace) l.place(...l.lastPlace);
+  }, 0);
+  document.addEventListener("focusin", replace, true);
+  document.addEventListener("focusout", replace, true);
+}
+
 (function () {
   const unlock = () => {
     try {

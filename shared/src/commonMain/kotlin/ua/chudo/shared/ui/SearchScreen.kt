@@ -2,7 +2,6 @@ package ua.chudo.shared.ui
 
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import ua.chudo.shared.keyboardTarget
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background

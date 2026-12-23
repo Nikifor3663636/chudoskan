@@ -1,7 +1,7 @@
 package ua.chudo.shared.ui
 
 import ua.chudo.shared.NativeCover
-import ua.chudo.shared.keyboardTarget
+import ua.chudo.shared.res.ic_redesign_search
 import ua.chudo.shared.res.ic_redesign_external_link
 import ua.chudo.shared.res.ic_redesign_scan_barcode
 import ua.chudo.shared.res.ic_redesign_shopping_cart
@@ -212,29 +212,58 @@ fun Throwable.uiMessage(): String = when (this) {
     else -> authMessage()
 }
 
+/** Міста для шторки: вибране — першим, далі в порядку з довідника; [filter] — частина назви. */
+internal fun regionsForPicker(all: List<ua.chudo.shared.core.Region>, selected: String, filter: String): List<ua.chudo.shared.core.Region> {
+    val q = filter.trim()
+    return all.filter { q.isEmpty() || it.name.contains(q, ignoreCase = true) }
+        .sortedBy { it.code != selected }
+}
+
+/** Шторка «Місто для наявності»: пошук, великі рядки під палець, вибране — першим і з галочкою. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun RegionPicker(selected: String, onPick: (String) -> Unit, onDismiss: () -> Unit) {
     val graph = LocalGraph.current
+    val m = Mine.colors
     var filter by remember { mutableStateOf("") }
-    NativeCover { AlertDialog(
+    val regions = regionsForPicker(graph.prefs.allRegions, selected, filter)
+    NativeCover { androidx.compose.material3.ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = { Text("Місто для наявності") },
-        text = {
-            Column {
-                OutlinedTextField(filter, { filter = it }, Modifier.fillMaxWidth().keyboardTarget(), singleLine = true, placeholder = { Text("Пошук міста") })
-                LazyColumn(Modifier.height(360.dp)) {
-                    items(graph.prefs.allRegions.filter { it.name.contains(filter.trim(), ignoreCase = true) }, key = { it.code }) { r ->
-                        Text(
-                            r.name, Modifier.fillMaxWidth().clickable { onPick(r.code) }.padding(vertical = 12.dp, horizontal = 4.dp),
-                            fontWeight = if (r.code == selected) FontWeight.Bold else FontWeight.Normal,
-                            color = if (r.code == selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                        )
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = m.sheet, contentColor = m.text,
+    ) {
+        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
+            Text("Місто для наявності", Modifier.padding(start = 4.dp), fontSize = 22.sp, fontWeight = FontWeight.Bold, color = m.text)
+            Text(
+                "Покажемо, в яких магазинах міста товар є за даними сайту.", Modifier.padding(start = 4.dp, top = 4.dp, bottom = 14.dp),
+                fontSize = 14.sp, lineHeight = 19.sp, color = m.textSecondary,
+            )
+            AuthTextInput(filter, { filter = it }, placeholder = "Пошук міста", leading = Res.drawable.ic_redesign_search)
+            Spacer(Modifier.height(12.dp))
+            if (regions.isEmpty()) {
+                Text("Такого міста немає", Modifier.padding(start = 4.dp, top = 8.dp, bottom = 120.dp), fontSize = 16.sp, color = m.textSecondary)
+            } else {
+                val shape = RoundedCornerShape(16.dp)
+                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp).clip(shape).background(m.bg, shape).selectableGroup()) {
+                    items(regions, key = { it.code }) { r ->
+                        val chosen = r.code == selected
+                        if (r != regions.first()) HorizontalDivider(Modifier.padding(start = 16.dp), color = m.line)
+                        Row(
+                            Modifier.fillMaxWidth().selectable(chosen, role = Role.RadioButton) { onPick(r.code) }
+                                .heightIn(min = 56.dp).padding(horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                r.name, Modifier.weight(1f), fontSize = 17.sp,
+                                fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal, color = if (chosen) m.accent else m.text,
+                            )
+                            if (chosen) Icon(painterResource(Res.drawable.ic_redesign_check), "Вибрано", Modifier.size(22.dp), tint = m.accent)
+                        }
                     }
                 }
             }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Закрити") } },
-    ) }
+        }
+    } }
 }
 
 @Composable
@@ -408,7 +437,7 @@ fun ProfileScreen(employee: Employee, nav: Navigator) {
             title = { Text("Ім'я та прізвище") },
             text = {
                 Column {
-                    OutlinedTextField(name, { name = it }, singleLine = true, modifier = Modifier.fillMaxWidth().keyboardTarget())
+                    AuthTextInput(name, { name = it }, placeholder = "Андрій Коваль")
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 }
             },

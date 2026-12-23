@@ -329,6 +329,47 @@ actual fun Modifier.keyboardTarget(): Modifier = composed {
     }
 }
 
+@JsName("cw_jsCopySet")
+private external fun jsCopySet(id: Int, text: String, x: Float, y: Float, w: Float, h: Float)
+
+@JsName("cw_jsCopyRemove")
+private external fun jsCopyRemove(id: Int)
+
+private var nextCopyTarget = 0
+
+/** Місце кнопки «копіювати» й текст — keyboard.js копіює в буфер прямо під час дотику (iPhone інакше не дає). */
+actual fun Modifier.copyOnTap(text: String): Modifier = composed {
+    val id = remember { nextCopyTarget++ }
+    val density = androidx.compose.ui.platform.LocalDensity.current.density
+    val current by androidx.compose.runtime.rememberUpdatedState(text)
+    androidx.compose.runtime.DisposableEffect(id) { onDispose { jsCopyRemove(id) } }
+    onGloballyPositioned { c ->
+        val r = c.boundsInWindow()
+        if (r.width > 0f && r.height > 0f) jsCopySet(id, current, r.left / density, r.top / density, r.width / density, r.height / density)
+        else jsCopyRemove(id)
+    }
+}
+
+@JsName("cw_jsPrintSet")
+private external fun jsPrintSet(id: Int, x: Float, y: Float, w: Float, h: Float)
+
+@JsName("cw_jsPrintRemove")
+private external fun jsPrintRemove(id: Int)
+
+/** Кнопка «Відкрити друк»: keyboard.js викликає window.print() прямо під час дотику (iPhone інакше не показує вікно). */
+actual fun Modifier.printOnTap(armed: Boolean): Modifier = composed {
+    val id = remember { nextCopyTarget++ }
+    val density = androidx.compose.ui.platform.LocalDensity.current.density
+    val on by androidx.compose.runtime.rememberUpdatedState(armed)
+    androidx.compose.runtime.DisposableEffect(id) { onDispose { jsPrintRemove(id) } }
+    androidx.compose.runtime.SideEffect { if (!armed) jsPrintRemove(id) }
+    onGloballyPositioned { c ->
+        val r = c.boundsInWindow()
+        if (on && r.width > 0f && r.height > 0f) jsPrintSet(id, r.left / density, r.top / density, r.width / density, r.height / density)
+        else jsPrintRemove(id)
+    }
+}
+
 // ---------- Справжні HTML-поля на iPhone (keyboard.js → chudoKeyboard.native*) ----------
 
 @JsName("cw_jsNativeCreate")

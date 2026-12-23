@@ -1,7 +1,6 @@
 package ua.chudo.shared.ui
 
 import ua.chudo.shared.NativeCover
-import ua.chudo.shared.keyboardTarget
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -624,16 +623,22 @@ internal object PhoneMask : VisualTransformation {
     }
 }
 
-/** Поле пароля M3 (діалог «Змінити пароль» у профілі). */
+/**
+ * Поле пароля з підписом (діалог «Змінити пароль» у профілі). Те саме поле, що на вході: на iPhone —
+ * справжнє HTML-поле, і клавіатура відкривається й у застосунку з екрана «Додому».
+ */
 @Composable
 fun PasswordField(value: String, label: String, onChange: (String) -> Unit) {
-    var visible by remember { mutableStateOf(false) }
-    OutlinedTextField(
-        value, onChange, Modifier.fillMaxWidth().keyboardTarget(), singleLine = true, label = { Text(label) }, shape = Mine.fieldShape,
-        visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-        trailingIcon = { IconButton(onClick = { visible = !visible }) { Icon(if (visible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, null) } },
-    )
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        DialogFieldLabel(label)
+        MinePasswordField(value, enabled = true, onChange = onChange)
+    }
+}
+
+/** Підпис над полем у вікні. */
+@Composable
+fun DialogFieldLabel(text: String) {
+    Text(text, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Mine.colors.textSecondary)
 }
 
 /** +380671234567 → +380 67 123 45 67 */

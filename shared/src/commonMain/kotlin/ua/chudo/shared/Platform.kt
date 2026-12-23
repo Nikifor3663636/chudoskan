@@ -115,8 +115,20 @@ expect fun gestureBack(onBack: () -> Unit)
  */
 expect fun Modifier.keyboardTarget(): Modifier
 
+/**
+ * Дотик сюди копіює [text] у буфер обміну. iPhone у браузері дає записати в буфер лише під час самого дотику,
+ * а натискання Compose обробляє пізніше, — тож у вебі копіює keyboard.js прямо в touchend. Android / iOS — нічого.
+ */
+expect fun Modifier.copyOnTap(text: String): Modifier
+
+/**
+ * Поки [armed], дотик сюди відкриває вікно друку (AirPrint). Як і з копіюванням, iPhone показує його лише
+ * під час самого дотику — у вебі вікно відкриває keyboard.js у touchend. Android / iOS — нічого.
+ */
+expect fun Modifier.printOnTap(armed: Boolean): Modifier
+
 /** Яке справжнє HTML-поле ставити поверх поля Compose ([nativeTextInput]). */
-enum class NativeInputKind { TEXT, PHONE, PASSWORD, PASSWORD_VISIBLE }
+enum class NativeInputKind { TEXT, PHONE, PASSWORD, PASSWORD_VISIBLE, DECIMAL }
 
 /**
  * iPhone / iPad у будь-якому браузері: поля входу й анкети — справжні HTML-поля поверх полів Compose.

@@ -1,6 +1,5 @@
 package ua.chudo.shared.ui
 
-import ua.chudo.shared.keyboardTarget
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -247,7 +246,7 @@ fun StockScreen(employee: Employee, nav: Navigator) {
         item {
             if (!online) {
                 Text(offlineNote(snapshot), Modifier.padding(horizontal = 16.dp), fontSize = 14.sp, color = m.warningText)
-            } else StockBanner(info, employee.shop, Modifier.padding(horizontal = 16.dp))
+            } else StockBanner(info, Modifier.padding(horizontal = 16.dp))
         }
         item {
             Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp)) {
@@ -419,9 +418,9 @@ fun storeLoadingText(loaded: Int): String =
 private fun netIds(code: String, article: String, barcode: String) =
     article.ifBlank { null }?.let { "Арт. $it" } ?: ""
 
-/** Стан складу як у прототипі: зелена крапка, свій магазин жирним, «Оновлено 01.12» — без часу й кількостей (рішення власника 04.12). */
+/** Стан складу: зелена крапка й «Залишки оновлено о 09:30» — без назви магазину (рішення власника 23.12). */
 @Composable
-private fun StockBanner(info: StockInfo?, shop: String, modifier: Modifier = Modifier) {
+private fun StockBanner(info: StockInfo?, modifier: Modifier = Modifier) {
     val graph = LocalGraph.current
     val m = Mine.colors
     Row(
@@ -429,10 +428,7 @@ private fun StockBanner(info: StockInfo?, shop: String, modifier: Modifier = Mod
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(10.dp).background(if (info?.updatedAt != null) m.success else m.outline, CircleShape))
-        Column(Modifier.weight(1f)) {
-            if (shop.isNotBlank()) Text(shop, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold, color = m.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(graph.stock.updatedTitle(info?.updatedAt), fontSize = 14.sp, lineHeight = 19.sp, color = m.textSecondary)
-        }
+        Text(graph.stock.updatedTitle(info?.updatedAt), Modifier.weight(1f), fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, color = m.text)
     }
 }
 

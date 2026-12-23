@@ -8,6 +8,17 @@ internal class Release(val version: String, val items: List<Pair<ChangeTag, Stri
 /** Історія змін — від нової до старої. Нова версія — додати зверху. */
 internal val RELEASES = listOf(
     Release(
+        "3.3.106",
+        listOf(
+            ChangeTag.BETTER to "iPhone: клавіатура відкривається в усіх полях і вікнах, і в застосунку з екрана «Додому»; є кнопка «Сховати клавіатуру».",
+            ChangeTag.BETTER to "iPhone: артикул у картці товару знову копіюється.",
+            ChangeTag.PRINT to "iPhone: «Відкрити друк (AirPrint)» відкриває вікно друку з першого дотику, і з екрана «Додому».",
+            ChangeTag.BETTER to "Сканер на iPhone читає звичайні штрихкоди частіше й не налазить на поле під час набору.",
+            ChangeTag.BETTER to "Наявність у місті: нова шторка вибору міста, «Є» / «Немає» пігулками.",
+            ChangeTag.BETTER to "Залишки: «Залишки оновлено о 13:51» — з часом оновлення.",
+        ),
+    ),
+    Release(
         "3.3.105",
         listOf(
             ChangeTag.BETTER to "Залишки: назва вашого магазину більше не повторюється над списком товарів.",

@@ -75,6 +75,7 @@ import ua.chudo.shared.print.ShopPrinter
 import ua.chudo.shared.print.Template
 import ua.chudo.shared.print.loadTagFonts
 import ua.chudo.shared.print.openSystemPrint
+import ua.chudo.shared.printOnTap
 import ua.chudo.shared.print.prepareSystemPrint
 import ua.chudo.shared.print.printTags
 import ua.chudo.shared.print.renderTags
@@ -272,8 +273,8 @@ fun PrintSheet(
             }
             airPrint -> {
                 if (ready) {
-                    // Вікно друку відкриваємо саме з натискання — інакше Safari його не покаже.
-                    openSystemPrint()
+                    // Вікно друку — саме з дотику, інакше Safari його не покаже: на iPhone його вже відкрив printOnTap.
+                    if (!ua.chudo.shared.nativeTextInputs) openSystemPrint()
                     logPrinted()
                     return
                 }
@@ -355,7 +356,8 @@ fun PrintSheet(
             HorizontalDivider(color = m.line)
             Surface(
                 onClick = ::print, enabled = !busy,
-                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 28.dp).heightIn(min = 54.dp),
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 28.dp).heightIn(min = 54.dp)
+                    .printOnTap(airPrint && ready && !labels && !busy),
                 shape = RoundedCornerShape(50), color = if (busy) m.fill else m.accent, contentColor = if (busy) m.textSecondary else m.onAccent,
             ) {
                 Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {

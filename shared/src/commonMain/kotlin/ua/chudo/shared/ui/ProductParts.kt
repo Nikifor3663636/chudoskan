@@ -54,6 +54,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
+import ua.chudo.shared.copyOnTap
+import ua.chudo.shared.nativeTextInputs
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -229,7 +231,7 @@ internal fun ProductCodes(article: String?) {
     FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         values.forEach { (label, value) ->
             Row(
-                Modifier.heightIn(min = 44.dp).clip(Mine.pillShape).background(Mine.colors.card).clickable(onClickLabel = "Скопіювати $label") { clipboard.setText(AnnotatedString(value)) }.padding(horizontal = 14.dp, vertical = 8.dp),
+                Modifier.heightIn(min = 44.dp).clip(Mine.pillShape).background(Mine.colors.card).copyOnTap(value).clickable(onClickLabel = "Скопіювати $label") { if (!nativeTextInputs) clipboard.setText(AnnotatedString(value)) }.padding(horizontal = 14.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(codeChipText(label, value), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Mine.colors.text)
@@ -416,13 +418,17 @@ internal fun NetworkStores(net: NetAvailability, myShop: String) {
     }
 }
 
-/** Місто наявності: посилання з стрілкою вниз. */
+/** Місто наявності: пігулка з містом і стрілкою — видно, що її можна натиснути; 40 dp під палець. */
 @Composable
 internal fun CityField(city: String, onClick: () -> Unit) {
     val m = Mine.colors
-    Row(Modifier.clickable(onClickLabel = "Змінити місто", onClick = onClick), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(city, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = m.link)
-        Icon(painterResource(Res.drawable.ic_redesign_chevron_down), null, Modifier.size(16.dp), tint = m.link)
+    Row(
+        Modifier.heightIn(min = 40.dp).clip(Mine.pillShape).background(m.card).border(1.dp, m.line, Mine.pillShape)
+            .clickable(onClickLabel = "Змінити місто", onClick = onClick).padding(start = 14.dp, end = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(city, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = m.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Icon(painterResource(Res.drawable.ic_redesign_chevron_down), null, Modifier.size(18.dp), tint = m.accent)
     }
 }
 
@@ -460,10 +466,15 @@ private fun ShopRow(shop: ShopAvailability, isMine: Boolean) {
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(shop.address, fontSize = 15.sp, color = m.text)
-            if (isMine) Text("Ваш магазин", fontSize = 13.sp, color = m.textTertiary)
+            Text(shop.address, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = if (isMine) FontWeight.SemiBold else FontWeight.Normal, color = m.text)
+            if (isMine) Text("Ваш магазин", fontSize = 13.sp, color = m.accent)
         }
-        Text(if (shop.available) "Є" else "Немає", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (shop.available) m.success else m.textTertiary)
+        // Пігулка: зелена «Є» / сіра «Немає» — видно з першого погляду.
+        Text(
+            if (shop.available) "Є" else "Немає",
+            Modifier.clip(Mine.pillShape).background(if (shop.available) m.successTint else m.surface).padding(horizontal = 12.dp, vertical = 5.dp),
+            fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (shop.available) m.success else m.textSecondary,
+        )
     }
 }
 
