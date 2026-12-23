@@ -8,6 +8,13 @@ internal class Release(val version: String, val items: List<Pair<ChangeTag, Stri
 /** Історія змін — від нової до старої. Нова версія — додати зверху. */
 internal val RELEASES = listOf(
     Release(
+        "3.3.109",
+        listOf(
+            ChangeTag.BETTER to "iPhone у вебі: символи ₴ → ✓ ● ≈ та інші показуються, а не квадратиками.",
+            ChangeTag.BETTER to "«Залишки оновлено о 13:51» — з часом, лише на головній.",
+        ),
+    ),
+    Release(
         "3.3.108",
         listOf(
             ChangeTag.BETTER to "iPhone: веб-версія запускається й працює швидше — код застосунку вчетверо менший.",
