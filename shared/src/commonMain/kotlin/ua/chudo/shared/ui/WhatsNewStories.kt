@@ -87,6 +87,13 @@ private class Story(
 )
 
 private val STORIES = listOf(
+    Story("iPhone · друк", StoryTone.BLUE, "Цінники друкуються з iPhone",
+        "Просто в браузері: картка товару → «Цінник». Етикетки 40×24 і A4 виходять на принтері магазину. Комп’ютер із «ЧудоСкан Друк» має бути увімкнений.", 8000) {
+        PhoneShots(listOf(
+            Shot(Res.drawable.story_scan, laser = true),
+            Shot(Res.drawable.story_card, tapX = 0.73f, tapY = 0.957f, pill = "Друкуємо"),
+        ))
+    },
     Story("Застосунок · нова версія", StoryTone.ORANGE, "Новий дизайн. Усе на своїх місцях",
         "Кнопки там, де ви звикли. Ціни й залишки читаються легше, а сканер — завжди під пальцем.", 7500) {
         PhoneShots(listOf(
