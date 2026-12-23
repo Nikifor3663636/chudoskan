@@ -418,13 +418,17 @@ internal fun NetworkStores(net: NetAvailability, myShop: String) {
     }
 }
 
-/** Місто наявності: посилання з стрілкою вниз. */
+/** Місто наявності: пігулка з містом і стрілкою — видно, що її можна натиснути; 40 dp під палець. */
 @Composable
 internal fun CityField(city: String, onClick: () -> Unit) {
     val m = Mine.colors
-    Row(Modifier.clickable(onClickLabel = "Змінити місто", onClick = onClick), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(city, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = m.link)
-        Icon(painterResource(Res.drawable.ic_redesign_chevron_down), null, Modifier.size(16.dp), tint = m.link)
+    Row(
+        Modifier.heightIn(min = 40.dp).clip(Mine.pillShape).background(m.card).border(1.dp, m.line, Mine.pillShape)
+            .clickable(onClickLabel = "Змінити місто", onClick = onClick).padding(start = 14.dp, end = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(city, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = m.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Icon(painterResource(Res.drawable.ic_redesign_chevron_down), null, Modifier.size(18.dp), tint = m.accent)
     }
 }
 
@@ -462,10 +466,15 @@ private fun ShopRow(shop: ShopAvailability, isMine: Boolean) {
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(shop.address, fontSize = 15.sp, color = m.text)
-            if (isMine) Text("Ваш магазин", fontSize = 13.sp, color = m.textTertiary)
+            Text(shop.address, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = if (isMine) FontWeight.SemiBold else FontWeight.Normal, color = m.text)
+            if (isMine) Text("Ваш магазин", fontSize = 13.sp, color = m.accent)
         }
-        Text(if (shop.available) "Є" else "Немає", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (shop.available) m.success else m.textTertiary)
+        // Пігулка: зелена «Є» / сіра «Немає» — видно з першого погляду.
+        Text(
+            if (shop.available) "Є" else "Немає",
+            Modifier.clip(Mine.pillShape).background(if (shop.available) m.successTint else m.surface).padding(horizontal = 12.dp, vertical = 5.dp),
+            fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (shop.available) m.success else m.textSecondary,
+        )
     }
 }
 
