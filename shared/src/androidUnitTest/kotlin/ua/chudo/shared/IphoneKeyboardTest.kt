@@ -41,6 +41,14 @@ class IphoneKeyboardTest {
         assertTrue("Копіювання без copyOnTap (на iPhone не спрацює):\n" + found.joinToString("\n"), found.isEmpty())
     }
 
+    @Test fun printDialogOpensDuringTouchOnIphone() {
+        // window.print() поза дотиком iPhone ігнорує: на iPhone вікно відкриває printOnTap, а не натискання Compose.
+        val sheet = File(ui, "PrintSheet.kt").readText()
+        assertTrue("кнопка друку без printOnTap", ".printOnTap(" in sheet)
+        val calls = sheet.lines().filter { "openSystemPrint()" in it && !it.trimStart().startsWith("import") }
+        assertTrue("openSystemPrint() без перевірки iPhone: $calls", calls.all { "nativeTextInputs" in it })
+    }
+
     @Test fun ipFieldOpensDigitKeyboard() {
         assertEquals(NativeInputKind.DECIMAL, nativeKindFor(KeyboardType.Decimal))
         assertEquals(NativeInputKind.DECIMAL, nativeKindFor(KeyboardType.Number))

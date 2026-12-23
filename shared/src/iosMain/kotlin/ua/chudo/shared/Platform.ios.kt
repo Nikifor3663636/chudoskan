@@ -217,6 +217,8 @@ actual fun androidx.compose.ui.Modifier.keyboardTarget(): androidx.compose.ui.Mo
 
 actual fun androidx.compose.ui.Modifier.copyOnTap(text: String): androidx.compose.ui.Modifier = this
 
+actual fun androidx.compose.ui.Modifier.printOnTap(armed: Boolean): androidx.compose.ui.Modifier = this
+
 actual fun gestureBack(onBack: () -> Unit) = onBack()
 
 actual val nativeTextInputs: Boolean = false

@@ -73,6 +73,8 @@ actual fun Modifier.keyboardTarget(): Modifier = this
 
 actual fun Modifier.copyOnTap(text: String): Modifier = this
 
+actual fun Modifier.printOnTap(armed: Boolean): Modifier = this
+
 actual fun gestureBack(onBack: () -> Unit) = onBack()
 
 actual val nativeTextInputs: Boolean = false

@@ -177,6 +177,12 @@ globalThis.cw_jsCopySet = (id, text, x, y, w, h) => { const k = globalThis.chudo
 globalThis.cw_jsCopyRemove = (id) => { const k = globalThis.chudoKeyboard; if (k && k.copies) k.copies.delete(id); };
 
 // ua/chudo/shared/Platform.web.kt
+globalThis.cw_jsPrintSet = (id, x, y, w, h) => { const k = globalThis.chudoKeyboard; if (k && k.prints) k.prints.set(id, { text: "print", r: [x, y, w, h] }); };
+
+// ua/chudo/shared/Platform.web.kt
+globalThis.cw_jsPrintRemove = (id) => { const k = globalThis.chudoKeyboard; if (k && k.prints) k.prints.delete(id); };
+
+// ua/chudo/shared/Platform.web.kt
 globalThis.cw_jsNativeCreate = (id, onValue, onFocus, onEnter) => globalThis.chudoKeyboard.nativeCreate(id, onValue, onFocus, onEnter);
 
 // ua/chudo/shared/Platform.web.kt

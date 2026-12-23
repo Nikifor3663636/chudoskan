@@ -36,6 +36,7 @@ if (typeof module === "object" && module.exports) module.exports = { keepTyped, 
   if (typeof document === "undefined") return;
   const k = (globalThis.chudoKeyboard = globalThis.chudoKeyboard || { targets: new Map() });
   k.copies = k.copies || new Map();
+  k.prints = k.prints || new Map();
   const ua = navigator.userAgent || "";
   const ios = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   k.ios = ios;
@@ -245,11 +246,14 @@ if (typeof module === "object" && module.exports) module.exports = { keepTyped, 
   };
   document.addEventListener("touchend", (e) => {
     const t = e.changedTouches && e.changedTouches[0];
-    if (!t || !downAt || !k.copies.size) return;
+    if (!t || !downAt || (!k.copies.size && !k.prints.size)) return;
     const app = document.getElementById("app");
     const box = app ? app.getBoundingClientRect() : { left: 0, top: 0 };
     const moved = Math.hypot(t.clientX - downAt.x, t.clientY - downAt.y);
-    const text = copyHit(k.copies, t.clientX - box.left, t.clientY - box.top, moved, performance.now() - downAt.at);
+    const x = t.clientX - box.left, y = t.clientY - box.top, held = performance.now() - downAt.at;
+    // «Відкрити друк» (Modifier.printOnTap): вікно друку — саме з дотику, інакше Safari його не покаже.
+    if (copyHit(k.prints, x, y, moved, held)) { try { window.print(); } catch (_) {} return; }
+    const text = copyHit(k.copies, x, y, moved, held);
     if (text) k.copy(text);
   }, { capture: true, passive: true });
 

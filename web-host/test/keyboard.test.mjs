@@ -44,3 +44,7 @@ test("копіювання: дотик по кнопці дає її текст,
   assert.equal(copyHit(copies, 60, 320, 40, 120), null); // прокручували
   assert.equal(copyHit(copies, 60, 320, 2, 1500), null); // довге натискання
 });
+
+test("друк: вікно друку відкривається прямо в дотику (window.print у touchend)", () => {
+  assert.match(src, /copyHit\(k\.prints, x, y, moved, held\)\) \{ try \{ window\.print\(\); \}/);
+});
