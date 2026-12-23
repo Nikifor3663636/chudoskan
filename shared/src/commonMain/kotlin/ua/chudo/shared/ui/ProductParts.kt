@@ -6,6 +6,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -134,16 +136,8 @@ internal fun ProductGallery(images: List<String>, discount: Double, labels: List
         }
         // Мітки як на сайті («Новинка», «Хіт», «Акція») і відсоток знижки.
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            CardLabels(labels)
-            discountBadge(discount)?.let { ProductBadge(it, Color(0xFFB42620), Color.White) }
+            CardLabels(labels, discount = discount)
         }
-    }
-}
-
-@Composable
-private fun ProductBadge(text: String, background: Color, color: Color) {
-    Box(Modifier.heightIn(min = 30.dp).background(background, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
-        Text(text, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = color)
     }
 }
 
@@ -284,20 +278,38 @@ internal fun StorePriceFor(code1C: String?, site: Double?) {
     rememberStorePrice(code1C)?.let { StorePrice(it, site) }
 }
 
-/**
- * Дві ціни в картці: магазину («Розничная A», велика — її проб'є каса) і інтернет-магазину
- * («Розничная И» з 1С, а без неї — з сайту). Немає жодної — нічого.
- */
+/** Розмір двох цін поруч: однаковий для обох, довша ціна — дрібніше, щоб вмістилась у половину картки. */
+internal fun pairPriceSize(store: String, online: String): Int = when (maxOf(store.length, online.length)) {
+    in 0..8 -> 28
+    in 9..10 -> 24
+    else -> 20
+}
+
+/** Дві ціни поруч (рішення власника 23.12): ліворуч — магазин, праворуч — інтернет-магазин; одна — на всю ширину. */
 @Composable
-internal fun BothPrices(store: Double?, online: Double?) {
+internal fun BothPrices(store: Double?, online: Double?, modifier: Modifier = Modifier, regular: Double? = null) {
     val m = Mine.colors
-    if (store != null) StorePrice(store, null)
-    if (online != null) {
-        Row(Modifier.fillMaxWidth().padding(top = if (store != null) 8.dp else 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Інтернет-магазин", Modifier.alignByBaseline(), fontSize = 13.sp, color = m.textSecondary)
-            Text(productPrice(online), Modifier.alignByBaseline(),
-                fontSize = if (store != null) 20.sp else 34.sp, fontWeight = if (store != null) FontWeight.Bold else FontWeight.ExtraBold, color = m.text)
+    // Звичайна ціна сайту вища — акція: ціна червона, звичайна закреслена, як на сайті.
+    val old = regular?.takeIf { online != null && it > online + 0.001 }?.let(::productPrice)
+    if (store != null && online != null) {
+        val left = productPrice(store)
+        val right = productPrice(online)
+        val size = pairPriceSize(left, right)
+        Row(modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min), verticalAlignment = Alignment.Top) {
+            PriceCell("Ціна в магазині", left, size, FontWeight.ExtraBold, Modifier.weight(1f).padding(end = 12.dp))
+            Box(Modifier.width(1.dp).fillMaxHeight().background(m.line))
+            PriceCell("Інтернет-магазин", right, size, FontWeight.Bold, Modifier.weight(1f).padding(start = 16.dp), old)
         }
+    } else if (store != null) PriceCell("Ціна в магазині", productPrice(store), 34, FontWeight.ExtraBold, modifier)
+    else if (online != null) PriceCell("Інтернет-магазин", productPrice(online), 34, FontWeight.ExtraBold, modifier, old)
+}
+
+@Composable
+private fun PriceCell(label: String, price: String, size: Int, weight: FontWeight, modifier: Modifier, old: String? = null) {
+    Column(modifier) {
+        Text(label, fontSize = 13.sp, color = Mine.colors.textSecondary)
+        Text(price, Modifier.padding(top = 2.dp), fontSize = size.sp, lineHeight = (size + 6).sp, fontWeight = weight, color = if (old != null) SiteColors.salePrice else Mine.colors.text)
+        if (old != null) Text(old, fontSize = 14.sp, lineHeight = 18.sp, color = Mine.colors.textTertiary, textDecoration = TextDecoration.LineThrough)
     }
 }
 
@@ -305,7 +317,7 @@ internal fun BothPrices(store: Double?, online: Double?) {
 @Composable
 internal fun StorePrice(price: Double, site: Double?) {
     val m = Mine.colors
-    Text("Ціна в магазині · проб'є каса", Modifier.padding(top = 10.dp), fontSize = 13.sp, color = m.textSecondary)
+    Text("Ціна в магазині", Modifier.padding(top = 10.dp), fontSize = 13.sp, color = m.textSecondary)
     Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(productPrice(price), Modifier.alignByBaseline(), fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.ExtraBold, color = m.text)
         if (site != null && kotlin.math.abs(site - price) >= 0.01) {
@@ -532,8 +544,9 @@ fun pricesHidden(own: Double?, site: StockStatus): Boolean =
 fun ownStockText(level: ua.chudo.shared.data.StockLevel): String =
     if (level == ua.chudo.shared.data.StockLevel.NONE) "Немає в наявності" else "Є в наявності"
 
+/** Категорія над назвою товару: службові сайту («новинки склад», «хіти склад») не показуємо. */
+fun visibleCategory(categories: List<String>): String? =
+    categories.lastOrNull { it.isNotBlank() && !it.trim().endsWith(" склад", ignoreCase = true) }
+
 /** Підпис коду на пігулці, як у прототипі: «арт. 10954», «BOC022446», «5702016911541». */
 fun codeChipText(label: String, value: String): String = if (label == "Арт.") "арт. $value" else value
-
-/** Мітка знижки на фото, як у прототипі: «Акція −33%». */
-fun discountBadge(discount: Double): String? = if (discount >= 1) "Акція −${discount.toInt()}%" else null

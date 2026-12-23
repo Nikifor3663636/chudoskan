@@ -554,21 +554,14 @@ private fun HighlightProductRow(product: ProductHighlight) {
             Text(product.name, fontSize = 15.sp, lineHeight = 19.5.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis, color = m.text)
             if (codes.isNotBlank()) Text(codes, fontSize = 13.sp, color = m.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (product.kind == "new") Badge("Новинка", m.infoTint, m.info)
+        if (product.kind == "new") CardLabels(listOf(ua.chudo.shared.data.CardLabel.NEW))
         else Column(horizontalAlignment = Alignment.End) {
-            product.promoPrice?.let { Text(productPrice(it), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = m.text) }
+            product.promoPrice?.let { Text(productPrice(it), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = SiteColors.salePrice) }
             product.endsOn?.takeIf(String::isNotBlank)?.let { Text("До $it", fontSize = 13.sp, color = m.textTertiary) }
-            if (product.promoPrice == null && product.endsOn.isNullOrBlank()) Badge("Акція", m.danger, m.onDanger)
+            if (product.promoPrice == null && product.endsOn.isNullOrBlank()) CardLabels(listOf(ua.chudo.shared.data.CardLabel.PROMO))
         }
     }
     HorizontalDivider(color = m.line)
-}
-
-@Composable
-private fun Badge(label: String, background: Color, color: Color) {
-    Box(Modifier.height(22.dp).background(background, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
-        Text(label, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
 }
 
 @Composable
@@ -791,7 +784,7 @@ private fun ManyRow(item: ProductSummary, selected: Boolean, own: Map<String, Do
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             val price = item.price
-            price?.let { Text(productPrice(it.finalPrice), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = m.text) }
+            price?.let { Text(productPrice(it.finalPrice), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = if (it.regularPrice > it.finalPrice + 0.001) SiteColors.salePrice else m.text) }
             if (price != null && price.regularPrice > price.finalPrice + 0.001) {
                 Text(productPrice(price.regularPrice), fontSize = 12.sp, color = m.textSecondary, textDecoration = TextDecoration.LineThrough)
             }

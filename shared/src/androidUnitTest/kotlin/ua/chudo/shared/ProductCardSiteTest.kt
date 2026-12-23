@@ -29,7 +29,7 @@ class ProductCardSiteTest {
     private fun p(id: Long) = ProductSummary(id, "A$id", "Товар $id", "k$id", ".html", StockStatus.IN_STOCK, exactMatch = false)
 
     @Test fun labelsInSiteOrder() {
-        assertEquals(listOf(CardLabel.NEW, CardLabel.HIT, CardLabel.PROMO), cardLabels(listOf("Акція", "Хіт", "Новинка")))
+        assertEquals(listOf(CardLabel.NEW, CardLabel.PROMO, CardLabel.HIT), cardLabels(listOf("Акція", "Хіт", "Новинка")))
         assertEquals(listOf(CardLabel.NEW, CardLabel.PROMO), cardLabels(listOf("Акція"), highlightNew = true))
         assertEquals(emptyList<CardLabel>(), cardLabels(emptyList()))
     }

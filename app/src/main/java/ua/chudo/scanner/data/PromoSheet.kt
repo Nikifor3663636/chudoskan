@@ -104,7 +104,8 @@ internal fun parsePromoSheet(csv: String): List<PromoCampaign> {
     val columns = records.firstOrNull().orEmpty().map(String::trim)
     val required = listOf("Тема акції", "Початок", "Кінець", "Статус")
     require(required.all { it in columns }) { "Не знайдено колонки акцій." }
-    val extra = listOf("Період у механіці", "Днів до старту / кінця", "Пріоритет", "Умови",
+    // «Період у механіці» не показуємо (рішення власника 23.12): дати акції вже є в картці.
+    val extra = listOf("Днів до старту / кінця", "Пріоритет", "Умови",
         "Канали і магазини", "Інші особливості", "Артикулів", "Дата листа")
     return records.drop(1).mapNotNull { row ->
         fun cell(column: String) = row.getOrNull(columns.indexOf(column)).orEmpty().trim()

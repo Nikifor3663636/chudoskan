@@ -164,7 +164,7 @@ fun ProductScreen(urlKey: String, barcode: String?, nav: Navigator, scanned: Str
                         item { ProductGallery(p.images, p.price?.discountPercent ?: 0.0, ua.chudo.shared.data.cardLabels(p.labels, highlights.any { it.kind == "new" })) }
                         item {
                             Column(Modifier.fillMaxWidth().padding(start = 16.dp, top = 14.dp, end = 16.dp)) {
-                                p.categories.lastOrNull()?.let { Text(it, Modifier.padding(bottom = 4.dp), fontSize = 13.sp, color = m.textSecondary) }
+                                visibleCategory(p.categories)?.let { Text(it, Modifier.padding(bottom = 4.dp), fontSize = 13.sp, color = m.textSecondary) }
                                 Text(p.name, fontSize = 21.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold, color = m.text)
                                 ProductCodes(p.article)
                             }
@@ -175,10 +175,10 @@ fun ProductScreen(urlKey: String, barcode: String?, nav: Navigator, scanned: Str
                                     Text("Немає в наявності", Modifier.padding(top = 10.dp), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = m.textSecondary)
                                 } else {
                                     // Ціна магазину (як на касі) і ціна інтернет-магазину (рішення власника 09.12; до того — лише магазину).
-                                    BothPrices(storePrice, online)
+                                    BothPrices(storePrice, online, Modifier.padding(top = 10.dp), p.price?.regularPrice)
                                     highlights.firstOrNull { it.kind == "promo" }?.let { promo ->
                                         promoLines(promo.endsOn, promo.promoPrice, p.price?.finalPrice).forEach { line ->
-                                            Text(line, Modifier.padding(top = 4.dp), fontSize = 13.sp, color = if (line.startsWith("Акція ·")) m.onDanger else m.textSecondary)
+                                            Text(line, Modifier.padding(top = 4.dp), fontSize = 13.sp, color = if (line.startsWith("Акція ·")) SiteColors.salePrice else m.textSecondary)
                                         }
                                     }
                                 }

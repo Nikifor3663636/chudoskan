@@ -541,7 +541,7 @@ class DesignSnapshots {
     }
 
     /** Співробітник / адмін магазину: лише «У вашому магазині», без магазинів міста й мережі. */
-    @Test fun productOwnStockOnly() = productSnapshot(tablet = false, showNetwork = false)
+    @Test fun productOwnStockOnly() = productSnapshot(tablet = false, showNetwork = false, store = 12999.5, online = 11999.5)
 
     @Test fun networkStockOwnOnly() = paparazzi.snapshot {
         val av = ua.chudo.scanner.data.NetAvailability(
@@ -754,12 +754,12 @@ class DesignSnapshots {
         productSnapshot(tablet = true)
     }
 
-    private fun productSnapshot(tablet: Boolean, showNetwork: Boolean = true) = paparazzi.snapshot {
+    private fun productSnapshot(tablet: Boolean, showNetwork: Boolean = true, store: Double = 699.0, online: Double = 649.0) = paparazzi.snapshot {
         val lego = uniffi.chudo_core.ProductDetails(
             1L, "10954", "Конструктор LEGO Duplo Потяг із цифрами – вчимося рахувати (10954)", "lego", ".html",
             uniffi.chudo_core.StockStatus.IN_STOCK, null, uniffi.chudo_core.Price(649.0, 969.0, 33.0, "UAH"), emptyList(),
             "Цей ігровий набір для дошкільнят включає рухомий потяг із 10 кольоровими цифровими цеглинками, 2 фігурками та безліччю аксесуарів.",
-            listOf("Для малюків", "Дитячі іграшки", "Розвиваючі іграшки"),
+            listOf("Для малюків", "Дитячі іграшки", "Розвиваючі іграшки"), labels = listOf("Новинка", "Хіт", "Акція"),
         )
         val shops = ua.chudo.scanner.ui.product.ShopsState.Loaded(
             listOf(
@@ -784,6 +784,7 @@ class DesignSnapshots {
                             ua.chudo.scanner.data.StockItem("10954", "5702016911114", "LEGO Duplo", 9.0), "Одеса", "5702016911114",
                             tablet = tablet,
                             showNetwork = showNetwork,
+                            storePrice = store, onlinePrice = online,
                             printPanel = if (tablet) ({
                                 PrintSheetContent(
                                     PrintSheetUi(

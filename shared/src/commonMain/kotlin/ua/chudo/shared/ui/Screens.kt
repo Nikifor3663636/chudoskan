@@ -156,7 +156,7 @@ private fun money(v: Double): String {
 internal fun PriceLine(price: Price?, big: Boolean = false) {
     if (price == null) { Text("Ціна недоступна", color = OutOfStockGrey); return }
     Row(verticalAlignment = Alignment.Bottom) {
-        Text(money(price.finalPrice), style = if (big) PriceStyle else MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+        Text(money(price.finalPrice), style = if (big) PriceStyle else MaterialTheme.typography.titleMedium, color = if (price.regularPrice > price.finalPrice + 0.001) SiteColors.salePrice else MaterialTheme.colorScheme.primary)
         if (price.regularPrice > price.finalPrice + 0.001) {
             Spacer(Modifier.width(8.dp))
             Text(money(price.regularPrice), color = OutOfStockGrey, textDecoration = TextDecoration.LineThrough)
@@ -200,7 +200,7 @@ internal fun ProductCard(p: ProductSummary, onClick: () -> Unit) {
         val price = p.price
         if (price == null) Text("—", fontSize = 15.sp, color = m.textSecondary)
         else Column(horizontalAlignment = Alignment.End) {
-            Text(money(price.finalPrice), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = m.text, maxLines = 1)
+            Text(money(price.finalPrice), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = if (price.regularPrice > price.finalPrice + 0.001) SiteColors.salePrice else m.text, maxLines = 1)
             if (price.regularPrice > price.finalPrice + 0.001) Text(money(price.regularPrice), fontSize = 12.sp, color = m.textSecondary, textDecoration = TextDecoration.LineThrough, maxLines = 1)
         }
     }

@@ -95,9 +95,9 @@ fun StockBadge(stock: StockStatus, modifier: Modifier = Modifier) {
 fun DiscountBadge(percent: Double, modifier: Modifier = Modifier) {
     val m = Mine.colors
     Text(
-        "−${percent.toInt()}%",
-        modifier.clip(RoundedCornerShape(8.dp)).background(m.accent).padding(horizontal = 8.dp, vertical = 2.dp),
-        color = m.onAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+        "-${percent.toInt()}%",
+        modifier.clip(RoundedCornerShape(20.dp)).background(ua.chudo.scanner.ui.product.SiteColors.promo).padding(horizontal = 8.dp, vertical = 2.dp),
+        color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
     )
 }
 
@@ -112,7 +112,8 @@ fun PriceLine(price: Price?, compact: Boolean = false) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             "${PriceFormat.tag(price.finalPrice).first} ₴",
-            fontFamily = PriceFont, fontWeight = FontWeight.ExtraBold, fontSize = if (compact) 19.sp else 28.sp, color = m.text,
+            fontFamily = PriceFont, fontWeight = FontWeight.ExtraBold, fontSize = if (compact) 19.sp else 28.sp,
+            color = if (price.regularPrice > price.finalPrice + 0.001) ua.chudo.scanner.ui.product.SiteColors.salePrice else m.text,
         )
         if (price.regularPrice > price.finalPrice + 0.001) {
             Text(

@@ -10,7 +10,7 @@ class ProductCardTest {
     private fun p(id: Long) = ProductSummary(id, "A$id", "Товар $id", "k$id", ".html", StockStatus.IN_STOCK, null, null, false)
 
     @Test fun labelsInSiteOrder() {
-        assertEquals(listOf(CardLabel.NEW, CardLabel.HIT, CardLabel.PROMO), cardLabels(listOf("Акція", "Хіт", "Новинка")))
+        assertEquals(listOf(CardLabel.NEW, CardLabel.PROMO, CardLabel.HIT), cardLabels(listOf("Акція", "Хіт", "Новинка")))
         assertEquals(listOf(CardLabel.PROMO), cardLabels(listOf("Акція", "Щось інше")))
         // Новинка з адмінки мережі — теж «Новинка», без повтору.
         assertEquals(listOf(CardLabel.NEW, CardLabel.PROMO), cardLabels(listOf("Акція"), highlightNew = true))

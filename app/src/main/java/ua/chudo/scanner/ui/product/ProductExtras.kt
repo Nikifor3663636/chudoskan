@@ -1,5 +1,8 @@
 package ua.chudo.scanner.ui.product
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -47,30 +50,63 @@ import ua.chudo.scanner.ui.theme.Mine
 import uniffi.chudo_core.ProductSummary
 import uniffi.chudo_core.Spec
 
-/** Кольори міток як на сайті: «Новинка» — зелена, «Хіт» — помаранчева, «Акція» — червона. */
-@Composable
-private fun labelColors(label: CardLabel): Pair<Color, Color> {
-    val m = Mine.colors
+/** Кольори сайту chudo-ostriv.com.ua (23.12.2026): мітки й червона акційна ціна. Однакові у світлій і темній темі. */
+internal object SiteColors {
+    val new = Color(0xFF4CD963)
+    val promo = Color(0xFFFF3A30)
+    val hit = Color(0xFFEF7E1A)
+    val salePrice = Color(0xFFFF3B30)
+}
+
+/** Текст мітки, як на сайті: у списку «NEW», «-25%», ★; у картці товару — «-25% Акція», «★ Хіт» (зірку малюємо). */
+internal fun siteBadgeText(label: CardLabel, discount: Double, short: Boolean): String {
+    val percent = discount.toInt().takeIf { it >= 1 }?.let { "-$it%" }
     return when (label) {
-        CardLabel.NEW -> m.success to Color.White
-        CardLabel.HIT -> m.accent to m.onAccent
-        CardLabel.PROMO -> m.danger to m.onDanger
+        CardLabel.NEW -> "NEW"
+        CardLabel.PROMO -> if (percent == null) "Акція" else if (short) percent else "$percent Акція"
+        CardLabel.HIT -> if (short) "" else "Хіт"
     }
 }
 
-/** Мітки стовпчиком, як на картках сайту. */
+/** Мітки стовпчиком 1 в 1 як на сайті: NEW, знижка, хіт. [small] — розмір міток у списках мобільного сайту. */
 @Composable
-fun CardLabels(labels: List<CardLabel>, modifier: Modifier = Modifier, small: Boolean = false) {
-    if (labels.isEmpty()) return
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        labels.forEach { label ->
-            val (bg, fg) = labelColors(label)
-            Box(
-                Modifier.height(if (small) 20.dp else 24.dp).background(bg, RoundedCornerShape(50)).padding(horizontal = if (small) 8.dp else 10.dp),
-                contentAlignment = Alignment.Center,
-            ) { Text(label.title, fontSize = if (small) 11.sp else 13.sp, fontWeight = FontWeight.SemiBold, color = fg, maxLines = 1) }
+fun CardLabels(labels: List<CardLabel>, modifier: Modifier = Modifier, small: Boolean = false, discount: Double = 0.0) {
+    val shown = CardLabel.entries.filter { it in labels || (it == CardLabel.PROMO && discount >= 1) }
+    if (shown.isEmpty()) return
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(if (small) 3.dp else 4.dp)) {
+        shown.forEach { label ->
+            val bg = when (label) {
+                CardLabel.NEW -> SiteColors.new
+                CardLabel.PROMO -> SiteColors.promo
+                CardLabel.HIT -> SiteColors.hit
+            }
+            val text = siteBadgeText(label, discount, small)
+            Row(
+                Modifier.heightIn(min = if (small) 18.dp else 26.dp).background(bg, RoundedCornerShape(if (small) 12.dp else 20.dp))
+                    .padding(horizontal = if (small) 6.dp else 10.dp).semantics { contentDescription = label.title },
+                horizontalArrangement = Arrangement.spacedBy(if (small) 4.dp else 6.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (label == CardLabel.HIT) SiteStar(if (small) 9.dp else 12.dp)
+                if (text.isNotEmpty()) Text(text, fontSize = if (small) 10.sp else 13.sp, lineHeight = if (small) 12.sp else 16.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
+            }
         }
     }
+}
+
+/** ★ міткою «Хіт»: малюємо, бо символу може не бути у шрифті. */
+@Composable
+private fun SiteStar(size: androidx.compose.ui.unit.Dp) = androidx.compose.foundation.Canvas(Modifier.size(size)) {
+    val c = this.size.minDimension / 2
+    val path = androidx.compose.ui.graphics.Path()
+    repeat(10) { i ->
+        val r = if (i % 2 == 0) c else c * 0.4f
+        val a = kotlin.math.PI * (i / 5.0 - 0.5)
+        val x = c + r * kotlin.math.cos(a).toFloat()
+        val y = c + r * kotlin.math.sin(a).toFloat()
+        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+    }
+    path.close()
+    drawPath(path, Color.White)
 }
 
 /** «Характеристики»: перші [SPECS_SHORT], далі «Всі характеристики». */
@@ -125,7 +161,7 @@ private fun SimilarCard(p: ProductSummary, onClick: () -> Unit) {
         Box(Modifier.fillMaxWidth().height(124.dp), contentAlignment = Alignment.Center) {
             if (p.image != null) ProductImage(p.image, Modifier.size(120.dp))
             else Icon(painterResource(R.drawable.ic_redesign_image), null, Modifier.size(24.dp), tint = m.textTertiary)
-            CardLabels(cardLabels(p.labels), Modifier.align(Alignment.TopStart), small = true)
+            CardLabels(cardLabels(p.labels), Modifier.align(Alignment.TopStart), small = true, discount = p.price?.discountPercent ?: 0.0)
         }
         // Кожен рядок є завжди (порожній — пробіл), щоб усі картки в ряду були однієї висоти.
         Text(p.article?.takeIf(String::isNotBlank)?.let { "Артикул: $it" } ?: " ", fontSize = 12.sp, color = m.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -133,6 +169,6 @@ private fun SimilarCard(p: ProductSummary, onClick: () -> Unit) {
         val price = p.price
         val sale = price != null && price.regularPrice > price.finalPrice
         Text(if (sale) formatPrice(price!!.regularPrice) else " ", fontSize = 12.sp, color = m.textTertiary, textDecoration = TextDecoration.LineThrough)
-        Text(price?.let { formatPrice(it.finalPrice) } ?: " ", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = if (sale) m.onDanger else m.text)
+        Text(price?.let { formatPrice(it.finalPrice) } ?: " ", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = if (sale) SiteColors.salePrice else m.text)
     }
 }

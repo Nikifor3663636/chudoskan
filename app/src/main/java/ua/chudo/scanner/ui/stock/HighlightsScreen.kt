@@ -361,13 +361,13 @@ internal fun HighlightProductRow(
         else Column(horizontalAlignment = Alignment.End) {
             product.promoPrice?.let {
                 Text(
-                    highlightPrice(it), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = m.text,
+                    highlightPrice(it), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = ua.chudo.scanner.ui.product.SiteColors.salePrice,
                 )
             }
             product.endsOn?.takeIf(String::isNotBlank)?.let {
                 Text("До $it", fontSize = 12.sp, color = m.textSecondary)
             }
-            if (product.promoPrice == null && product.endsOn.isNullOrBlank()) HighlightBadge(kind.badge, m.danger, m.onDanger)
+            if (product.promoPrice == null && product.endsOn.isNullOrBlank()) ua.chudo.scanner.ui.product.CardLabels(listOf(ua.chudo.scanner.data.CardLabel.PROMO))
         }
     }
 }

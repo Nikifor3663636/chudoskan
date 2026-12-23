@@ -4,7 +4,7 @@ import ua.chudo.shared.core.ProductSummary
 import ua.chudo.shared.core.Spec
 
 /** Мітки картки товару в порядку сайту. */
-enum class CardLabel(val title: String) { NEW("Новинка"), HIT("Хіт"), PROMO("Акція") }
+enum class CardLabel(val title: String) { NEW("Новинка"), PROMO("Акція"), HIT("Хіт") }
 
 /** Мітки з сайту; «Новинка» — ще й якщо товар у новинках мережі (адмінка). */
 fun cardLabels(site: List<String>, highlightNew: Boolean = false): List<CardLabel> {

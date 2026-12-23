@@ -10,9 +10,9 @@ import java.time.LocalDate
 class PromoSheetTest {
     @Test
     fun readsCampaignsWithQuotedMultilineConditions() {
-        val csv = "\uFEFFТема акції,Статус,Початок,Кінець,Умови,Артикулів\r\n" +
-            "\"Акція, зима\",Діє,27.11.2026,30.11.2026,\"Діє на \"\"вибрані\"\"\nтовари\",42\r\n" +
-            ",,,,,\r\n"
+        val csv = "\uFEFFТема акції,Статус,Початок,Кінець,Період у механіці,Умови,Артикулів\r\n" +
+            "\"Акція, зима\",Діє,27.11.2026,30.11.2026,27–30 листопада,\"Діє на \"\"вибрані\"\"\nтовари\",42\r\n" +
+            ",,,,,,\r\n"
         val campaign = parsePromoSheet(csv).single()
         assertEquals("Акція, зима", campaign.title)
         assertEquals(listOf("Умови" to "Діє на \"вибрані\"\nтовари", "Артикулів" to "42"), campaign.details)

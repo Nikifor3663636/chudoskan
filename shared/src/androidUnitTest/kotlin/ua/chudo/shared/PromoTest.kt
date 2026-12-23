@@ -31,6 +31,7 @@ class PromoTest {
         assertEquals(setOf("13", "14", "16", "34"), all[2].stores)
         assertEquals(setOf("17", "74", "76"), all[3].stores) // «18.11» — дата, не магазин
         assertTrue(all[5].onlineOnly)
+        assertTrue(all.none { c -> c.details.any { it.first == "Період у механіці" } })
         assertEquals("Три товари — знижка 99%", all[1].details.first { it.first == "Умови" }.second)
     }
 
