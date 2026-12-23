@@ -329,6 +329,27 @@ actual fun Modifier.keyboardTarget(): Modifier = composed {
     }
 }
 
+@JsName("cw_jsCopySet")
+private external fun jsCopySet(id: Int, text: String, x: Float, y: Float, w: Float, h: Float)
+
+@JsName("cw_jsCopyRemove")
+private external fun jsCopyRemove(id: Int)
+
+private var nextCopyTarget = 0
+
+/** Місце кнопки «копіювати» й текст — keyboard.js копіює в буфер прямо під час дотику (iPhone інакше не дає). */
+actual fun Modifier.copyOnTap(text: String): Modifier = composed {
+    val id = remember { nextCopyTarget++ }
+    val density = androidx.compose.ui.platform.LocalDensity.current.density
+    val current by androidx.compose.runtime.rememberUpdatedState(text)
+    androidx.compose.runtime.DisposableEffect(id) { onDispose { jsCopyRemove(id) } }
+    onGloballyPositioned { c ->
+        val r = c.boundsInWindow()
+        if (r.width > 0f && r.height > 0f) jsCopySet(id, current, r.left / density, r.top / density, r.width / density, r.height / density)
+        else jsCopyRemove(id)
+    }
+}
+
 // ---------- Справжні HTML-поля на iPhone (keyboard.js → chudoKeyboard.native*) ----------
 
 @JsName("cw_jsNativeCreate")

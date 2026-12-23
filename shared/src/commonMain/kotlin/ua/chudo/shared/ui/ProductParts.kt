@@ -54,6 +54,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
+import ua.chudo.shared.copyOnTap
+import ua.chudo.shared.nativeTextInputs
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -229,7 +231,7 @@ internal fun ProductCodes(article: String?) {
     FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         values.forEach { (label, value) ->
             Row(
-                Modifier.heightIn(min = 44.dp).clip(Mine.pillShape).background(Mine.colors.card).clickable(onClickLabel = "Скопіювати $label") { clipboard.setText(AnnotatedString(value)) }.padding(horizontal = 14.dp, vertical = 8.dp),
+                Modifier.heightIn(min = 44.dp).clip(Mine.pillShape).background(Mine.colors.card).copyOnTap(value).clickable(onClickLabel = "Скопіювати $label") { if (!nativeTextInputs) clipboard.setText(AnnotatedString(value)) }.padding(horizontal = 14.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(codeChipText(label, value), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Mine.colors.text)

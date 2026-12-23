@@ -33,6 +33,14 @@ class IphoneKeyboardTest {
         assertTrue("Поля Material без справжнього поля на iPhone:\n" + found.joinToString("\n"), found.isEmpty())
     }
 
+    @Test fun copyHappensDuringTouchOnIphone() {
+        // iPhone дає записати в буфер лише під час дотику: кожне копіювання — разом із copyOnTap.
+        val found = ui.listFiles()!!.filter { it.extension == "kt" }.flatMap { f ->
+            f.readLines().mapIndexedNotNull { i, l -> if ("setText(" in l && "copyOnTap(" !in l) "${f.name}:${i + 1}" else null }
+        }
+        assertTrue("Копіювання без copyOnTap (на iPhone не спрацює):\n" + found.joinToString("\n"), found.isEmpty())
+    }
+
     @Test fun ipFieldOpensDigitKeyboard() {
         assertEquals(NativeInputKind.DECIMAL, nativeKindFor(KeyboardType.Decimal))
         assertEquals(NativeInputKind.DECIMAL, nativeKindFor(KeyboardType.Number))

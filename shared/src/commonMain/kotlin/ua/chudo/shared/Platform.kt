@@ -115,6 +115,12 @@ expect fun gestureBack(onBack: () -> Unit)
  */
 expect fun Modifier.keyboardTarget(): Modifier
 
+/**
+ * Дотик сюди копіює [text] у буфер обміну. iPhone у браузері дає записати в буфер лише під час самого дотику,
+ * а натискання Compose обробляє пізніше, — тож у вебі копіює keyboard.js прямо в touchend. Android / iOS — нічого.
+ */
+expect fun Modifier.copyOnTap(text: String): Modifier
+
 /** Яке справжнє HTML-поле ставити поверх поля Compose ([nativeTextInput]). */
 enum class NativeInputKind { TEXT, PHONE, PASSWORD, PASSWORD_VISIBLE, DECIMAL }
 

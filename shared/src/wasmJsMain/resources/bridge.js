@@ -171,6 +171,12 @@ globalThis.cw_jsKeyboardTargetSet = (id, x, y, w, h) => { const k = globalThis.c
 globalThis.cw_jsKeyboardTargetRemove = (id) => { const k = globalThis.chudoKeyboard; if (k) k.targets.delete(id); };
 
 // ua/chudo/shared/Platform.web.kt
+globalThis.cw_jsCopySet = (id, text, x, y, w, h) => { const k = globalThis.chudoKeyboard; if (k && k.copies) k.copies.set(id, { text, r: [x, y, w, h] }); };
+
+// ua/chudo/shared/Platform.web.kt
+globalThis.cw_jsCopyRemove = (id) => { const k = globalThis.chudoKeyboard; if (k && k.copies) k.copies.delete(id); };
+
+// ua/chudo/shared/Platform.web.kt
 globalThis.cw_jsNativeCreate = (id, onValue, onFocus, onEnter) => globalThis.chudoKeyboard.nativeCreate(id, onValue, onFocus, onEnter);
 
 // ua/chudo/shared/Platform.web.kt

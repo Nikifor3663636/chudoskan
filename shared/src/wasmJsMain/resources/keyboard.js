@@ -18,11 +18,24 @@ function keepTyped(current, incoming, focused, sent, sinceTyped) {
   const i = sent.lastIndexOf(incoming);
   return i >= 0 && i < sent.length - 1 && sent[sent.length - 1] === current;
 }
-if (typeof module === "object" && module.exports) module.exports = { keepTyped };
+/**
+ * Текст кнопки «копіювати» під пальцем: [copies] — Map id → {text, r: [x, y, w, h]} відносно #app.
+ * Лише справжній дотик: палець зрушив більше ніж на 12 px (прокрутка) чи тримали довше 800 мс — не копіюємо.
+ */
+function copyHit(copies, x, y, moved, heldMs) {
+  if (moved > 12 || heldMs > 800) return null;
+  for (const c of copies.values()) {
+    const r = c.r;
+    if (c.text && x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3]) return c.text;
+  }
+  return null;
+}
+if (typeof module === "object" && module.exports) module.exports = { keepTyped, copyHit };
 
 (function () {
   if (typeof document === "undefined") return;
   const k = (globalThis.chudoKeyboard = globalThis.chudoKeyboard || { targets: new Map() });
+  k.copies = k.copies || new Map();
   const ua = navigator.userAgent || "";
   const ios = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   k.ios = ios;
@@ -196,6 +209,49 @@ if (typeof module === "object" && module.exports) module.exports = { keepTyped }
     visualViewport.addEventListener("resize", showHide);
     visualViewport.addEventListener("scroll", showHide);
   }
+
+  // ---- Копіювання (Modifier.copyOnTap): у буфер — прямо в touchend, поки iOS вважає це дотиком людини ----
+  let downAt = null;
+  document.addEventListener("touchstart", (e) => {
+    const t = e.touches && e.touches[0];
+    downAt = t ? { x: t.clientX, y: t.clientY, at: performance.now() } : null;
+  }, { capture: true, passive: true });
+  function legacyCopy(text) {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.cssText = "position:fixed;left:0;top:0;opacity:0;font-size:16px";
+    document.body.appendChild(ta);
+    ta.select();
+    ta.setSelectionRange(0, text.length);
+    let ok = false;
+    try { ok = document.execCommand("copy"); } catch (_) {}
+    ta.remove();
+    return ok;
+  }
+  let toast = null, toastTimer = 0;
+  function copied(ok) {
+    toast = toast || Object.assign(document.createElement("div"), { className: "chudo-toast" });
+    if (!toast.isConnected) document.body.appendChild(toast);
+    toast.textContent = ok ? "Скопійовано" : "Не вдалося скопіювати";
+    toast.style.display = "block";
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { toast.style.display = "none"; }, 1500);
+  }
+  k.copy = (text) => {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(() => copied(true), () => copied(legacyCopy(text)));
+    } else copied(legacyCopy(text));
+  };
+  document.addEventListener("touchend", (e) => {
+    const t = e.changedTouches && e.changedTouches[0];
+    if (!t || !downAt || !k.copies.size) return;
+    const app = document.getElementById("app");
+    const box = app ? app.getBoundingClientRect() : { left: 0, top: 0 };
+    const moved = Math.hypot(t.clientX - downAt.x, t.clientY - downAt.y);
+    const text = copyHit(k.copies, t.clientX - box.left, t.clientY - box.top, moved, performance.now() - downAt.at);
+    if (text) k.copy(text);
+  }, { capture: true, passive: true });
 
   document.addEventListener("touchend", (e) => {
     const t = e.changedTouches && e.changedTouches[0];

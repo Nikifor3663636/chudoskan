@@ -85,6 +85,10 @@
     .chudo-input { position: fixed; z-index: 10; box-sizing: border-box; margin: 0; padding: 0; border: 0; border-radius: 0;
       outline: none; background: transparent; -webkit-appearance: none; appearance: none;
       font: 16px/normal "IBM Plex Sans", -apple-system, system-ui, sans-serif; }
+    /* «Скопійовано» (keyboard.js) — внизу над панеллю вкладок. */
+    .chudo-toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 120px); transform: translateX(-50%);
+      z-index: 30; display: none; padding: 10px 18px; border-radius: 20px; font: 600 15px -apple-system, system-ui, sans-serif;
+      color: #fff; background: rgba(20,22,26,.92); pointer-events: none; }
     /* «Сховати клавіатуру» (keyboard.js): над клавіатурою iPhone, поки йде введення. */
     .chudo-hide-kb { position: fixed; right: 8px; z-index: 25; display: none; height: 36px; padding: 0 14px; border: 0;
       border-radius: 18px; font: 600 15px -apple-system, system-ui, sans-serif; color: #1C0D00; background: #FF7500;

@@ -34,3 +34,13 @@ test("IP принтера — цифрова клавіатура з крапк�
   assert.match(src, /mode: "decimal"/);
   assert.match(src, /Сховати клавіатуру/);
 });
+
+const { copyHit } = require("../../shared/src/wasmJsMain/resources/keyboard.js");
+
+test("копіювання: дотик по кнопці дає її текст, прокрутка й довге натискання — ні", () => {
+  const copies = new Map([[1, { text: "42233", r: [16, 300, 120, 44] }]]);
+  assert.equal(copyHit(copies, 60, 320, 2, 120), "42233");
+  assert.equal(copyHit(copies, 60, 400, 2, 120), null); // повз кнопку
+  assert.equal(copyHit(copies, 60, 320, 40, 120), null); // прокручували
+  assert.equal(copyHit(copies, 60, 320, 2, 1500), null); // довге натискання
+});
