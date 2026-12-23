@@ -304,7 +304,8 @@ fun StockScreen(employee: Employee, nav: Navigator) {
                     )
                 } else {
                     if (order.size > 1) item { StoreChips(order, ownCode, code) { picked = it } }
-                    item {
+                    // Свій магазин уже підписано вгорі екрана — над списком назву пишемо лише для інших магазинів.
+                    if (!own || employee.shop.isBlank()) item {
                         val name = order.firstOrNull { it.first == code }?.second?.name?.ifBlank { null }
                         Column(Modifier.fillMaxWidth().padding(start = 32.dp, end = 16.dp, bottom = 6.dp)) {
                             Text(name ?: code?.let { "ЧО $it" } ?: employee.shop, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = m.text, maxLines = 2)
