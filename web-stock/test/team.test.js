@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { unzipSync, strFromU8 } from 'fflate';
 import {
-  addDays, dateTime, exportName, filterTeam, initials, jobKey, jobLabel, jobOf, jobOptions, kyivMidnight, lastDevice, lastIp, lastVisitAt, logSheet, visitCount, visitList, visitSheet, visitTimes, mergeLog, periodHeading, periodRange, setShopNames, shopOptions, shopText, sortTeam, summarySheet, teamTotals,
+  addDays, dateTime, exportName, filterTeam, initials, jobKey, jobLabel, jobOf, jobOptions, kyivMidnight, lastDevice, lastIp, lastVisitAt, logSheet, visitCount, visitList, visitSheet, visitTimes, mergeLog, periodHeading, periodRange, setShopNames, shopOptions, shopSheet, shopSummary, shopText, sortTeam, summarySheet, teamTotals,
 } from '../src/team.js';
 import { columnName, sheetName, workbookBytes, xmlText } from '../src/xlsxWrite.js';
 
@@ -85,6 +85,19 @@ test('посада: відбір, кількість і «Без посади»'
   assert.deepEqual(jobOptions(rows).map(item => [item.id, item.count]), [['cashier', 1], ['seller', 1], ['none', 1]]);
   assert.equal(initials('Олена  Коваль Іванівна'), 'ОК');
   assert.equal(initials(''), '?');
+});
+
+test('звіт по магазинах: кількість людей і посади', () => {
+  const rows = [person('Оля', { shop_id: '5' }), person('Іра', { actions: 3 }), person('Тарас', { job_title: 'cashier' }),
+    person('Без', { shop_id: null }), person('Ніхто', { shop_id: '' }), person('Ще', { shop_id: null })];
+  const shops = shopSummary(rows);
+  assert.deepEqual(shops.map(item => [item.label, item.people, item.active]), [['ЧО 22', 2, 1], ['ЧО 5', 1, 0], ['Без магазину', 3, 0]]);
+  assert.equal(shops.reduce((sum, item) => sum + item.people, 0), rows.length, 'нікого не загублено');
+  assert.match(shops[0].jobs, /Касир — 1/);
+  const sheet = shopSheet(rows);
+  assert.deepEqual(sheet.columns.map(c => c.get(sheet.rows[0])).slice(0, 5), ['ЧО 22', 2, 1, 0, 3]);
+  assert.equal(sheet.rows[0].names, 'Іра, Тарас');
+  assert.deepEqual(shopSummary([]), []);
 });
 
 test('журнал без повторів між сторінками', () => {

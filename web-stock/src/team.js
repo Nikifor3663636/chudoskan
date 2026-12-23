@@ -235,6 +235,42 @@ export function shopOptions(rows) {
   return [...byId].map(([id, label]) => ({ id, label })).sort((a, b) => a.label.localeCompare(b.label, 'uk', { numeric: true }));
 }
 
+/** Звіт по магазинах: скільки людей у кожному, хто за посадами, скільки працювали. Спершу найбільші; без магазину — внизу. */
+export function shopSummary(rows) {
+  const groups = new Map();
+  for (const row of rows ?? []) {
+    const id = row.shop_id ? String(row.shop_id) : '';
+    if (!groups.has(id)) groups.set(id, []);
+    groups.get(id).push(row);
+  }
+  return [...groups].map(([id, people]) => {
+    const { active, logins, actions } = teamTotals(people);
+    return {
+      id, label: id ? shopText(people.find(row => row.shop) ?? people[0]) : 'Без магазину',
+      people: people.length, active, logins, actions,
+      jobs: jobOptions(people).map(item => `${item.label} — ${item.count}`).join(', '),
+      names: people.map(row => String(row.name || row.uid)).sort((a, b) => a.localeCompare(b, 'uk')).join(', '),
+    };
+  }).sort((a, b) => Number(!a.id) - Number(!b.id) || b.people - a.people || a.label.localeCompare(b.label, 'uk', { numeric: true }));
+}
+
+/** Аркуш «Магазини» для Excel. */
+export function shopSheet(rows) {
+  return {
+    name: 'Магазини',
+    rows: shopSummary(rows),
+    columns: [
+      { label: 'Магазин', get: row => row.label, width: 40 },
+      { label: 'Людей', get: row => row.people },
+      { label: 'Працювали за період', get: row => row.active },
+      { label: 'Заходів', get: row => row.logins },
+      { label: 'Дій', get: row => row.actions },
+      { label: 'Посади', get: row => row.jobs, width: 50 },
+      { label: 'Співробітники', get: row => row.names, width: 80 },
+    ],
+  };
+}
+
 /** Рядки журналу без повторів за key, від нових до старих. */
 export function mergeLog(current, incoming) {
   const seen = new Set((current ?? []).map(row => row.key));
