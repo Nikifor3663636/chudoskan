@@ -326,7 +326,7 @@ fun ProductPage(
     val labels = ua.chudo.scanner.data.cardLabels(p.labels, new)
     val details: @Composable (Modifier) -> Unit = { modifier ->
         Column(modifier.padding(start = H, top = 14.dp, end = H, bottom = 4.dp)) {
-            p.categories.lastOrNull()?.let {
+            visibleCategory(p.categories)?.let {
                 Text(it, Modifier.padding(bottom = 6.dp), fontSize = 13.sp, color = m.textSecondary)
             }
             Text(p.name, fontSize = 21.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold, color = m.text)
@@ -827,6 +827,10 @@ private fun Description(text: String) {
         }
     }
 }
+
+/** Категорія над назвою товару: службові сайту («новинки склад», «хіти склад») не показуємо. */
+internal fun visibleCategory(categories: List<String>): String? =
+    categories.lastOrNull { it.isNotBlank() && !it.trim().endsWith(" склад", ignoreCase = true) }
 
 /** Підпис коду на пігулці, як у прототипі: «арт. 10954», «BOC022446», «5702016911541». */
 internal fun codeChipText(label: String, value: String): String = if (label == "Арт.") "арт. $value" else value

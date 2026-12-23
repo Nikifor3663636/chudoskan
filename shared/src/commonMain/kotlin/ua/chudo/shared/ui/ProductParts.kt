@@ -532,6 +532,10 @@ fun pricesHidden(own: Double?, site: StockStatus): Boolean =
 fun ownStockText(level: ua.chudo.shared.data.StockLevel): String =
     if (level == ua.chudo.shared.data.StockLevel.NONE) "Немає в наявності" else "Є в наявності"
 
+/** Категорія над назвою товару: службові сайту («новинки склад», «хіти склад») не показуємо. */
+fun visibleCategory(categories: List<String>): String? =
+    categories.lastOrNull { it.isNotBlank() && !it.trim().endsWith(" склад", ignoreCase = true) }
+
 /** Підпис коду на пігулці, як у прототипі: «арт. 10954», «BOC022446», «5702016911541». */
 fun codeChipText(label: String, value: String): String = if (label == "Арт.") "арт. $value" else value
 

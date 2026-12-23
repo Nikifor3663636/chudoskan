@@ -164,7 +164,7 @@ fun ProductScreen(urlKey: String, barcode: String?, nav: Navigator, scanned: Str
                         item { ProductGallery(p.images, p.price?.discountPercent ?: 0.0, ua.chudo.shared.data.cardLabels(p.labels, highlights.any { it.kind == "new" })) }
                         item {
                             Column(Modifier.fillMaxWidth().padding(start = 16.dp, top = 14.dp, end = 16.dp)) {
-                                p.categories.lastOrNull()?.let { Text(it, Modifier.padding(bottom = 4.dp), fontSize = 13.sp, color = m.textSecondary) }
+                                visibleCategory(p.categories)?.let { Text(it, Modifier.padding(bottom = 4.dp), fontSize = 13.sp, color = m.textSecondary) }
                                 Text(p.name, fontSize = 21.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold, color = m.text)
                                 ProductCodes(p.article)
                             }
