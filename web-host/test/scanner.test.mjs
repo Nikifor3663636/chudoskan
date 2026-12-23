@@ -297,3 +297,21 @@ test("поки набирають у справжньому полі, відео
   live.place(10, 20, 300, 200);
   assert.equal(v.style.display, "none");
 });
+
+test("відео сканера стоїть за стилем #app, а не за його прямокутником (прокрутка під клавіатурою)", () => {
+  const html = { kids: [], appendChild(e) { this.kids.push(e); } };
+  // Клавіатура відкрита: iOS прокрутив сторінку на 50, прямокутник #app «з'їхав» на -50, а стиль — ні.
+  const app = { getBoundingClientRect: () => ({ left: 0, top: -50 }) };
+  const ctx = {
+    document: { documentElement: html, body: html, createElement: el, addEventListener() {}, getElementById: () => app, activeElement: null },
+    getComputedStyle: () => ({ left: "0px", top: "47px" }),
+    ZXing: { BarcodeFormat: {}, DecodeHintType: {}, MultiFormatReader: class { setHints() {} reset() {} } },
+    window: {}, setTimeout: () => 0,
+    navigator: { mediaDevices: { getUserMedia: () => new Promise(() => {}) } },
+  };
+  ctx.globalThis = ctx;
+  vm.runInNewContext(src, ctx);
+  ctx.chudoScan.live.start(() => {}, () => {});
+  ctx.chudoScan.live.place(0, 100, 400, 500);
+  assert.equal(html.kids[0].style.top, "147px");
+});
