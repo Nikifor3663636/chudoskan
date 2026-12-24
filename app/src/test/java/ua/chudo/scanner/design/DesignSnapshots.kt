@@ -388,8 +388,8 @@ class DesignSnapshots {
     }
 
     private val recent = listOf(
-        ua.chudo.scanner.data.HistoryItem("lego", "LEGO Duplo Потяг із цифрами: вчимося рахувати", "10954", null, 64900),
-        ua.chudo.scanner.data.HistoryItem("hw", "Hot Wheels Форсаж, в асортименті", "HNW46", null, 33900),
+        ua.chudo.scanner.data.HistoryItem("lego", "LEGO Duplo Потяг із цифрами: вчимося рахувати", "10954", null, 64900, 1, listOf("Новинка", "Хіт"), 20.0),
+        ua.chudo.scanner.data.HistoryItem("hw", "Hot Wheels Форсаж, в асортименті", "HNW46", null, 33900, 2, emptyList(), 10.0),
         ua.chudo.scanner.data.HistoryItem("xs", "X-Shot бластер Purple Blaze", "36882R", null, 79900),
         ua.chudo.scanner.data.HistoryItem("trefl", "Пазл Trefl «Венеція» 1000", "10744", null, 38900),
     )
@@ -664,7 +664,8 @@ class DesignSnapshots {
     }
 
     private fun home(dark: Boolean) = paparazzi.snapshot {
-        ChudoTheme(dark = dark) {
+        val site = ua.chudo.scanner.data.SiteBadges(setOf(1), listOf(ua.chudo.scanner.data.BrandPromo("lukky", "1+1=3", "", false, setOf(2))))
+        ChudoTheme(dark = dark) { androidx.compose.runtime.CompositionLocalProvider(ua.chudo.scanner.ui.product.LocalSiteBadges provides site) {
             androidx.compose.material3.Scaffold(
                 containerColor = Mine.colors.bg,
                 bottomBar = { MineBottomBar(MainTab.HOME, onTab = {}, onScan = {}) },
@@ -677,7 +678,7 @@ class DesignSnapshots {
                     )
                 }
             }
-        }
+        } }
     }
 
     @Test fun scannerSettingsRedesign() = paparazzi.snapshot {

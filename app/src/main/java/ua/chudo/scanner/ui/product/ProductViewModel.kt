@@ -67,7 +67,7 @@ class ProductViewModel(
         try {
             val p = repo.details(urlKey)
             _state.update { it.copy(loading = false, refreshing = false, product = p) }
-            prefs.addToHistory(HistoryItem(p.urlKey, p.name, p.article, p.images.firstOrNull(), Cart.kop(p.price?.finalPrice)))
+            prefs.addToHistory(HistoryItem(p.urlKey, p.name, p.article, p.images.firstOrNull(), Cart.kop(p.price?.finalPrice), p.id, p.labels, p.price?.discountPercent ?: 0.0))
             loadShops()
         } catch (e: CancellationException) {
             throw e
