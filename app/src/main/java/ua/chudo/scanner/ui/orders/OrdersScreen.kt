@@ -154,7 +154,7 @@ fun OrdersScreen(
     }
 
     partial?.let { o ->
-        PartialDialog(o, onDismiss = { partial = null }) { partial = null; closed(repo.finish(o.number)) }
+        PartialDialog(o, onDismiss = { partial = null }) { reasons -> partial = null; closed(repo.finish(o.number, reasons)) }
     }
     refuse?.let { o ->
         RefuseDialog(o, onDismiss = { refuse = null }) { reason -> refuse = null; closed(repo.refuse(o.number, reason)) }

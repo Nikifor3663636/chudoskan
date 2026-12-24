@@ -77,16 +77,22 @@ class OrdersTest {
     /** Зібрали частину — «частково»; нічого — лише відмова; завершене вдруге не завершується. */
     @Test fun partialNeedsSomethingPicked() {
         val repo = OrdersRepository(DemoOrders).apply { load("shop") }
-        val done = repo.finish("100045790")!!
+        assertEquals("без причини", null, repo.finish("100045790"))
+        assertEquals("порожня причина", null, repo.finish("100045790", mapOf(1 to "  ")))
+        assertEquals("причина не того товару", null, repo.finish("100045790", mapOf(0 to "Немає в наявності")))
+        val done = repo.finish("100045790", mapOf(0 to "зайва", 1 to " Товар пошкоджений "))!!
+        assertEquals("лише для неповного рядка", listOf("", "Товар пошкоджений"), done.lines.map { it.reason })
         assertEquals(OrderStage.DONE to OrderResult.PARTIAL, done.stage to done.result)
         assertEquals(listOf(2), done.unpicked.map { it.left })
         assertEquals("Зібрано частково · 3 з 5", orderResultText(done))
-        assertEquals(listOf("Crackin Eggs, м'яка іграшка у яйці — не вистачає 2 з 3 шт"), unpickedTexts(done))
+        assertEquals(listOf("Crackin Eggs, м'яка іграшка у яйці — не вистачає 2 з 3 шт · Товар пошкоджений"), unpickedTexts(done))
         assertEquals(null, repo.current())
-        assertEquals(null, repo.finish("100045790"))
-        assertEquals("нове ще не збирають", null, repo.finish("100045871"))
+        assertEquals(null, repo.finish("100045790", mapOf(1 to "Інша")))
+        assertEquals("повернули — причини вже немає", listOf("", ""), repo.reopen("100045790")!!.lines.map { it.reason })
+        repo.finish("100045790", mapOf(1 to "Інша"))
+        assertEquals("нове ще не збирають", null, repo.finish("100045871", mapOf(0 to "а", 1 to "б", 2 to "в")))
         repo.start("100045871")
-        assertEquals("нічого не зібрано", null, repo.finish("100045871"))
+        assertEquals("нічого не зібрано", null, repo.finish("100045871", mapOf(0 to "а", 1 to "б", 2 to "в")))
     }
 
     @Test fun refusalNeedsReason() {

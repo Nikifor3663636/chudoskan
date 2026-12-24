@@ -15,7 +15,7 @@ enum class OrderResult(val title: String) { FULL("Зібрано"), PARTIAL("З�
 val REFUSE_REASONS = listOf("Немає в наявності", "Товар пошкоджений", "Покупець передумав")
 
 /** Строка заказа: сколько нужно, сколько уже собрали сканером, сколько есть в магазине (`null` — не знаем). */
-data class OrderLine(val barcode: String, val name: String, val qty: Int, val picked: Int = 0, val inStock: Int? = null) {
+data class OrderLine(val barcode: String, val name: String, val qty: Int, val picked: Int = 0, val inStock: Int? = null, /** Чому не зібрано — лише для завершених частково. */ val reason: String = "") {
     val done: Boolean get() = picked >= qty
     /** Скільки ще не зібрано. */
     val left: Int get() = (qty - picked).coerceAtLeast(0)
@@ -86,7 +86,7 @@ object DemoOrders : OrdersSource {
         PickupOrder("100045755", "Олег В.", "17:20", 899.0, paid = true, stage = OrderStage.DONE, result = OrderResult.FULL,
             lines = listOf(OrderLine("2000999159305", "Crayola, набір для творчості", 1, picked = 1, inStock = 6))),
         PickupOrder("100045731", "Світлана Г.", "16:58", 459.0, paid = false, stage = OrderStage.DONE, result = OrderResult.PARTIAL,
-            lines = listOf(OrderLine("6903317562084", "Crackin Eggs, м'яка іграшка у яйці", 2, picked = 1, inStock = 1))),
+            lines = listOf(OrderLine("6903317562084", "Crackin Eggs, м'яка іграшка у яйці", 2, picked = 1, inStock = 1, reason = "Немає в наявності"))),
     )
 }
 
@@ -164,10 +164,13 @@ class OrdersRepository(private val source: OrdersSource = DemoOrders) {
 
     /**
      * Завершити збирання: зібрано все — «Зібрано», лише частину — «Зібрано частково».
-     * Нічого не зібрано — `null`: для цього є відмова з причиною.
+     * [reasons] — причина для кожного неповного рядка (за номером рядка); без неї — `null`.
+     * Нічого не зібрано — теж `null`: для цього є відмова з причиною.
      */
-    fun finish(number: String): PickupOrder? = close(number) { o ->
-        if (o.picked == 0) null else o.copy(stage = OrderStage.DONE, result = if (o.allPicked) OrderResult.FULL else OrderResult.PARTIAL)
+    fun finish(number: String, reasons: Map<Int, String> = emptyMap()): PickupOrder? = close(number) { o ->
+        val lines = o.lines.mapIndexed { i, l -> if (l.done) l else l.copy(reason = reasons[i].orEmpty().trim()) }
+        if (o.picked == 0 || lines.any { !it.done && it.reason.isEmpty() }) null
+        else o.copy(stage = OrderStage.DONE, result = if (o.allPicked) OrderResult.FULL else OrderResult.PARTIAL, lines = lines)
     }
 
     /** Відмова: замовлення не збираємо. Без причини — `null`. */
@@ -186,7 +189,7 @@ class OrdersRepository(private val source: OrdersSource = DemoOrders) {
     /** Завершили помилково — назад у «Збираю», зібране лишається. */
     fun reopen(number: String): PickupOrder? {
         val order = _orders.value.firstOrNull { it.number == number && it.stage == OrderStage.DONE } ?: return null
-        val updated = order.copy(stage = OrderStage.PICKING, result = null, reason = "")
+        val updated = order.copy(stage = OrderStage.PICKING, result = null, reason = "", lines = order.lines.map { it.copy(reason = "") })
         _orders.update { list -> list.map { if (it.number == number) updated else it } }
         _activeNumber.value = number
         return updated
