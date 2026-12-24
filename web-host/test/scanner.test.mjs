@@ -366,3 +366,55 @@ test("відео сканера стоїть за стилем #app, а не з�
   ctx.chudoScan.live.place(0, 100, 400, 500);
   assert.equal(html.kids[0].style.top, "147px");
 });
+
+test("zxing-cpp готовий — читає ним; EAN одразу, координати — у кадр відео", async () => {
+  const { ctx, html } = liveCtx();
+  const data = new Uint8ClampedArray(4 * 4 * 4);
+  ctx.navigator.mediaDevices.getUserMedia = () => Promise.resolve({ getTracks: () => [], getVideoTracks: () => [] });
+  const pos = { topLeft: { x: 0, y: 1 }, topRight: { x: 4, y: 1 }, bottomRight: { x: 4, y: 3 }, bottomLeft: { x: 0, y: 3 } };
+  let prepared = 0;
+  ctx.ZXingWASM = {
+    prepareZXingModule: (o) => { prepared++; assert.equal(o.overrides.locateFile("zxing_reader.wasm", "x/"), "zxing-cpp-3.1.9.wasm"); return Promise.resolve(); },
+    readBarcodes: async () => [{ isValid: true, text: "4823115906120", position: pos }],
+  };
+  vm.runInNewContext(src, ctx);
+  const create = ctx.document.createElement;
+  ctx.document.createElement = (t) => (t === "canvas" ? { getContext: () => ({ drawImage() {}, getImageData: () => ({ data }) }) } : create(t));
+  assert.equal(await ctx.chudoCpp.load(), true);
+  const live = ctx.chudoScan.live, got = [];
+  const [hit] = await live.cppDecode({}, { x: 10, y: 20, w: 4, h: 4 }, true);
+  assert.deepEqual([hit.x, hit.y, hit.w], [12, 22, 4]);
+  live.start((c) => got.push(c), () => {});
+  Object.assign(html.kids[0], { readyState: 4, videoWidth: 4, videoHeight: 4, clientWidth: 4, clientHeight: 4 });
+  await new Promise((r) => setTimeout(r, 300));
+  live.stop();
+  assert.equal(prepared, 1);
+  assert.equal(got[0], "4823115906120");
+});
+
+test("різкість: рівне тло не змінюється, край стає крутішим", () => {
+  const { ctx } = liveCtx();
+  vm.runInNewContext(src, ctx);
+  const w = 40, h = 12, d = new Uint8ClampedArray(w * h * 4);
+  for (let i = 0; i < w * h; i++) d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = i % w < 20 ? 100 : 140;
+  ctx.chudoSharpen(d, w, h, {});
+  const at = (x) => d[(6 * w + x) * 4];
+  assert.equal(at(2), 100);
+  assert.equal(at(37), 140);
+  assert.ok(at(18) < 90 && at(21) > 150);
+});
+
+test("чужий номер з кадру з різкістю (один раз) не приймаємо; двічі поспіль — так", async () => {
+  const { ctx, html } = liveCtx();
+  ctx.navigator.mediaDevices.getUserMedia = () => Promise.resolve({ getTracks: () => [], getVideoTracks: () => [] });
+  vm.runInNewContext(src, ctx);
+  ctx.chudoCpp.ready = true;
+  const live = ctx.chudoScan.live, got = [];
+  const sharp = ["5824011643101", "4823115906120", "4823115906120"]; // звичайні кадри порожні
+  live.cppDecode = async (v, r, s) => { const t = s && sharp.shift(); return t ? [{ text: t, x: 0.5, y: 0.5, w: 0 }] : []; };
+  live.start((c) => got.push(c), () => {});
+  html.kids[0].readyState = 4;
+  await new Promise((r) => setTimeout(r, 1000));
+  live.stop();
+  assert.deepEqual(got, ["4823115906120"]);
+});

@@ -80,6 +80,11 @@ jobs:
           test "$(stat -c %s site/app/originJsChudoscan.js)" -lt 12000000
           curl --fail --silent --show-error --location --retry 3 https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js -o site/app/zxing-0.21.3.js
           test "$(openssl dgst -sha384 -binary site/app/zxing-0.21.3.js | openssl base64 -A)" = "BzBxP10ZE72aitqj5UMmUsbKFliP/DZqA8Wq+BNNhlIJDGoEd1tpkMYXOg9+n6sB"
+          # Основний розпізнавач на iPhone — zxing-cpp (WebAssembly): читає м'які, шумні й повернуті коди, яких ZXing на JS не бере.
+          curl --fail --silent --show-error --location --retry 3 https://cdn.jsdelivr.net/npm/zxing-wasm@3.1.9/dist/iife/reader/index.js -o site/app/zxing-cpp-3.1.9.js
+          test "$(openssl dgst -sha384 -binary site/app/zxing-cpp-3.1.9.js | openssl base64 -A)" = "4bgR7L4gLLFj4JAqkIitb1UdvY6YljSWi2e40joYsNNWINRFTKQuWvMBMVIeFOgh"
+          curl --fail --silent --show-error --location --retry 3 https://cdn.jsdelivr.net/npm/zxing-wasm@3.1.9/dist/reader/zxing_reader.wasm -o site/app/zxing-cpp-3.1.9.wasm
+          test "$(openssl dgst -sha384 -binary site/app/zxing-cpp-3.1.9.wasm | openssl base64 -A)" = "e1dVFHrX4R8BrSuqYyKC65taezRJ6znlrUR+y30+08/evqUQM6lF441rMNJmrBbu"
           # Великі wasm (назви з хешем) — завантажувати одразу, паралельно з chudoscan.js, і лише ті, що потрібні обраній версії.
           # skiko.wasm без хешу жодна версія не вантажить на старті — не завантажуємо його наперед.
           node web-host/preload.mjs site/app
