@@ -209,6 +209,10 @@ class ChudoRepository(
 
     private var historyAsked = emptySet<String>()
 
+    /** Кілька пошуків одним запитом: усі знайдені товари разом (для міток у «Залишках»). */
+    suspend fun searchEach(queries: List<String>): List<ProductSummary> =
+        Core.parseSearch(StockMarks.merged(client.graphql(StockMarks.body(Core.buildSearchBody("", 1), queries))), "")
+
     suspend fun search(query: String, pageSize: Int = 20): List<ProductSummary> = searchLoaded(query, pageSize).value
 
     /** Сторінка [page] (з 1) пошуку по [SearchPages.SIZE] і скільки всього знайшов сайт. */

@@ -164,6 +164,7 @@ fun StoreItemRow(
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(item.item.name.ifBlank { item.barcode }, fontSize = 15.sp, lineHeight = 19.5.sp, fontWeight = FontWeight.Medium, color = m.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            ua.chudo.scanner.ui.product.StockBadges(item.item.code, item.item.article, item.barcode, price?.value)
             Text(
                 listOf(ua.chudo.scanner.data.cleanArticle(item.item.article).takeIf(String::isNotBlank)?.let { "арт. $it" })
                     .filterNotNull().joinToString(" · "),

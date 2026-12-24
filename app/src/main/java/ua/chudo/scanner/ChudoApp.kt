@@ -105,6 +105,9 @@ class ChudoApp : Application(), coil.ImageLoaderFactory {
         )
     }
 
+    /** Мітки сайту для рядків «Залишків». */
+    val stockMarks by lazy { ua.chudo.scanner.data.StockMarks(repository::searchEach) }
+
     /** Фото товарів зі звіту 1С — з сайту, кеш на сесію. */
     /** Маленькі фото всіх товарів сайту на телефоні (пакет фото, по Wi-Fi). */
     val photoPack by lazy { ua.chudo.scanner.data.PhotoPack(this, siteCatalog, okHttp, ::wifiNetwork) }

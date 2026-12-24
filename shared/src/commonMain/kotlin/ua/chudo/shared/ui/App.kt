@@ -50,6 +50,8 @@ class AppGraph {
         { kv.get("site-badges") }, { kv.put("site-badges", it) }, site::getHtml, { site.graphql(it) },
         kotlin.time.Clock.System.now().toEpochMilliseconds(),
     )
+    /** Мітки сайту для рядків «Залишків». */
+    val stockMarks = ua.chudo.shared.data.StockMarks(repo::searchEach)
     val auth = AuthRepository(http, kv)
         .also { it.highlightCache = ua.chudo.shared.data.ResponseCache(large, "highlights", 150) }
     /** Повна копія каталогу сайту для роботи без інтернету (лише де сховище вміщає десятки МБ — браузер). */
