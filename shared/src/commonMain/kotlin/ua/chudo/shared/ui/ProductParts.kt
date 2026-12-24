@@ -369,13 +369,20 @@ internal fun ProductOwnStock(quantity: Double) {
     val counts = ua.chudo.shared.data.StockCounts.visible
     // Без кількості «мало» не показуємо — воно видає, скільки лишилося.
     val level = stockLevel(quantity).let { if (!counts && it == StockLevel.LOW) StockLevel.OK else it }
-    val ink = if (level == StockLevel.NONE) m.textSecondary else stockTone(level).second
+    val ink = stockTone(level).second
+    // Немає — один напис, без «Ні» чи «0» поруч.
+    if (level == StockLevel.NONE) return StockCard {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(ownStockText(level), fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, color = m.textSecondary)
+            Text("у вашому магазині", fontSize = 15.sp, color = m.textSecondary)
+        }
+    }
     // Як у прототипі: велике число зеленим, поруч — «шт у вашому магазині».
     StockCard {
         Text(ua.chudo.shared.data.stockBig(quantity, counts, ::qtyText), fontSize = 40.sp, lineHeight = 44.sp, fontWeight = FontWeight.ExtraBold, color = ink, maxLines = 1)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(if (counts) "шт у вашому магазині" else "У вашому магазині", fontSize = 16.sp, lineHeight = 20.sp, color = m.text)
-            Text(ownStockText(level), fontSize = 13.sp, color = if (level == StockLevel.NONE) m.textSecondary else ink, fontWeight = FontWeight.SemiBold)
+            Text(ownStockText(level), fontSize = 13.sp, color = ink, fontWeight = FontWeight.SemiBold)
         }
     }
 }

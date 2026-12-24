@@ -543,6 +543,9 @@ class DesignSnapshots {
     /** Співробітник / адмін магазину: лише «У вашому магазині», без магазинів міста й мережі. */
     @Test fun productOwnStockOnly() = productSnapshot(tablet = false, showNetwork = false, store = 12999.5, online = 11999.5)
 
+    /** Немає у своєму магазині: «Немає в наявності» — один раз, без цін. */
+    @Test fun productOutOfStock() = productSnapshot(tablet = false, showNetwork = false, own = 0.0)
+
     @Test fun networkStockOwnOnly() = paparazzi.snapshot {
         val av = ua.chudo.scanner.data.NetAvailability(
             "5702017417912", ua.chudo.scanner.data.NetItem("LEGO Duplo", "BOC022446", "10954", mapOf("22" to 3.0, "62" to 5.0)),
@@ -754,7 +757,7 @@ class DesignSnapshots {
         productSnapshot(tablet = true)
     }
 
-    private fun productSnapshot(tablet: Boolean, showNetwork: Boolean = true, store: Double = 699.0, online: Double = 649.0) = paparazzi.snapshot {
+    private fun productSnapshot(tablet: Boolean, showNetwork: Boolean = true, store: Double = 699.0, online: Double = 649.0, own: Double = 9.0) = paparazzi.snapshot {
         val lego = uniffi.chudo_core.ProductDetails(
             1L, "10954", "Конструктор LEGO Duplo Потяг із цифрами – вчимося рахувати (10954)", "lego", ".html",
             uniffi.chudo_core.StockStatus.IN_STOCK, null, uniffi.chudo_core.Price(649.0, 969.0, 33.0, "UAH"), emptyList(),
@@ -800,7 +803,7 @@ class DesignSnapshots {
                                     "LEGO Duplo", "BOC001", "10954", mapOf("22" to 9.0, "8" to 1.0, "15" to 4.0),
                                 ),
                                 ownCode = "22",
-                                own = 9.0,
+                                own = own,
                                 city = listOf(
                                     ua.chudo.scanner.data.StoreQty("15", "ЧО 15 · ТРЦ RIVIERA", 4.0),
                                     ua.chudo.scanner.data.StoreQty("8", "ЧО 8 · ТРЦ Острів", 1.0),

@@ -335,14 +335,11 @@ fun ProductPage(
             val promoLine = highlights.firstOrNull { it.kind == HighlightKind.PROMO.key }
             val hidden = pricesHidden(net?.own ?: own?.qty, p.stock)
             val online = onlinePrice?.takeIf { it > 0 } ?: p.price?.finalPrice?.takeIf { it > 0 }
-            if (hidden || storePrice != null || online != null || promoLine != null) GroupCard(Modifier.padding(top = 12.dp)) { Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-            if (pricesHidden(net?.own ?: own?.qty, p.stock)) {
-                // Немає в наявності — ціни не пишемо (рішення власника 07.12).
-                Text("Немає в наявності", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = m.textSecondary)
-            } else {
+            // Немає в наявності — ціни не пишемо (рішення власника 07.12); саме «немає» — один раз, у блоці наявності нижче.
+            if (!hidden && (storePrice != null || online != null || promoLine != null)) GroupCard(Modifier.padding(top = 12.dp)) { Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                 // Ціна магазину (як на касі) і ціна інтернет-магазину (рішення власника 09.12; до того — лише магазину).
                 BothPrices(storePrice, online, regular = p.price?.regularPrice)
-                highlights.firstOrNull { it.kind == HighlightKind.PROMO.key }?.let { promo ->
+                promoLine?.let { promo ->
                     promo.endsOn?.let { end ->
                         Text("Акція діє до $end включно", Modifier.padding(top = 4.dp), fontSize = 13.sp, color = m.textSecondary)
                     }
@@ -351,7 +348,6 @@ fun ProductPage(
                         Text("Акція · ${productPrice(promoPrice)}", Modifier.padding(top = 4.dp), fontSize = 13.sp, color = SiteColors.salePrice)
                     }
                 }
-            }
             } }
         }
     }
@@ -619,19 +615,22 @@ private fun OwnStock(quantity: Double) {
     val counts = ua.chudo.scanner.data.StockCounts.visible
     // Без кількості «мало» не показуємо — воно видає, скільки лишилося.
     val level = stockLevel(quantity).let { if (!counts && it == StockLevel.LOW) StockLevel.OK else it }
-    val (tone, ink) = when (level) {
-        StockLevel.OK -> m.successTint to m.success
-        StockLevel.LOW -> m.warningTint to m.warningText
-        StockLevel.NONE -> m.surface to m.textTertiary
+    // Немає — один напис, без «Ні» чи «0» поруч.
+    if (level == StockLevel.NONE) return StockCard {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(ownStockText(level), fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, color = m.textSecondary)
+            Text("у вашому магазині", fontSize = 15.sp, color = m.textSecondary)
+        }
     }
+    val ink = if (level == StockLevel.LOW) m.warningText else m.success
     StockCard {
         // Як у прототипі: велике число кольором стану, під ним підпис і стан.
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(ua.chudo.scanner.data.stockBig(quantity, counts, ::qtyText), Modifier.alignByBaseline(), fontSize = 40.sp, lineHeight = 44.sp, fontWeight = FontWeight.ExtraBold, color = if (level == StockLevel.NONE) m.textSecondary else ink, maxLines = 1)
+                Text(ua.chudo.scanner.data.stockBig(quantity, counts, ::qtyText), Modifier.alignByBaseline(), fontSize = 40.sp, lineHeight = 44.sp, fontWeight = FontWeight.ExtraBold, color = ink, maxLines = 1)
                 Text(if (counts) "шт у вашому магазині" else "у вашому магазині", Modifier.alignByBaseline(), fontSize = 15.sp, color = m.textSecondary)
             }
-            Text(ownStockText(level), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = if (level == StockLevel.NONE) m.textSecondary else ink)
+            Text(ownStockText(level), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = ink)
         }
     }
 }
