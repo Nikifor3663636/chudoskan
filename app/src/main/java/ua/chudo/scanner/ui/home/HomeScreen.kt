@@ -82,7 +82,6 @@ fun HomeScreen(
     employee: Employee,
     /** Пошук прямо на головній: набрали й натиснули «Пошук» на клавіатурі — результати за запитом. */
     onSearch: (String) -> Unit,
-    onScan: () -> Unit,
     onLabels: () -> Unit,
     onOpenProduct: (String) -> Unit,
     onHistory: () -> Unit,
@@ -155,7 +154,6 @@ fun HomeScreen(
                 greeting(employee.name, java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY))
             },
         ),
-        onScan = onScan,
         onQuery = { query = it },
         onSubmit = { homeQuery(query)?.let { q -> onSearch(q); query = "" } },
         onLabels = onLabels,
@@ -241,7 +239,6 @@ fun HomeContent(
     ui: HomeUi,
     onQuery: (String) -> Unit = {},
     onSubmit: () -> Unit = {},
-    onScan: () -> Unit = {},
     onOpenSearch: (() -> Unit)? = null,
     onLabels: () -> Unit = {},
     onHistory: () -> Unit = {},
@@ -415,10 +412,11 @@ fun HomeContent(
         }
     }
     }
-        Box(Modifier.fillMaxWidth().background(m.bg).padding(start = Mine.spacing16, end = Mine.spacing16, top = Mine.spacing8, bottom = Mine.spacing12)) {
+        // Відступ знизу — щоб піднята кнопка «Скан» не торкалась поля.
+        Box(Modifier.fillMaxWidth().background(m.bg).padding(start = Mine.spacing16, end = Mine.spacing16, top = Mine.spacing8, bottom = ua.chudo.scanner.ui.common.ScanRaise + 10.dp)) {
             MineSearchField(
                 ui.query, onQuery, "Штрихкод, артикул або назва", onSubmit,
-                onScan = onScan, homeStyle = true, onOpenSearch = onOpenSearch,
+                homeStyle = true, onOpenSearch = onOpenSearch,
             )
         }
     }
@@ -440,7 +438,7 @@ private fun fitHistory(parts: List<androidx.compose.ui.layout.Placeable>, budget
 /** Плитка: звичайна 142 dp, компактна 76 dp; висота над пошуком менша за [HOME_COMPACT_BELOW] — компактні. */
 private val HOME_TILE = 142.dp
 private val HOME_TILE_COMPACT = 76.dp
-private val HOME_COMPACT_BELOW = 720.dp
+private val HOME_COMPACT_BELOW = 704.dp
 
 /** Мінімум блоку плиток: відступи 16 + 12, плитки, між рядами 12. */
 private fun homeTilesMin(twoRows: Boolean, compact: Boolean) =
