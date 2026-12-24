@@ -78,7 +78,11 @@ const CHUDO_SCAN = {
   GAP_MS: 60, // не частіше одного розпізнавання на 60 мс
   ZXING_GAP_MS: 90, // Safari (ZXing у JS): пауза між кадрами — щоб не гріти старі iPhone
   ZXING_MAX_W: 1280, // видиму частину кадру зменшуємо до такої ширини перед ZXing
-  INVERT_AFTER_MS: 1200, // довго нічого — кожен 3-й кадр пробуємо негатив
+  INVERT_AFTER_MS: 1200, // довго нічого — пробуємо негатив
+  TURN_AFTER_MS: 400, // ZXing бачить лише горизонтальний код (±20°): нічого — пробуємо повернутий кадр
+  HARD_MAX_MS: 200, // ретельний прохід (весь кадр) — лише якщо телефон встигає його за цей час
+  IDLE_ZOOM_MS: 3000, // iPhone Pro зблизька не фокусується: довго нічого — наближаємо, щоб код тримали далі
+  STALL_MS: 4000, // камера не дає кадрів (iOS забрала її) — відкриваємо знову
   REFOCUS_MS: 2500, // довго нічого — перефокус
   DARK_LUMA: 40, // середня яскравість кадру (0–255) нижче — темно
   DARK_CHECKS: 6, // скільки перевірок поспіль (раз на ~0,3 с) темно, щоб увімкнути ліхтарик
@@ -87,11 +91,15 @@ const CHUDO_SCAN = {
 };
 globalThis.CHUDO_SCAN = CHUDO_SCAN;
 
-// Чи пробувати цей кадр як негатив: перші INVERT_AFTER_MS без коду — ні, далі кожен 3-й.
-function chudoTryInvert(frame, sinceSeenMs) {
-  return sinceSeenMs > CHUDO_SCAN.INVERT_AFTER_MS && frame % 3 === 0;
+// Як читати цей кадр у ZXing. Кожен другий — звичайний; решта, поки коду немає, — повернутий на 90°,
+// а довго нічого — ще негатив, нахил 45° / 135° і ретельний прохід (код не по центру).
+const CHUDO_PASSES = [{ angle: 90 }, { invert: true }, { angle: 45 }, { angle: 135 }, { hard: true }];
+function chudoScanPass(frame, sinceSeenMs) {
+  if (frame % 2 || sinceSeenMs <= CHUDO_SCAN.TURN_AFTER_MS) return {};
+  if (sinceSeenMs <= CHUDO_SCAN.INVERT_AFTER_MS) return CHUDO_PASSES[0];
+  return CHUDO_PASSES[(frame / 2) % CHUDO_PASSES.length];
 }
-globalThis.chudoTryInvert = chudoTryInvert;
+globalThis.chudoScanPass = chudoScanPass;
 
 // Поки людина набирає штрихкод у справжньому полі (iPhone), відео камери ховаємо: клавіатура зсуває
 // екран, і відео опинялося поверх поля й списку знайденого.
@@ -134,6 +142,7 @@ globalThis.chudoScan.live = {
       return;
     }
     this.onAuto = onAuto || null;
+    this.args = [onCode, onError, onCaps, onAuto];
     const v = document.createElement("video");
     v.setAttribute("playsinline", "");
     v.setAttribute("muted", "");
@@ -182,6 +191,11 @@ globalThis.chudoScan.live = {
     // (є у «Сфотографувати» — там один кадр).
     const reader = new ZXing.MultiFormatReader();
     reader.setHints(new Map([[ZXing.DecodeHintType.POSSIBLE_FORMATS, chudoFormats()]]));
+    // Ретельний прохід (TRY_HARDER) — зрідка й лише поки телефон встигає.
+    const hardReader = new ZXing.MultiFormatReader();
+    hardReader.setHints(new Map([[ZXing.DecodeHintType.POSSIBLE_FORMATS, chudoFormats()], [ZXing.DecodeHintType.TRY_HARDER, true]]));
+    let hardOk = true;
+    this.idleZoom = true;
     navigator.mediaDevices
       .getUserMedia({ video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30, max: 30 } } })
       .then((stream) => {
@@ -206,21 +220,23 @@ globalThis.chudoScan.live = {
         };
         const tick = () => {
           if (this.video !== v) return;
-          lastAt = chudoNow();
+          lastAt = this.tickAt = chudoNow();
           if (!(v.readyState >= 2)) return next();
           frame++;
           const r = chudoVisibleRect(v);
-          // Негатив (світлий код на темному) — лише коли довго нічого не знайдено, і то кожен 3-й кадр:
-          // інакше звичайні коди читаються вдвічі рідше.
-          const invert = chudoTryInvert(frame, chudoNow() - (this.seenAt || 0));
-          const hit = this.zxingDecode(reader, v, r, invert);
+          const pass = chudoScanPass(frame, lastAt - (this.seenAt || 0));
+          const hard = !!pass.hard && hardOk;
+          const hit = this.zxingDecode(hard ? hardReader : reader, v, r, !!pass.invert, pass.angle || 0);
+          if (hard && chudoNow() - lastAt > CHUDO_SCAN.HARD_MAX_MS) hardOk = false;
           const visible = hit ? [hit].filter((f) => chudoPickCode([f], r)) : [];
           if (visible.length) this.seenAt = chudoNow();
           const text = chudoPickCode(visible, r);
           if (text && visible[0].w && visible[0].w < r.w * CHUDO_SCAN.SMALL_CODE) this.autoZoom();
-          // EAN/UPC/ITF-14 з правильною контрольною — одразу; інше — коли збіглося двічі поспіль.
-          if (text && (chudoGtinOk(text) || text === last)) onCode(text);
-          if (!invert || text) last = text;
+          // EAN з правильною контрольною — одразу; інше — коли збіглося двічі поспіль (12 і 14 цифр теж:
+          // у шумному кадрі ZXing інколи «бачить» такий код усередині чужого EAN-13).
+          if (text && ((chudoGtinOk(text) && (text.length === 13 || text.length === 8)) || text === last)) onCode(text);
+          // Порожній особливий прохід не збиває «двічі поспіль» звичайних кадрів.
+          if (text || !(pass.invert || pass.angle || pass.hard)) last = text;
           next();
         };
         next();
@@ -229,7 +245,8 @@ globalThis.chudoScan.live = {
   },
   // Видима частина кадру → ZXing (полотно до ZXING_MAX_W px завширшки). Знайдене: {text, x, y, w} у пікселях
   // відео (w — ширина коду за крайніми точками ZXing) або null.
-  zxingDecode(reader, v, vis, invert) {
+  // angle — на скільки градусів повернути кадр перед читанням (0, 45, 90, 135).
+  zxingDecode(reader, v, vis, invert, angle = 0) {
     try {
       // Цілі пікселі: дробове зміщення браузер згладжує, і тонкі смуги дрібного коду розмиваються.
       const x0 = Math.floor(vis.x), y0 = Math.floor(vis.y);
@@ -237,9 +254,20 @@ globalThis.chudoScan.live = {
       const scale = Math.min(1, CHUDO_SCAN.ZXING_MAX_W / r.w);
       const w = Math.max(1, Math.round(r.w * scale)), h = Math.max(1, Math.round(r.h * scale));
       const c = this.zxCanvas || (this.zxCanvas = document.createElement("canvas"));
-      if (c.width !== w) c.width = w;
-      if (c.height !== h) c.height = h;
-      c.getContext("2d", { willReadFrequently: true }).drawImage(v, r.x, r.y, r.w, r.h, 0, 0, w, h);
+      const cw = angle === 90 ? h : w, ch = angle === 90 ? w : h;
+      if (c.width !== cw) c.width = cw;
+      if (c.height !== ch) c.height = ch;
+      const g = c.getContext("2d", { willReadFrequently: true });
+      const rad = (angle * Math.PI) / 180, cos = Math.cos(rad), sin = Math.sin(rad);
+      if (angle) {
+        g.fillStyle = "#808080"; // кути, яких повернутий кадр не закриває
+        g.fillRect(0, 0, cw, ch);
+        g.save();
+        g.translate(cw / 2, ch / 2);
+        g.rotate(rad);
+        g.drawImage(v, r.x, r.y, r.w, r.h, -w / 2, -h / 2, w, h);
+        g.restore();
+      } else g.drawImage(v, r.x, r.y, r.w, r.h, 0, 0, w, h);
       let source = new ZXing.HTMLCanvasElementLuminanceSource(c);
       if (invert) source = source.invert();
       let result;
@@ -251,9 +279,15 @@ globalThis.chudoScan.live = {
       const text = String(result.getText() || "").trim();
       const pts = (result.getResultPoints && result.getResultPoints()) || [];
       if (!pts.length) return { text, x: r.x + r.w / 2, y: r.y + r.h / 2, w: 0 };
-      const xs = pts.map((p) => p.getX()), ys = pts.map((p) => p.getY());
+      // Точки повернутого кадру — назад у звичайний.
+      const back = pts.map((p) => {
+        if (!angle) return [p.getX(), p.getY()];
+        const dx = p.getX() - cw / 2, dy = p.getY() - ch / 2;
+        return [w / 2 + dx * cos + dy * sin, h / 2 - dx * sin + dy * cos];
+      });
+      const xs = back.map((p) => p[0]), ys = back.map((p) => p[1]);
       const cx = xs.reduce((s, x) => s + x, 0) / xs.length, cy = ys.reduce((s, y) => s + y, 0) / ys.length;
-      return { text, x: r.x + cx / scale, y: r.y + cy / scale, w: (Math.max(...xs) - Math.min(...xs)) / scale };
+      return { text, x: r.x + cx / scale, y: r.y + cy / scale, w: Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) / scale };
     } catch (e) {
       return null; // у кадрі коду немає (NotFoundException) чи кадр ще не готовий
     }
@@ -288,7 +322,7 @@ globalThis.chudoScan.live = {
         };
         const tick = () => {
           if (this.video !== v) return;
-          lastAt = chudoNow();
+          lastAt = this.tickAt = chudoNow();
           if (!(v.readyState >= 2)) return next();
           frame++;
           const r = chudoVisibleRect(v);
@@ -340,15 +374,37 @@ globalThis.chudoScan.live = {
       return null;
     }
   },
-  // Раз на ~0,3 с: темно — ліхтарик; довго без кодів — перефокус.
+  // Камеру забрала iOS (блокування екрана, інша програма, дзвінок) або відео стало на паузу: кадрів немає,
+  // і скан мовчки завмирав. Пауза — запускаємо далі; потік закінчився чи завис — відкриваємо камеру знову.
+  // true — камеру відкрито наново, цей video уже не наш.
+  revive(v, now) {
+    const shown = v.style.display !== "none";
+    if (document.hidden || !shown) { this.tickAt = now; return false; }
+    const track = this.stream && this.stream.getVideoTracks()[0];
+    const ended = !!track && track.readyState === "ended";
+    if (!ended && v.paused && v.play) {
+      const p = v.play();
+      if (p && p.catch) p.catch(() => {});
+    }
+    if (!ended && now - this.tickAt < CHUDO_SCAN.STALL_MS) return false;
+    const place = this.lastPlace;
+    this.start(...this.args);
+    if (place) this.place(...place);
+    this.report(); // нова камера — без зуму й ліхтарика, кнопки показують те саме
+    return true;
+  },
+  // Раз на ~0,3 с: камера жива; темно — ліхтарик; довго без кодів — перефокус і наближення.
   watch(v) {
     if (typeof setTimeout !== "function") return;
-    this.seenAt = chudoNow();
+    this.seenAt = this.tickAt = chudoNow();
     this.focusAt = 0;
     let dark = 0;
     const step = () => {
       if (this.video !== v) return;
       this.watchTimer = setTimeout(step, 300);
+      // Поле з фокусом прибрали зі сторінки — Safari не надсилає focusout, і відео лишалося схованим.
+      if (this.lastPlace) this.place(...this.lastPlace);
+      if (this.revive(v, chudoNow())) return;
       if (document.hidden || !(v.readyState >= 2) || !this.track) return;
       const now = chudoNow();
       if (this.caps.torch && !this.torchTouched && !this.torch) {
@@ -360,6 +416,7 @@ globalThis.chudoScan.live = {
           this.report();
         }
       }
+      if (this.idleZoom && now - this.seenAt > CHUDO_SCAN.IDLE_ZOOM_MS) this.autoZoom();
       if (now - this.seenAt > CHUDO_SCAN.REFOCUS_MS && now - this.focusAt > CHUDO_SCAN.REFOCUS_MS && (this.focusModes || []).includes("single-shot")) {
         this.focusAt = now;
         const t = this.track;
@@ -440,6 +497,7 @@ globalThis.chudoScan.live = {
     this.zoomTouched = false;
     this.torchTouched = false;
     this.focusModes = [];
+    this.idleZoom = false;
     this.onAuto = null;
     if (this.reader) { try { this.reader.reset(); } catch (e) {} this.reader = null; }
     if (this.timer) { clearTimeout(this.timer); this.timer = null; }

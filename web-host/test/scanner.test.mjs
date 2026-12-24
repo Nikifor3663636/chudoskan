@@ -122,8 +122,8 @@ test("контрольна цифра: EAN-13, EAN-8, ITF-14", () => {
 });
 
 test("ZXing: EAN — з першого кадру, Code 128 — коли прочитано двічі; формати й без TRY_HARDER", async () => {
-  let hints;
-  class Reader { setHints(h) { hints = h; } reset() {} }
+  const all = [];
+  class Reader { setHints(h) { all.push(h); } reset() {} }
   const { ctx, html } = liveCtx();
   ctx.ZXing.MultiFormatReader = Reader;
   ctx.navigator.mediaDevices.getUserMedia = () => Promise.resolve({ getTracks: () => [], getVideoTracks: () => [] });
@@ -137,8 +137,9 @@ test("ZXing: EAN — з першого кадру, Code 128 — коли про�
   html.kids[0].readyState = 4;
   await new Promise((r) => setTimeout(r, 800));
   live.stop();
-  assert.deepEqual([...hints.get("f")], [1, 2, 3]);
-  assert.equal(hints.has("t"), false);
+  assert.deepEqual([...all[0].get("f")], [1, 2, 3]);
+  assert.equal(all[0].has("t"), false); // звичайний прохід — швидкий
+  assert.equal(all[1].get("t"), true); // ретельний — окремий читач
   assert.deepEqual(got, ["4823115906120", "BOC294611"]);
 });
 
@@ -268,13 +269,63 @@ test("негатив кадру: світлий код на темному ст�
   assert.deepEqual([...data], [245, 235, 225, 255, 5, 15, 25, 255]);
 });
 
-test("негатив пробуємо лише коли довго нічого не знайдено, і то кожен 3-й кадр", () => {
-  const ctx = { document: { addEventListener() {} }, navigator: {}, window: {} };
-  ctx.globalThis = ctx;
+test("кожен другий кадр — звичайний; решта, поки коду немає, — поворот, негатив, ретельний прохід", () => {
+  const { ctx } = liveCtx();
   vm.runInNewContext(src, ctx);
-  const tries = (since) => [1, 2, 3, 4, 5, 6].filter((f) => ctx.chudoTryInvert(f, since)).length;
-  assert.equal(tries(300), 0); // щойно почали — лише звичайні кадри
-  assert.equal(tries(5000), 2); // довго нічого — 2 з 6
+  const passes = (since) => [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((f) => JSON.stringify(ctx.chudoScanPass(f, since)));
+  assert.ok(passes(300).every((p) => p === "{}")); // щойно почали — лише звичайні
+  assert.equal(passes(800).filter((p) => p === '{"angle":90}').length, 5);
+  const long = passes(5000);
+  assert.equal(long.filter((p) => p === "{}").length, 5);
+  assert.equal(new Set(long).size, 6); // усі особливі проходи по разу
+});
+
+test("повернутий на 90° кадр: координати коду — назад у кадр відео", () => {
+  const { ctx } = liveCtx();
+  const g = { drawImage() {}, fillRect() {}, save() {}, restore() {}, translate() {}, rotate() {} };
+  const canvas = { getContext: () => g };
+  ctx.document.createElement = () => canvas;
+  Object.assign(ctx.ZXing, { HTMLCanvasElementLuminanceSource: class {}, HybridBinarizer: class {}, BinaryBitmap: class {} });
+  vm.runInNewContext(src, ctx);
+  const pt = (x, y) => ({ getX: () => x, getY: () => y });
+  // Кадр 800×600 → полотно 600×800; точка (x, y) кадру стає (600 - y, x).
+  const reader = { decodeWithState: () => ({ getText: () => "4823115906120", getResultPoints: () => [pt(500, 200), pt(100, 200)] }), reset() {} };
+  const hit = ctx.chudoScan.live.zxingDecode(reader, {}, { x: 10, y: 20, w: 800, h: 600 }, false, 90);
+  assert.deepEqual([canvas.width, canvas.height], [600, 800]);
+  assert.deepEqual([hit.x, hit.y, hit.w].map(Math.round), [10 + 200, 20 + 300, 400]);
+});
+
+test("камеру забрала iOS: пауза — запускаємо відео, кінець потоку чи немає кадрів — відкриваємо камеру знову", () => {
+  const { ctx, html } = liveCtx();
+  vm.runInNewContext(src, ctx);
+  const live = ctx.chudoScan.live;
+  live.start(() => {}, () => {});
+  live.place(0, 100, 400, 500);
+  const v = html.kids[0];
+  let plays = 0;
+  v.play = () => { plays++; return Promise.resolve(); };
+  v.paused = true;
+  const track = { readyState: "live", stop() {} };
+  live.stream = { getTracks: () => [track], getVideoTracks: () => [track] };
+  live.tickAt = 1000;
+  assert.equal(live.revive(v, 1300), false);
+  assert.equal(plays, 1);
+  // Вкладка схована — не чіпаємо й відлік кадрів починаємо наново.
+  ctx.document.hidden = true;
+  assert.equal(live.revive(v, 9000), false);
+  ctx.document.hidden = false;
+  assert.equal(live.revive(v, 9300), false);
+  track.readyState = "ended";
+  assert.equal(live.revive(v, 9600), true);
+  assert.equal(v.removed, true);
+  assert.equal(html.kids.length, 2);
+  assert.equal(html.kids[1].style.top, "100px"); // нове відео — на тому самому місці
+  // Потік живий, а кадрів немає довше STALL_MS.
+  live.stream = { getTracks: () => [], getVideoTracks: () => [{ readyState: "live" }] };
+  live.tickAt = 1000;
+  assert.equal(live.revive(html.kids[1], 6000), true);
+  assert.equal(html.kids.length, 3);
+  live.stop();
 });
 
 test("поки набирають у справжньому полі, відео камери сховане", () => {
