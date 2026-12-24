@@ -81,7 +81,7 @@ select lives_ok($$select order_finish(pg_temp.o(2), 'rejected', 'other', 'Нем
 reset role;
 select results_eq($$select payload #>> '{order,number}', payload #>> '{status,code}' from order_events_pending()$$,
   $$values ('100001', 'in_progress'), ('100001', 'partial'), ('100002', 'in_progress'), ('100002', 'rejected')$$, 'усі статуси по порядку, без дублів');
-select is((select payload #>> '{items,0,reason_code}' || payload #>> '{items,0,quantity_picked}' from order_events_pending() offset 1 limit 1),
+select is((select (payload #>> '{items,0,reason_code}') || (payload #>> '{items,0,quantity_picked}') from order_events_pending() offset 1 limit 1),
   'out_of_stock1', 'видно, чого не зібрали і чому');
 select is(order_events_done(array(select event_id from order_events_pending(1))), 1, 'підтверджене');
 select is((select count(*)::int from order_events_pending()), 3, 'більше не відправляється');
