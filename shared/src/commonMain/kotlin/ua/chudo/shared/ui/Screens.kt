@@ -189,6 +189,7 @@ internal fun ProductCard(p: ProductSummary, onClick: () -> Unit) {
         ProductPhoto(p.image, 52.dp, article = p.article.orEmpty(), name = p.name)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(p.name, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, color = m.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            RowBadges(p)
             val (text, color) = when (p.stock) {
                 StockStatus.IN_STOCK -> "Є на сайті" to m.success
                 StockStatus.OUT_OF_STOCK -> "Немає онлайн" to m.textSecondary

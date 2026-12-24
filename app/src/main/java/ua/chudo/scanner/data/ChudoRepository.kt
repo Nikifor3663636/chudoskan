@@ -1,5 +1,8 @@
 package ua.chudo.scanner.data
 
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import uniffi.chudo_core.Lang
 import uniffi.chudo_core.ProductDetails
 import uniffi.chudo_core.ProductSummary
@@ -73,6 +76,8 @@ sealed interface LookupResult {
 class ChudoRepository(
     private val client: SiteClient,
     private val prefs: AppPrefs,
+    /** Мітки сайту — щоб у каталозі позначені товари були першими. */
+    private val badges: () -> SiteBadges = { SiteBadges() },
 ) {
     /** Застосунок лише українською — і дані сайту теж. */
     private val lang = Lang.UA
@@ -133,7 +138,9 @@ class ChudoRepository(
         val target = menuTarget(path)
         val category = target.category?.let { parseRouteCategory(client.graphql(buildRouteBody(it), lang)) }
             ?: return MenuProducts(search(title, pageSize), null)
-        if (target.filters.isEmpty()) return MenuProducts(categoryProducts(category.uid, pageSize), category.count.toInt())
+        if (target.filters.isEmpty()) {
+            return MenuProducts(withMarked(category.uid, emptyList(), categoryProducts(category.uid, pageSize)), category.count.toInt())
+        }
         val options = buildFilterOptionsBody(category.uid)
         // Слаги сайт будує з російських назв значень, тому спершу — відповідь магазину ru.
         val ru = client.graphql(options, Lang.RU)
@@ -141,7 +148,26 @@ class ChudoRepository(
             ?: resolveMenuFilters(listOf(ru, client.graphql(options, lang)), target.filters)
             ?: return MenuProducts(search(title, pageSize), null)
         val json = client.graphql(buildFilteredProductsBody(category.uid, filters, pageSize.toUInt()), lang)
-        return MenuProducts(parseSearch(json, ""), parseTotalCount(json)?.toInt())
+        return MenuProducts(withMarked(category.uid, filters, parseSearch(json, "")), parseTotalCount(json)?.toInt())
+    }
+
+    /** Позначені товари категорії — нагору, навіть якщо на сайті вони далеко. Не вдалось спитати — лише те, що є. */
+    private suspend fun withMarked(uid: String, filters: List<uniffi.chudo_core.ResolvedFilter>, items: List<ProductSummary>): List<ProductSummary> {
+        val site = badges()
+        val marked = coroutineScope {
+            markedFilters(site, filters).map { f ->
+                async {
+                    try {
+                        parseSearch(client.graphql(buildFilteredProductsBody(uid, filters + f, 60u), lang), "")
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                }
+            }.awaitAll().flatten()
+        }
+        return markedFirst(items, marked, site)
     }
 
     suspend fun shops(productId: Long, region: String): List<ShopAvailability> =

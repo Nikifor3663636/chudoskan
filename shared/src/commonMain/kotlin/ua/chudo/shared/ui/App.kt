@@ -44,7 +44,7 @@ class AppGraph {
     val prefs = Prefs(kv)
     val large = LargeStore()
     private val site = SiteClient(http) { siteCopy }
-    val repo = ChudoRepository(site, prefs, large)
+    val repo = ChudoRepository(site, prefs, large) { siteBadges.state.value }
     /** «Ексклюзив» і акції брендів 1+1=3 / 2=3 — як на сайті. */
     val siteBadges = ua.chudo.shared.data.SiteBadgesStore(
         { kv.get("site-badges") }, { kv.put("site-badges", it) }, site::getHtml, { site.graphql(it) },

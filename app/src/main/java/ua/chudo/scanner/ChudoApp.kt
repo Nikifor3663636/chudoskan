@@ -95,7 +95,7 @@ class ChudoApp : Application(), coil.ImageLoaderFactory {
     }
 
     private val siteClient by lazy { SiteClient(okHttp, WebViewFetcher(this), responseCache, siteCatalog) }
-    val repository by lazy { ChudoRepository(siteClient, prefs) }
+    val repository by lazy { ChudoRepository(siteClient, prefs) { siteBadges.state.value } }
 
     /** «Ексклюзив» і акції брендів 1+1=3 / 2=3 — як на сайті. */
     val siteBadges by lazy {

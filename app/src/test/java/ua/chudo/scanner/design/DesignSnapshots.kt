@@ -769,6 +769,31 @@ class DesignSnapshots {
         }
     }
 
+    /** Результати пошуку й каталог: мітки сайту дрібно під назвою. */
+    @Test fun listBadges() = paparazzi.snapshot {
+        fun row(id: Long, name: String, price: Double, vararg labels: String) = uniffi.chudo_core.ProductSummary(
+            id, "7633$id", name, "k$id", ".html", uniffi.chudo_core.StockStatus.IN_STOCK, uniffi.chudo_core.Price(price, 1479.0, 100 - price / 14.79, "UAH"), null, false, labels.toList(),
+        )
+        val items = listOf(
+            row(1, "Конструктор LEGO Super Heroes Бетмобіль із фільму Бетмен проти Робіна (76333)", 1109.0, "Новинка", "Хіт", "Акція"),
+            row(2, "Косметичка Lukky Киця з конфетті (T21398)", 1199.0, "Акція"),
+            row(3, "Пазл Trefl День з найкращою подругою 160 дет. (15373)", 1479.0),
+            row(4, "Конструктор без міток", 1479.0),
+        )
+        fun promo(brand: String, id: Long) = ua.chudo.scanner.data.BrandPromo(brand, "1+1=3", "Третій у подарунок", false, setOf(id))
+        val site = ua.chudo.scanner.data.SiteBadges(setOf(1), listOf(promo("lukky", 2), promo("trefl", 3)))
+        ChudoTheme(dark = false) {
+            androidx.compose.runtime.CompositionLocalProvider(ua.chudo.scanner.ui.product.LocalSiteBadges provides site) {
+                Box(Modifier.fillMaxSize().background(Mine.colors.bg)) {
+                    ua.chudo.scanner.ui.results.ManyList(
+                        ua.chudo.scanner.data.LookupResult.Many("lego", null, items, ua.chudo.scanner.data.Via.Direct),
+                        items, null, emptyMap(), filtered = false, categoryTotal = 2409, onClick = {},
+                    )
+                }
+            }
+        }
+    }
+
     @Test fun productLikeSite() = productSnapshot(tablet = false)
 
     @Test fun tabletProductRedesign() {

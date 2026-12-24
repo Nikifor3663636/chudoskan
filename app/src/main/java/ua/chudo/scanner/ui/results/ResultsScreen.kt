@@ -761,7 +761,7 @@ private fun Loading(step: String) {
 }
 
 @Composable
-private fun ManyList(
+internal fun ManyList(
     r: LookupResult.Many,
     products: List<ProductSummary>,
     selectedProduct: String?,
@@ -817,6 +817,7 @@ private fun ManyList(
                     item.article?.takeIf { it.isNotBlank() }?.let {
                         Text("арт. $it", fontSize = 13.sp, color = m.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
+                    ua.chudo.scanner.ui.product.RowBadges(item)
                 }
                 Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     item.price?.let {
