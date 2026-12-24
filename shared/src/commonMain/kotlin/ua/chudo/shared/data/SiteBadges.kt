@@ -89,7 +89,7 @@ internal fun parseBrandPage(html: String): BrandPage? {
 }
 
 internal fun badgeIdsBody(attribute: String, option: String) =
-    """{"query":"{products(filter:{$attribute:{eq:\\"$option\\"}},pageSize:300){items{id}}}"}"""
+    """{"query":"{products(filter:{$attribute:{eq:\"$option\"}},pageSize:300){items{id}}}"}"""
 
 /** Номери товарів із відповіді; `null` — сайт не віддав список. */
 internal fun parseBadgeIds(json: String): Set<Long>? =
