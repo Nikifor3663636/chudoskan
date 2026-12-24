@@ -2,17 +2,23 @@ package ua.chudo.scanner.ui.orders
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -28,20 +34,30 @@ import ua.chudo.scanner.data.PickupOrder
 import ua.chudo.scanner.data.REFUSE_REASONS
 import ua.chudo.scanner.ui.theme.Mine
 
-/** «Зібрано частково»: показуємо, чого бракує, щоб не завершити випадково. */
+/** «Зібрано частково»: чого бракує і чому — причина потрібна для кожного товару. */
 @Composable
-internal fun PartialDialog(order: PickupOrder, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+internal fun PartialDialog(order: PickupOrder, onDismiss: () -> Unit, onConfirm: (Map<Int, String>) -> Unit) {
+    val picked = remember { mutableStateMapOf<Int, String>() }
+    val other = remember { mutableStateMapOf<Int, String>() }
+    val missing = order.lines.withIndex().filterNot { it.value.done }
+    val reasons = missing.associate { (i, _) -> i to (if (picked[i] == OTHER_REASON) other[i].orEmpty().trim() else picked[i].orEmpty()) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Зібрано не все?") },
+        title = { Text("Чому зібрано не все?") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Не вистачає:")
-                order.unpicked.take(5).forEach { Text("• ${it.name} — ${it.left} шт") }
-                if (order.unpicked.size > 5) Text("і ще ${order.unpicked.size - 5}")
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                missing.forEach { (i, line) ->
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("${line.name} — не вистачає ${line.left} шт", color = Mine.colors.text, fontWeight = FontWeight.Medium)
+                        FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            (REFUSE_REASONS + OTHER_REASON).forEach { r -> FilterChip(picked[i] == r, { picked[i] = r }, { Text(r) }) }
+                        }
+                        if (picked[i] == OTHER_REASON) OutlinedTextField(other[i].orEmpty(), { other[i] = it.take(200) }, Modifier.fillMaxWidth(), placeholder = { Text("Причина") })
+                    }
+                }
             }
         },
-        confirmButton = { TextButton(onClick = onConfirm) { Text("Завершити частково") } },
+        confirmButton = { TextButton(onClick = { onConfirm(reasons) }, enabled = reasons.values.all { it.isNotEmpty() }) { Text("Завершити частково") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Збирати далі") } },
     )
 }
@@ -89,7 +105,7 @@ internal fun FinishButtons(order: PickupOrder, modifier: Modifier = Modifier, on
 
 /** Чого не зібрали: «LEGO Duplo — 1 з 2 шт». Для повністю зібраних — порожньо. */
 fun unpickedTexts(o: PickupOrder): List<String> =
-    if (o.stage == OrderStage.DONE) o.unpicked.map { "${it.name} — не вистачає ${it.left} з ${it.qty} шт" } else emptyList()
+    if (o.stage == OrderStage.DONE) o.unpicked.map { "${it.name} — не вистачає ${it.left} з ${it.qty} шт" + if (it.reason.isEmpty()) "" else " · ${it.reason}" } else emptyList()
 
 /** Завершено не повністю — одразу видно, що саме не зібрано. */
 @Composable

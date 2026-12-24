@@ -1,6 +1,5 @@
 package ua.chudo.shared.ui
 
-import ua.chudo.shared.NativeCover
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -15,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -23,11 +23,13 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -43,6 +45,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -50,7 +53,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.semantics.Role
@@ -62,9 +64,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
+import ua.chudo.shared.NativeCover
 import ua.chudo.shared.auth.Employee
 import ua.chudo.shared.data.OrderLine
 import ua.chudo.shared.data.OrderResult
@@ -81,7 +85,6 @@ import ua.chudo.shared.res.ic_redesign_circle_alert
 import ua.chudo.shared.res.ic_redesign_inbox
 import ua.chudo.shared.res.ic_redesign_keyboard
 import ua.chudo.shared.res.ic_redesign_scan_barcode
-import kotlin.math.roundToInt
 
 private val WarnText = Color(0xFFB45309)
 
@@ -173,7 +176,7 @@ fun OrdersScreen(employee: Employee, nav: Navigator) {
         scope.launch { snackbar.showSnackbar(orderScanMessage(repo.scan(code))) }
     }
     partial?.let { o ->
-        PartialDialog(o, onDismiss = { partial = null }) { partial = null; closed(repo.finish(o.number)) }
+        PartialDialog(o, onDismiss = { partial = null }) { reasons -> partial = null; closed(repo.finish(o.number, reasons)) }
     }
     refuse?.let { o ->
         RefuseDialog(o, onDismiss = { refuse = null }) { reason -> refuse = null; closed(repo.refuse(o.number, reason)) }
@@ -407,20 +410,30 @@ private fun PickRow(line: OrderLine, enabled: Boolean, onToggle: () -> Unit) {
     }
 }
 
-/** «Зібрано частково»: показуємо, чого бракує, щоб не завершити випадково. */
+/** «Зібрано частково»: чого бракує і чому — причина потрібна для кожного товару. */
 @Composable
-internal fun PartialDialog(order: PickupOrder, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+internal fun PartialDialog(order: PickupOrder, onDismiss: () -> Unit, onConfirm: (Map<Int, String>) -> Unit) {
+    val picked = remember { mutableStateMapOf<Int, String>() }
+    val other = remember { mutableStateMapOf<Int, String>() }
+    val missing = order.lines.withIndex().filterNot { it.value.done }
+    val reasons = missing.associate { (i, _) -> i to (if (picked[i] == OTHER_REASON) other[i].orEmpty().trim() else picked[i].orEmpty()) }
     NativeCover { AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Зібрано не все?") },
+        title = { Text("Чому зібрано не все?") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Не вистачає:")
-                order.unpicked.take(5).forEach { Text("• ${it.name} — ${it.left} шт") }
-                if (order.unpicked.size > 5) Text("і ще ${order.unpicked.size - 5}")
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                missing.forEach { (i, line) ->
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("${line.name} — не вистачає ${line.left} шт", color = Mine.colors.text, fontWeight = FontWeight.Medium)
+                        FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            (REFUSE_REASONS + OTHER_REASON).forEach { r -> AppFilterChip(picked[i] == r, { picked[i] = r }, { Text(r) }) }
+                        }
+                        if (picked[i] == OTHER_REASON) AuthTextInput(other[i].orEmpty(), { other[i] = it.take(200) }, placeholder = "Причина")
+                    }
+                }
             }
         },
-        confirmButton = { TextButton(onClick = onConfirm) { Text("Завершити частково") } },
+        confirmButton = { TextButton(onClick = { onConfirm(reasons) }, enabled = reasons.values.all { it.isNotEmpty() }) { Text("Завершити частково") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Збирати далі") } },
     ) }
 }
@@ -468,7 +481,7 @@ internal fun FinishButtons(order: PickupOrder, modifier: Modifier = Modifier, on
 
 /** Чого не зібрали: «LEGO Duplo — 1 з 2 шт». Для повністю зібраних — порожньо. */
 fun unpickedTexts(o: PickupOrder): List<String> =
-    if (o.stage == OrderStage.DONE) o.unpicked.map { "${it.name} — не вистачає ${it.left} з ${it.qty} шт" } else emptyList()
+    if (o.stage == OrderStage.DONE) o.unpicked.map { "${it.name} — не вистачає ${it.left} з ${it.qty} шт" + if (it.reason.isEmpty()) "" else " · ${it.reason}" } else emptyList()
 
 /** Завершено не повністю — одразу видно, що саме не зібрано. */
 @Composable
