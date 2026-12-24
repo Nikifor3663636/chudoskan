@@ -77,6 +77,8 @@ globalThis.chudoPickCode = chudoPickCode;
 const CHUDO_SCAN = {
   GAP_MS: 60, // не частіше одного розпізнавання на 60 мс
   ZXING_GAP_MS: 90, // Safari (ZXing у JS): пауза між кадрами — щоб не гріти старі iPhone
+  ZXING_REST_MS: 35, // і щонайменше стільки відпочинку після кадру — застосунок не гальмує
+  HINT_MS: 8000, // стільки без жодного коду — підказка під камерою з даними для підтримки
   ZXING_MAX_W: 1280, // видиму частину кадру зменшуємо до такої ширини перед ZXing
   INVERT_AFTER_MS: 1200, // довго нічого — пробуємо негатив
   TURN_AFTER_MS: 400, // ZXing бачить лише горизонтальний код (±20°): нічого — пробуємо повернутий кадр
@@ -100,6 +102,63 @@ function chudoScanPass(frame, sinceSeenMs) {
   return CHUDO_PASSES[(frame / 2) % CHUDO_PASSES.length];
 }
 globalThis.chudoScanPass = chudoScanPass;
+
+// Основний розпізнавач там, де немає BarcodeDetector (iPhone): zxing-cpp у WebAssembly. ZXing на JS не бере навіть
+// трохи м'який код, який оку здається чітким; він лишається запасним — поки wasm вантажиться чи якщо не завантажився.
+const CHUDO_CPP = {
+  ready: false,
+  loading: null,
+  options: { formats: ["EAN-13", "EAN-8", "UPC-A", "UPC-E", "Code128", "ITF", "Code39", "Code93", "Codabar"], maxNumberOfSymbols: 4, tryHarder: true, tryRotate: true, tryInvert: true },
+  load() {
+    const lib = globalThis.ZXingWASM;
+    if (this.loading || !lib) return this.loading || Promise.resolve(false);
+    this.loading = Promise.resolve()
+      .then(() => lib.prepareZXingModule({
+        overrides: { locateFile: (path, prefix) => (/\.wasm$/.test(path) ? "zxing-cpp-3.1.9.wasm" : prefix + path) },
+        fireImmediately: true,
+      }))
+      .then(() => { this.ready = true; return true; })
+      .catch(() => { this.loading = null; return false; }); // мережі немає — спробуємо при наступному відкритті сканера
+    return this.loading;
+  },
+};
+globalThis.chudoCpp = CHUDO_CPP;
+
+// Кадр (RGBA) → сірий, згладжений 3×3 (шум) і з посиленою різкістю (вікно 9×9, ×4): м'які, дрібні й надруковані
+// на етикетці смуги знову розділяються. Результат — у тому самому RGBA.
+function chudoSharpen(d, w, h, buf) {
+  const n = w * h;
+  if (!buf.a || buf.a.length !== n) { buf.a = new Float32Array(n); buf.b = new Float32Array(n); buf.t = new Float32Array(n); }
+  const { a, b, t } = buf;
+  for (let i = 0, k = 0; i < n; i++, k += 4) a[i] = (d[k] * 77 + d[k + 1] * 150 + d[k + 2] * 29) / 256;
+  const box = (src, dst, r) => {
+    const m = 1 / (2 * r + 1);
+    for (let y = 0; y < h; y++) {
+      const o = y * w;
+      let s = src[o] * (r + 1);
+      for (let x = 0; x < r; x++) s += src[o + Math.min(x, w - 1)];
+      for (let x = 0; x < w; x++) {
+        s += src[o + Math.min(x + r, w - 1)] - (x ? src[o + Math.max(x - r - 1, 0)] : src[o]);
+        t[o + x] = s * m;
+      }
+    }
+    for (let y = 0; y < h; y++) {
+      const o = y * w;
+      for (let x = 0; x < w; x++) dst[o + x] = 0;
+      for (let j = -r; j <= r; j++) {
+        const q = Math.max(0, Math.min(h - 1, y + j)) * w;
+        for (let x = 0; x < w; x++) dst[o + x] += t[q + x] * m;
+      }
+    }
+  };
+  box(a, a, 1);
+  box(a, b, 4);
+  for (let i = 0, k = 0; i < n; i++, k += 4) {
+    const v = a[i] + 4 * (a[i] - b[i]);
+    d[k] = d[k + 1] = d[k + 2] = v; // Uint8ClampedArray сам обмежує 0–255
+  }
+}
+globalThis.chudoSharpen = chudoSharpen;
 
 // Поки людина набирає штрихкод у справжньому полі (iPhone), відео камери ховаємо: клавіатура зсуває
 // екран, і відео опинялося поверх поля й списку знайденого.
@@ -196,6 +255,7 @@ globalThis.chudoScan.live = {
     hardReader.setHints(new Map([[ZXing.DecodeHintType.POSSIBLE_FORMATS, chudoFormats()], [ZXing.DecodeHintType.TRY_HARDER, true]]));
     let hardOk = true;
     this.idleZoom = true;
+    CHUDO_CPP.load();
     navigator.mediaDevices
       .getUserMedia({ video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30, max: 30 } } })
       .then((stream) => {
@@ -211,7 +271,7 @@ globalThis.chudoScan.live = {
         const next = () => {
           if (this.video !== v) return;
           // ZXing у JS повільніший за вбудований розпізнавач — пауза між кадрами більша.
-          const wait = Math.max(0, CHUDO_SCAN.ZXING_GAP_MS - (chudoNow() - lastAt));
+          const wait = Math.max(CHUDO_SCAN.ZXING_REST_MS, CHUDO_SCAN.ZXING_GAP_MS - (chudoNow() - lastAt));
           this.timer = setTimeout(() => {
             if (this.video !== v) return;
             if (document.hidden) return next();
@@ -224,10 +284,30 @@ globalThis.chudoScan.live = {
           if (!(v.readyState >= 2)) return next();
           frame++;
           const r = chudoVisibleRect(v);
+          if (CHUDO_CPP.ready) {
+            // Кожен другий кадр — з посиленою різкістю.
+            const sharp = frame % 2 === 0;
+            this.cppDecode(v, r, sharp).then((found) => {
+              if (this.video !== v) return;
+              this.stats = { frames: frame, ms: Math.round(chudoNow() - lastAt), lib: "cpp" };
+              const visible = found.filter((f) => chudoPickCode([f], r));
+              if (visible.length) this.seenAt = chudoNow();
+              const text = chudoPickCode(visible, r);
+              const picked = visible.find((f) => f.text === text);
+              if (picked && picked.w && picked.w < r.w * CHUDO_SCAN.SMALL_CODE) this.autoZoom();
+              // Різкість на дрібному коді зрідка дає чужий номер навіть із правильною контрольною — лише двічі поспіль.
+              // UPC-A (13 цифр із нулем попереду) ZXing інколи «бачить» усередині чужого EAN-13 — теж двічі.
+              const sure = !sharp && chudoGtinOk(text || "") && ((text.length === 13 && text[0] !== "0") || text.length === 8);
+              if (text && (sure || text === last)) onCode(text);
+              if (text) last = text;
+            }).catch((e) => { this.stats = { frames: frame, lib: "cpp", error: String((e && e.message) || e).slice(0, 80) }; CHUDO_CPP.ready = false; }).then(next);
+            return;
+          }
           const pass = chudoScanPass(frame, lastAt - (this.seenAt || 0));
           const hard = !!pass.hard && hardOk;
           const hit = this.zxingDecode(hard ? hardReader : reader, v, r, !!pass.invert, pass.angle || 0);
           if (hard && chudoNow() - lastAt > CHUDO_SCAN.HARD_MAX_MS) hardOk = false;
+          this.stats = { frames: frame, ms: Math.round(chudoNow() - lastAt), lib: "js", error: (this.stats || {}).error };
           const visible = hit ? [hit].filter((f) => chudoPickCode([f], r)) : [];
           if (visible.length) this.seenAt = chudoNow();
           const text = chudoPickCode(visible, r);
@@ -242,6 +322,38 @@ globalThis.chudoScan.live = {
         next();
       })
       .catch(failed);
+  },
+  // Видима частина кадру → zxing-cpp: усі знайдені коди {text, x, y, w} у пікселях відео.
+  async cppDecode(v, vis, sharpen) {
+    const x0 = Math.floor(vis.x), y0 = Math.floor(vis.y);
+    const rw = Math.ceil(vis.x + vis.w) - x0, rh = Math.ceil(vis.y + vis.h) - y0;
+    const scale = Math.min(1, CHUDO_SCAN.ZXING_MAX_W / rw);
+    const w = Math.max(1, Math.round(rw * scale)), h = Math.max(1, Math.round(rh * scale));
+    const c = this.zxCanvas || (this.zxCanvas = document.createElement("canvas"));
+    if (c.width !== w) c.width = w;
+    if (c.height !== h) c.height = h;
+    const g = c.getContext("2d", { willReadFrequently: true });
+    g.drawImage(v, x0, y0, rw, rh, 0, 0, w, h);
+    const img = g.getImageData(0, 0, w, h);
+    if (sharpen) chudoSharpen(img.data, w, h, this.sharpBuf || (this.sharpBuf = {}));
+    const codes = await globalThis.ZXingWASM.readBarcodes(img, CHUDO_CPP.options);
+    return codes.filter((r) => r.isValid !== false && r.text).map((r) => {
+      const p = [r.position.topLeft, r.position.topRight, r.position.bottomRight, r.position.bottomLeft];
+      const cx = p.reduce((s, q) => s + q.x, 0) / 4, cy = p.reduce((s, q) => s + q.y, 0) / 4;
+      return { text: String(r.text).trim(), x: x0 + cx / scale, y: y0 + cy / scale, w: Math.hypot(p[1].x - p[0].x, p[1].y - p[0].y) / scale };
+    });
+  },
+  // Довго жодного коду — рядок унизу віконця камери: порада й дані, за якими видно причину (на знімку екрана).
+  showHint(v, now) {
+    const on = this.idleZoom && v.style.display !== "none" && now - this.seenAt > CHUDO_SCAN.HINT_MS;
+    if (!on) { if (this.hintEl) { this.hintEl.remove(); this.hintEl = null; } return; }
+    if (!this.hintEl) {
+      this.hintEl = document.createElement("div");
+      document.documentElement.appendChild(this.hintEl);
+    }
+    const s = this.stats || {}, st = v.style;
+    this.hintEl.textContent = `Тримайте код за 15–20 см, без відблиску · ${v.videoWidth}×${v.videoHeight} · ${s.lib || "—"} · кадр ${s.frames || 0}, ${s.ms || 0} мс · ${this.zoom}×${s.error ? " · " + s.error : ""}`;
+    this.hintEl.style.cssText = `position:fixed;z-index:11;pointer-events:none;box-sizing:border-box;left:${st.left};width:${st.width};top:calc(${st.top} + ${st.height} - 44px);height:44px;padding:4px 12px;display:flex;align-items:center;justify-content:center;text-align:center;color:#fff;background:rgba(0,0,0,.6);border-radius:0 0 16px 16px;font:12px/1.35 -apple-system,system-ui,sans-serif`;
   },
   // Видима частина кадру → ZXing (полотно до ZXING_MAX_W px завширшки). Знайдене: {text, x, y, w} у пікселях
   // відео (w — ширина коду за крайніми точками ZXing) або null.
@@ -405,6 +517,7 @@ globalThis.chudoScan.live = {
       // Поле з фокусом прибрали зі сторінки — Safari не надсилає focusout, і відео лишалося схованим.
       if (this.lastPlace) this.place(...this.lastPlace);
       if (this.revive(v, chudoNow())) return;
+      this.showHint(v, chudoNow());
       if (document.hidden || !(v.readyState >= 2) || !this.track) return;
       const now = chudoNow();
       if (this.caps.torch && !this.torchTouched && !this.torch) {
@@ -503,6 +616,8 @@ globalThis.chudoScan.live = {
     if (this.timer) { clearTimeout(this.timer); this.timer = null; }
     if (this.watchTimer) { clearTimeout(this.watchTimer); this.watchTimer = null; }
     if (this.stream) { try { this.stream.getTracks().forEach((t) => t.stop()); } catch (e) {} this.stream = null; }
+    if (this.hintEl) { this.hintEl.remove(); this.hintEl = null; }
+    this.stats = null;
     if (this.video) { this.video.remove(); this.video = null; }
   },
 };
@@ -529,3 +644,8 @@ if (typeof document !== "undefined") {
   };
   ["touchend", "click"].forEach((t) => document.addEventListener(t, unlock, { once: false, passive: true }));
 })();
+
+// iPhone: розпізнавач (≈1 МБ) завантажуємо заздалегідь, коли застосунок уже відкрито, — сканер одразу читає ним.
+if (typeof window !== "undefined" && typeof window.addEventListener === "function" && typeof globalThis.BarcodeDetector !== "function") {
+  window.addEventListener("load", () => setTimeout(() => CHUDO_CPP.load(), 3000));
+}
