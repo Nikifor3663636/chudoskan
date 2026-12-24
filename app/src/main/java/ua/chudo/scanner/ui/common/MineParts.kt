@@ -70,9 +70,9 @@ fun MineSearchField(
     val fieldStyle = if (homeStyle) MaterialTheme.typography.bodyLarge else TextStyle(fontSize = 17.sp)
     val hintColor = m.textSecondary
     Row(
-        // На головній — як у прототипі: біла пігулка 62 dp з рамкою й кругла кнопка сканера.
+        // На головній — як у прототипі: біла пігулка 62 dp з рамкою (сканер — у нижній панелі).
         if (homeStyle) modifier.fillMaxWidth().height(62.dp).clip(Mine.pillShape).background(m.card)
-            .border(1.5.dp, m.outline, Mine.pillShape).padding(start = 18.dp, end = 6.dp)
+            .border(1.5.dp, m.outline, Mine.pillShape).padding(start = 18.dp, end = if (value.isEmpty()) 18.dp else 6.dp)
         else modifier.fillMaxWidth().height(52.dp).clip(Mine.pillShape).background(m.card)
             .border(1.dp, m.line, Mine.pillShape).padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -108,17 +108,7 @@ fun MineSearchField(
             Icon(Icons.Rounded.Close, "Очистити", tint = m.textSecondary)
         }
         onScan?.let { open ->
-            if (homeStyle) {
-                Box(
-                    Modifier.size(50.dp).clip(CircleShape).background(m.surface).border(1.dp, m.line, CircleShape)
-                        .clickable(onClickLabel = "Сканувати штрихкод", onClick = open),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(painterResource(R.drawable.ic_redesign_scan_barcode), "Сканувати штрихкод", Modifier.size(24.dp), tint = m.text)
-                }
-            } else {
-                IconButton(onClick = open) { Icon(BarcodeScanIcon, "Сканувати штрихкод", tint = m.textSecondary) }
-            }
+            IconButton(onClick = open) { Icon(BarcodeScanIcon, "Сканувати штрихкод", tint = m.textSecondary) }
         }
     }
 }

@@ -8,6 +8,12 @@ internal class Release(val version: String, val items: List<Pair<ChangeTag, Stri
 /** Історія змін — від нової до старої. Нова версія — додати зверху. */
 internal val RELEASES = listOf(
     Release(
+        "3.3.116",
+        listOf(
+            ChangeTag.BETTER to "Головна: у полі пошуку більше немає другої кнопки сканера, а «Скан» унизу не перекриває поле.",
+        ),
+    ),
+    Release(
         "3.3.115",
         listOf(
             ChangeTag.NEW to "Мітки «Ексклюзив», 1+1=3, NEW, знижка й хіт — також у результатах пошуку та в каталозі.",

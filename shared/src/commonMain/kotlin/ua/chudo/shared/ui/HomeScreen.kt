@@ -71,7 +71,6 @@ import ua.chudo.shared.res.ic_redesign_chevron_left
 import ua.chudo.shared.res.ic_redesign_clipboard_list
 import ua.chudo.shared.res.ic_redesign_history
 import ua.chudo.shared.res.ic_redesign_package
-import ua.chudo.shared.res.ic_redesign_scan_barcode
 import ua.chudo.shared.res.ic_redesign_search
 import ua.chudo.shared.res.ic_redesign_shopping_cart
 import ua.chudo.shared.res.ic_redesign_sparkles
@@ -294,11 +293,12 @@ fun HomeScreen(nav: Navigator) {
         }
         fun searchHome() { homeQuery(query)?.let { q -> nav.go(Screen.Results(q)); query = "" } }
         // Пошук — унизу, над навігацією: туди дістає великий палець однією рукою. Тап — екран пошуку.
-        Box(Modifier.fillMaxWidth().background(m.bg).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp)) {
+        // Відступ знизу — щоб піднята кнопка «Скан» не торкалась поля.
+        Box(Modifier.fillMaxWidth().background(m.bg).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = ScanRaise + 10.dp)) {
             Row(
-                // Як у прототипі: біла пігулка 62 dp з рамкою, справа кругла кнопка сканера.
+                // Як у прототипі: біла пігулка 62 dp з рамкою (сканер — у нижній панелі).
                 Modifier.fillMaxWidth().height(62.dp).clip(Mine.pillShape).background(m.card)
-                    .border(1.5.dp, m.outline, Mine.pillShape).padding(start = 18.dp, end = 6.dp),
+                    .border(1.5.dp, m.outline, Mine.pillShape).padding(horizontal = 18.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(painterResource(Res.drawable.ic_redesign_search), null, Modifier.size(20.dp), tint = m.textSecondary)
@@ -316,13 +316,6 @@ fun HomeScreen(nav: Navigator) {
                         inner()
                     },
                 )
-                Box(
-                    Modifier.size(50.dp).clip(CircleShape).background(m.surface).border(1.dp, m.line, CircleShape)
-                        .clickable(onClickLabel = "Сканувати штрихкод") { nav.go(Screen.Scan) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(painterResource(Res.drawable.ic_redesign_scan_barcode), "Сканувати штрихкод", Modifier.size(24.dp), tint = m.text)
-                }
             }
         }
     }
@@ -347,7 +340,7 @@ internal fun <T> fitHeights(parts: List<T>, height: (T) -> Int, budget: Int): Li
 /** Плитка: звичайна 142 dp, компактна 76 dp; висота над пошуком менша за [HOME_COMPACT_BELOW] — компактні. */
 private val HOME_TILE = 142.dp
 private val HOME_TILE_COMPACT = 76.dp
-private val HOME_COMPACT_BELOW = 720.dp
+private val HOME_COMPACT_BELOW = 704.dp
 
 /** Мінімум блоку плиток: відступи 16 + 12, плитки, між рядами 12. */
 private fun homeTilesMin(twoRows: Boolean, compact: Boolean) =

@@ -468,7 +468,6 @@ private fun AppNavHost(
             val homeHistory = LocalContext.current.chudoApp.prefs.history
             HomeScreen(
                 employee,
-                onScan = { nav.navigate(Routes.scan()) },
                 onLabels = { nav.navigate(Routes.LABELS) },
                 onSearch = { q -> nav.navigate(Routes.results(q)) },
                 // Свайп по картці — сусідні з «Недавніх» (як після пошуку).
