@@ -84,6 +84,7 @@ const CHUDO_SCAN = {
   TURN_AFTER_MS: 400, // ZXing бачить лише горизонтальний код (±20°): нічого — пробуємо повернутий кадр
   HARD_MAX_MS: 200, // ретельний прохід (весь кадр) — лише якщо телефон встигає його за цей час
   IDLE_ZOOM_MS: 3000, // iPhone Pro зблизька не фокусується: довго нічого — наближаємо, щоб код тримали далі
+  FRAME_WAIT_MS: 150, // стільки чекаємо, що браузер повідомить про новий кадр
   STALL_MS: 4000, // камера не дає кадрів (iOS забрала її) — відкриваємо знову
   REFOCUS_MS: 2500, // довго нічого — перефокус
   DARK_LUMA: 40, // середня яскравість кадру (0–255) нижче — темно
@@ -179,6 +180,21 @@ function chudoAppOrigin() {
   return app.getBoundingClientRect();
 }
 
+// iPhone / iPad: там читаємо лише своїм розпізнавачем. BarcodeDetector у Safari може бути, але нічого не знаходити.
+function chudoApple() {
+  const n = typeof navigator !== "undefined" ? navigator : {};
+  return /iPhone|iPad|iPod/.test(n.userAgent || "") || (n.platform === "MacIntel" && n.maxTouchPoints > 1);
+}
+
+// Наступний кадр відео — або за FRAME_WAIT_MS, якщо браузер про нього не повідомив: Safari інколи не викликає
+// requestVideoFrameCallback зовсім, і скан стояв при живій картинці камери.
+function chudoNextFrame(v, fn) {
+  let done = false;
+  const go = () => { if (!done) { done = true; clearTimeout(t); fn(); } };
+  const t = setTimeout(go, CHUDO_SCAN.FRAME_WAIT_MS);
+  if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(go); else go();
+}
+
 const chudoNow = () => (globalThis.performance && performance.now ? performance.now() : Date.now());
 
 globalThis.chudoScan.live = {
@@ -233,7 +249,7 @@ globalThis.chudoScan.live = {
         : "Не вдалося відкрити камеру. Спробуйте зробити фото або введіть штрихкод вручну.");
     };
     // Вбудований розпізнавач браузера (Chrome на Android) — швидший і надійніший за ZXing; Safari — ZXing.
-    if (typeof globalThis.BarcodeDetector === "function" && globalThis.BarcodeDetector.getSupportedFormats) {
+    if (!chudoApple() && typeof globalThis.BarcodeDetector === "function" && globalThis.BarcodeDetector.getSupportedFormats) {
       globalThis.BarcodeDetector.getSupportedFormats()
         .then((have) => (have.includes("ean_13") ? this.startNative(v, have, onCode, failed) : this.startZxing(v, onCode, failed)))
         .catch(() => this.startZxing(v, onCode, failed));
@@ -275,7 +291,7 @@ globalThis.chudoScan.live = {
           this.timer = setTimeout(() => {
             if (this.video !== v) return;
             if (document.hidden) return next();
-            if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(tick); else tick();
+            chudoNextFrame(v, tick);
           }, wait);
         };
         const tick = () => {
@@ -345,14 +361,14 @@ globalThis.chudoScan.live = {
   },
   // Довго жодного коду — рядок унизу віконця камери: порада й дані, за якими видно причину (на знімку екрана).
   showHint(v, now) {
-    const on = this.idleZoom && v.style.display !== "none" && now - this.seenAt > CHUDO_SCAN.HINT_MS;
+    const on = this.idleZoom && v.style.display !== "none" && now - (this.seenAt || now) > CHUDO_SCAN.HINT_MS;
     if (!on) { if (this.hintEl) { this.hintEl.remove(); this.hintEl = null; } return; }
     if (!this.hintEl) {
       this.hintEl = document.createElement("div");
       document.documentElement.appendChild(this.hintEl);
     }
     const s = this.stats || {}, st = v.style;
-    this.hintEl.textContent = `Тримайте код за 15–20 см, без відблиску · ${v.videoWidth}×${v.videoHeight} · ${s.lib || "—"} · кадр ${s.frames || 0}, ${s.ms || 0} мс · ${this.zoom}×${s.error ? " · " + s.error : ""}`;
+    this.hintEl.textContent = `Тримайте код за 15–20 см, без відблиску · ${v.videoWidth}×${v.videoHeight} · ${s.lib || "—"} · кадр ${s.frames || 0}, ${s.ms || 0} мс · ${this.zoom}×${this.reopened ? ` · перезапусків ${this.reopened}` : ""}${s.error ? " · " + s.error : ""}`;
     this.hintEl.style.cssText = `position:fixed;z-index:11;pointer-events:none;box-sizing:border-box;left:${st.left};width:${st.width};top:calc(${st.top} + ${st.height} - 44px);height:44px;padding:4px 12px;display:flex;align-items:center;justify-content:center;text-align:center;color:#fff;background:rgba(0,0,0,.6);border-radius:0 0 16px 16px;font:12px/1.35 -apple-system,system-ui,sans-serif`;
   },
   // Видима частина кадру → ZXing (полотно до ZXING_MAX_W px завширшки). Знайдене: {text, x, y, w} у пікселях
@@ -429,7 +445,7 @@ globalThis.chudoScan.live = {
           this.timer = setTimeout(() => {
             if (this.video !== v) return;
             if (document.hidden) return next();
-            if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(tick); else tick();
+            chudoNextFrame(v, tick);
           }, wait);
         };
         const tick = () => {
@@ -499,8 +515,10 @@ globalThis.chudoScan.live = {
       if (p && p.catch) p.catch(() => {});
     }
     if (!ended && now - this.tickAt < CHUDO_SCAN.STALL_MS) return false;
-    const place = this.lastPlace;
+    const place = this.lastPlace, seen = this.seenAt;
     this.start(...this.args);
+    this.seenBefore = seen; // підказка «довго нічого» рахує час і крізь перезапуски камери
+    this.reopened = (this.reopened || 0) + 1;
     if (place) this.place(...place);
     this.report(); // нова камера — без зуму й ліхтарика, кнопки показують те саме
     return true;
@@ -508,7 +526,9 @@ globalThis.chudoScan.live = {
   // Раз на ~0,3 с: камера жива; темно — ліхтарик; довго без кодів — перефокус і наближення.
   watch(v) {
     if (typeof setTimeout !== "function") return;
-    this.seenAt = this.tickAt = chudoNow();
+    this.tickAt = chudoNow();
+    this.seenAt = this.seenBefore || this.tickAt;
+    this.seenBefore = 0;
     this.focusAt = 0;
     let dark = 0;
     const step = () => {
@@ -646,6 +666,6 @@ if (typeof document !== "undefined") {
 })();
 
 // iPhone: розпізнавач (≈1 МБ) завантажуємо заздалегідь, коли застосунок уже відкрито, — сканер одразу читає ним.
-if (typeof window !== "undefined" && typeof window.addEventListener === "function" && typeof globalThis.BarcodeDetector !== "function") {
+if (typeof window !== "undefined" && typeof window.addEventListener === "function" && (chudoApple() || typeof globalThis.BarcodeDetector !== "function")) {
   window.addEventListener("load", () => setTimeout(() => CHUDO_CPP.load(), 3000));
 }

@@ -418,3 +418,20 @@ test("чужий номер з кадру з різкістю (один раз) 
   live.stop();
   assert.deepEqual(got, ["4823115906120"]);
 });
+
+test("iPhone: BarcodeDetector не беремо, а кадри йдуть і без requestVideoFrameCallback", async () => {
+  let native = false;
+  const { ctx, html } = liveCtx({ BarcodeDetector: class { static getSupportedFormats() { native = true; return Promise.resolve(["ean_13"]); } detect() { return Promise.resolve([]); } } });
+  Object.assign(ctx.navigator, { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X)" });
+  ctx.navigator.mediaDevices.getUserMedia = () => Promise.resolve({ getTracks: () => [], getVideoTracks: () => [] });
+  vm.runInNewContext(src, ctx);
+  ctx.chudoCpp.ready = true;
+  const live = ctx.chudoScan.live, got = [];
+  live.cppDecode = async () => [{ text: "4823115906120", x: 0.5, y: 0.5, w: 0 }];
+  live.start((c) => got.push(c), () => {});
+  Object.assign(html.kids[0], { readyState: 4, requestVideoFrameCallback: () => 1 }); // Safari «мовчить»
+  await new Promise((r) => setTimeout(r, 700));
+  live.stop();
+  assert.equal(native, false);
+  assert.equal(got[0], "4823115906120");
+});
