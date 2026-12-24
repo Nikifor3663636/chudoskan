@@ -30,6 +30,11 @@ data class ShopActivity(val kind: ActivityKind, val title: String, val detail: S
 class AppPrefs(context: Context) {
     private val sp = context.getSharedPreferences("chudo", Context.MODE_PRIVATE)
 
+    /** Мітки сайту ([SiteBadges]), прочитані востаннє. */
+    var siteBadges: String?
+        get() = sp.getString("site_badges", null)
+        set(value) = sp.edit { putString("site_badges", value) }
+
     private val _scanner = MutableStateFlow(
         ScannerOptions(sp.getBoolean("scan_sound", false), sp.getBoolean("scan_vibrate", true), sp.getBoolean("scan_continuous", true)),
     )

@@ -161,7 +161,13 @@ fun ProductScreen(urlKey: String, barcode: String?, nav: Navigator, scanned: Str
                         savedAt?.let { at ->
                             item { Text("Збережена картка від ${formatDateTime(at)} — ціна й наявність на сайті могли змінитися.", Modifier.padding(16.dp), fontSize = 13.sp, color = m.textSecondary) }
                         }
-                        item { ProductGallery(p.images, p.price?.discountPercent ?: 0.0, ua.chudo.shared.data.cardLabels(p.labels, highlights.any { it.kind == "new" })) }
+                        item {
+                            val badges = LocalSiteBadges.current
+                            ProductGallery(
+                                p.images, p.price?.discountPercent ?: 0.0, ua.chudo.shared.data.cardLabels(p.labels, highlights.any { it.kind == "new" }),
+                                exclusive = badges.isExclusive(p.id), promo = badges.promo(p.id, p.price?.let { it.finalPrice < it.regularPrice } ?: false),
+                            )
+                        }
                         item {
                             Column(Modifier.fillMaxWidth().padding(start = 16.dp, top = 14.dp, end = 16.dp)) {
                                 visibleCategory(p.categories)?.let { Text(it, Modifier.padding(bottom = 4.dp), fontSize = 13.sp, color = m.textSecondary) }

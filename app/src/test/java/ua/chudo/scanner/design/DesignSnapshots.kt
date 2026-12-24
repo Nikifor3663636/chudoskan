@@ -753,6 +753,22 @@ class DesignSnapshots {
         orientation = com.android.resources.ScreenOrientation.LANDSCAPE,
     )
 
+    /** Мітки сайту: «ЕКСКЛЮЗИВ», 1+1=3 (LUKKY, Trefl), 2=3 (Carioca) — у картці товару й дрібні у списках. */
+    @Test fun siteBadges() = paparazzi.snapshot {
+        val all = ua.chudo.scanner.data.CardLabel.entries
+        fun promo(brand: String, short: String) = ua.chudo.scanner.data.BrandPromo(brand, short, "Третій у подарунок", false, emptySet())
+        ChudoTheme(dark = false) {
+            Column(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.White).padding(16.dp)) {
+                listOf(false, true).forEach { small ->
+                    ua.chudo.scanner.ui.product.CardLabels(all, Modifier.padding(bottom = 16.dp), small, 25.0, exclusive = true)
+                    listOf(promo("lukky", "1+1=3"), promo("trefl", "1+1=3"), promo("carioca", "2=3")).forEach {
+                        ua.chudo.scanner.ui.product.CardLabels(emptyList(), Modifier.padding(bottom = 8.dp), small, promo = it)
+                    }
+                }
+            }
+        }
+    }
+
     @Test fun productLikeSite() = productSnapshot(tablet = false)
 
     @Test fun tabletProductRedesign() {

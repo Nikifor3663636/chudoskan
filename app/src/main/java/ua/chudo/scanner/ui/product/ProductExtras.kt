@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ua.chudo.scanner.R
+import ua.chudo.scanner.data.BrandPromo
 import ua.chudo.scanner.data.CardLabel
 import ua.chudo.scanner.data.SPECS_SHORT
 import ua.chudo.scanner.data.cardLabels
@@ -70,10 +71,16 @@ internal fun siteBadgeText(label: CardLabel, discount: Double, short: Boolean): 
 
 /** Мітки стовпчиком 1 в 1 як на сайті: NEW, знижка, хіт. [small] — розмір міток у списках мобільного сайту. */
 @Composable
-fun CardLabels(labels: List<CardLabel>, modifier: Modifier = Modifier, small: Boolean = false, discount: Double = 0.0) {
+fun CardLabels(
+    labels: List<CardLabel>, modifier: Modifier = Modifier, small: Boolean = false, discount: Double = 0.0,
+    exclusive: Boolean = false, promo: BrandPromo? = null,
+) {
     val shown = CardLabel.entries.filter { it in labels || (it == CardLabel.PROMO && discount >= 1) }
-    if (shown.isEmpty()) return
+    if (shown.isEmpty() && !exclusive && promo == null) return
     Column(modifier, verticalArrangement = Arrangement.spacedBy(if (small) 3.dp else 4.dp)) {
+        // Порядок сайту: ексклюзив, акція бренду, NEW, знижка, хіт.
+        if (exclusive) ExclusiveBadge(small)
+        if (promo != null) BrandPromoBadge(promo, small)
         shown.forEach { label ->
             val bg = when (label) {
                 CardLabel.NEW -> SiteColors.new
@@ -161,7 +168,11 @@ private fun SimilarCard(p: ProductSummary, onClick: () -> Unit) {
         Box(Modifier.fillMaxWidth().height(124.dp), contentAlignment = Alignment.Center) {
             if (p.image != null) ProductImage(p.image, Modifier.size(120.dp))
             else Icon(painterResource(R.drawable.ic_redesign_image), null, Modifier.size(24.dp), tint = m.textTertiary)
-            CardLabels(cardLabels(p.labels), Modifier.align(Alignment.TopStart), small = true, discount = p.price?.discountPercent ?: 0.0)
+            val badges = LocalSiteBadges.current
+            CardLabels(
+                cardLabels(p.labels), Modifier.align(Alignment.TopStart), small = true, discount = p.price?.discountPercent ?: 0.0,
+                exclusive = badges.isExclusive(p.id), promo = badges.promo(p.id, p.price?.let { it.finalPrice < it.regularPrice } ?: false),
+            )
         }
         // Кожен рядок є завжди (порожній — пробіл), щоб усі картки в ряду були однієї висоти.
         Text(p.article?.takeIf(String::isNotBlank)?.let { "Артикул: $it" } ?: " ", fontSize = 12.sp, color = m.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
