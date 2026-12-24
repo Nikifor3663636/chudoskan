@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ua.chudo.scanner.R
 import ua.chudo.scanner.data.OrderLine
+import ua.chudo.scanner.data.OrderResult
 import ua.chudo.scanner.data.OrderStage
 import ua.chudo.scanner.data.PickupOrder
 import ua.chudo.scanner.print.PriceFormat
@@ -59,7 +60,9 @@ fun OrderPickContent(
     onScan: () -> Unit,
     onManual: () -> Unit,
     onToggle: (Int) -> Unit,
-    onIssue: () -> Unit,
+    onFinish: () -> Unit,
+    onRefuse: () -> Unit,
+    onReopen: () -> Unit,
 ) {
     val m = Mine.colors
     Column(Modifier.fillMaxSize().background(m.bg).statusBarsPadding()) {
@@ -92,6 +95,7 @@ fun OrderPickContent(
                     val share = if (order.items == 0) 0f else order.picked.toFloat() / order.items
                     // Прогрес — у білій картці, як у прототипі.
                     Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp).fillMaxWidth().background(m.card, RoundedCornerShape(18.dp)).padding(16.dp)) {
+                        if (order.stage == OrderStage.DONE) Text(orderResultText(order), Modifier.padding(bottom = 6.dp), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = if (order.result == OrderResult.FULL) m.success else m.warningText)
                         Row(Modifier.padding(bottom = 10.dp)) {
                             Text("Зібрано ${order.picked} з ${order.items}", Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = m.text)
                             Text("${(share * 100).roundToInt()}%", fontSize = 16.sp, color = m.textTertiary)
@@ -99,6 +103,7 @@ fun OrderPickContent(
                         Box(Modifier.fillMaxWidth().height(8.dp).background(m.fill, RoundedCornerShape(4.dp))) {
                             Box(Modifier.fillMaxWidth(share).height(8.dp).background(m.accent, RoundedCornerShape(4.dp)))
                         }
+                        UnpickedList(order, Modifier.padding(top = 12.dp))
                     }
                 }
             }
@@ -132,9 +137,10 @@ fun OrderPickContent(
                         }
                         PickButton("Сканувати товар", R.drawable.ic_redesign_scan_barcode, Modifier.weight(1f), onClick = onScan)
                     }
-                    OrderStage.READY -> PickButton("Видати клієнту", null, Modifier.weight(1f), onClick = onIssue)
+                    OrderStage.DONE -> PickButton("Повернути до збирання", null, Modifier.weight(1f), onClick = onReopen)
                 }
             }
+            if (order.stage == OrderStage.PICKING) FinishButtons(order, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp), onFinish, onRefuse)
         }
     }
 }

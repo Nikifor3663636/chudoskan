@@ -8,6 +8,12 @@ internal class Release(val version: String, val items: List<Pair<ChangeTag, Stri
 /** Історія змін — від нової до старої. Нова версія — додати зверху. */
 internal val RELEASES = listOf(
     Release(
+        "3.3.121",
+        listOf(
+            ChangeTag.NEW to "«Замовлення» (поки демо): завершити збирання можна як «Зібрано», «Зібрано частково» або «Відмова» з причиною; помилилися — «Повернути до збирання».",
+        ),
+    ),
+    Release(
         "3.3.120",
         listOf(
             ChangeTag.BETTER to "«Залишки»: мітки з'являються і в товарів з кодами ODR, BUK, DPK, а знижка — коли в магазині ціна теж знижена, хай і не така, як на сайті.",

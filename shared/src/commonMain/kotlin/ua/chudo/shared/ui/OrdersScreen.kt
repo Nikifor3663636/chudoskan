@@ -33,6 +33,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -66,8 +67,10 @@ import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import ua.chudo.shared.auth.Employee
 import ua.chudo.shared.data.OrderLine
+import ua.chudo.shared.data.OrderResult
 import ua.chudo.shared.data.OrderStage
 import ua.chudo.shared.data.PickupOrder
+import ua.chudo.shared.data.REFUSE_REASONS
 import ua.chudo.shared.data.ScanResult
 import ua.chudo.shared.print.PriceFormat
 import ua.chudo.shared.res.Res
@@ -107,7 +110,7 @@ fun orderScanMessage(r: ScanResult): String = when (r) {
     ScanResult.NothingPicking -> "Спочатку обери замовлення в «Нові»"
 }
 
-/** «Замовлення» як на Android: самовивіз, «Нові / Збираю / Готові», збирання сканером, «Видати клієнту». */
+/** «Замовлення» як на Android: самовивіз, «Нові / Збираю / Завершені», збирання сканером, підсумок «зібрано / частково / відмова». */
 @Composable
 fun OrdersScreen(employee: Employee, nav: Navigator) {
     val graph = LocalGraph.current
@@ -116,17 +119,26 @@ fun OrdersScreen(employee: Employee, nav: Navigator) {
     val orders by repo.orders.collectAsState()
     var tab by remember { mutableStateOf(OrderStage.NEW) }
     var openNumber by remember { mutableStateOf<String?>(null) }
-    var issue by remember { mutableStateOf<PickupOrder?>(null) }
+    var partial by remember { mutableStateOf<PickupOrder?>(null) }
+    var refuse by remember { mutableStateOf<PickupOrder?>(null) }
     var manual by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+
+    // Завершили збирання: картка — в «Завершені», підсумок — знизу.
+    fun closed(o: PickupOrder?) {
+        o ?: return
+        openNumber = null
+        tab = OrderStage.DONE
+        scope.launch { snackbar.showSnackbar("№ ${o.number}: ${orderResultText(o)}") }
+    }
 
     // Код зі сканера: +1 до рядка замовлення, яке збирають.
     LaunchedEffect(nav.orderCode) {
         val code = nav.orderCode ?: return@LaunchedEffect
         nav.orderCode = null
         val r = repo.scan(code)
-        if (r is ScanResult.Completed) tab = OrderStage.READY
+        if (r is ScanResult.Completed) tab = OrderStage.DONE
         snackbar.showSnackbar(orderScanMessage(r))
     }
 
@@ -145,12 +157,14 @@ fun OrdersScreen(employee: Employee, nav: Navigator) {
             onScan = { repo.start(opened.number); nav.go(Screen.ScanOrder) },
             onManual = { repo.start(opened.number); manual = true },
             onToggle = { index ->
-                repo.togglePicked(opened.number, index)?.takeIf { it.stage == OrderStage.READY }?.let { done ->
-                    tab = OrderStage.READY
+                repo.togglePicked(opened.number, index)?.takeIf { it.stage == OrderStage.DONE }?.let { done ->
+                    tab = OrderStage.DONE
                     scope.launch { snackbar.showSnackbar("Замовлення № ${done.number} зібрано") }
                 }
             },
-            onIssue = { issue = opened },
+            onFinish = { if (opened.allPicked) closed(repo.finish(opened.number)) else partial = opened },
+            onRefuse = { refuse = opened },
+            onReopen = { repo.reopen(opened.number); tab = OrderStage.PICKING },
         ) else OrdersList(employee.shop, orders, tab, repo.demo, onBack = { nav.back() }, onTab = { tab = it }, onOrder = { openNumber = it.number })
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 80.dp, start = 16.dp, end = 16.dp))
     }
@@ -158,18 +172,11 @@ fun OrdersScreen(employee: Employee, nav: Navigator) {
         manual = false
         scope.launch { snackbar.showSnackbar(orderScanMessage(repo.scan(code))) }
     }
-    issue?.let { o ->
-        NativeCover { AlertDialog(
-            onDismissRequest = { issue = null },
-            title = { Text("Видати № ${o.number}?") },
-            text = { Text("${o.customer} · ${money(o.total)}" + if (o.paid) "" else "\nОплата при отриманні: візьми ${money(o.total)}.") },
-            confirmButton = {
-                TextButton(onClick = { repo.issue(o.number, paymentReceived = !o.paid); issue = null; openNumber = null }) {
-                    Text(if (o.paid) "Видано" else "Оплату отримано · видати")
-                }
-            },
-            dismissButton = { TextButton(onClick = { issue = null }) { Text("Скасувати") } },
-        ) }
+    partial?.let { o ->
+        PartialDialog(o, onDismiss = { partial = null }) { partial = null; closed(repo.finish(o.number)) }
+    }
+    refuse?.let { o ->
+        RefuseDialog(o, onDismiss = { refuse = null }) { reason -> refuse = null; closed(repo.refuse(o.number, reason)) }
     }
 }
 
@@ -202,7 +209,7 @@ private fun OrdersList(
                     when (tab) {
                         OrderStage.NEW -> "Нових замовлень немає"
                         OrderStage.PICKING -> "Нічого не збираєте"
-                        OrderStage.READY -> "Готових до видачі немає"
+                        OrderStage.DONE -> "Завершених ще немає"
                     },
                     fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
                 )
@@ -245,7 +252,7 @@ private fun OrderPill(text: String, tone: PillTone = PillTone.NEUTRAL) {
 fun orderAction(stage: OrderStage): String = when (stage) {
     OrderStage.NEW -> "Почати збирання"
     OrderStage.PICKING -> "Продовжити збирання"
-    OrderStage.READY -> "Видати покупцю"
+    OrderStage.DONE -> "Переглянути"
 }
 
 /** Замовлення — окрема картка, як у прототипі: номер і оплата, «оформлено о … · N товарів · ім’я», фото й сума, велика кнопка. */
@@ -267,10 +274,12 @@ private fun OrderCard(o: PickupOrder, onClick: () -> Unit) {
             Box(Modifier.weight(1f)) { OrderPhotos(o.lines) }
             Text(money(o.total), fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = m.text, maxLines = 1)
         }
-        if (o.missing > 0 || o.stage == OrderStage.PICKING) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (o.missing > 0) OrderPill("${positions(o.missing)} не вистачає", PillTone.WARN)
+        if (o.missing > 0 || o.stage != OrderStage.NEW) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (o.stage == OrderStage.DONE) OrderPill(orderResultText(o), if (o.result == OrderResult.FULL) PillTone.OK else PillTone.WARN)
+            else if (o.missing > 0) OrderPill("${positions(o.missing)} не вистачає", PillTone.WARN)
             if (o.stage == OrderStage.PICKING) OrderPill("${o.picked} з ${o.items} зібрано")
         }
+        UnpickedList(o)
         ProtoButton(orderAction(o.stage), onClick, Modifier.fillMaxWidth())
     }
 }
@@ -298,7 +307,7 @@ private fun OrderPhotos(lines: List<OrderLine>) {
 @Composable
 private fun OrderPick(
     order: PickupOrder, onBack: () -> Unit, onStart: () -> Unit, onScan: () -> Unit, onManual: () -> Unit,
-    onToggle: (Int) -> Unit, onIssue: () -> Unit,
+    onToggle: (Int) -> Unit, onFinish: () -> Unit, onRefuse: () -> Unit, onReopen: () -> Unit,
 ) {
     val c = MaterialTheme.colorScheme
     Column(Modifier.fillMaxSize().background(c.background).safeDrawingPadding()) {
@@ -324,6 +333,7 @@ private fun OrderPick(
                     val share = if (order.items == 0) 0f else order.picked.toFloat() / order.items
                     // Прогрес — у білій картці, як у прототипі.
                     Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp).fillMaxWidth().background(Mine.colors.card, RoundedCornerShape(18.dp)).padding(16.dp)) {
+                        if (order.stage == OrderStage.DONE) Text(orderResultText(order), Modifier.padding(bottom = 6.dp), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = if (order.result == OrderResult.FULL) Mine.colors.success else Mine.colors.warningText)
                         Row(Modifier.padding(bottom = 10.dp)) {
                             Text("Зібрано ${order.picked} з ${order.items}", Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.Bold)
                             Text("${(share * 100).roundToInt()}%", fontSize = 16.sp, color = c.onSurfaceVariant)
@@ -331,6 +341,7 @@ private fun OrderPick(
                         Box(Modifier.fillMaxWidth().height(8.dp).background(Mine.colors.fill, RoundedCornerShape(4.dp))) {
                             Box(Modifier.fillMaxWidth(share).height(8.dp).background(Mine.colors.accent, RoundedCornerShape(4.dp)))
                         }
+                        UnpickedList(order, Modifier.padding(top = 12.dp))
                     }
                 }
             }
@@ -350,9 +361,10 @@ private fun OrderPick(
                         }
                         PickButton("Сканувати товар", Res.drawable.ic_redesign_scan_barcode, Modifier.weight(1f), onScan)
                     }
-                    OrderStage.READY -> PickButton("Видати клієнту", null, Modifier.weight(1f), onIssue)
+                    OrderStage.DONE -> PickButton("Повернути до збирання", null, Modifier.weight(1f), onReopen)
                 }
             }
+            if (order.stage == OrderStage.PICKING) FinishButtons(order, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp), onFinish, onRefuse)
         }
     }
 }
@@ -393,6 +405,87 @@ private fun PickRow(line: OrderLine, enabled: Boolean, onToggle: () -> Unit) {
         }
         Text("${minOf(line.picked, line.qty)}/${line.qty}", fontSize = 17.sp, fontWeight = FontWeight.Bold)
     }
+}
+
+/** «Зібрано частково»: показуємо, чого бракує, щоб не завершити випадково. */
+@Composable
+internal fun PartialDialog(order: PickupOrder, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    NativeCover { AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Зібрано не все?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Не вистачає:")
+                order.unpicked.take(5).forEach { Text("• ${it.name} — ${it.left} шт") }
+                if (order.unpicked.size > 5) Text("і ще ${order.unpicked.size - 5}")
+            }
+        },
+        confirmButton = { TextButton(onClick = onConfirm) { Text("Завершити частково") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Збирати далі") } },
+    ) }
+}
+
+/** Відмова — лише з причиною: готова або своя. */
+@Composable
+internal fun RefuseDialog(order: PickupOrder, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+    var picked by remember { mutableStateOf<String?>(null) }
+    var other by remember { mutableStateOf("") }
+    val reason = if (picked == OTHER_REASON) other.trim() else picked.orEmpty()
+    NativeCover { AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Відмова від № ${order.number}") },
+        text = {
+            Column {
+                (REFUSE_REASONS + OTHER_REASON).forEach { r ->
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(picked == r, role = Role.RadioButton) { picked = r },
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        RadioButton(selected = picked == r, onClick = null)
+                        Text(r)
+                    }
+                }
+                if (picked == OTHER_REASON) AuthTextInput(other, { other = it.take(200) }, placeholder = "Причина")
+            }
+        },
+        confirmButton = { TextButton(onClick = { onConfirm(reason) }, enabled = reason.isNotEmpty()) { Text("Відмовити") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Скасувати") } },
+    ) }
+}
+
+private const val OTHER_REASON = "Інше"
+
+/** «Зібрано не все» і «Відмова» під головною кнопкою збирання. */
+@Composable
+internal fun FinishButtons(order: PickupOrder, modifier: Modifier = Modifier, onFinish: () -> Unit, onRefuse: () -> Unit) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TextButton(onClick = onFinish, Modifier.weight(1f).heightIn(min = 48.dp), enabled = order.picked > 0) {
+            Text(if (order.allPicked) "Завершити" else "Зібрано не все", maxLines = 1)
+        }
+        TextButton(onClick = onRefuse, Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Відмова", maxLines = 1) }
+    }
+}
+
+/** Чого не зібрали: «LEGO Duplo — 1 з 2 шт». Для повністю зібраних — порожньо. */
+fun unpickedTexts(o: PickupOrder): List<String> =
+    if (o.stage == OrderStage.DONE) o.unpicked.map { "${it.name} — не вистачає ${it.left} з ${it.qty} шт" } else emptyList()
+
+/** Завершено не повністю — одразу видно, що саме не зібрано. */
+@Composable
+internal fun UnpickedList(order: PickupOrder, modifier: Modifier = Modifier) {
+    val texts = unpickedTexts(order).ifEmpty { return }
+    val m = Mine.colors
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("Не зібрано:", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = m.warningText)
+        texts.forEach { Text("• $it", fontSize = 14.sp, lineHeight = 19.sp, color = m.text) }
+    }
+}
+
+/** Підсумок завершеного замовлення: «Відмова · Немає в наявності», «Зібрано частково · 1 з 2». */
+fun orderResultText(o: PickupOrder): String = when (o.result) {
+    OrderResult.REFUSED -> listOf(OrderResult.REFUSED.title, o.reason).filter(String::isNotBlank).joinToString(" · ")
+    OrderResult.PARTIAL -> "${OrderResult.PARTIAL.title} · ${o.picked} з ${o.items}"
+    else -> OrderResult.FULL.title
 }
 
 @Composable
