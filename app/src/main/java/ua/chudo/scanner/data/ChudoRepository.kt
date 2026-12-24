@@ -152,6 +152,7 @@ class ChudoRepository(
      * Що не вдалось зіставити — шукаємо за назвою пункту.
      */
     suspend fun menuProducts(path: String, title: String, pageSize: Int = 60): MenuProducts {
+        PromoGoods.parse(path)?.let { return promoProducts(it) }
         val target = menuTarget(path)
         val category = target.category?.let { parseRouteCategory(client.graphql(buildRouteBody(it), lang)) }
             ?: return MenuProducts(search(title, pageSize), null)
@@ -166,6 +167,22 @@ class ChudoRepository(
             ?: return MenuProducts(search(title, pageSize), null)
         val json = client.graphql(buildFilteredProductsBody(category.uid, filters, pageSize.toUInt()), lang)
         return MenuProducts(withMarked(category.uid, filters, parseSearch(json, "")), parseTotalCount(json)?.toInt())
+    }
+
+    /** Товари акції мережі ([PromoGoods]): усі сторінки ТМ, далі — лише ті, що підходять за знижкою. */
+    private suspend fun promoProducts(goods: PromoGoods): MenuProducts {
+        val ids = goods.brandIds(client.graphql(PromoGoods.BRANDS_BODY, lang))
+        if (ids.isEmpty()) return MenuProducts(goods.named(goods.brands.take(3).flatMap { search(it) }), null)
+        val base = buildFilteredProductsBody(goods.categoryUid, listOf(uniffi.chudo_core.ResolvedFilter("torgovaya_marka", ids)), SearchPages.SIZE.toUInt())
+        val first = client.graphql(SearchPages.body(base, 1), lang)
+        val total = SearchPages.total(first) ?: 0
+        val last = minOf(SearchPages.pages(total), goods.maxPages)
+        val rest = (2..last).chunked(SearchPages.PARALLEL).flatMap { pages ->
+            kotlinx.coroutines.coroutineScope { pages.map { p -> async { client.graphql(SearchPages.body(base, p), lang) } }.awaitAll() }
+        }
+        val items = (listOf(first) + rest).flatMap { parseSearch(it, "") }.distinctBy { it.id }
+        val shown = markedFirst(goods.fitting(items), emptyList(), badges())
+        return MenuProducts(shown, total.takeIf { goods.percent == null })
     }
 
     /** Позначені товари категорії — нагору, навіть якщо на сайті вони далеко. Не вдалось спитати — лише те, що є. */

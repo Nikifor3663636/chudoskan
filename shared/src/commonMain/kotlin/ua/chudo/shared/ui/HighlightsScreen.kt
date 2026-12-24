@@ -69,7 +69,7 @@ internal fun HighlightsScreen(nav: Navigator, kind: String = "new") {
     val promo = kind == "promo"
     Column(Modifier.fillMaxSize().background(m.bg).safeDrawingPadding()) {
         HighlightsHeader(if (promo) "Акції" else "Новинки") { nav.back() }
-        if (promo) PromoList() else NewProductsList(nav)
+        if (promo) PromoList(nav) else NewProductsList(nav)
     }
 }
 

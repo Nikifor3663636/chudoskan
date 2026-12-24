@@ -438,6 +438,7 @@ private fun AppNavHost(
                 onProduct = { key, barcode -> nav.navigate(Routes.product(key, null, barcode)) },
                 onBrowseCatalog = { items, selected -> setCatalog(entry, items, selected) },
                 onSearch = { nav.navigate(Routes.results(it)) },
+                onPromoGoods = { title, path -> nav.navigate(Routes.menu(title, path)) },
             )
         }
         // «Принтери» — только администратору: сотрудник принтер не выбирает и не настраивает.

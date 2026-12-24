@@ -83,6 +83,8 @@ fun HighlightsScreen(
     onSearch: (String) -> Unit,
     onBrowseCatalog: (List<String>, String) -> Unit = { _, _ -> },
     initialKind: HighlightKind = HighlightKind.NEW,
+    /** «Товари акції»: назва акції й адреса списку ([ua.chudo.scanner.data.PromoGoods.path]). */
+    onPromoGoods: (String, String) -> Unit = { _, _ -> },
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -92,6 +94,7 @@ fun HighlightsScreen(
     // «Новинки» — товари; «Акції» — лише текстові кампанії (товарів в акціях немає).
     val showProducts = !promo
     var campaigns by remember { mutableStateOf<List<PromoCampaign>?>(null) }
+    var allCampaigns by remember { mutableStateOf(emptyList<PromoCampaign>()) }
     var campaignError by remember { mutableStateOf(false) }
     var currentCampaign by remember { mutableStateOf<PromoCampaign?>(null) }
     var campaignRefresh by remember { mutableIntStateOf(0) }
@@ -102,7 +105,8 @@ fun HighlightsScreen(
             try {
                 // Акції для окремих магазинів показуємо лише там, де вони діють.
                 val code = runCatching { ctx.chudoApp.networkLookup.storeCode(shopId) }.getOrNull()
-                campaigns = sheet.read(force).filter { it.appliesTo(code) }
+                allCampaigns = sheet.read(force)
+                campaigns = allCampaigns.filter { it.appliesTo(code) }
                 campaignError = false
             } catch (e: CancellationException) {
                 throw e
@@ -266,6 +270,7 @@ fun HighlightsScreen(
     }
 
     currentCampaign?.let { campaign ->
+        val goods = remember(campaign, allCampaigns) { ua.chudo.scanner.data.PromoGoods.of(campaign, allCampaigns) }
         AlertDialog(
             onDismissRequest = { currentCampaign = null },
             title = { Text(campaign.title) },
@@ -278,7 +283,18 @@ fun HighlightsScreen(
                     }
                 }
             },
-            confirmButton = { TextButton({ currentCampaign = null }) { Text("Закрити") } },
+            confirmButton = {
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    goods?.let { g ->
+                        Text(
+                            if (g.saleOnly) "Добираємо за ТМ і знижкою на сайті" else "Усі товари цих ТМ на сайті",
+                            Modifier.padding(bottom = 8.dp), fontSize = 13.sp, color = Mine.colors.textSecondary,
+                        )
+                        ProtoButton("Товари акції", { currentCampaign = null; onPromoGoods(campaign.title, g.path) })
+                    }
+                    TextButton({ currentCampaign = null }) { Text("Закрити") }
+                }
+            },
         )
     }
 

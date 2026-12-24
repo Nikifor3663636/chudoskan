@@ -241,6 +241,7 @@ class ChudoRepository(
     }
 
     private suspend fun menuProductsOnline(path: String, title: String, pageSize: Int): Pair<List<ProductSummary>, Int?> {
+        PromoGoods.parse(path)?.let { return promoProducts(it) }
         val target = Core.menuTarget(path)
         val category = target.category?.let { Core.parseRouteCategory(client.graphql(Core.buildRouteBody(it))) }
             ?: return search(title, pageSize) to null
@@ -256,6 +257,22 @@ class ChudoRepository(
             ?: return search(title, pageSize) to null
         val body = client.graphql(Core.buildFilteredProductsBody(category.uid, filters, pageSize))
         return withMarked(category.uid, filters, Core.parseSearch(body, "")) to Core.parseTotalCount(body)
+    }
+
+    /** Товари акції мережі ([PromoGoods]): усі сторінки ТМ, далі — лише ті, що підходять за знижкою. */
+    private suspend fun promoProducts(goods: PromoGoods): Pair<List<ProductSummary>, Int?> {
+        val ids = goods.brandIds(client.graphql(PromoGoods.BRANDS_BODY))
+        if (ids.isEmpty()) return goods.named(goods.brands.take(3).flatMap { search(it) }) to null
+        val base = Core.buildFilteredProductsBody(goods.categoryUid, listOf(ua.chudo.shared.core.ResolvedFilter("torgovaya_marka", ids)), SearchPages.SIZE)
+        val first = client.graphql(SearchPages.body(base, 1))
+        val total = SearchPages.total(first) ?: 0
+        val last = minOf(SearchPages.pages(total), goods.maxPages)
+        val rest = (2..last).chunked(SearchPages.PARALLEL).flatMap { pages ->
+            kotlinx.coroutines.coroutineScope { pages.map { p -> async { client.graphql(SearchPages.body(base, p)) } }.awaitAll() }
+        }
+        val items = (listOf(first) + rest).flatMap { Core.parseSearch(it, "") }.distinctBy { it.id }
+        val shown = markedFirst(goods.fitting(items), emptyList(), badges())
+        return shown to total.takeIf { goods.percent == null }
     }
 
     /** Позначені товари категорії — нагору, навіть якщо на сайті вони далеко. Не вдалось спитати — лише те, що є. */

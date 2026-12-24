@@ -55,7 +55,7 @@ internal fun visiblePromos(all: List<PromoCampaign>, storeCode: String?, query: 
 
 /** «Акції»: текстові кампанії з таблиці мережі, лише ті, що діють у своєму магазині (вигляд — як на Android). */
 @Composable
-internal fun PromoList() {
+internal fun PromoList(nav: Navigator) {
     val graph = LocalGraph.current
     val employee = LocalEmployee.current
     val m = Mine.colors
@@ -101,6 +101,7 @@ internal fun PromoList() {
         }
     }
     opened?.let { c ->
+        val goods = remember(c, campaigns) { ua.chudo.shared.data.PromoGoods.of(c, campaigns.orEmpty()) }
         NativeCover { AlertDialog(
             onDismissRequest = { opened = null },
             title = { Text(c.title) },
@@ -111,7 +112,18 @@ internal fun PromoList() {
                     if (c.limitedToStores) item { Text("Діє лише в окремих магазинах, зокрема у вашому.") }
                 }
             },
-            confirmButton = { TextButton({ opened = null }) { Text("Закрити") } },
+            confirmButton = {
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    goods?.let { g ->
+                        Text(
+                            if (g.saleOnly) "Добираємо за ТМ і знижкою на сайті" else "Усі товари цих ТМ на сайті",
+                            Modifier.padding(bottom = 8.dp), fontSize = 13.sp, color = Mine.colors.textSecondary,
+                        )
+                        ProtoButton("Товари акції", { opened = null; nav.go(Screen.CatalogProducts(c.title, g.path)) })
+                    }
+                    TextButton({ opened = null }) { Text("Закрити") }
+                }
+            },
         ) }
     }
 }
