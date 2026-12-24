@@ -181,7 +181,7 @@ fun ProductScreen(urlKey: String, barcode: String?, nav: Navigator, scanned: Str
                             }
                             }
                         }
-                        net?.own?.let { qty -> item { ProductOwnStock(qty) } } ?: item { SiteAvailability(p.stock) }
+                        net?.own?.let { qty -> item { ProductOwnStock(qty, p.stock == ua.chudo.shared.core.StockStatus.IN_STOCK, onlinePrice?.takeIf { it > 0 } ?: p.price?.finalPrice?.takeIf { it > 0 }, p.price?.regularPrice) } } ?: item { SiteAvailability(p.stock) }
                         if (seesNetwork) net?.let { av -> item { NetworkStores(av, employee!!.shop) } }
                         if (barcode != null && !remembered) item {
                             RememberCard(barcode, onYes = { graph.prefs.rememberBarcode(barcode, p.urlKey); remembered = true }, onNo = { remembered = true })
