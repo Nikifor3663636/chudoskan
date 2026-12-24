@@ -65,6 +65,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
@@ -73,6 +74,8 @@ import ua.chudo.shared.auth.Employee
 import ua.chudo.shared.data.OrderLine
 import ua.chudo.shared.data.OrderResult
 import ua.chudo.shared.data.OrderStage
+import ua.chudo.shared.data.OrdersMode
+import ua.chudo.shared.data.OrdersRepository
 import ua.chudo.shared.data.PickupOrder
 import ua.chudo.shared.data.REFUSE_REASONS
 import ua.chudo.shared.data.ScanResult
@@ -118,7 +121,10 @@ fun orderScanMessage(r: ScanResult): String = when (r) {
 fun OrdersScreen(employee: Employee, nav: Navigator) {
     val graph = LocalGraph.current
     val repo = graph.orders
-    LaunchedEffect(employee.shopId) { repo.load(employee.shopId) }
+    RefreshOrders(repo, employee.shopId)
+    val mode by repo.mode.collectAsState()
+    // Справжні замовлення поки лише для перегляду: статуси в 1С не повертаємо.
+    val viewOnly = mode != OrdersMode.DEMO
     val orders by repo.orders.collectAsState()
     var tab by remember { mutableStateOf(OrderStage.NEW) }
     var openNumber by remember { mutableStateOf<String?>(null) }
@@ -154,7 +160,7 @@ fun OrdersScreen(employee: Employee, nav: Navigator) {
     }
     Box(Modifier.fillMaxSize()) {
         if (opened != null) OrderPick(
-            opened,
+            opened, viewOnly,
             onBack = { openNumber = null },
             onStart = { repo.start(opened.number); tab = OrderStage.PICKING },
             onScan = { repo.start(opened.number); nav.go(Screen.ScanOrder) },
@@ -168,7 +174,7 @@ fun OrdersScreen(employee: Employee, nav: Navigator) {
             onFinish = { if (opened.allPicked) closed(repo.finish(opened.number)) else partial = opened },
             onRefuse = { refuse = opened },
             onReopen = { repo.reopen(opened.number); tab = OrderStage.PICKING },
-        ) else OrdersList(employee.shop, orders, tab, repo.demo, onBack = { nav.back() }, onTab = { tab = it }, onOrder = { openNumber = it.number })
+        ) else OrdersList(employee.shop, orders, tab, mode, onBack = { nav.back() }, onTab = { tab = it }, onOrder = { openNumber = it.number })
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 80.dp, start = 16.dp, end = 16.dp))
     }
     if (manual) ManualCode(onDismiss = { manual = false }) { code ->
@@ -185,21 +191,22 @@ fun OrdersScreen(employee: Employee, nav: Navigator) {
 
 @Composable
 private fun OrdersList(
-    shop: String, orders: List<PickupOrder>, tab: OrderStage, demo: Boolean, onBack: () -> Unit,
+    shop: String, orders: List<PickupOrder>, tab: OrderStage, mode: OrdersMode, onBack: () -> Unit,
     onTab: (OrderStage) -> Unit, onOrder: (PickupOrder) -> Unit,
 ) {
     val c = MaterialTheme.colorScheme
-    val list = orders.filter { it.stage == tab }
+    val demo = mode == OrdersMode.DEMO
+    val list = if (demo) orders.filter { it.stage == tab } else orders
     LazyColumn(Modifier.fillMaxSize().background(c.background).safeDrawingPadding()) {
         item {
             // Кругла «Назад» на головну — як у відкритого замовлення (панелі вкладок тут немає).
             ProtoTopBar(onBack = onBack)
-            LargeTitle("Замовлення", "Самовивіз · ${shop.substringBefore(" · ").ifBlank { "Мій магазин" }}, сьогодні", Modifier.padding(bottom = 12.dp))
-            Box(Modifier.padding(horizontal = 16.dp)) { Segments(orders, tab, onTab) }
+            LargeTitle("Замовлення", (if (demo) "Самовивіз" else "Що зібрати") + " · ${shop.substringBefore(" · ").ifBlank { "Мій магазин" }}" + if (demo) ", сьогодні" else "", Modifier.padding(bottom = 12.dp))
+            if (demo) Box(Modifier.padding(horizontal = 16.dp)) { Segments(orders, tab, onTab) }
         }
         if (list.isNotEmpty()) {
             item { Spacer(Modifier.height(12.dp)) }
-            itemsIndexed(list, key = { _, it -> it.number }) { _, o -> OrderCard(o) { onOrder(o) } }
+            itemsIndexed(list, key = { _, it -> it.number }) { _, o -> OrderCard(o, viewOnly = !demo) { onOrder(o) } }
         } else item {
             Column(
                 Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 56.dp, bottom = 32.dp),
@@ -209,14 +216,14 @@ private fun OrdersList(
                     Icon(painterResource(Res.drawable.ic_redesign_inbox), null, Modifier.size(20.dp), tint = c.onSurfaceVariant)
                 }
                 Text(
-                    when (tab) {
+                    if (!demo) emptyOrdersText(mode).first else when (tab) {
                         OrderStage.NEW -> "Нових замовлень немає"
                         OrderStage.PICKING -> "Нічого не збираєте"
                         OrderStage.DONE -> "Завершених ще немає"
                     },
                     fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
                 )
-                Text("Нові замовлення з сайту з’являються тут автоматично, зі звуком.", Modifier.widthIn(max = 260.dp), fontSize = 14.sp, color = c.onSurfaceVariant, textAlign = TextAlign.Center)
+                Text(emptyOrdersText(mode).second, Modifier.widthIn(max = 260.dp), fontSize = 14.sp, color = c.onSurfaceVariant, textAlign = TextAlign.Center)
             }
         }
         if (demo) item {
@@ -251,6 +258,33 @@ private fun OrderPill(text: String, tone: PillTone = PillTone.NEUTRAL) {
     ) { Text(text, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, color = fg, maxLines = 1) }
 }
 
+/** Поки екран відкрито — питаємо сервер раз на [everyMs]: замовлення з 1С з'являються й зникають самі. */
+@Composable
+internal fun RefreshOrders(repo: OrdersRepository, shopId: String, everyMs: Long = 30_000) {
+    LaunchedEffect(shopId) {
+        repo.load(shopId)
+        while (true) { repo.refresh(); delay(everyMs) }
+    }
+}
+
+/** «оформлено о 18:05», «оформлено 23.12 о 18:05». */
+fun orderedAt(createdAt: String): String = if ('.' in createdAt) "оформлено $createdAt" else "оформлено о $createdAt"
+
+/** Порожній список справжніх замовлень: заголовок і пояснення. */
+fun emptyOrdersText(mode: OrdersMode): Pair<String, String> = when (mode) {
+    OrdersMode.LOADING -> "Завантажуємо замовлення…" to ""
+    OrdersMode.FAILED -> "Не вдалося завантажити замовлення" to "Перевірте інтернет — спробуємо ще раз самі."
+    else -> "Замовлень немає" to "Нові замовлення з сайту з’являються тут автоматично."
+}
+
+/** Підпис рядка: «арт. 42233 · 5702018067512»; немає ні того, ні того — порожньо. */
+fun orderLineCode(line: OrderLine): String =
+    listOf(line.article.takeIf { it.isNotBlank() }?.let { "арт. $it" }.orEmpty(), line.barcode).filter(String::isNotBlank).joinToString(" · ")
+
+/** Під номером: «Марія Д. · 3 460 ₴»; без покупця й суми — коли оформлено. */
+private fun orderSubtitle(o: PickupOrder): String =
+    listOf(o.customer, if (o.total > 0) "${PriceFormat.tag(o.total).first} ₴" else "").filter(String::isNotBlank).joinToString(" · ").ifEmpty { orderedAt(o.createdAt) }
+
 /** Кнопка на картці замовлення за етапом, як у прототипі. */
 fun orderAction(stage: OrderStage): String = when (stage) {
     OrderStage.NEW -> "Почати збирання"
@@ -261,7 +295,7 @@ fun orderAction(stage: OrderStage): String = when (stage) {
 /** Замовлення — окрема картка, як у прототипі: номер і оплата, «оформлено о … · N товарів · ім’я», фото й сума, велика кнопка. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun OrderCard(o: PickupOrder, onClick: () -> Unit) {
+private fun OrderCard(o: PickupOrder, viewOnly: Boolean, onClick: () -> Unit) {
     val m = Mine.colors
     Column(
         Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(m.card)
@@ -270,12 +304,12 @@ private fun OrderCard(o: PickupOrder, onClick: () -> Unit) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("№ ${o.number}", Modifier.weight(1f), fontSize = 21.sp, lineHeight = 26.sp, fontWeight = FontWeight.ExtraBold, color = m.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (o.paid) OrderPill("Оплачено", PillTone.OK) else OrderPill("Оплата при отриманні", PillTone.WARN)
+            if (o.paid == true) OrderPill("Оплачено", PillTone.OK) else if (o.paid == false) OrderPill("Оплата при отриманні", PillTone.WARN)
         }
-        Text("оформлено о ${o.createdAt} · ${goods(o.items)} · ${o.customer}", fontSize = 15.sp, lineHeight = 20.sp, color = m.textSecondary)
+        Text(listOf(orderedAt(o.createdAt), goods(o.items), o.customer).filter(String::isNotBlank).joinToString(" · "), fontSize = 15.sp, lineHeight = 20.sp, color = m.textSecondary)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) { OrderPhotos(o.lines) }
-            Text(money(o.total), fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = m.text, maxLines = 1)
+            if (o.total > 0) Text(money(o.total), fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = m.text, maxLines = 1)
         }
         if (o.missing > 0 || o.stage != OrderStage.NEW) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (o.stage == OrderStage.DONE) OrderPill(orderResultText(o), if (o.result == OrderResult.FULL) PillTone.OK else PillTone.WARN)
@@ -283,7 +317,7 @@ private fun OrderCard(o: PickupOrder, onClick: () -> Unit) {
             if (o.stage == OrderStage.PICKING) OrderPill("${o.picked} з ${o.items} зібрано")
         }
         UnpickedList(o)
-        ProtoButton(orderAction(o.stage), onClick, Modifier.fillMaxWidth())
+        ProtoButton(if (viewOnly) "Що зібрати" else orderAction(o.stage), onClick, Modifier.fillMaxWidth())
     }
 }
 
@@ -309,7 +343,7 @@ private fun OrderPhotos(lines: List<OrderLine>) {
 /** Збирання замовлення: позиції, прогрес і дія внизу залежно від етапу — як на Android. */
 @Composable
 private fun OrderPick(
-    order: PickupOrder, onBack: () -> Unit, onStart: () -> Unit, onScan: () -> Unit, onManual: () -> Unit,
+    order: PickupOrder, viewOnly: Boolean, onBack: () -> Unit, onStart: () -> Unit, onScan: () -> Unit, onManual: () -> Unit,
     onToggle: (Int) -> Unit, onFinish: () -> Unit, onRefuse: () -> Unit, onReopen: () -> Unit,
 ) {
     val c = MaterialTheme.colorScheme
@@ -317,13 +351,17 @@ private fun OrderPick(
         // Як у прототипі: стан оплати — праворуч угорі, під номером — покупець і сума.
         ProtoTopBar(onBack = onBack) {
             val m = Mine.colors
+            if (order.paid != null) {
             val (bg, fg) = if (order.paid) m.successTint to m.success else m.warningTint to m.warningText
             Text(if (order.paid) "Оплачено" else "Оплата при отриманні", Modifier.background(bg, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 5.dp), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = fg, maxLines = 1)
+            }
         }
-        LargeTitle("№ ${order.number}", "${order.customer} · ${PriceFormat.tag(order.total).first} ₴", Modifier.padding(bottom = 12.dp))
+        LargeTitle("№ ${order.number}", orderSubtitle(order), Modifier.padding(bottom = 12.dp))
         LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
             item {
-                if (order.stage == OrderStage.NEW) {
+                if (viewOnly) {
+                    if (order.comment.isNotBlank()) Text(order.comment, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp).fillMaxWidth().background(c.tertiaryContainer, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 10.dp), fontSize = 15.sp, lineHeight = 20.sp, color = c.tertiary)
+                } else if (order.stage == OrderStage.NEW) {
                     Row(
                         Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp).fillMaxWidth()
                             .background(c.tertiaryContainer, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 10.dp),
@@ -348,12 +386,12 @@ private fun OrderPick(
                     }
                 }
             }
-            itemsIndexed(order.lines) { index, line -> GroupItem(index, order.lines.size) { PickRow(line, enabled = order.stage == OrderStage.PICKING) { onToggle(index) } } }
+            itemsIndexed(order.lines) { index, line -> GroupItem(index, order.lines.size) { PickRow(line, enabled = order.stage == OrderStage.PICKING, viewOnly) { onToggle(index) } } }
             if (order.stage == OrderStage.PICKING) item {
                 Text(PICK_HINT, Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 14.dp, bottom = 16.dp), fontSize = 15.sp, lineHeight = 20.sp, color = c.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
         }
-        Column(Modifier.fillMaxWidth().background(c.surface)) {
+        if (!viewOnly) Column(Modifier.fillMaxWidth().background(c.surface)) {
             Box(Modifier.fillMaxWidth().height(0.5.dp).background(Mine.colors.outline))
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 when (order.stage) {
@@ -379,14 +417,14 @@ private fun PickButton(text: String, icon: DrawableResource?, modifier: Modifier
 }
 
 @Composable
-private fun PickRow(line: OrderLine, enabled: Boolean, onToggle: () -> Unit) {
+private fun PickRow(line: OrderLine, enabled: Boolean, viewOnly: Boolean, onToggle: () -> Unit) {
     val c = MaterialTheme.colorScheme
     val done = line.done
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
+        if (!viewOnly) Box(
             Modifier.size(28.dp).background(if (done) Mine.colors.accent else Color.Transparent, CircleShape)
                 .border(2.dp, if (done) Mine.colors.accent else c.outline, CircleShape)
                 .toggleable(done, enabled = enabled, role = Role.Checkbox, onValueChange = { onToggle() }),
@@ -397,16 +435,17 @@ private fun PickRow(line: OrderLine, enabled: Boolean, onToggle: () -> Unit) {
             Text(line.name, fontSize = 15.sp, lineHeight = 19.5.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(
                 buildAnnotatedString {
-                    append(line.barcode)
+                    append(orderLineCode(line))
                     line.inStock?.let { stock ->
-                        append(" · у магазині ")
-                        if (stock < line.qty) withStyle(SpanStyle(color = WarnText, fontWeight = FontWeight.SemiBold)) { append("$stock шт") } else append("$stock шт")
+                        append(if (viewOnly) "\nу магазині " else " · у магазині ")
+                        val text = if (!viewOnly || ua.chudo.shared.data.StockCounts.visible) "$stock шт" else if (stock == 0) "немає" else if (stock < line.qty) "менше, ніж треба" else "є"
+                        if (stock < line.qty) withStyle(SpanStyle(color = WarnText, fontWeight = FontWeight.SemiBold)) { append(text) } else append(text)
                     }
                 },
-                fontSize = 13.sp, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                fontSize = 13.sp, color = c.onSurfaceVariant, maxLines = if (viewOnly) 3 else 1, overflow = TextOverflow.Ellipsis,
             )
         }
-        Text("${minOf(line.picked, line.qty)}/${line.qty}", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Text(if (viewOnly) "${line.qty} шт" else "${minOf(line.picked, line.qty)}/${line.qty}", fontSize = 17.sp, fontWeight = FontWeight.Bold)
     }
 }
 

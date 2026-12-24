@@ -65,6 +65,7 @@ import ua.chudo.scanner.chudoApp
 import ua.chudo.scanner.data.Employee
 import ua.chudo.scanner.data.OrderResult
 import ua.chudo.scanner.data.OrderStage
+import ua.chudo.scanner.data.OrdersMode
 import ua.chudo.scanner.data.PickupOrder
 import ua.chudo.scanner.data.OrderLine
 import ua.chudo.scanner.data.ScanResult
@@ -117,7 +118,9 @@ fun OrdersScreen(
         onScannedConsumed()
         snackbar.showSnackbar(scanMessage(code))
     }
-    val ui = OrdersUi(shop = employee.shop, orders = orders, tab = tab, demo = repo.demo, activeNumber = activeNumber)
+    RefreshOrders(repo, employee.shopId)
+    val mode by repo.mode.collectAsStateWithLifecycle()
+    val ui = OrdersUi(shop = employee.shop, orders = orders, tab = tab, mode = mode, activeNumber = activeNumber)
     val opened = orders.firstOrNull { it.number == openNumber }
     val openOrder: (PickupOrder) -> Unit = { order ->
         when (order.stage) {
@@ -144,6 +147,7 @@ fun OrdersScreen(
                 onFinish = { finish(opened) },
                 onRefuse = { refuse = opened },
                 onReopen = { reopen(opened) },
+                viewOnly = !ui.demo,
             )
         } else OrdersContent(ui, onBack, { tab = it }, { openNumber = it.number }, onScan)
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 80.dp, start = 16.dp, end = 16.dp))
@@ -165,9 +169,15 @@ data class OrdersUi(
     val shop: String,
     val orders: List<PickupOrder>,
     val tab: OrderStage,
-    val demo: Boolean,
+    val mode: OrdersMode,
     val activeNumber: String? = orders.singleOrNull { it.stage == OrderStage.PICKING }?.number,
-)
+) {
+    /** Справжні замовлення поки лише для перегляду: статуси в 1С не повертаємо. */
+    val demo: Boolean get() = mode == OrdersMode.DEMO
+
+    /** Що показати: у демо — вибрана вкладка, справжні — усі. */
+    val shown: List<PickupOrder> get() = if (demo) orders.filter { it.stage == tab } else orders
+}
 
 private fun money(v: Double) = "${PriceFormat.tag(v).first} ₴"
 
@@ -185,16 +195,16 @@ fun goods(n: Int): String {
 @Composable
 fun OrdersContent(ui: OrdersUi, onBack: () -> Unit = {}, onTab: (OrderStage) -> Unit = {}, onOrder: (PickupOrder) -> Unit = {}, onScan: () -> Unit = {}) {
     val m = Mine.colors
-    val list = ui.orders.filter { it.stage == ui.tab }
+    val list = ui.shown
     LazyColumn(Modifier.fillMaxSize().background(m.bg).statusBarsPadding()) {
         item {
             ProtoTopBar(onBack = onBack)
-            LargeTitle("Замовлення", "Самовивіз · ${ui.shop.substringBefore(" · ").ifBlank { "Мій магазин" }}, сьогодні")
-            Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) { Segments(ui, onTab) }
+            LargeTitle("Замовлення", (if (ui.demo) "Самовивіз" else "Що зібрати") + " · ${ui.shop.substringBefore(" · ").ifBlank { "Мій магазин" }}" + if (ui.demo) ", сьогодні" else "")
+            if (ui.demo) Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) { Segments(ui, onTab) }
         }
         if (list.isNotEmpty()) {
             item { Spacer(Modifier.height(16.dp)) }
-            items(list, key = { it.number }) { o -> OrderCard(o, onClick = { onOrder(o) }) }
+            items(list, key = { it.number }) { o -> OrderCard(o, viewOnly = !ui.demo, onClick = { onOrder(o) }) }
         } else item {
             Column(
                 Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 56.dp, bottom = 32.dp),
@@ -208,7 +218,7 @@ fun OrdersContent(ui: OrdersUi, onBack: () -> Unit = {}, onTab: (OrderStage) -> 
                     Icon(painterResource(R.drawable.ic_redesign_inbox), null, Modifier.size(20.dp), tint = m.textSecondary)
                 }
                 Text(
-                    when (ui.tab) {
+                    if (!ui.demo) emptyOrdersText(ui.mode).first else when (ui.tab) {
                         OrderStage.NEW -> "Нових замовлень немає"
                         OrderStage.PICKING -> "Нічого не збираєте"
                         OrderStage.DONE -> "Завершених ще немає"
@@ -216,7 +226,7 @@ fun OrdersContent(ui: OrdersUi, onBack: () -> Unit = {}, onTab: (OrderStage) -> 
                     fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = m.text,
                 )
                 Text(
-                    "Нові замовлення з сайту з’являються тут автоматично, зі звуком.",
+                    emptyOrdersText(ui.mode).second,
                     Modifier.widthIn(max = 260.dp), fontSize = 14.sp, color = m.textSecondary, textAlign = TextAlign.Center,
                 )
             }
@@ -237,7 +247,7 @@ internal fun TabletOrders(
     onFinish: (PickupOrder) -> Unit = {}, onRefuse: (PickupOrder) -> Unit = {},
 ) {
     val m = Mine.colors
-    val rows = ui.orders.filter { it.stage == ui.tab }
+    val rows = ui.shown
     var selection by rememberSaveable { mutableStateOf<String?>(null) }
     val selected = rows.firstOrNull { it.number == selection } ?: rows.firstOrNull()
     TabletPanes(list = {
@@ -247,7 +257,7 @@ internal fun TabletOrders(
                     Text("Замовлення", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                     Text(listOf("Самовивіз", ui.shop).filter(String::isNotBlank).joinToString(" · "), fontSize = 13.sp, color = m.textTertiary)
                     if (ui.demo) Text("Демо-дані", fontSize = 13.sp, color = m.link)
-                    Segments(ui, onTab)
+                    if (ui.demo) Segments(ui, onTab)
                 }
                 HorizontalDivider(color = m.line)
             }
@@ -264,13 +274,13 @@ internal fun TabletOrders(
                 ) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text("№${order.number}", fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                        Text("${order.customer} · ${order.createdAt}", fontSize = 13.sp, color = m.textTertiary)
+                        Text(listOf(order.customer, order.createdAt).filter(String::isNotBlank).joinToString(" · "), fontSize = 13.sp, color = m.textTertiary)
                         Text(
-                            listOf(if (order.stage == OrderStage.DONE) orderResultText(order) else order.stage.title, "Оплачено".takeIf { order.paid }).filterNotNull().joinToString(" · "),
+                            listOf(if (!ui.demo) goods(order.items) else if (order.stage == OrderStage.DONE) orderResultText(order) else order.stage.title, "Оплачено".takeIf { order.paid == true }).filterNotNull().joinToString(" · "),
                             fontSize = 12.sp, color = if (order.result == OrderResult.FULL) m.success else if (order.stage == OrderStage.DONE) m.warningText else m.link,
                         )
                     }
-                    Text(money(order.total), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    if (order.total > 0) Text(money(order.total), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 }
                 HorizontalDivider(color = m.line)
             }
@@ -278,20 +288,20 @@ internal fun TabletOrders(
     }, detail = {
         if (selected == null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("У цьому розділі немає замовлень", color = m.textSecondary)
+                Text(if (ui.demo) "У цьому розділі немає замовлень" else emptyOrdersText(ui.mode).first, color = m.textSecondary)
             }
         } else LazyColumn(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 24.dp)) {
             item {
                 Column(Modifier.padding(top = 24.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("№${selected.number}", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-                    Text("${selected.customer} · оформлено о ${selected.createdAt} · ${money(selected.total)}", fontSize = 14.sp, color = m.textSecondary)
+                    Text(listOf(selected.customer, orderedAt(selected.createdAt), if (selected.total > 0) money(selected.total) else "", selected.comment).filter(String::isNotBlank).joinToString(" · "), fontSize = 14.sp, color = m.textSecondary)
                     val active = selected.stage == OrderStage.PICKING && selected.number == ui.activeNumber
                     val label = when {
                         active -> "Сканувати наступний товар"
                         selected.stage == OrderStage.DONE -> "Повернути до збирання"
                         else -> "Почати збирати"
                     }
-                    Surface(
+                    if (ui.demo) Surface(
                         onClick = { if (active) onScan() else onOrder(selected) },
                         shape = RoundedCornerShape(50), color = m.accent, contentColor = m.onAccent,
                     ) {
@@ -302,10 +312,10 @@ internal fun TabletOrders(
                     if (selected.stage == OrderStage.PICKING) FinishButtons(selected, onFinish = { onFinish(selected) }, onRefuse = { onRefuse(selected) })
                 }
                 UnpickedList(selected, Modifier.padding(bottom = 12.dp))
-                TabletOrderTableRow("Товар", "Потрібно", "У магазині", "Зібрано", heading = true)
+                TabletOrderTableRow("Товар", "Потрібно", "У магазині", if (ui.demo) "Зібрано" else "", heading = true)
             }
             items(selected.lines) { line ->
-                TabletOrderTableRow(line.name, line.qty.toString(), line.inStock?.toString() ?: "—", line.picked.toString(),
+                TabletOrderTableRow(if (ui.demo) line.name else "${line.name}\n${orderLineCode(line)}", line.qty.toString(), line.inStock?.let { if (ui.demo) "$it" else orderStockText(it, line.qty) } ?: "—", if (ui.demo) line.picked.toString() else "",
                     low = line.inStock?.let { it < line.qty } == true)
             }
             item { Spacer(Modifier.height(24.dp)) }
@@ -379,7 +389,7 @@ internal fun orderPhotoStrip(lines: List<OrderLine>, max: Int = 4): Pair<List<Or
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun OrderCard(o: PickupOrder, onClick: () -> Unit) {
+private fun OrderCard(o: PickupOrder, viewOnly: Boolean, onClick: () -> Unit) {
     val m = Mine.colors
     Column(
         Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(m.card)
@@ -388,9 +398,9 @@ private fun OrderCard(o: PickupOrder, onClick: () -> Unit) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("№ ${o.number}", Modifier.weight(1f), fontSize = 21.sp, lineHeight = 26.sp, fontWeight = FontWeight.ExtraBold, color = m.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (o.paid) OrderPill("Оплачено", PillTone.OK) else OrderPill("Оплата при отриманні", PillTone.WARN)
+            if (o.paid == true) OrderPill("Оплачено", PillTone.OK) else if (o.paid == false) OrderPill("Оплата при отриманні", PillTone.WARN)
         }
-        Text("оформлено о ${o.createdAt} · ${goods(o.items)} · ${o.customer}", fontSize = 15.sp, lineHeight = 20.sp, color = m.textSecondary)
+        Text(listOf(orderedAt(o.createdAt), goods(o.items), o.customer).filter(String::isNotBlank).joinToString(" · "), fontSize = 15.sp, lineHeight = 20.sp, color = m.textSecondary)
         Row(verticalAlignment = Alignment.CenterVertically) {
             val (shown, more) = orderPhotoStrip(o.lines)
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -399,7 +409,7 @@ private fun OrderCard(o: PickupOrder, onClick: () -> Unit) {
                     Text("+$more", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = m.textSecondary)
                 }
             }
-            Text(money(o.total), fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = m.text, maxLines = 1)
+            if (o.total > 0) Text(money(o.total), fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = m.text, maxLines = 1)
         }
         if (o.missing > 0 || o.stage != OrderStage.NEW) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (o.stage == OrderStage.DONE) OrderPill(orderResultText(o), if (o.result == OrderResult.FULL) PillTone.OK else PillTone.WARN)
@@ -407,13 +417,13 @@ private fun OrderCard(o: PickupOrder, onClick: () -> Unit) {
             if (o.stage == OrderStage.PICKING) OrderPill("${o.picked} з ${o.items} зібрано")
         }
         UnpickedList(o)
-        ProtoButton(orderAction(o.stage), onClick, Modifier.fillMaxWidth())
+        ProtoButton(if (viewOnly) "Що зібрати" else orderAction(o.stage), onClick, Modifier.fillMaxWidth())
     }
 }
 
 /** Фото товару замовлення 44 dp: із сайту за штрихкодом / назвою; немає — значок коробки. */
 @Composable
-private fun OrderLinePhoto(line: OrderLine) {
+internal fun OrderLinePhoto(line: OrderLine) {
     val m = Mine.colors
     // У знімках дизайну застосунку немає — тоді просто значок.
     val images = (LocalContext.current.applicationContext as? ua.chudo.scanner.ChudoApp)?.siteImages

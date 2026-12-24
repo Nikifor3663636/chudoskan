@@ -1,16 +1,21 @@
 package ua.chudo.scanner.print
 
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import ua.chudo.scanner.data.DemoOrders
 import ua.chudo.scanner.data.OrderResult
 import ua.chudo.scanner.data.OrderStage
+import ua.chudo.scanner.data.OrdersMode
 import ua.chudo.scanner.data.OrdersRepository
 import ua.chudo.scanner.data.OrdersSource
 import ua.chudo.scanner.data.ScanResult
+import ua.chudo.scanner.data.parseStoreOrders
 import ua.chudo.scanner.ui.orders.goods
+import ua.chudo.scanner.ui.orders.orderLineCode
 import ua.chudo.scanner.ui.orders.orderResultText
+import ua.chudo.scanner.ui.orders.orderedAt
 import ua.chudo.scanner.ui.orders.unpickedTexts
 
 /** Сборка заказа сканером: +1 к строке, лишнее и чужое не считается, всё собрано → «Завершені». */
@@ -115,6 +120,54 @@ class OrdersTest {
         assertEquals(OrderResult.FULL, repo.orders.value.first { it.number == "100045790" }.result)
         repo.reopen("100045790")
         assertEquals(OrderResult.FULL, repo.finish("100045790")?.result)
+    }
+
+    private val answer = """[{"number":"100045871","paid":true,"total_kop":76350,"comment":"Подзвонити","created":"14:05","lines":[
+        {"code":"BOC354839","name":"Конструктор","qty":2,"barcode":"5702018067512","article":"42233","in_stock":1},
+        {"code":"BOC1","name":"Гра","qty":1,"barcode":"","article":"","in_stock":null}]},
+        {"number":"100045871","paid":null,"total_kop":null,"comment":"","created":"23.12 о 18:00","lines":[{"code":"BOC1","name":"Гра","qty":1,"barcode":"","article":"","in_stock":0}]}]"""
+
+    @Test fun storeOrdersParsed() {
+        val (a, b) = parseStoreOrders(answer)!!
+        assertEquals(763.5, a.total, 0.0)
+        assertEquals("Подзвонити", a.comment)
+        assertEquals(listOf(1, null), a.lines.map { it.inStock })
+        assertEquals("арт. 42233 · 5702018067512", orderLineCode(a.lines[0]))
+        assertEquals("", orderLineCode(a.lines[1]))
+        assertEquals("однаковий номер — видно обидва", "100045871 (2)", b.number)
+        assertEquals("оплата невідома", null, b.paid)
+        assertEquals("оформлено о 14:05", orderedAt(a.createdAt))
+        assertEquals("оформлено 23.12 о 18:00", orderedAt(b.createdAt))
+        assertEquals(null, parseStoreOrders("null"))
+    }
+
+    /** Демо — лише коли сервер так сказав; без зв'язку демо не показуємо, а справжні замовлення не губимо. */
+    @Test fun modeFollowsServer() = runBlocking {
+        var reply: () -> String = { error("network") }
+        val repo = OrdersRepository(rpc = { name, _ -> assertEquals("my_store_orders", name); reply() })
+        repo.load("shop")
+        assertEquals(OrdersMode.LOADING to 0, repo.mode.value to repo.orders.value.size)
+        repo.refresh()
+        assertEquals(OrdersMode.FAILED to 0, repo.mode.value to repo.orders.value.size)
+        reply = { error("Could not find the function public.my_store_orders without parameters in the schema cache") }
+        repo.refresh()
+        assertEquals(OrdersMode.DEMO, repo.mode.value)
+        repo.finish("100045790", mapOf(1 to "Немає в наявності"))
+        reply = { "null" }
+        repo.refresh()
+        assertEquals("демо не скидається під час роботи", OrderStage.DONE, repo.orders.value.first { it.number == "100045790" }.stage)
+        reply = { answer }
+        repo.refresh()
+        assertEquals(OrdersMode.REAL to 2, repo.mode.value to repo.orders.value.size)
+        assertEquals(false, repo.demo)
+        reply = { error("network") }
+        repo.refresh()
+        assertEquals("без зв'язку список лишається", OrdersMode.REAL to 2, repo.mode.value to repo.orders.value.size)
+        reply = { "[]" }
+        repo.refresh()
+        assertEquals(OrdersMode.REAL to 0, repo.mode.value to repo.orders.value.size)
+        repo.load("інший магазин")
+        assertEquals("чужих замовлень не видно", OrdersMode.LOADING, repo.mode.value)
     }
 
     @Test fun goodsPlural() {

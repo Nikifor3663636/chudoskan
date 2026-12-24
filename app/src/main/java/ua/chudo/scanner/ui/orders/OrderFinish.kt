@@ -17,6 +17,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -28,8 +29,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import ua.chudo.scanner.data.OrderLine
 import ua.chudo.scanner.data.OrderResult
 import ua.chudo.scanner.data.OrderStage
+import ua.chudo.scanner.data.OrdersMode
+import ua.chudo.scanner.data.OrdersRepository
 import ua.chudo.scanner.data.PickupOrder
 import ua.chudo.scanner.data.REFUSE_REASONS
 import ua.chudo.scanner.ui.theme.Mine
@@ -124,3 +129,34 @@ fun orderResultText(o: PickupOrder): String = when (o.result) {
     OrderResult.PARTIAL -> "${OrderResult.PARTIAL.title} · ${o.picked} з ${o.items}"
     else -> OrderResult.FULL.title
 }
+
+/** Поки екран відкрито — питаємо сервер раз на [everyMs]: замовлення з 1С з'являються й зникають самі. */
+@Composable
+internal fun RefreshOrders(repo: OrdersRepository, shopId: String, everyMs: Long = 30_000) {
+    LaunchedEffect(shopId) {
+        repo.load(shopId)
+        while (true) { repo.refresh(); delay(everyMs) }
+    }
+}
+
+/** «оформлено о 18:05», «оформлено 23.12 о 18:05». */
+fun orderedAt(createdAt: String): String = if ('.' in createdAt) "оформлено $createdAt" else "оформлено о $createdAt"
+
+/** Порожній список справжніх замовлень: заголовок і пояснення. */
+fun emptyOrdersText(mode: OrdersMode): Pair<String, String> = when (mode) {
+    OrdersMode.LOADING -> "Завантажуємо замовлення…" to ""
+    OrdersMode.FAILED -> "Не вдалося завантажити замовлення" to "Перевірте інтернет — спробуємо ще раз самі."
+    else -> "Замовлень немає" to "Нові замовлення з сайту з’являються тут автоматично."
+}
+
+/** Підпис рядка: «арт. 42233 · 5702018067512»; немає ні того, ні того — порожньо. */
+fun orderLineCode(line: OrderLine): String =
+    listOf(line.article.takeIf { it.isNotBlank() }?.let { "арт. $it" }.orEmpty(), line.barcode).filter(String::isNotBlank).joinToString(" · ")
+
+/** Під номером: «Марія Д. · 3 460 ₴»; без покупця й суми — коли оформлено. */
+internal fun orderSubtitle(o: PickupOrder): String =
+    listOf(o.customer, if (o.total > 0) "${ua.chudo.scanner.print.PriceFormat.tag(o.total).first} ₴" else "").filter(String::isNotBlank).joinToString(" · ").ifEmpty { orderedAt(o.createdAt) }
+
+/** Залишок у рядку: кількість бачать не всі. */
+internal fun orderStockText(stock: Int, qty: Int): String =
+    if (ua.chudo.scanner.data.StockCounts.visible) "$stock шт" else if (stock == 0) "немає" else if (stock < qty) "менше, ніж треба" else "є"
