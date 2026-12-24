@@ -48,7 +48,9 @@ class SiteBadgesTest {
     @Test fun idsFromAnswer() {
         assertEquals(setOf(5L, 60L), parseBadgeIds("""{"data":{"products":{"items":[{"id":5},{"id":60}]}}}"""))
         assertNull(parseBadgeIds("""{"errors":[{"message":"x"}]}"""))
-        assertEquals("""{"query":"{products(filter:{tip:{eq:\\"41486\\"}},pageSize:300){items{id}}}"}""", badgeIdsBody("tip", "41486"))
+        // Справжній JSON із запитом, який приймає сайт (у 3.3.113 зайва риска давала 400).
+        val query = kotlinx.serialization.json.Json.parseToJsonElement(badgeIdsBody("tip", "41486")).let { (it as kotlinx.serialization.json.JsonObject)["query"] as kotlinx.serialization.json.JsonPrimitive }
+        assertEquals("""{products(filter:{tip:{eq:"41486"}},pageSize:300){items{id}}}""", query.content)
     }
 
     @Test fun refreshReadsSiteAndKeepsOldOnFailure() = runBlocking {
