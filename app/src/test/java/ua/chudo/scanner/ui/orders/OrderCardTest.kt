@@ -10,7 +10,7 @@ class OrderCardTest {
     @Test fun actionByStage() {
         assertEquals("Почати збирання", orderAction(OrderStage.NEW))
         assertEquals("Продовжити збирання", orderAction(OrderStage.PICKING))
-        assertEquals("Видати покупцю", orderAction(OrderStage.READY))
+        assertEquals("Переглянути", orderAction(OrderStage.DONE))
     }
 
     @Test fun photoStrip() {

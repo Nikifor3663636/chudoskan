@@ -6,11 +6,19 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
 /** Этап заказа на самовывоз в магазине. */
-enum class OrderStage(val title: String) { NEW("Нові"), PICKING("Збираю"), READY("Готові") }
+enum class OrderStage(val title: String) { NEW("Нові"), PICKING("Збираю"), DONE("Завершені") }
+
+/** Чим закінчилося збирання — цей статус повертаємо туди, звідки прийшло замовлення. */
+enum class OrderResult(val title: String) { FULL("Зібрано"), PARTIAL("Зібрано частково"), REFUSED("Відмова") }
+
+/** Готові причини відмови; ще одна — «Інше» зі своїм текстом. */
+val REFUSE_REASONS = listOf("Немає в наявності", "Товар пошкоджений", "Покупець передумав")
 
 /** Строка заказа: сколько нужно, сколько уже собрали сканером, сколько есть в магазине (`null` — не знаем). */
 data class OrderLine(val barcode: String, val name: String, val qty: Int, val picked: Int = 0, val inStock: Int? = null) {
     val done: Boolean get() = picked >= qty
+    /** Скільки ще не зібрано. */
+    val left: Int get() = (qty - picked).coerceAtLeast(0)
 }
 
 /** Интернет-заказ на самовывоз. */
@@ -23,9 +31,16 @@ data class PickupOrder(
     val paid: Boolean,
     val lines: List<OrderLine>,
     val stage: OrderStage = OrderStage.NEW,
+    /** Лише для завершених. */
+    val result: OrderResult? = null,
+    /** Причина відмови. */
+    val reason: String = "",
 ) {
     val items: Int get() = lines.sumOf { it.qty }
     val picked: Int get() = lines.sumOf { minOf(it.picked, it.qty) }
+    val allPicked: Boolean get() = lines.all { it.done }
+    /** Чого не зібрали. */
+    val unpicked: List<OrderLine> get() = lines.filterNot { it.done }
 
     /** Позиций, которых нет в магазине. */
     val missing: Int get() = lines.count { it.inStock == 0 }
@@ -68,10 +83,10 @@ object DemoOrders : OrdersSource {
                 OrderLine("6903317562084", "Crackin Eggs, м'яка іграшка у яйці", 3, picked = 1, inStock = 12),
             ),
         ),
-        PickupOrder("100045755", "Олег В.", "17:20", 899.0, paid = true, stage = OrderStage.READY,
+        PickupOrder("100045755", "Олег В.", "17:20", 899.0, paid = true, stage = OrderStage.DONE, result = OrderResult.FULL,
             lines = listOf(OrderLine("2000999159305", "Crayola, набір для творчості", 1, picked = 1, inStock = 6))),
-        PickupOrder("100045731", "Світлана Г.", "16:58", 459.0, paid = false, stage = OrderStage.READY,
-            lines = listOf(OrderLine("6903317562084", "Crackin Eggs, м'яка іграшка у яйці", 1, picked = 1, inStock = 12))),
+        PickupOrder("100045731", "Світлана Г.", "16:58", 459.0, paid = false, stage = OrderStage.DONE, result = OrderResult.PARTIAL,
+            lines = listOf(OrderLine("6903317562084", "Crackin Eggs, м'яка іграшка у яйці", 2, picked = 1, inStock = 1))),
     )
 }
 
@@ -112,14 +127,14 @@ class OrdersRepository(private val source: OrdersSource = DemoOrders) {
     @Synchronized
     fun start(number: String) {
         val order = _orders.value.firstOrNull { it.number == number } ?: return
-        if (order.stage == OrderStage.READY) return
+        if (order.stage == OrderStage.DONE) return
         if (order.stage == OrderStage.NEW) {
             _orders.update { list -> list.map { if (it.number == number) it.copy(stage = OrderStage.PICKING) else it } }
         }
         _activeNumber.value = number
     }
 
-    /** Отсканировали товар: +1 к строке текущего заказа; всё собрано — заказ «Готові». */
+    /** Отсканировали товар: +1 к строке текущего заказа; всё собрано — заказ «Завершені». */
     @Synchronized
     fun scan(code: String): ScanResult {
         val order = current() ?: return ScanResult.NothingPicking
@@ -129,7 +144,7 @@ class OrdersRepository(private val source: OrdersSource = DemoOrders) {
         val line = order.lines[index]
         val lines = order.lines.mapIndexed { at, item -> if (at == index) item.copy(picked = item.picked + 1) else item }
         val done = lines.all { it.done }
-        val updated = order.copy(lines = lines, stage = if (done) OrderStage.READY else OrderStage.PICKING)
+        val updated = order.copy(lines = lines, stage = if (done) OrderStage.DONE else OrderStage.PICKING, result = OrderResult.FULL.takeIf { done })
         _orders.update { list -> list.map { if (it.number == order.number) updated else it } }
         if (done) _activeNumber.value = null
         return if (done) ScanResult.Completed(updated) else ScanResult.Added(line.name, updated)
@@ -137,7 +152,7 @@ class OrdersRepository(private val source: OrdersSource = DemoOrders) {
 
     /**
      * Позначити рядок вручну (товар без штрихкоду або не читається): зібрано повністю,
-     * повторне натискання знімає позначку. Усе зібрано — замовлення «Готові».
+     * повторне натискання знімає позначку. Усе зібрано — замовлення «Завершені».
      */
     @Synchronized
     fun togglePicked(number: String, index: Int): PickupOrder? {
@@ -145,18 +160,42 @@ class OrdersRepository(private val source: OrdersSource = DemoOrders) {
         val line = order.lines.getOrNull(index) ?: return null
         val lines = order.lines.mapIndexed { at, item -> if (at == index) item.copy(picked = if (line.done) 0 else line.qty) else item }
         val done = lines.all { it.done }
-        val updated = order.copy(lines = lines, stage = if (done) OrderStage.READY else OrderStage.PICKING)
+        val updated = order.copy(lines = lines, stage = if (done) OrderStage.DONE else OrderStage.PICKING, result = OrderResult.FULL.takeIf { done })
         _orders.update { list -> list.map { if (it.number == number) updated else it } }
         if (done && _activeNumber.value == number) _activeNumber.value = null
         return updated
     }
 
-    /** Покупатель забрал заказ. */
+    /**
+     * Завершити збирання: зібрано все — «Зібрано», лише частину — «Зібрано частково».
+     * Нічого не зібрано — `null`: для цього є відмова з причиною.
+     */
     @Synchronized
-    fun issue(number: String, paymentReceived: Boolean = false): Boolean {
-        val order = _orders.value.firstOrNull { it.number == number } ?: return false
-        if (order.stage != OrderStage.READY || (!order.paid && !paymentReceived)) return false
-        _orders.update { list -> list.filterNot { it.number == number } }
-        return true
+    fun finish(number: String): PickupOrder? = close(number) { o ->
+        if (o.picked == 0) null else o.copy(stage = OrderStage.DONE, result = if (o.allPicked) OrderResult.FULL else OrderResult.PARTIAL)
+    }
+
+    /** Відмова: замовлення не збираємо. Без причини — `null`. */
+    @Synchronized
+    fun refuse(number: String, reason: String): PickupOrder? = close(number) { o ->
+        reason.trim().ifEmpty { null }?.let { o.copy(stage = OrderStage.DONE, result = OrderResult.REFUSED, reason = it) }
+    }
+
+    private fun close(number: String, change: (PickupOrder) -> PickupOrder?): PickupOrder? {
+        val order = _orders.value.firstOrNull { it.number == number && it.stage == OrderStage.PICKING } ?: return null
+        val updated = change(order) ?: return null
+        _orders.update { list -> list.map { if (it.number == number) updated else it } }
+        if (_activeNumber.value == number) _activeNumber.value = null
+        return updated
+    }
+
+    /** Завершили помилково — назад у «Збираю», зібране лишається. */
+    @Synchronized
+    fun reopen(number: String): PickupOrder? {
+        val order = _orders.value.firstOrNull { it.number == number && it.stage == OrderStage.DONE } ?: return null
+        val updated = order.copy(stage = OrderStage.PICKING, result = null, reason = "")
+        _orders.update { list -> list.map { if (it.number == number) updated else it } }
+        _activeNumber.value = number
+        return updated
     }
 }

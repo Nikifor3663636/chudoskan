@@ -4,13 +4,16 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import ua.chudo.shared.data.DemoOrders
+import ua.chudo.shared.data.OrderResult
 import ua.chudo.shared.data.OrderStage
 import ua.chudo.shared.data.OrdersRepository
 import ua.chudo.shared.data.OrdersSource
 import ua.chudo.shared.data.ScanResult
 import ua.chudo.shared.ui.goods
+import ua.chudo.shared.ui.orderResultText
+import ua.chudo.shared.ui.unpickedTexts
 
-/** Сборка заказа сканером: +1 к строке, лишнее и чужое не считается, всё собрано → «Готові». */
+/** Сборка заказа сканером: +1 к строке, лишнее и чужое не считается, всё собрано → «Завершені». */
 class OrdersTest {
     @Test fun pickingByScanner() {
         val repo = OrdersRepository(DemoOrders).apply { load("shop") }
@@ -22,7 +25,7 @@ class OrdersTest {
         assertEquals(ScanResult.AlreadyEnough, repo.scan("5702016911114")) // LEGO уже 2/2
         assertTrue(repo.scan("6903317562084") is ScanResult.Added)
         assertTrue(repo.scan("6903317562084") is ScanResult.Completed)
-        assertEquals(OrderStage.READY, repo.orders.value.first { it.number == "100045790" }.stage)
+        assertEquals(OrderStage.DONE, repo.orders.value.first { it.number == "100045790" }.stage)
         assertEquals(ScanResult.NothingPicking, repo.scan("6903317562084"))
     }
 
@@ -31,7 +34,7 @@ class OrdersTest {
         val order = repo.current()!!
         val open = order.lines.indexOfFirst { !it.done }
         val marked = repo.togglePicked(order.number, open)!!
-        assertEquals(OrderStage.READY, marked.stage)
+        assertEquals(OrderStage.DONE, marked.stage)
         assertEquals(null, repo.current())
         // Готове замовлення вже не змінюється вручну.
         assertEquals(null, repo.togglePicked(order.number, open))
@@ -43,13 +46,11 @@ class OrdersTest {
         assertEquals(OrderStage.PICKING, unmarked.stage)
     }
 
-    @Test fun startAndIssue() {
+    @Test fun startAnother() {
         val repo = OrdersRepository(DemoOrders).apply { load("shop") }
         repo.scan("6903317562084"); repo.scan("6903317562084") // дособрали текущий
         repo.start("100045871")
         assertEquals("100045871", repo.current()!!.number)
-        repo.issue("100045755")
-        assertTrue(repo.orders.value.none { it.number == "100045755" })
     }
 
     @Test fun switchingOrdersKeepsTheScanOnTheSelectedOrder() {
@@ -59,7 +60,6 @@ class OrdersTest {
         assertEquals(1, repo.current()?.picked)
         repo.start("100045790")
         assertEquals(3, repo.current()?.picked)
-        assertEquals(false, repo.issue("100045790"))
     }
 
     @Test fun oneScanOnlyUpdatesOneOfTheDuplicateLines() {
@@ -74,10 +74,41 @@ class OrdersTest {
         assertTrue(repo.scan(line.barcode) is ScanResult.Completed)
     }
 
-    @Test fun unpaidOrderRequiresExplicitPaymentConfirmation() {
+    /** Зібрали частину — «частково»; нічого — лише відмова; завершене вдруге не завершується. */
+    @Test fun partialNeedsSomethingPicked() {
         val repo = OrdersRepository(DemoOrders).apply { load("shop") }
-        assertEquals(false, repo.issue("100045731"))
-        assertEquals(true, repo.issue("100045731", paymentReceived = true))
+        val done = repo.finish("100045790")!!
+        assertEquals(OrderStage.DONE to OrderResult.PARTIAL, done.stage to done.result)
+        assertEquals(listOf(2), done.unpicked.map { it.left })
+        assertEquals("Зібрано частково · 3 з 5", orderResultText(done))
+        assertEquals(listOf("Crackin Eggs, м'яка іграшка у яйці — не вистачає 2 з 3 шт"), unpickedTexts(done))
+        assertEquals(null, repo.current())
+        assertEquals(null, repo.finish("100045790"))
+        assertEquals("нове ще не збирають", null, repo.finish("100045871"))
+        repo.start("100045871")
+        assertEquals("нічого не зібрано", null, repo.finish("100045871"))
+    }
+
+    @Test fun refusalNeedsReason() {
+        val repo = OrdersRepository(DemoOrders).apply { load("shop") }
+        assertEquals(null, repo.refuse("100045790", "  "))
+        val done = repo.refuse("100045790", " Немає в наявності ")!!
+        assertEquals(OrderResult.REFUSED, done.result)
+        assertEquals("Відмова · Немає в наявності", orderResultText(done))
+    }
+
+    /** Завершили помилково: зібране лишається, замовлення знову поточне; повністю зібране можна завершити ще раз. */
+    @Test fun reopenKeepsPicked() {
+        val repo = OrdersRepository(DemoOrders).apply { load("shop") }
+        assertEquals(null, repo.reopen("100045790"))
+        repo.refuse("100045790", "Інше")
+        val back = repo.reopen("100045790")!!
+        assertEquals(Triple(OrderStage.PICKING, null, ""), Triple(back.stage, back.result, back.reason))
+        assertEquals(3, repo.current()?.picked)
+        repo.scan("6903317562084"); repo.scan("6903317562084")
+        assertEquals(OrderResult.FULL, repo.orders.value.first { it.number == "100045790" }.result)
+        repo.reopen("100045790")
+        assertEquals(OrderResult.FULL, repo.finish("100045790")?.result)
     }
 
     @Test fun goodsPlural() {
