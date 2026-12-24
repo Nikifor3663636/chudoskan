@@ -427,8 +427,8 @@ internal fun OrderLinePhoto(line: OrderLine) {
     val m = Mine.colors
     // У знімках дизайну застосунку немає — тоді просто значок.
     val images = (LocalContext.current.applicationContext as? ua.chudo.scanner.ChudoApp)?.siteImages
-    val image by androidx.compose.runtime.produceState(images?.cached(line.barcode, "", line.name), line.barcode) {
-        images?.let { value = it.image(line.barcode, "", line.name) }
+    val image by androidx.compose.runtime.produceState(images?.cached(line.barcode, line.article, line.name), line) {
+        images?.let { value = it.image(line.barcode, line.article, line.name) }
     }
     val shape = RoundedCornerShape(12.dp)
     Box(Modifier.size(44.dp).clip(shape).background(Color.White).border(1.dp, m.line, shape), contentAlignment = Alignment.Center) {

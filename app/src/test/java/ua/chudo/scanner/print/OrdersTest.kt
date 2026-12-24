@@ -132,6 +132,7 @@ class OrdersTest {
         assertEquals(763.5, a.total, 0.0)
         assertEquals("Подзвонити", a.comment)
         assertEquals(listOf(1, null), a.lines.map { it.inStock })
+        assertEquals("BOC354839", a.lines[0].code)
         assertEquals("арт. 42233 · 5702018067512", orderLineCode(a.lines[0]))
         assertEquals("", orderLineCode(a.lines[1]))
         assertEquals("однаковий номер — видно обидва", "100045871 (2)", b.number)

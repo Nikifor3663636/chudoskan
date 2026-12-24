@@ -27,7 +27,7 @@ enum class OrderResult(val title: String) { FULL("Зібрано"), PARTIAL("З�
 val REFUSE_REASONS = listOf("Немає в наявності", "Товар пошкоджений", "Покупець передумав")
 
 /** Строка заказа: сколько нужно, сколько уже собрали сканером, сколько есть в магазине (`null` — не знаем). */
-data class OrderLine(val barcode: String, val name: String, val qty: Int, val picked: Int = 0, val inStock: Int? = null, /** Чому не зібрано — лише для завершених частково. */ val reason: String = "", val article: String = "") {
+data class OrderLine(val barcode: String, val name: String, val qty: Int, val picked: Int = 0, val inStock: Int? = null, /** Чому не зібрано — лише для завершених частково. */ val reason: String = "", val article: String = "", val code: String = "") {
     val done: Boolean get() = picked >= qty
     /** Скільки ще не зібрано. */
     val left: Int get() = (qty - picked).coerceAtLeast(0)
@@ -121,7 +121,7 @@ fun parseStoreOrders(body: String): List<PickupOrder>? {
             total = (o["total_kop"]?.jsonPrimitive?.longOrNull ?: 0L) / 100.0, paid = o["paid"]?.jsonPrimitive?.booleanOrNull,
             comment = o.text("comment"),
             lines = o["lines"]!!.jsonArray.map { it.jsonObject }.map { l ->
-                OrderLine(l.text("barcode"), l.text("name"), l["qty"]!!.jsonPrimitive.int, inStock = l["in_stock"]?.jsonPrimitive?.intOrNull, article = l.text("article"))
+                OrderLine(l.text("barcode"), l.text("name"), l["qty"]!!.jsonPrimitive.int, inStock = l["in_stock"]?.jsonPrimitive?.intOrNull, article = l.text("article"), code = l.text("code"))
             },
         )
     }

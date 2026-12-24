@@ -333,7 +333,7 @@ private fun OrderPhotos(lines: List<OrderLine>) {
     val (shown, more) = orderPhotoStrip(lines)
     if (shown.isEmpty()) return
     Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        shown.forEach { ProductPhoto(null, 44.dp, barcode = it.barcode, name = it.name, radius = 12.dp) }
+        shown.forEach { ProductPhoto(null, 44.dp, barcode = it.barcode, article = it.article, name = it.name, code = it.code, radius = 12.dp) }
         if (more > 0) Box(Modifier.size(44.dp).background(Mine.colors.fill, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
             Text("+$more", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Mine.colors.textSecondary)
         }
@@ -430,7 +430,7 @@ private fun PickRow(line: OrderLine, enabled: Boolean, viewOnly: Boolean, onTogg
                 .toggleable(done, enabled = enabled, role = Role.Checkbox, onValueChange = { onToggle() }),
             contentAlignment = Alignment.Center,
         ) { if (done) Icon(painterResource(Res.drawable.ic_redesign_check), "Зібрано", Modifier.size(16.dp), tint = Mine.colors.onAccent) }
-        ProductPhoto(null, 48.dp, barcode = line.barcode, name = line.name, radius = 12.dp)
+        ProductPhoto(null, 48.dp, barcode = line.barcode, article = line.article, name = line.name, code = line.code, radius = 12.dp)
         Column(Modifier.weight(1f)) {
             Text(line.name, fontSize = 15.sp, lineHeight = 19.5.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(
