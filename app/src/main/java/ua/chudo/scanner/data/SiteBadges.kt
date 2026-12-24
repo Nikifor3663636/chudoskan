@@ -6,6 +6,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
+import uniffi.chudo_core.ProductSummary
+import uniffi.chudo_core.ResolvedFilter
+import uniffi.chudo_core.StockStatus
 
 /**
  * Мітки сайту, яких GraphQL не віддає (`product_labels` завжди порожній): «ЕКСКЛЮЗИВ» і акції брендів
@@ -61,6 +64,38 @@ data class SiteBadges(
             )
         }
     }
+}
+
+internal fun ProductSummary.discounted() = price?.let { it.finalPrice < it.regularPrice } ?: false
+
+/** Скільки товарів брендових акцій (1+1=3) піднімаємо в категорії понад її першу сторінку. */
+internal const val PROMO_FIRST = 20
+
+/** Запити «та сама категорія, лише позначені»: ексклюзиви й бренди з акцією. Фільтр, що вже є в пункту меню, не дублюємо. */
+internal fun markedFilters(badges: SiteBadges, filters: List<ResolvedFilter>): List<ResolvedFilter> = listOfNotNull(
+    ResolvedFilter("tip", listOf(EXCLUSIVE_OPTION)).takeIf { badges.exclusive.isNotEmpty() },
+    PROMO_BRANDS.filter { (brand, _) -> badges.promos.any { it.brand == brand } }.map { it.second }
+        .takeIf { it.isNotEmpty() }?.let { ResolvedFilter("torgovaya_marka", it) },
+).filter { f -> filters.none { it.code == f.code } }
+
+/**
+ * Каталог: спершу «Ексклюзив», далі 1+1=3 / 2=3, новинки, хіти, знижки, решта — у порядку сайту.
+ * [marked] — позначені товари категорії, яких може не бути на першій сторінці. Чого немає на сайті — нагору не піднімаємо.
+ */
+internal fun markedFirst(items: List<ProductSummary>, marked: List<ProductSummary>, badges: SiteBadges): List<ProductSummary> {
+    fun rank(p: ProductSummary) = when {
+        p.stock == StockStatus.OUT_OF_STOCK -> 5
+        badges.isExclusive(p.id) -> 0
+        badges.promo(p.id, p.discounted()) != null -> 1
+        CardLabel.NEW.title in p.labels -> 2
+        CardLabel.HIT.title in p.labels -> 3
+        p.discounted() -> 4
+        else -> 5
+    }
+    val known = items.map { it.id }.toSet()
+    val extra = marked.filter { it.id !in known && rank(it) <= 1 }.distinctBy { it.id }
+    val (exclusive, promo) = extra.partition { rank(it) == 0 }
+    return (items + exclusive + promo.take(PROMO_FIRST)).sortedBy(::rank)
 }
 
 /** Бренди, для яких на сайті зроблено акційні мітки: слаг сторінки й значення фільтра `torgovaya_marka`. */

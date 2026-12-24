@@ -1,5 +1,7 @@
 package ua.chudo.shared.data
 
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.header
@@ -168,7 +170,11 @@ data class Loaded<T>(val value: T, val savedAt: Long? = null)
 @Serializable data class MenuList(val items: List<ProductSummary>, val total: Int? = null)
 
 @OptIn(kotlin.time.ExperimentalTime::class)
-class ChudoRepository(private val client: SiteClient, private val prefs: Prefs, cache: TextStore? = null) {
+class ChudoRepository(
+    private val client: SiteClient, private val prefs: Prefs, cache: TextStore? = null,
+    /** Мітки сайту — щоб у каталозі позначені товари були першими. */
+    private val badges: () -> SiteBadges = { SiteBadges() },
+) {
     // Картки й пошук, які вже бачили, — щоб без мережі товар було видно.
     private val detailsCache = cache?.let { ResponseCache(it, "details", 300) }
     private val searchCache = cache?.let { ResponseCache(it, "search", 200) }
@@ -214,7 +220,8 @@ class ChudoRepository(private val client: SiteClient, private val prefs: Prefs, 
         val category = target.category?.let { Core.parseRouteCategory(client.graphql(Core.buildRouteBody(it))) }
             ?: return search(title, pageSize) to null
         if (target.filters.isEmpty()) {
-            return Core.parseSearch(client.graphql(Core.buildCategoryProductsBody(category.uid, pageSize)), "") to category.count
+            val items = Core.parseSearch(client.graphql(Core.buildCategoryProductsBody(category.uid, pageSize)), "")
+            return withMarked(category.uid, emptyList(), items) to category.count
         }
         val options = Core.buildFilterOptionsBody(category.uid)
         // Слаги сайт будує з російських назв значень, тому спершу — відповідь магазину ru.
@@ -223,7 +230,26 @@ class ChudoRepository(private val client: SiteClient, private val prefs: Prefs, 
             ?: Core.resolveMenuFilters(listOf(ru, client.graphql(options)), target.filters)
             ?: return search(title, pageSize) to null
         val body = client.graphql(Core.buildFilteredProductsBody(category.uid, filters, pageSize))
-        return Core.parseSearch(body, "") to Core.parseTotalCount(body)
+        return withMarked(category.uid, filters, Core.parseSearch(body, "")) to Core.parseTotalCount(body)
+    }
+
+    /** Позначені товари категорії — нагору, навіть якщо на сайті вони далеко. Не вдалось спитати — лише те, що є. */
+    private suspend fun withMarked(uid: String, filters: List<ua.chudo.shared.core.ResolvedFilter>, items: List<ProductSummary>): List<ProductSummary> {
+        val site = badges()
+        val marked = kotlinx.coroutines.coroutineScope {
+            markedFilters(site, filters).map { f ->
+                async {
+                    try {
+                        Core.parseSearch(client.graphql(Core.buildFilteredProductsBody(uid, filters + f, 60)), "")
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                }
+            }.awaitAll().flatten()
+        }
+        return markedFirst(items, marked, site)
     }
 
     /**

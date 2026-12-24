@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -47,6 +48,7 @@ import ua.chudo.shared.data.BrandPromo
 import ua.chudo.shared.data.CardLabel
 import ua.chudo.shared.data.SPECS_SHORT
 import ua.chudo.shared.data.cardLabels
+import ua.chudo.shared.data.discounted
 import ua.chudo.shared.data.visibleSpecs
 import ua.chudo.shared.res.Res
 import ua.chudo.shared.res.ic_redesign_image
@@ -73,11 +75,11 @@ internal fun siteBadgeText(label: CardLabel, discount: Double, short: Boolean): 
 @Composable
 internal fun CardLabels(
     labels: List<CardLabel>, modifier: Modifier = Modifier, small: Boolean = false, discount: Double = 0.0,
-    exclusive: Boolean = false, promo: BrandPromo? = null,
+    exclusive: Boolean = false, promo: BrandPromo? = null, inRow: Boolean = false,
 ) {
     val shown = CardLabel.entries.filter { it in labels || (it == CardLabel.PROMO && discount >= 1) }
     if (shown.isEmpty() && !exclusive && promo == null) return
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(if (small) 3.dp else 4.dp)) {
+    val badges: @Composable () -> Unit = {
         // Порядок сайту: ексклюзив, акція бренду, NEW, знижка, хіт.
         if (exclusive) ExclusiveBadge(small)
         if (promo != null) BrandPromoBadge(promo, small)
@@ -98,6 +100,19 @@ internal fun CardLabels(
             }
         }
     }
+    val gap = Arrangement.spacedBy(if (small) 3.dp else 4.dp)
+    if (inRow) FlowRow(modifier, horizontalArrangement = gap, verticalArrangement = gap) { badges() }
+    else Column(modifier, verticalArrangement = gap) { badges() }
+}
+
+/** Мітки товару в рядку списку (пошук, каталог) — дрібні, під назвою. */
+@Composable
+internal fun RowBadges(p: ProductSummary) {
+    val site = LocalSiteBadges.current
+    CardLabels(
+        cardLabels(p.labels), small = true, discount = p.price?.discountPercent ?: 0.0,
+        exclusive = site.isExclusive(p.id), promo = site.promo(p.id, p.discounted()), inRow = true,
+    )
 }
 
 /** ★ міткою «Хіт»: малюємо, бо символу може не бути у шрифті. */

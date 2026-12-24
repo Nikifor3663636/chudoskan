@@ -5,7 +5,10 @@ import ua.chudo.shared.data.BrandPage
 import ua.chudo.shared.data.BrandPromo
 import ua.chudo.shared.data.SiteBadges
 import ua.chudo.shared.data.SiteBadgesStore
+import ua.chudo.shared.data.PROMO_FIRST
 import ua.chudo.shared.data.badgeIdsBody
+import ua.chudo.shared.data.markedFilters
+import ua.chudo.shared.data.markedFirst
 import ua.chudo.shared.data.parseBadgeIds
 import ua.chudo.shared.data.parseBrandPage
 import org.junit.Test
@@ -74,5 +77,26 @@ class SiteBadgesTest {
         store.refreshIfDue(t + SiteBadges.PROMO_KEEP_MS + 1)
         assertNull(store.state.value.promo(9, true))
         assertEquals(true, store.state.value.isExclusive(7))
+    }
+
+    private fun item(id: Long, stock: ua.chudo.shared.core.StockStatus = ua.chudo.shared.core.StockStatus.IN_STOCK, price: Double = 100.0, vararg labels: String) =
+        ua.chudo.shared.core.ProductSummary(id, "a$id", "Товар $id", "k$id", ".html", stock, ua.chudo.shared.core.Price(price, 100.0, 100 - price, "UAH"), null, false, labels.toList())
+
+    @Test fun catalogMarkedFirst() {
+        val site = SiteBadges(setOf(3, 50, 51), listOf(BrandPromo("trefl", "1+1=3", "", true, setOf(4, 60, 61))))
+        val out = ua.chudo.shared.core.StockStatus.OUT_OF_STOCK
+        val page = listOf(item(1), item(2, price = 80.0), item(3), item(4), item(5, labels = arrayOf("Хіт")), item(6, labels = arrayOf("Новинка")))
+        // 50 — ексклюзив не з першої сторінки; 51 немає в наявності; 61 зі знижкою (у Trefl без мітки); 70 без мітки взагалі.
+        val marked = listOf(item(50), item(51, out), item(60), item(61, price = 70.0), item(70), item(3))
+        assertEquals(listOf(3L, 50L, 4L, 60L, 6L, 5L, 2L, 1L), markedFirst(page, marked, site).map { it.id })
+        assertEquals(PROMO_FIRST, markedFirst(emptyList(), (100L..200L).map { item(it) }, SiteBadges(promos = listOf(BrandPromo("lukky", "1+1=3", "", false, (100L..200L).toSet())))).size)
+        assertEquals(listOf(1L, 2L), markedFirst(listOf(item(1), item(2)), emptyList(), SiteBadges()).map { it.id })
+    }
+
+    @Test fun catalogAsksOnlyForLiveMarks() {
+        val site = SiteBadges(setOf(3), listOf(BrandPromo("lukky", "1+1=3", "", false, setOf(4))))
+        assertEquals(listOf(ua.chudo.shared.core.ResolvedFilter("tip", listOf("41486")), ua.chudo.shared.core.ResolvedFilter("torgovaya_marka", listOf("9259"))), markedFilters(site, emptyList()))
+        assertEquals(listOf("tip"), markedFilters(site, listOf(ua.chudo.shared.core.ResolvedFilter("torgovaya_marka", listOf("1")))).map { it.code })
+        assertEquals(emptyList<ua.chudo.shared.core.ResolvedFilter>(), markedFilters(SiteBadges(), emptyList()))
     }
 }
