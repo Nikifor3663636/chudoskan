@@ -1,9 +1,21 @@
 package ua.chudo.shared.data
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 
 /** Этап заказа на самовывоз в магазине. */
 enum class OrderStage(val title: String) { NEW("Нові"), PICKING("Збираю"), DONE("Завершені") }
@@ -15,7 +27,7 @@ enum class OrderResult(val title: String) { FULL("Зібрано"), PARTIAL("З�
 val REFUSE_REASONS = listOf("Немає в наявності", "Товар пошкоджений", "Покупець передумав")
 
 /** Строка заказа: сколько нужно, сколько уже собрали сканером, сколько есть в магазине (`null` — не знаем). */
-data class OrderLine(val barcode: String, val name: String, val qty: Int, val picked: Int = 0, val inStock: Int? = null, /** Чому не зібрано — лише для завершених частково. */ val reason: String = "") {
+data class OrderLine(val barcode: String, val name: String, val qty: Int, val picked: Int = 0, val inStock: Int? = null, /** Чому не зібрано — лише для завершених частково. */ val reason: String = "", val article: String = "", val code: String = "") {
     val done: Boolean get() = picked >= qty
     /** Скільки ще не зібрано. */
     val left: Int get() = (qty - picked).coerceAtLeast(0)
@@ -28,13 +40,15 @@ data class PickupOrder(
     /** Время оформления «18:05». */
     val createdAt: String,
     val total: Double,
-    val paid: Boolean,
+    /** `null` — 1С не повідомила. */
+    val paid: Boolean?,
     val lines: List<OrderLine>,
     val stage: OrderStage = OrderStage.NEW,
     /** Лише для завершених. */
     val result: OrderResult? = null,
     /** Причина відмови. */
     val reason: String = "",
+    val comment: String = "",
 ) {
     val items: Int get() = lines.sumOf { it.qty }
     val picked: Int get() = lines.sumOf { minOf(it.picked, it.qty) }
@@ -90,6 +104,29 @@ object DemoOrders : OrdersSource {
     )
 }
 
+/** Звідки зараз список: ще питаємо сервер, демо, справжні замовлення з 1С або сервер не відповів. */
+enum class OrdersMode { LOADING, DEMO, REAL, FAILED }
+
+/** Відповідь `my_store_orders`: `null` — магазин ще не отримував замовлень з 1С (показуємо демо). Незрозуміла — помилка. */
+fun parseStoreOrders(body: String): List<PickupOrder>? {
+    val root = Json.parseToJsonElement(body)
+    if (root is JsonNull) return null
+    fun JsonObject.text(k: String) = this[k]?.jsonPrimitive?.contentOrNull.orEmpty()
+    val seen = mutableMapOf<String, Int>()
+    return root.jsonArray.map { it.jsonObject }.map { o ->
+        // Однаковий номер у двох замовлень — обидва мають бути у списку, тож другому додаємо «(2)».
+        val number = o.text("number"); val n = (seen[number] ?: 0) + 1; seen[number] = n
+        PickupOrder(
+            number = if (n == 1) number else "$number ($n)", customer = "", createdAt = o.text("created"),
+            total = (o["total_kop"]?.jsonPrimitive?.longOrNull ?: 0L) / 100.0, paid = o["paid"]?.jsonPrimitive?.booleanOrNull,
+            comment = o.text("comment"),
+            lines = o["lines"]!!.jsonArray.map { it.jsonObject }.map { l ->
+                OrderLine(l.text("barcode"), l.text("name"), l["qty"]!!.jsonPrimitive.int, inStock = l["in_stock"]?.jsonPrimitive?.intOrNull, article = l.text("article"), code = l.text("code"))
+            },
+        )
+    }
+}
+
 /** Результат сканирования при сборке — для snackbar. */
 sealed interface ScanResult {
     data class Added(val name: String, val order: PickupOrder) : ScanResult
@@ -103,8 +140,14 @@ sealed interface ScanResult {
  * Заказы магазина и сборка сканером. Состояние живёт всю сессию приложения
  * (переход между вкладками его не сбрасывает).
  */
-class OrdersRepository(private val source: OrdersSource = DemoOrders) {
-    val demo: Boolean get() = source.demo
+class OrdersRepository(
+    private val source: OrdersSource = DemoOrders,
+    /** Функція бази від імені співробітника; `null` — лише [source]. */
+    private val rpc: (suspend (String, JsonObject) -> String)? = null,
+) {
+    private val _mode = MutableStateFlow(OrdersMode.LOADING)
+    val mode: StateFlow<OrdersMode> = _mode.asStateFlow()
+    val demo: Boolean get() = _mode.value == OrdersMode.DEMO && source.demo
     private val _orders = MutableStateFlow<List<PickupOrder>>(emptyList())
     val orders: StateFlow<List<PickupOrder>> = _orders.asStateFlow()
     private var loadedFor: String? = null
@@ -113,10 +156,36 @@ class OrdersRepository(private val source: OrdersSource = DemoOrders) {
 
     fun load(shopId: String) {
         if (loadedFor == shopId) return
-        val incoming = source.load(shopId)
+        val incoming = if (rpc == null) source.load(shopId) else emptyList()
         loadedFor = shopId
+        _mode.value = if (rpc == null) OrdersMode.DEMO else OrdersMode.LOADING
         _orders.value = incoming
         _activeNumber.value = _orders.value.filter { it.stage == OrderStage.PICKING }.singleOrNull()?.number
+    }
+
+    /** Оновити з сервера. Немає зв'язку — лишаємо, що було; демо — лише коли сервер сказав, що замовлень з 1С ще немає. */
+    suspend fun refresh() {
+        val shop = loadedFor ?: return
+        val call = rpc ?: return
+        try {
+            val list = parseStoreOrders(call("my_store_orders", JsonObject(emptyMap())))
+            apply(shop, list, if (list == null) OrdersMode.DEMO else OrdersMode.REAL)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // На сервері ще немає приймання замовлень (PostgREST: Could not find the function) — теж демо.
+            if ("Could not find the function" in e.message.orEmpty()) apply(shop, null, OrdersMode.DEMO)
+            else if (_mode.value == OrdersMode.LOADING) apply(shop, emptyList(), OrdersMode.FAILED)
+        }
+    }
+
+    private fun apply(shop: String, list: List<PickupOrder>?, mode: OrdersMode) {
+        if (loadedFor != shop) return
+        // Демо вже на екрані — не скидаємо те, що в ньому встигли «зібрати».
+        if (mode == OrdersMode.DEMO && _mode.value == OrdersMode.DEMO) return
+        _orders.value = list ?: source.load(shop)
+        _activeNumber.value = if (mode == OrdersMode.DEMO) _orders.value.filter { it.stage == OrderStage.PICKING }.singleOrNull()?.number else null
+        _mode.value = mode
     }
 
     /** Заказ, который сейчас собирают (один за раз). */

@@ -471,7 +471,9 @@
     // reset-password теж перевіряє Firebase ID token сама; права — у базі (password_reset_target).
     "reset-password": { "verify_jwt": false },
     // auth-migrate: співробітник ще не увійшов, а ПК надсилає токен Firebase — перевіряє сама.
-    "auth-migrate": { "verify_jwt": false }
+    "auth-migrate": { "verify_jwt": false },
+    // orders: 1С приходить зі своїм ключем (ORDERS_KEY), а не з JWT.
+    "orders": { "verify_jwt": false }
   },
 
   "analytics": {

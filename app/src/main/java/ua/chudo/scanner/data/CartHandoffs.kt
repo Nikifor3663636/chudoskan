@@ -81,7 +81,7 @@ class CartHandoffs(private val rpc: suspend (String, JsonObject) -> String = ::s
         /** Як часто касир перевіряє, чи не переслали йому кошик (поки відкрита головна чи «Сповіщення»). */
         const val POLL_MS = 30_000L
 
-        private suspend fun supabaseRpc(name: String, params: JsonObject): String =
+        internal suspend fun supabaseRpc(name: String, params: JsonObject): String =
             Supabase.client.postgrest.rpc(name, params).data
 
         fun goods(n: Int): String = "$n " + when {

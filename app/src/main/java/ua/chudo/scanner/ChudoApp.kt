@@ -126,7 +126,7 @@ class ChudoApp : Application(), coil.ImageLoaderFactory {
     /** Залишки всієї мережі на телефоні — без інтернету картка показує свій магазин і місто. */
     val networkCopy by lazy { ua.chudo.scanner.data.NetworkStockCopy(this) }
     /** Интернет-заказы на самовывоз (пока демо-источник). */
-    val orders by lazy { ua.chudo.scanner.data.OrdersRepository() }
+    val orders by lazy { ua.chudo.scanner.data.OrdersRepository(rpc = ua.chudo.scanner.data.CartHandoffs::supabaseRpc) }
     val printing by lazy { ua.chudo.scanner.print.PrintService(this) }
     /** Оновлення застосунку з GitHub Releases. */
     val updater by lazy { ua.chudo.scanner.data.AppUpdater(this, okHttp) }

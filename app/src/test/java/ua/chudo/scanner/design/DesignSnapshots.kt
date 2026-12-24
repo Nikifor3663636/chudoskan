@@ -382,7 +382,7 @@ class DesignSnapshots {
     private fun orders(dark: Boolean) = paparazzi.snapshot {
         ChudoTheme(dark = dark) {
             Surface(color = Mine.colors.bg) {
-                OrdersContent(OrdersUi(shop = "Gagarin Plaza", orders = DemoOrders.load(""), tab = OrderStage.NEW, demo = true))
+                OrdersContent(OrdersUi(shop = "Gagarin Plaza", orders = DemoOrders.load(""), tab = OrderStage.NEW, mode = ua.chudo.scanner.data.OrdersMode.DEMO))
             }
         }
     }
@@ -740,7 +740,7 @@ class DesignSnapshots {
                     ua.chudo.scanner.ui.common.TabletRail(MainTab.ORDERS, printing = false, onTab = {}, onScan = {}, onPrint = {})
                     Box(Modifier.weight(1f)) {
                         ua.chudo.scanner.ui.orders.TabletOrders(
-                            OrdersUi(shop = "Gagarin Plaza", orders = DemoOrders.load(""), tab = OrderStage.NEW, demo = true),
+                            OrdersUi(shop = "Gagarin Plaza", orders = DemoOrders.load(""), tab = OrderStage.NEW, mode = ua.chudo.scanner.data.OrdersMode.DEMO),
                             onTab = {}, onOrder = {}, onScan = {},
                         )
                     }

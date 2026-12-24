@@ -96,6 +96,7 @@ fun HomeScreen(
     val region by prefs.region.collectAsStateWithLifecycle()
     val history by prefs.history.collectAsStateWithLifecycle()
     val orders by app.orders.orders.collectAsStateWithLifecycle()
+    ua.chudo.scanner.ui.orders.RefreshOrders(app.orders, employee.shopId, everyMs = 120_000)
     var newCount by remember(employee.uid) { mutableStateOf<Long?>(null) }
     var promoCount by remember(employee.uid) { mutableStateOf<Long?>(null) }
     LaunchedEffect(employee.uid, onHighlights != null) {
