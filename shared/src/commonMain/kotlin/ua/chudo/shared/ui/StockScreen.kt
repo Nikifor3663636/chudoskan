@@ -532,6 +532,7 @@ internal fun StockProductRow(
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(name.ifBlank { barcode }, fontSize = 15.sp, lineHeight = 19.5.sp, fontWeight = FontWeight.Medium, color = m.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val sub = ids ?: cleanArticle(article).ifBlank { null }?.let { "арт. $it" }
+            StockBadges(code, article, barcode, price ?: sitePrice)
             if (sub != null) Text(sub, fontSize = 13.sp, color = m.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {

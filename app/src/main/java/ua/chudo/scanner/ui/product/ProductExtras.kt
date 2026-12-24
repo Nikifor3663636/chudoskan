@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -122,6 +123,21 @@ internal fun HistoryBadgesRow(h: ua.chudo.scanner.data.HistoryItem, modifier: Mo
     CardLabels(
         cardLabels(h.labels), modifier, small = true, discount = h.discount,
         exclusive = h.id != null && site.isExclusive(h.id), promo = h.id?.let { site.promo(it, h.discount > 0) }, inRow = true, rowLines = 1,
+    )
+}
+
+/** Мітки сайту в рядку «Залишків» з ціною [price]; товару на сайті немає чи немає зв'язку — нічого. */
+@Composable
+internal fun StockBadges(code: String, article: String, barcode: String, price: Double?) {
+    val marks = (androidx.compose.ui.platform.LocalContext.current.applicationContext as? ua.chudo.scanner.ChudoApp)?.stockMarks ?: return
+    androidx.compose.runtime.LaunchedEffect(code) { marks.load(code, article, barcode) }
+    val found by marks.found.collectAsStateWithLifecycle()
+    val p = found[ua.chudo.scanner.data.StockMarks.key(code)] ?: return
+    val site = LocalSiteBadges.current
+    val (labels, discount) = ua.chudo.scanner.data.StockMarks.labels(p, price)
+    CardLabels(
+        cardLabels(labels), small = true, discount = discount,
+        exclusive = site.isExclusive(p.id), promo = site.promo(p.id, p.discounted()), inRow = true,
     )
 }
 

@@ -8,6 +8,12 @@ internal class Release(val version: String, val items: List<Pair<ChangeTag, Stri
 /** Історія змін — від нової до старої. Нова версія — додати зверху. */
 internal val RELEASES = listOf(
     Release(
+        "3.3.119",
+        listOf(
+            ChangeTag.NEW to "«Залишки»: у рядках товарів — мітки сайту: «Ексклюзив», 1+1=3, NEW і хіт. Знижку показуємо, лише якщо ціна магазину акційна.",
+        ),
+    ),
+    Release(
         "3.3.118",
         listOf(
             ChangeTag.NEW to "«Акції»: відкрийте акцію — внизу кнопка «Товари акції» з товарами, на які вона діє.",

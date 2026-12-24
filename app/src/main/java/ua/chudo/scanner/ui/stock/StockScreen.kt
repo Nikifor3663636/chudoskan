@@ -917,6 +917,7 @@ private fun StockResult(
             st.items.forEach { av ->
                 MineCard(Modifier.clickable { vm.openNet(av) }, padding = 16.dp) {
                     Text(av.item.name.ifBlank { av.barcode }, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
+                    ua.chudo.scanner.ui.product.StockBadges(av.item.code, av.item.article, av.barcode, null)
                     Text(netIds(av.item.code, ua.chudo.scanner.data.cleanArticle(av.item.article), av.barcode), fontSize = 14.sp, color = Mine.colors.textSecondary)
                 }
             }

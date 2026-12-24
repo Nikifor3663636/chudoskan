@@ -99,6 +99,10 @@ class ChudoRepository(
 
     private var historyAsked = emptySet<String>()
 
+    /** Кілька пошуків одним запитом: усі знайдені товари разом (для міток у «Залишках»). */
+    suspend fun searchEach(queries: List<String>): List<ProductSummary> =
+        parseSearch(StockMarks.merged(client.graphql(StockMarks.body(buildSearchBody("", 1u), queries), lang)), "")
+
     suspend fun search(query: String, pageSize: Int = 20): List<ProductSummary> =
         parseSearch(client.graphql(buildSearchBody(query, pageSize.toUInt()), lang), query)
 
