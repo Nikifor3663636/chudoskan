@@ -37,12 +37,19 @@ import ua.chudo.shared.data.OfflineStock
 import ua.chudo.shared.data.deviceOnline
 
 /** Всё приложение — один контейнер (как ChudoApp на Android). */
+@OptIn(kotlin.time.ExperimentalTime::class)
 class AppGraph {
     val kv = KeyValueStore()
     val http = createHttpClient()
     val prefs = Prefs(kv)
     val large = LargeStore()
-    val repo = ChudoRepository(SiteClient(http) { siteCopy }, prefs, large)
+    private val site = SiteClient(http) { siteCopy }
+    val repo = ChudoRepository(site, prefs, large)
+    /** «Ексклюзив» і акції брендів 1+1=3 / 2=3 — як на сайті. */
+    val siteBadges = ua.chudo.shared.data.SiteBadgesStore(
+        { kv.get("site-badges") }, { kv.put("site-badges", it) }, site::getHtml, { site.graphql(it) },
+        kotlin.time.Clock.System.now().toEpochMilliseconds(),
+    )
     val auth = AuthRepository(http, kv)
         .also { it.highlightCache = ua.chudo.shared.data.ResponseCache(large, "highlights", 150) }
     /** Повна копія каталогу сайту для роботи без інтернету (лише де сховище вміщає десятки МБ — браузер). */
@@ -257,7 +264,16 @@ private fun MainScreens(employee: Employee) {
             kotlinx.coroutines.delay(30 * 60_000L)
         }
     }
-    CompositionLocalProvider(LocalEmployee provides employee) { Screens(nav, employee) }
+    // Мітки «Ексклюзив» і 1+1=3: трохи згодом після запуску, далі — раз на 6 год.
+    LaunchedEffect(employee.uid) {
+        kotlinx.coroutines.delay(5_000L)
+        while (true) {
+            if (deviceOnline()) graph.siteBadges.refreshIfDue(kotlin.time.Clock.System.now().toEpochMilliseconds())
+            kotlinx.coroutines.delay(30 * 60_000L)
+        }
+    }
+    val badges by graph.siteBadges.state.collectAsStateWithLifecycle()
+    CompositionLocalProvider(LocalEmployee provides employee, LocalSiteBadges provides badges) { Screens(nav, employee) }
 }
 
 @Composable

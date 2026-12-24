@@ -325,6 +325,9 @@ fun ProductPage(
     val m = Mine.colors
     val new = highlights.any { it.kind == HighlightKind.NEW.key }
     val labels = ua.chudo.scanner.data.cardLabels(p.labels, new)
+    val badges = LocalSiteBadges.current
+    val exclusive = badges.isExclusive(p.id)
+    val brandPromo = badges.promo(p.id, p.price?.let { it.finalPrice < it.regularPrice } ?: false)
     val details: @Composable (Modifier) -> Unit = { modifier ->
         Column(modifier.padding(start = H, top = 14.dp, end = H, bottom = 4.dp)) {
             visibleCategory(p.categories)?.let {
@@ -362,19 +365,19 @@ fun ProductPage(
                 if (maxWidth >= 490.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.width(150.dp).background(m.surface)) {
-                            Gallery(p.images, p.price?.discountPercent ?: 0.0, labels, compact = true)
+                            Gallery(p.images, p.price?.discountPercent ?: 0.0, labels, compact = true, exclusive = exclusive, promo = brandPromo)
                         }
                         details(Modifier.weight(1f))
                     }
                 } else {
                     Column {
-                        Gallery(p.images, p.price?.discountPercent ?: 0.0, labels, compact = true)
+                        Gallery(p.images, p.price?.discountPercent ?: 0.0, labels, compact = true, exclusive = exclusive, promo = brandPromo)
                         details(Modifier.fillMaxWidth())
                     }
                 }
             }
         } else {
-            item { Gallery(p.images, p.price?.discountPercent ?: 0.0, labels) }
+            item { Gallery(p.images, p.price?.discountPercent ?: 0.0, labels, exclusive = exclusive, promo = brandPromo) }
             item { details(Modifier.fillMaxWidth().then(swipe)) }
         }
         if (printPanel != null) {
@@ -453,7 +456,10 @@ private fun ProductIconButton(@DrawableRes icon: Int, label: String, onClick: ()
 }
 
 @Composable
-private fun Gallery(images: List<String>, discount: Double, labels: List<ua.chudo.scanner.data.CardLabel>, compact: Boolean = false) {
+private fun Gallery(
+    images: List<String>, discount: Double, labels: List<ua.chudo.scanner.data.CardLabel>, compact: Boolean = false,
+    exclusive: Boolean = false, promo: ua.chudo.scanner.data.BrandPromo? = null,
+) {
     val m = Mine.colors
     Box(
         if (compact) Modifier.fillMaxWidth().height(150.dp).background(m.surface)
@@ -485,7 +491,7 @@ private fun Gallery(images: List<String>, discount: Double, labels: List<ua.chud
         }
         // Мітки як на сайті («Новинка», «Хіт», «Акція») і відсоток знижки.
         Column(Modifier.padding(horizontal = 12.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            CardLabels(labels, small = compact, discount = discount)
+            CardLabels(labels, small = compact, discount = discount, exclusive = exclusive, promo = promo)
         }
     }
 }

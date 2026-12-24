@@ -94,8 +94,15 @@ class ChudoApp : Application(), coil.ImageLoaderFactory {
             ?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED) ?: false
     }
 
-    val repository by lazy {
-        ChudoRepository(SiteClient(okHttp, WebViewFetcher(this), responseCache, siteCatalog), prefs)
+    private val siteClient by lazy { SiteClient(okHttp, WebViewFetcher(this), responseCache, siteCatalog) }
+    val repository by lazy { ChudoRepository(siteClient, prefs) }
+
+    /** «Ексклюзив» і акції брендів 1+1=3 / 2=3 — як на сайті. */
+    val siteBadges by lazy {
+        ua.chudo.scanner.data.SiteBadgesStore(
+            { prefs.siteBadges }, { prefs.siteBadges = it }, siteClient::getHtml, { siteClient.graphql(it, uniffi.chudo_core.Lang.UA) },
+            System.currentTimeMillis(),
+        )
     }
 
     /** Фото товарів зі звіту 1С — з сайту, кеш на сесію. */
