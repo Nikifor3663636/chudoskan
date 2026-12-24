@@ -362,15 +362,37 @@ internal fun SiteAvailability(stock: StockStatus) {
     }
 }
 
+/** Немає у своєму магазині, але є на сайті — дві колонки, як у цін: ліворуч магазин, праворуч інтернет-магазин. */
+@Composable
+private fun OnlyOnlineCard(online: Double?, regular: Double?) {
+    val m = Mine.colors
+    val old = regular?.takeIf { online != null && it > online + 0.001 }?.let(::productPrice)
+    StockCard {
+        Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min), verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                Text("У вашому магазині", fontSize = 13.sp, color = m.textSecondary)
+                Text(ownStockText(StockLevel.NONE), Modifier.padding(top = 2.dp), fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, color = m.textSecondary)
+            }
+            Box(Modifier.width(1.dp).fillMaxHeight().background(m.line))
+            Column(Modifier.weight(1f).padding(start = 16.dp)) {
+                if (online != null) PriceCell("Інтернет-магазин", productPrice(online), pairPriceSize("", productPrice(online)), FontWeight.Bold, Modifier, old)
+                else Text("Інтернет-магазин", fontSize = 13.sp, color = m.textSecondary)
+                Text(ownStockText(StockLevel.OK), Modifier.padding(top = 2.dp), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = m.success)
+            }
+        }
+    }
+}
+
 /** «У вашому магазині»: число в кольоровому квадраті й підказка. */
 @Composable
-internal fun ProductOwnStock(quantity: Double) {
+internal fun ProductOwnStock(quantity: Double, onSite: Boolean = false, online: Double? = null, regular: Double? = null) {
     val m = Mine.colors
     val counts = ua.chudo.shared.data.StockCounts.visible
     // Без кількості «мало» не показуємо — воно видає, скільки лишилося.
     val level = stockLevel(quantity).let { if (!counts && it == StockLevel.LOW) StockLevel.OK else it }
     val ink = stockTone(level).second
     // Немає — один напис, без «Ні» чи «0» поруч.
+    if (level == StockLevel.NONE && onSite) return OnlyOnlineCard(online, regular)
     if (level == StockLevel.NONE) return StockCard {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(ownStockText(level), fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, color = m.textSecondary)

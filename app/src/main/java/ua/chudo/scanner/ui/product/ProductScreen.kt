@@ -351,6 +351,9 @@ fun ProductPage(
             } }
         }
     }
+    val ownStock: @Composable (Double) -> Unit = { qty ->
+        OwnStock(qty, p.stock == StockStatus.IN_STOCK, onlinePrice?.takeIf { it > 0 } ?: p.price?.finalPrice?.takeIf { it > 0 }, p.price?.regularPrice)
+    }
     LazyColumn(
         Modifier.fillMaxSize().background(m.bg),
         userScrollEnabled = !printBusy,
@@ -381,8 +384,8 @@ fun ProductPage(
             item {
                 val availability: @Composable () -> Unit = {
                     when {
-                        net?.own != null -> OwnStock(net.own)
-                        own != null -> OwnStock(own.qty)
+                        net?.own != null -> ownStock(net.own)
+                        own != null -> ownStock(own.qty)
                         else -> Availability(p.stock)
                     }
                     if (showNetwork) net?.let { NetworkStores(it, myShop) }
@@ -400,8 +403,8 @@ fun ProductPage(
                 }
             }
         } else {
-            net?.own?.let { qty -> item { OwnStock(qty) } }
-                ?: own?.let { stock -> item { OwnStock(stock.qty) } }
+            net?.own?.let { qty -> item { ownStock(qty) } }
+                ?: own?.let { stock -> item { ownStock(stock.qty) } }
                 ?: item { Availability(p.stock) }
             if (showNetwork) net?.let { av -> item { NetworkStores(av, myShop) } }
         }
@@ -609,13 +612,35 @@ private fun stockLevel(quantity: Double) = when {
     else -> StockLevel.OK
 }
 
+/** Немає у своєму магазині, але є на сайті — дві колонки, як у цін: ліворуч магазин, праворуч інтернет-магазин. */
 @Composable
-private fun OwnStock(quantity: Double) {
+private fun OnlyOnlineCard(online: Double?, regular: Double?) {
+    val m = Mine.colors
+    val old = regular?.takeIf { online != null && it > online + 0.001 }?.let(::productPrice)
+    StockCard {
+        Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min), verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                Text("У вашому магазині", fontSize = 13.sp, color = m.textSecondary)
+                Text(ownStockText(StockLevel.NONE), Modifier.padding(top = 2.dp), fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, color = m.textSecondary)
+            }
+            Box(Modifier.width(1.dp).fillMaxHeight().background(m.line))
+            Column(Modifier.weight(1f).padding(start = 16.dp)) {
+                if (online != null) PriceCell("Інтернет-магазин", productPrice(online), pairPriceSize("", productPrice(online)), FontWeight.Bold, Modifier, old)
+                else Text("Інтернет-магазин", fontSize = 13.sp, color = m.textSecondary)
+                Text(ownStockText(StockLevel.OK), Modifier.padding(top = 2.dp), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = m.success)
+            }
+        }
+    }
+}
+
+@Composable
+private fun OwnStock(quantity: Double, onSite: Boolean = false, online: Double? = null, regular: Double? = null) {
     val m = Mine.colors
     val counts = ua.chudo.scanner.data.StockCounts.visible
     // Без кількості «мало» не показуємо — воно видає, скільки лишилося.
     val level = stockLevel(quantity).let { if (!counts && it == StockLevel.LOW) StockLevel.OK else it }
     // Немає — один напис, без «Ні» чи «0» поруч.
+    if (level == StockLevel.NONE && onSite) return OnlyOnlineCard(online, regular)
     if (level == StockLevel.NONE) return StockCard {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(ownStockText(level), fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, color = m.textSecondary)
