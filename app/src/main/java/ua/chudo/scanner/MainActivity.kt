@@ -104,7 +104,10 @@ class MainActivity : ComponentActivity() {
                 onDispose {}
             }
             ChudoTheme(dark) {
-                Surface(color = MaterialTheme.colorScheme.background) { AuthGate { AppNav(it) } }
+                val badges by chudoApp.siteBadges.state.collectAsStateWithLifecycle()
+                androidx.compose.runtime.CompositionLocalProvider(ua.chudo.scanner.ui.product.LocalSiteBadges provides badges) {
+                    Surface(color = MaterialTheme.colorScheme.background) { AuthGate { AppNav(it) } }
+                }
             }
         }
     }
@@ -214,6 +217,14 @@ private fun AppNav(home: Employee) {
     // Повна копія каталогу сайту для роботи без інтернету: зміни за ніч — раз на 12 год, лише по Wi-Fi.
     // Далі — пакет фото всіх товарів (раз на добу, лише по Wi-Fi; перерване продовжиться).
     LaunchedEffect(employee.uid) { chudo.siteCatalog.syncIfDue(); chudo.photoPack.startIfDue() }
+    // Мітки «Ексклюзив» і 1+1=3: трохи згодом після запуску, далі — раз на 6 год.
+    LaunchedEffect(employee.uid) {
+        kotlinx.coroutines.delay(5_000L)
+        while (true) {
+            if (chudo.hasInternet()) chudo.siteBadges.refreshIfDue(System.currentTimeMillis())
+            kotlinx.coroutines.delay(30 * 60_000L)
+        }
+    }
     // Wi-Fi міг з'явитися, поки застосунок був згорнутий, — перевіряємо щоразу, як його відкривають.
     androidx.lifecycle.compose.LifecycleResumeEffect(employee.uid) { chudo.photoPack.startIfDue(); onPauseOrDispose { } }
     // Залишки всієї мережі з 1С на телефоні (~1 МБ): новий звіт або раз на 12 год.

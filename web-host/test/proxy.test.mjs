@@ -31,3 +31,15 @@ test("головна сайту для меню каталогу — так, і�
   assert.equal((await onRequest({ request: new Request(base + "/proxy/chudo-ostriv.com.ua/ua/checkout/", { headers: { Origin: base } }) })).status, 403);
   assert.equal((await onRequest({ request: new Request(base + "/proxy/chudo-ostriv.com.ua/ua/?x=1", { headers: { Origin: base } }) })).status, 403);
 });
+
+test("сторінки брендів з акційними мітками — лише вони", async () => {
+  const get = async (path) => (await onRequest({ request: new Request(base + "/proxy/chudo-ostriv.com.ua" + path, { headers: { Origin: base } }) })).status;
+  for (const b of ["lukky", "trefl", "carioca"]) {
+    assert.equal(await get(`/ua/brands/${b}`), 200);
+    assert.equal(await get(`/ua/brands/${b}?p=2`), 200);
+  }
+  assert.deepEqual(calls.at(-1), ["https://chudo-ostriv.com.ua/ua/brands/carioca?p=2", "GET"]);
+  assert.equal(await get("/ua/brands/lego"), 403);
+  assert.equal(await get("/ua/brands/lukky?p=3"), 403);
+  assert.equal(await get("/ua/brands/lukky/x"), 403);
+});

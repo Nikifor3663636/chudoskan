@@ -4,7 +4,13 @@ const ROUTES = {
   "api.upcitemdb.com": ["/prod/trial/lookup"],
 };
 // Точні шляхи: головна сайту — з неї каталог бере меню. Кешуємо на годину.
-const EXACT = { "chudo-ostriv.com.ua": ["/ua/", "/ru/"] };
+const EXACT = {
+  "chudo-ostriv.com.ua": [
+    "/ua/", "/ru/",
+    // Акційні мітки брендів (1+1=3, 2=3): мітка є на перших сторінках бренду.
+    ...["lukky", "trefl", "carioca"].flatMap((b) => [`/ua/brands/${b}`, `/ua/brands/${b}?p=2`]),
+  ],
+};
 const FORWARD_HEADERS = ["content-type", "store", "accept", "accept-language", "x-requested-with"];
 const MAX_BODY = 64 * 1024;
 
@@ -32,7 +38,7 @@ export default {
     const path = "/" + rest.join("/");
     const isMedia = path.startsWith("/media/");
     if (!isMedia && !allowed.includes(origin)) return new Response("origin", { status: 403, headers });
-    const isHome = EXACT[host]?.includes(path) && !url.search;
+    const isHome = EXACT[host]?.includes(path + url.search);
     if (!isHome && !ROUTES[host]?.some((p) => path.startsWith(p))) return new Response("path", { status: 403, headers });
 
     const out = new Headers({ "User-Agent": "ChudoScan-Web/1.0" });
