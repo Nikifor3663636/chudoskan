@@ -75,7 +75,7 @@ internal fun siteBadgeText(label: CardLabel, discount: Double, short: Boolean): 
 @Composable
 internal fun CardLabels(
     labels: List<CardLabel>, modifier: Modifier = Modifier, small: Boolean = false, discount: Double = 0.0,
-    exclusive: Boolean = false, promo: BrandPromo? = null, inRow: Boolean = false,
+    exclusive: Boolean = false, promo: BrandPromo? = null, inRow: Boolean = false, rowLines: Int = Int.MAX_VALUE,
 ) {
     val shown = CardLabel.entries.filter { it in labels || (it == CardLabel.PROMO && discount >= 1) }
     if (shown.isEmpty() && !exclusive && promo == null) return
@@ -101,7 +101,7 @@ internal fun CardLabels(
         }
     }
     val gap = Arrangement.spacedBy(if (small) 3.dp else 4.dp)
-    if (inRow) FlowRow(modifier, horizontalArrangement = gap, verticalArrangement = gap) { badges() }
+    if (inRow) FlowRow(modifier, horizontalArrangement = gap, verticalArrangement = gap, maxLines = rowLines) { badges() }
     else Column(modifier, verticalArrangement = gap) { badges() }
 }
 
@@ -112,6 +112,16 @@ internal fun RowBadges(p: ProductSummary) {
     CardLabels(
         cardLabels(p.labels), small = true, discount = p.price?.discountPercent ?: 0.0,
         exclusive = site.isExclusive(p.id), promo = site.promo(p.id, p.discounted()), inRow = true,
+    )
+}
+
+/** Мітки «Нещодавніх» — в один рядок поруч з артикулом, щоб рядок не став вищим. */
+@Composable
+internal fun HistoryBadgesRow(h: ua.chudo.shared.data.HistoryItem, modifier: Modifier = Modifier) {
+    val site = LocalSiteBadges.current
+    CardLabels(
+        cardLabels(h.labels), modifier, small = true, discount = h.discount,
+        exclusive = h.id != null && site.isExclusive(h.id), promo = h.id?.let { site.promo(it, h.discount > 0) }, inRow = true, rowLines = 1,
     )
 }
 

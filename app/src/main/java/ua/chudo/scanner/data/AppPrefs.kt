@@ -19,6 +19,10 @@ data class HistoryItem(
     val article: String?,
     val image: String?,
     val priceKop: Long? = null,
+    /** Для міток сайту: номер товару (null — збережено до появи міток), мітки й знижка у відсотках. */
+    val id: Long? = null,
+    val labels: List<String> = emptyList(),
+    val discount: Double = 0.0,
 )
 
 data class ScannerOptions(val sound: Boolean = false, val vibrate: Boolean = true, val continuous: Boolean = true)
@@ -130,9 +134,11 @@ class AppPrefs(context: Context) {
         sp.edit { putString("$KEY_BARCODE$barcode", urlKey) }
 
     fun addToHistory(item: HistoryItem) {
-        _history.update { old ->
-            (listOf(item) + old.filterNot { it.urlKey == item.urlKey }).take(MAX_HISTORY)
-        }
+        updateHistory { old -> (listOf(item) + old.filterNot { it.urlKey == item.urlKey }).take(MAX_HISTORY) }
+    }
+
+    fun updateHistory(change: (List<HistoryItem>) -> List<HistoryItem>) {
+        _history.update(change)
         writeHistory(_history.value)
     }
 
@@ -155,6 +161,9 @@ class AppPrefs(context: Context) {
                 article = o.optString("a").ifEmpty { null },
                 image = o.optString("i").ifEmpty { null },
                 priceKop = o.optLong("p").takeIf { it > 0 },
+                id = o.optLong("id").takeIf { it > 0 },
+                labels = o.optJSONArray("l")?.let { l -> List(l.length()) { l.getString(it) } }.orEmpty(),
+                discount = o.optDouble("d", 0.0),
             )
         }
     }.getOrDefault(emptyList())
@@ -162,7 +171,8 @@ class AppPrefs(context: Context) {
     private fun writeHistory(list: List<HistoryItem>) {
         val arr = JSONArray()
         list.forEach {
-            arr.put(JSONObject().put("k", it.urlKey).put("n", it.name).put("a", it.article ?: "").put("i", it.image ?: "").put("p", it.priceKop))
+            arr.put(JSONObject().put("k", it.urlKey).put("n", it.name).put("a", it.article ?: "").put("i", it.image ?: "").put("p", it.priceKop)
+                .put("id", it.id).put("l", JSONArray(it.labels)).put("d", it.discount))
         }
         sp.edit { putString(KEY_HISTORY, arr.toString()) }
     }

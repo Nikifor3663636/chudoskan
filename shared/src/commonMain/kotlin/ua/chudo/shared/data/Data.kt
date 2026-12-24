@@ -86,7 +86,11 @@ class SiteClient(
     }
 }
 
-@Serializable data class HistoryItem(val urlKey: String, val name: String, val article: String? = null, val image: String? = null, val priceKop: Long? = null)
+@Serializable data class HistoryItem(
+    val urlKey: String, val name: String, val article: String? = null, val image: String? = null, val priceKop: Long? = null,
+    /** Для міток сайту: номер товару (null — збережено до появи міток), мітки й знижка у відсотках. */
+    val id: Long? = null, val labels: List<String> = emptyList(), val discount: Double = 0.0,
+)
 
 enum class ThemePreference(val title: String) {
     SYSTEM("Як у системі"), LIGHT("Світла"), DARK("Темна"),
@@ -131,7 +135,11 @@ class Prefs(private val kv: KeyValueStore) {
     fun rememberBarcode(barcode: String, urlKey: String) = kv.put("bc:$barcode", urlKey)
 
     fun addToHistory(item: HistoryItem) {
-        _history.value = (listOf(item) + _history.value.filterNot { it.urlKey == item.urlKey }).take(20)
+        updateHistory { old -> (listOf(item) + old.filterNot { it.urlKey == item.urlKey }).take(20) }
+    }
+
+    fun updateHistory(change: (List<HistoryItem>) -> List<HistoryItem>) {
+        _history.value = change(_history.value)
         kv.put("history", json.encodeToString(ListSerializer(HistoryItem.serializer()), _history.value))
     }
 
@@ -183,6 +191,23 @@ class ChudoRepository(
     private val menuListCache = cache?.let { ResponseCache(it, "menu-list", 300) }
     private val listJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
     private fun now() = kotlin.time.Clock.System.now().toEpochMilliseconds()
+
+    /** «Нещодавні», збережені до появи міток: доповнюємо мітками й ціною. Не вдалось — спитаємо наступного запуску. */
+    suspend fun fillHistoryBadges() {
+        val keys = HistoryBadges.missing(prefs.history.value, historyAsked)
+        if (keys.isEmpty()) return
+        historyAsked += keys
+        try {
+            val found = Core.parseSearch(client.graphql(HistoryBadges.body(Core.buildSearchBody("", 1), keys)), "")
+            prefs.updateHistory { HistoryBadges.merge(it, found) }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            historyAsked -= keys.toSet()
+            throw e
+        } catch (_: Exception) {
+        }
+    }
+
+    private var historyAsked = emptySet<String>()
 
     suspend fun search(query: String, pageSize: Int = 20): List<ProductSummary> = searchLoaded(query, pageSize).value
 

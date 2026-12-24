@@ -135,6 +135,7 @@ fun HomeScreen(nav: Navigator) {
     val region by graph.prefs.region.collectAsStateWithLifecycle()
     val history by graph.prefs.history.collectAsStateWithLifecycle()
     val online = rememberOnline()
+    LaunchedEffect(online) { if (online) graph.repo.fillHistoryBadges() }
     var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     val stamp by produceState<String?>(null, online) {
         if (!online || !graph.stock.available) return@produceState
@@ -410,7 +411,10 @@ private fun RecentProductRow(product: HistoryItem, compact: Boolean = false, onC
         ProductPhoto(product.image, if (compact) 42.dp else 48.dp, article = product.article.orEmpty(), name = product.name)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text(product.name, fontSize = if (compact) 15.sp else 17.sp, lineHeight = if (compact) 20.sp else 22.sp, fontWeight = FontWeight.Medium, color = m.text, maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis)
-            product.article?.let { Text("арт. $it", fontSize = if (compact) 13.sp else 15.sp, color = m.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                product.article?.let { Text("арт. $it", fontSize = if (compact) 13.sp else 15.sp, color = m.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                HistoryBadgesRow(product, Modifier.weight(1f))
+            }
         }
         product.priceKop?.let { Text(Cart.money(it), fontSize = if (compact) 15.sp else 16.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.16).sp, color = m.text) }
     }

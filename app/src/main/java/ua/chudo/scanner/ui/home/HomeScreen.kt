@@ -118,6 +118,7 @@ fun HomeScreen(
             }
         }
     }
+    LaunchedEffect(Unit) { app.repository.fillHistoryBadges() }
     var query by rememberSaveable { mutableStateOf("") }
     var stockAt by remember(employee.shopId) { mutableStateOf<Date?>(null) }
 
@@ -550,11 +551,14 @@ private fun RecentProductRow(product: HistoryItem, onOpenProduct: (String) -> Un
                 fontSize = if (compact) 15.sp else 17.sp, lineHeight = if (compact) 20.sp else 22.sp,
                 fontWeight = FontWeight.Medium, maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis,
             )
-            product.article?.let {
-                Text(
-                    "арт. $it", fontSize = if (compact) 13.sp else 15.sp, color = m.textTertiary,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                product.article?.let {
+                    Text(
+                        "арт. $it", fontSize = if (compact) 13.sp else 15.sp, color = m.textTertiary,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                ua.chudo.scanner.ui.product.HistoryBadgesRow(product, Modifier.weight(1f))
             }
         }
         product.priceKop?.let {

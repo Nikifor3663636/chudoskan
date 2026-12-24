@@ -82,6 +82,23 @@ class ChudoRepository(
     /** Застосунок лише українською — і дані сайту теж. */
     private val lang = Lang.UA
 
+    /** «Нещодавні», збережені до появи міток: доповнюємо мітками й ціною. Не вдалось — спитаємо наступного запуску. */
+    suspend fun fillHistoryBadges() {
+        val keys = HistoryBadges.missing(prefs.history.value, historyAsked)
+        if (keys.isEmpty()) return
+        historyAsked += keys
+        try {
+            val found = parseSearch(client.graphql(HistoryBadges.body(buildSearchBody("", 1u), keys), lang), "")
+            prefs.updateHistory { HistoryBadges.merge(it, found) }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            historyAsked -= keys.toSet()
+            throw e
+        } catch (_: Exception) {
+        }
+    }
+
+    private var historyAsked = emptySet<String>()
+
     suspend fun search(query: String, pageSize: Int = 20): List<ProductSummary> =
         parseSearch(client.graphql(buildSearchBody(query, pageSize.toUInt()), lang), query)
 
