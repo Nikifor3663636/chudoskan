@@ -31,15 +31,16 @@ class StockMarks(private val ask: suspend (List<String>) -> List<ProductSummary>
     private val waiting = LinkedHashMap<String, String>()
     private val lock = Mutex()
 
-    suspend fun load(code: String, article: String, barcode: String) {
+    /** `false` — сайт не відповів, варто спитати ще раз. */
+    suspend fun load(code: String, article: String, barcode: String): Boolean {
         val k = key(code)
         val query = cleanArticle(article).ifBlank { barcode.trim() }
-        if (k.isEmpty() || query.isEmpty() || k in known) return
+        if (k.isEmpty() || query.isEmpty() || k in known) return true
         waiting[k] = query
         try {
             delay(GATHER_MS) // збираємо сусідні рядки; прокручені повз — скасовуються й не питаються
             lock.withLock {
-                if (k !in waiting) return
+                if (k !in waiting) return k in known
                 val batch = (listOf(k) + waiting.keys.filter { it != k }).take(BATCH).associateWith { waiting.getValue(it) }
                 try {
                     val byCode = ask(batch.values.distinct()).mapNotNull { p -> imageCode(p.image)?.let { it to p } }.toMap()
@@ -48,9 +49,10 @@ class StockMarks(private val ask: suspend (List<String>) -> List<ProductSummary>
                 } catch (e: CancellationException) {
                     throw e // рядок зник з екрана — решта пачки спитає сама
                 } catch (_: Exception) {
-                    // Немає зв'язку: спитаємо, коли рядок з'явиться знову.
+                    // Немає зв'язку: рядок спитає ще раз.
                 }
                 batch.keys.forEach { waiting.remove(it) }
+                return k in known
             }
         } finally {
             waiting.remove(k)
@@ -62,11 +64,11 @@ class StockMarks(private val ask: suspend (List<String>) -> List<ProductSummary>
         /** Сайт відхиляє запит, де пошуків більше десяти («Max Aliases in query should be 10»). */
         const val BATCH = 10
         private const val PER_QUERY = 10
-        private val CODE_FILE = Regex("""/(boc[0-9]+)[_.][^/]*$""", RegexOption.IGNORE_CASE)
+        private val CODE_FILE = Regex("""/([a-z]+[0-9]+)[_.][^/]*$""", RegexOption.IGNORE_CASE)
 
         fun key(code: String) = code.trim().lowercase()
 
-        /** Код 1С з адреси фото: `…/b/o/boc319795_1.jpg` → «boc319795». */
+        /** Код 1С з адреси фото: `…/b/o/boc319795_1.jpg` → «boc319795»; бувають і інші коди: ODR, BUK, DPK. */
         fun imageCode(url: String?): String? = url?.let { CODE_FILE.find(it) }?.groupValues?.get(1)?.lowercase()
 
         /** Тіло пошуку з ядра → один запит на всі [queries]. */
@@ -88,12 +90,16 @@ class StockMarks(private val ask: suspend (List<String>) -> List<ProductSummary>
 
         /**
          * Мітки й знижка для рядка з ціною [shown]. Знижка сайту часто не діє в магазині, тож «Акція» / «-30%» —
-         * лише коли ціна в рядку і є акційною ціною сайту. Ціни ще немає (`null`) — без знижки.
+         * лише коли й ціна в рядку нижча за звичайну; відсоток — від ціни в рядку. Ціни ще немає (`null`) — без знижки.
          */
         fun labels(p: ProductSummary, shown: Double?): Pair<List<String>, Double> {
             val site = p.price
-            return if (shown != null && site != null && abs(shown - site.finalPrice) < 1) p.labels to site.discountPercent
-            else p.labels.filter { it != CardLabel.PROMO.title } to 0.0
+            return when {
+                shown == null || site == null -> p.labels.filter { it != CardLabel.PROMO.title } to 0.0
+                abs(shown - site.finalPrice) < 1 -> p.labels to site.discountPercent
+                p.discounted() && shown <= site.regularPrice * 0.99 -> p.labels to (site.regularPrice - shown) / site.regularPrice * 100
+                else -> p.labels.filter { it != CardLabel.PROMO.title } to 0.0
+            }
         }
     }
 }

@@ -130,7 +130,10 @@ internal fun HistoryBadgesRow(h: ua.chudo.shared.data.HistoryItem, modifier: Mod
 @Composable
 internal fun StockBadges(code: String, article: String, barcode: String, price: Double?) {
     val marks = LocalGraph.current.stockMarks
-    androidx.compose.runtime.LaunchedEffect(code) { marks.load(code, article, barcode) }
+    androidx.compose.runtime.LaunchedEffect(code) {
+        // Сайт не відповів — питаємо ще, поки рядок на екрані.
+        while (!marks.load(code, article, barcode)) kotlinx.coroutines.delay(10_000)
+    }
     val found by marks.found.collectAsStateWithLifecycle()
     val p = found[ua.chudo.shared.data.StockMarks.key(code)] ?: return
     val site = LocalSiteBadges.current
