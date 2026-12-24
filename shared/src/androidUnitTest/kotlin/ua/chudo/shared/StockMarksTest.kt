@@ -37,6 +37,7 @@ class StockMarksTest {
 
     @Test fun codeFromPhoto() {
         assertEquals("boc155681", StockMarks.imageCode("https://x/b/o/BOC155681_1.jpg"))
+        assertEquals("odr019749", StockMarks.imageCode("https://x/o/d/odr019749_1_1.jpeg"))
         assertNull(StockMarks.imageCode("https://x/p/placeholder.jpg"))
         assertNull(StockMarks.imageCode(null))
     }
@@ -76,18 +77,22 @@ class StockMarksTest {
         }
         assertEquals(setOf("boc2"), marks.found.value.keys)
         fail = true
-        marks.load("BOC1", "1", "")
+        assertEquals(false, marks.load("BOC1", "1", ""))
         fail = false
-        marks.load("BOC1", "1", "")
+        assertEquals(true, marks.load("BOC1", "1", ""))
         assertEquals(setOf("boc1", "boc2"), marks.found.value.keys)
         assertEquals(4, calls)
     }
 
-    /** «-30%» — лише коли в рядку справді акційна ціна. */
+    /** «-30%» — лише коли й у магазині ціна знижена; відсоток — від ціни в рядку. */
     @Test fun discountOnlyWithSalePrice() {
         val p = product(1, "boc1", "Акція", "Хіт")
         assertEquals(listOf("Акція", "Хіт") to 30.0, StockMarks.labels(p, 70.0))
+        assertEquals(listOf("Акція", "Хіт") to 25.0, StockMarks.labels(p, 75.0))
         assertEquals(listOf("Хіт") to 0.0, StockMarks.labels(p, 100.0))
+        assertEquals(listOf("Хіт") to 0.0, StockMarks.labels(p, 120.0))
+        val full = p.copy(price = Price(100.0, 100.0, 0.0, "UAH"), labels = listOf("Хіт"))
+        assertEquals(listOf("Хіт") to 0.0, StockMarks.labels(full, 75.0))
         assertEquals(listOf("Хіт") to 0.0, StockMarks.labels(p, null))
     }
 }
