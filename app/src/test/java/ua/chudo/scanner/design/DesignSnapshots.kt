@@ -492,14 +492,32 @@ class DesignSnapshots {
 
     @Test fun scannerRecognized() = scanChrome(hit = true)
 
-    /** «Цінник» (сканер відкрили з цінників): сканування підряд, внизу «Цінники · 3» і поле. */
-    @Test fun scannerPriceBatch() = paparazzi.snapshot {
+    /** «У цінники»: список відсканованого з кількістю й друк прямо на сканері. */
+    @Test fun scannerPriceBatch() = priceBatch()
+
+    /** Малий телефон (360 dp) і великий системний шрифт. */
+    @Test fun scannerPriceBatchSmallBigFont() {
+        paparazzi.unsafeUpdateConfig(deviceConfig = DeviceConfig.PIXEL_5.copy(screenWidth = 720, screenHeight = 1480, density = com.android.resources.Density.XHIGH, fontScale = 1.3f))
+        priceBatch()
+    }
+
+    private fun priceBatch() = paparazzi.snapshot {
         ChudoTheme(dark = true) {
             Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF49453D))) {
                 ua.chudo.scanner.ui.scan.ScannerChrome(
                     hit = false, onClose = {}, onTorch = {}, onSettings = {},
-                    status = "До цінників: Автомобіль базовий",
-                    action = ua.chudo.scanner.ui.scan.ScanAction("Цінники · 3", ua.chudo.scanner.R.drawable.ic_redesign_printer, light = true) {},
+                    title = ua.chudo.scanner.ui.scan.scanTitle(ua.chudo.scanner.ui.scan.ScanTab.PRICE),
+                    header = { ua.chudo.scanner.ui.scan.ScanModeChips(ua.chudo.scanner.ui.scan.ScanTab.PRICE) {} },
+                    extra = {
+                        fun av(code: String, name: String, article: String) = ua.chudo.scanner.data.NetAvailability(
+                            code, ua.chudo.scanner.data.NetItem(name, "BOC$code", article, emptyMap()), null, null, emptyList(), null, null)
+                        ua.chudo.scanner.ui.scan.TagScanList(
+                            listOf(av("1", "М’яч гумовий", "A-3"), av("2", "Автомобіль базовий", "5785"), av("3", "Конструктор LEGO Duplo Потяг із цифрами", "10954")),
+                            mapOf("3" to 4, "1" to 2),
+                        )
+                    },
+                    status = "Ще один цінник: Конструктор LEGO Duplo · 4 шт",
+                    action = ua.chudo.scanner.ui.scan.ScanAction("Друкувати · 7 цінників", ua.chudo.scanner.R.drawable.ic_redesign_printer, light = true) {},
                     field = { ua.chudo.scanner.ui.scan.ScanSearchField("", {}, {}) },
                 )
             }
@@ -676,7 +694,7 @@ class DesignSnapshots {
                 Box(Modifier.padding(inner)) {
                     ua.chudo.scanner.ui.home.HomeContent(
                         // Сьогодні о 09:30 — щоб знімок не залежав від часу запуску.
-                        ua.chudo.scanner.ui.home.HomeUi("Одеса", "ЧО 22 · ТРЦ Gagarin Plaza", todayAt930(), "", recent, 3, cartUnits = 4, newCount = 12, promoCount = 28, greeting = "Доброго ранку, Олено", unreadNotifications = true, own = recentOwn),
+                        ua.chudo.scanner.ui.home.HomeUi("Одеса", "ЧО 22 · ТРЦ Gagarin Plaza", todayAt930(), "", recent, 3, cartUnits = 4, newCount = 12, promoCount = 28, greeting = "Доброго ранку, Олено", unreadNotifications = true, own = recentOwn, labels = 3),
                         onHighlights = {},
                     )
                 }
@@ -861,7 +879,7 @@ class DesignSnapshots {
                             ),
                         )
                     }
-                        ua.chudo.scanner.ui.product.ProductActions(onPrint = {}, onCart = {})
+                        ua.chudo.scanner.ui.product.ProductActions(onPrint = {}, onCart = {}, tag = "✓ У цінниках · 2 шт  +1", onTag = {})
                     }
                 }
             }

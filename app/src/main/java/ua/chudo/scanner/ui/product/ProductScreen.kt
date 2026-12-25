@@ -229,7 +229,10 @@ fun ProductScreen(
             }
             if (p != null && !s.loading) {
                 val cartCode = vm.highlightBarcode ?: net?.barcode ?: own?.barcode
-                ProductActions(onPrint = { printSheet = true }, onCart = {
+                val labels by app.labels.items.collectAsStateWithLifecycle()
+                val labelCopies by app.labels.copies.collectAsStateWithLifecycle()
+                val av = net
+                ProductActions(tag = productTagText(labels.any { it.barcode == av?.barcode }, labelCopies[av?.barcode] ?: 1, av != null, tagLoading), onTag = av?.let { { app.labels.add(it) } }, onPrint = { printSheet = true }, onCart = {
                     app.cart.addProduct(p, cartCode, net)
                     val units = app.cart.lines.value.firstOrNull { it.urlKey == p.urlKey || it.barcode == cartCode }?.qty ?: 1
                     scope.launch {
@@ -275,6 +278,13 @@ internal fun TabletProduct(
         }
     })
     ProductScreen(employee, onBack = onClose, onScan = onScan, tabletModel = model)
+}
+
+/** Напис кнопки списку цінників у картці товару. */
+internal fun productTagText(added: Boolean, copies: Int, known: Boolean, loading: Boolean): String = when {
+    known && added -> "✓ У цінниках · $copies шт  +1"
+    known || loading -> "+ До цінників"
+    else -> "Немає в залишках"
 }
 
 /** Сторінка товару без ViewModel — для екрана й для знімків. */
@@ -585,12 +595,23 @@ private fun PriceCell(label: String, price: String, size: Int, weight: FontWeigh
 }
 
 @Composable
-internal fun ProductActions(onPrint: () -> Unit, onCart: () -> Unit) {
+internal fun ProductActions(
+    onPrint: () -> Unit, onCart: () -> Unit,
+    /** «+ До цінників»: у список для друку разом; `null` у [onTag] — товару немає в залишках. */
+    tag: String? = null, onTag: (() -> Unit)? = null,
+) {
     val m = Mine.colors
     Surface(color = m.card, contentColor = m.text) {
         Column(Modifier.navigationBarsPadding()) {
             Box(Modifier.fillMaxWidth().height(0.5.dp).background(m.outline))
-            Row(Modifier.fillMaxWidth().padding(start = H, end = H, top = 10.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (tag != null) Text(
+                tag,
+                Modifier.fillMaxWidth().padding(top = 4.dp).heightIn(min = 44.dp).clickable(enabled = onTag != null, role = androidx.compose.ui.semantics.Role.Button) { onTag?.invoke() }
+                    .padding(vertical = 11.dp),
+                fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = if (onTag != null) m.link else m.textTertiary,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+            Row(Modifier.fillMaxWidth().padding(start = H, end = H, top = if (tag != null) 2.dp else 10.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 ProtoButton("У кошик", onCart, Modifier.weight(1f), icon = R.drawable.ic_redesign_shopping_cart, bg = m.fill, color = m.text)
                 ProtoButton("Цінник", onPrint, Modifier.weight(1f), icon = R.drawable.ic_redesign_printer)
             }

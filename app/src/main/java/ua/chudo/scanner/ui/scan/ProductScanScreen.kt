@@ -149,14 +149,25 @@ fun ProductScanScreen(
     onOpenSearch: () -> Unit,
     initialTab: ScanTab = ScanTab.PRODUCT,
     /** «Цінник»: товари, набрані для друку (пакет «Друк цінників»). */
-    tagCodes: Set<String> = emptySet(),
+    tags: List<ua.chudo.scanner.data.NetAvailability> = emptyList(),
     onTagScanned: (ua.chudo.scanner.data.NetAvailability) -> Unit = {},
     /** Скільки цінників кожного товару в пакеті (штрихкод → кількість; немає — 1). */
     tagCopies: Map<String, Int> = emptyMap(),
     /** Повторний скан чи «+1»: ще один цінник товару, який уже в пакеті. */
     onTagAgain: (String) -> Unit = {},
     onOpenTags: () -> Unit = {},
+    onTagCopies: (String, Int) -> Unit = { _, _ -> },
+    onTagsRemove: (Set<String>) -> Unit = {},
+    /** Друк усього списку прямо зі сканера. */
+    onPrintTags: () -> Unit = {},
+    /** «Ціни: 2 з 5…», поки готуємо цінники. */
+    tagsProgress: String? = null,
+    /** Підсумок підготовки чи друку: «Без ціни магазину: 1…», «Надруковано». */
+    tagsNote: String? = null,
+    /** Відкрите вікно друку — камера не сканує. */
+    printing: Boolean = false,
 ) {
+    val tagCodes = remember(tags) { tags.map { it.barcode }.toSet() }
     val app = LocalContext.current.chudoApp
     val options by app.prefs.scanner.collectAsStateWithLifecycle()
     var code by rememberSaveable { mutableStateOf<String?>(null) }
@@ -386,12 +397,12 @@ fun ProductScanScreen(
         continuous = tab != ScanTab.PRODUCT || options.continuous,
         status = when (tab) {
             ScanTab.CART -> if (cartLine == null) cartLast?.let { "Додано: $it" } ?: "Скануйте товари підряд" else null
-            ScanTab.PRICE -> tagStatus ?: "Скануйте товари підряд — потім «Цінники»"
+            ScanTab.PRICE -> tagsProgress ?: tagStatus ?: tagsNote ?: if (tags.isEmpty()) "Скануйте товари підряд — список з'явиться тут" else null
             ScanTab.PRODUCT -> "Наведіть на штрихкод — скан спрацює сам"
         },
         result = if (tab == ScanTab.PRODUCT) result else null,
         // Набирають у полі — камера не перебиває список знайденого.
-        acceptingScans = !settings && !searching,
+        acceptingScans = !settings && !searching && !printing,
         topPill = when (tab) {
             ScanTab.CART -> "У кошику ${ua.chudo.scanner.data.Cart.units(cartLines)} шт"
             else -> null
@@ -414,11 +425,21 @@ fun ProductScanScreen(
                     }
                 })
             }
-            ScanTab.PRICE -> null
+            // Цінники: усе відскановане з кількістю — видно й правиться прямо на сканері.
+            ScanTab.PRICE -> if (tags.isEmpty()) null else ({
+                TagScanList(
+                    tags, tagCopies, enabled = tagsProgress == null,
+                    onCopies = onTagCopies, onRemove = { onTagsRemove(it); tagStatus = null }, onOpen = onOpenTags,
+                )
+            })
         },
         action = when (tab) {
             ScanTab.CART -> ScanAction("Кошик · ${ua.chudo.scanner.data.Cart.units(cartLines)}", null, light = true) { onCart(null) }
-            ScanTab.PRICE -> ScanAction("Цінники · ${tagCodes.size}", R.drawable.ic_redesign_printer, light = true, onClick = onOpenTags)
+            ScanTab.PRICE -> if (tags.isEmpty()) ScanAction("Список цінників", R.drawable.ic_redesign_printer, light = true, onClick = onOpenTags)
+            else ScanAction("Друкувати · ${ua.chudo.scanner.ui.stock.tagsWord(ua.chudo.scanner.data.labelTotal(tags.map { it.barcode }, tagCopies))}", R.drawable.ic_redesign_printer, light = true) {
+                tagStatus = null
+                onPrintTags()
+            }
             ScanTab.PRODUCT -> null
         },
         onSettings = { settings = true },

@@ -562,14 +562,32 @@ internal fun RememberCard(barcode: String, onYes: () -> Unit, onNo: () -> Unit) 
     }
 }
 
+/** Напис кнопки списку цінників у картці товару. */
+internal fun productTagText(added: Boolean, copies: Int, known: Boolean, loading: Boolean): String = when {
+    known && added -> "✓ У цінниках · $copies шт  +1"
+    known || loading -> "+ До цінників"
+    else -> "Немає в залишках"
+}
+
 /** «У кошик» і «Друкувати цінник» унизу картки. */
 @Composable
-internal fun ProductActions(onPrint: () -> Unit, onCart: () -> Unit) {
+internal fun ProductActions(
+    onPrint: () -> Unit, onCart: () -> Unit,
+    /** «+ До цінників»: у список для друку разом; `null` у [onTag] — товару немає в залишках. */
+    tag: String? = null, onTag: (() -> Unit)? = null,
+) {
     val m = Mine.colors
     // Як у прототипі: дві рівні кнопки 54 на панелі з тонкою лінією згори — сіра «У кошик» і помаранчева «Цінник».
     Column(Modifier.fillMaxWidth().background(m.card)) {
         Box(Modifier.fillMaxWidth().height(0.5.dp).background(m.outline))
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (tag != null) Text(
+            tag,
+            Modifier.fillMaxWidth().padding(top = 4.dp).heightIn(min = 44.dp).clickable(enabled = onTag != null, role = androidx.compose.ui.semantics.Role.Button) { onTag?.invoke() }
+                .padding(vertical = 11.dp),
+            fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = if (onTag != null) m.link else m.textTertiary,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = if (tag != null) 2.dp else 12.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             ProtoButton("У кошик", onCart, Modifier.weight(1f), icon = Res.drawable.ic_redesign_shopping_cart, bg = m.fill, color = m.text)
             ProtoButton("Цінник", onPrint, Modifier.weight(1f), icon = Res.drawable.ic_redesign_printer)
         }

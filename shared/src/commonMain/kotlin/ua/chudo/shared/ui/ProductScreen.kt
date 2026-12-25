@@ -21,6 +21,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -98,6 +99,7 @@ fun ProductScreen(urlKey: String, barcode: String?, nav: Navigator, scanned: Str
         val p = product ?: return@LaunchedEffect
         if (graph.auth.hasHighlights) highlights = optional { graph.auth.productHighlights(scanned ?: barcode, p.article) }.orEmpty()
     }
+    var stockLoading by remember(urlKey) { mutableStateOf(true) }
     // Залишки 1С: один запит за штрихкодом (без нього — за артикулом із сайту).
     LaunchedEffect(product?.id) {
         val p = product ?: return@LaunchedEffect
@@ -107,6 +109,7 @@ fun ProductScreen(urlKey: String, barcode: String?, nav: Navigator, scanned: Str
             ?: p.article?.let { a -> optional { graph.stock.byArticle(employee.shopId, a) } }
             // На складах немає — довідник номенклатури: цінник і кошик усе одно отримають штрихкод і код BOC.
             ?: p.article?.let { a -> optional { graph.stock.knownByArticle(employee.shopId, a) } }
+        stockLoading = false
     }
     // Ціна магазину (роздрібна 1С) — за кодом BOC із залишків чи довідника.
     var storePrice by remember(urlKey) { mutableStateOf<Double?>(null) }
@@ -211,7 +214,12 @@ fun ProductScreen(urlKey: String, barcode: String?, nav: Navigator, scanned: Str
             }
             if (p != null) {
                 val cartCode = scanned ?: barcode ?: net?.barcode
-                ProductActions(onPrint = {
+                val labels by graph.tags.items.collectAsState()
+                val labelCopies by graph.tags.copies.collectAsState()
+                val av = net
+                ProductActions(tag = productTagText(labels.any { it.barcode == av?.barcode }, labelCopies[av?.barcode] ?: 1, av != null, stockLoading), onTag = av?.let { {
+                    if (!graph.tags.add(TagCandidate(it.barcode, it.item.name, it.item.code, it.item.article))) graph.tags.addCopy(it.barcode)
+                } }, onPrint = {
                     // Цінник — з ціною магазину: якщо її ще не дочитали, дочитуємо (вона в кеші — миттєво).
                     scope.launch {
                         if (storePrice == null) code1C?.let { c -> storePrice = optional { graph.stock.storePrice(c) } }

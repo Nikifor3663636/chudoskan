@@ -83,7 +83,7 @@ class AppGraph {
     /** Історія операцій і сповіщення на пристрої, як на Android. */
     val activity = ua.chudo.shared.data.ActivityLog(kv)
     /** Пакет «Друк цінників» (сканер «Цінник», залишки). */
-    val tags = TagQueue()
+    val tags = TagQueue(kv::get) { k, v -> kv.put(k, v) }
     /** Смужка «Останні» на сканері. */
     val recentScans = ua.chudo.shared.data.RecentScansRepository(kv)
 }
@@ -242,6 +242,7 @@ private fun MainScreens(employee: Employee) {
     // Мережа повернулася після запуску без неї — перечитуємо анкету.
     LaunchedEffect(employee.uid, employee.shopId) {
         graph.cart.attach(employee.shopId)
+        graph.tags.attach("${employee.uid}|${employee.shopId}")
         // Сортуємо список свого магазину заздалегідь — кнопка «Залишки» потім відкривається одразу.
         graph.offlineStock.load(employee.shopId)?.ownLines
         var wasOnline = false

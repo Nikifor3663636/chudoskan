@@ -68,9 +68,11 @@ import ua.chudo.shared.res.Res
 import ua.chudo.shared.res.ic_redesign_badge_percent
 import ua.chudo.shared.res.ic_redesign_bell
 import ua.chudo.shared.res.ic_redesign_chevron_left
+import ua.chudo.shared.res.ic_redesign_chevron_right
 import ua.chudo.shared.res.ic_redesign_clipboard_list
 import ua.chudo.shared.res.ic_redesign_history
 import ua.chudo.shared.res.ic_redesign_package
+import ua.chudo.shared.res.ic_redesign_printer
 import ua.chudo.shared.res.ic_redesign_search
 import ua.chudo.shared.res.ic_redesign_shopping_cart
 import ua.chudo.shared.res.ic_redesign_sparkles
@@ -127,6 +129,21 @@ fun cartDetail(units: Int, total: Long?): String =
  * Головна: привітання на ім'я, свій магазин (тап — місто пошуку), коли оновлено залишки,
  * нещодавні товари, великі плитки й пошук унизу — під великий палець.
  */
+/** «Цінники до друку · 3» — набраний у сканері список чекає; дотик — «Друк цінників». */
+@Composable
+private fun LabelsWaiting(count: Int, onClick: () -> Unit) {
+    val m = Mine.colors
+    Row(
+        Modifier.padding(top = 8.dp).fillMaxWidth().heightIn(min = 48.dp).clip(Mine.pillShape).background(m.card)
+            .clickable(onClickLabel = "Відкрити список цінників", onClick = onClick).padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        HomeIcon(Res.drawable.ic_redesign_printer, 20, m.link)
+        Text("Цінники до друку · $count", Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = m.text)
+        HomeIcon(Res.drawable.ic_redesign_chevron_right, 18, m.textTertiary)
+    }
+}
+
 @Composable
 fun HomeScreen(nav: Navigator) {
     val graph = LocalGraph.current
@@ -216,6 +233,8 @@ fun HomeScreen(nav: Navigator) {
                     Text(stamp.orEmpty(), fontSize = 14.sp, color = m.textSecondary)
                 }
                 OfflineBanner(Modifier.padding(vertical = 8.dp))
+                val labels by graph.tags.items.collectAsState()
+                if (labels.isNotEmpty()) LabelsWaiting(labels.size) { nav.go(Screen.Labels) }
             }
         }
             // «Нещодавні»: заголовок і кожен рядок — окремо, щоб Layout узяв лише ті, що вміщаються над плитками.

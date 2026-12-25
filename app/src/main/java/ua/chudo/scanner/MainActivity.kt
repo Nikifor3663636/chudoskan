@@ -209,6 +209,8 @@ private fun AppNav(home: Employee) {
     }
     val cart = LocalContext.current.chudoApp.cart
     LaunchedEffect(employee.shopId) { cart.attach(employee.shopId) }
+    val labels = LocalContext.current.chudoApp.labels
+    LaunchedEffect(employee.uid, employee.shopId) { labels.attach("${employee.uid}|${employee.shopId}") }
     // Офлайн увімкнено — копія залишків оновлюється сама (старша за 12 год), щоб не «зникала» через 3 дні.
     val chudo = LocalContext.current.chudoApp
     LaunchedEffect(employee.uid, employee.shopId) {
@@ -515,6 +517,9 @@ private fun AppNavHost(
                 val stockVm = rememberStockViewModel(employee, homeEntry)
                 val tags by stockVm.selected.collectAsStateWithLifecycle()
                 val tagCopies by stockVm.copies.collectAsStateWithLifecycle()
+                val tagsProgress by stockVm.labelsProgress.collectAsStateWithLifecycle()
+                val tagsNote by stockVm.batchNote.collectAsStateWithLifecycle()
+                val printTags by stockVm.printTags.collectAsStateWithLifecycle()
                 ProductScanScreen(
                     employee = employee,
                     onClose = { nav.popBackStack() },
@@ -533,7 +538,13 @@ private fun AppNavHost(
                         if (nav.previousBackStackEntry?.destination?.route == Routes.CART) nav.popBackStack()
                         else nav.navigate(Routes.CART)
                     },
-                    tagCodes = tags.map { it.barcode }.toSet(),
+                    tags = tags,
+                    onTagCopies = stockVm::setCopies,
+                    onTagsRemove = stockVm::removeSelected,
+                    onPrintTags = { stockVm.prepareLabels(tags.map { it.barcode }.toSet()) },
+                    tagsProgress = tagsProgress,
+                    tagsNote = tagsNote,
+                    printing = printTags != null,
                     onTagScanned = stockVm::addSelected,
                     tagCopies = tagCopies,
                     onTagAgain = stockVm::addCopy,
@@ -544,6 +555,13 @@ private fun AppNavHost(
                         }
                     },
                 )
+                val prefs = LocalContext.current.chudoApp.prefs
+                printTags?.let { list ->
+                    ua.chudo.scanner.ui.print.PrintSheet(list, onDismiss = stockVm::closePrint, copies = tagCopies, onDone = { message ->
+                        prefs.addActivity(employee, ua.chudo.scanner.data.ActivityKind.PRINT, "Друк цінників", "${list.size} товарів")
+                        stockVm.printed(message)
+                    })
+                }
                 return@composable
             }
             ScannerScreen(

@@ -173,6 +173,8 @@ class StockViewModel(
     private val net: NetworkStockLookup? = null,
     /** «Залишки по магазинах» і розподіл товару по мережі — для всіх співробітників (stock читає кожен підтверджений). */
     val networkView: Boolean = false,
+    /** Список «Друк цінників» — спільний зі сканером і карткою товару, зберігається на телефоні. */
+    private val labels: ua.chudo.scanner.data.LabelQueue,
 ) : ViewModel() {
     // ---------- Адмін: залишки по магазинах мережі ----------
 
@@ -244,39 +246,28 @@ class StockViewModel(
 
     // ---------- Пакетний друк: вибрані товари ----------
 
-    private val _selected = MutableStateFlow<List<NetAvailability>>(emptyList())
-    val selected = _selected.asStateFlow()
+    val selected = labels.items
     private val _changedLoading = MutableStateFlow(false)
     val changedLoading = _changedLoading.asStateFlow()
     private val _batchNote = MutableStateFlow<String?>(null)
     val batchNote = _batchNote.asStateFlow()
 
     /** Скільки цінників друкувати для кожного товару пакета (штрихкод → кількість; немає — 1). */
-    private val _copies = MutableStateFlow<Map<String, Int>>(emptyMap())
-    val copies = _copies.asStateFlow()
+    val copies = labels.copies
 
     /** Зі сканера «Цінник»: додати до пакета цінників; повторний скан — ще один цінник цього товару. */
-    fun addSelected(av: NetAvailability) {
-        if (_selected.value.none { it.barcode == av.barcode }) _selected.value = _selected.value + av
-        else addCopy(av.barcode)
-    }
+    fun addSelected(av: NetAvailability) = labels.add(av)
 
     /** Ще один цінник товару, який уже в пакеті. */
-    fun addCopy(barcode: String) {
-        if (_selected.value.none { it.barcode == barcode }) return
-        setCopies(barcode, (_copies.value[barcode] ?: 1) + 1)
-    }
+    fun addCopy(barcode: String) = labels.addCopy(barcode)
 
     /** Кількість цінників товару в пакеті: 1…99. */
-    fun setCopies(barcode: String, n: Int) {
-        _copies.value = _copies.value + (barcode to n.coerceIn(1, 99))
-    }
+    fun setCopies(barcode: String, n: Int) = labels.setCopies(barcode, n)
 
-    fun toggleSelected(av: NetAvailability) {
-        _selected.value = if (_selected.value.any { it.barcode == av.barcode }) _selected.value.filter { it.barcode != av.barcode }
-        else _selected.value + av
-        if (_selected.value.none { it.barcode == av.barcode }) _copies.value = _copies.value - av.barcode
-    }
+    fun removeSelected(codes: Set<String>) = labels.remove(codes)
+
+    fun toggleSelected(av: NetAvailability) =
+        if (labels.contains(av.barcode)) labels.remove(setOf(av.barcode)) else labels.addAll(listOf(av))
 
     /** Штрихкоди, які зараз додаються до пакета (читаємо товар зі залишків). */
     private val _checking = MutableStateFlow<Set<String>>(emptySet())
@@ -285,9 +276,8 @@ class StockViewModel(
     /** Позначка в списку вкладки «Залишків»: зняти, а немає — прочитати товар і додати до пакета цінників. */
     fun toggleBarcode(barcode: String) {
         if (barcode.isBlank() || barcode in _checking.value) return
-        if (_selected.value.any { it.barcode == barcode }) {
-            _selected.value = _selected.value.filter { it.barcode != barcode }
-            _copies.value = _copies.value - barcode
+        if (labels.contains(barcode)) {
+            labels.remove(setOf(barcode))
             return
         }
         val n = net ?: return
@@ -295,8 +285,8 @@ class StockViewModel(
         viewModelScope.launch {
             try {
                 val av = n.byBarcode(employee.shopId, barcode)
-                if (av != null && _selected.value.none { it.barcode == barcode }) _selected.value = _selected.value + av
-                else if (av == null) _batchNote.value = "Товару немає у залишках — цінник не надрукувати."
+                if (av != null) labels.addAll(listOf(av))
+                else _batchNote.value = "Товару немає у залишках — цінник не надрукувати."
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -310,10 +300,9 @@ class StockViewModel(
     /** «Вибрати всі» на вкладці; усі вже вибрані — зняти всі. */
     fun toggleAll(barcodes: List<String>) {
         val codes = barcodes.filter(String::isNotBlank).distinct()
-        val have = _selected.value.map { it.barcode }.toSet()
+        val have = selected.value.map { it.barcode }.toSet()
         if (codes.isNotEmpty() && codes.all { it in have }) {
-            _selected.value = _selected.value.filter { it.barcode !in codes }
-            _copies.value = _copies.value - codes.toSet()
+            labels.remove(codes.toSet())
         } else codes.filter { it !in have }.forEach(::toggleBarcode)
     }
 
@@ -326,8 +315,7 @@ class StockViewModel(
         viewModelScope.launch {
             try {
                 val found = n.changedSinceLastImport(employee.shopId)
-                val have = _selected.value.map { it.barcode }.toSet()
-                _selected.value = _selected.value + found.filter { it.barcode !in have }
+                labels.addAll(found)
                 _batchNote.value = if (found.isEmpty()) "Змінених товарів у твоєму магазині немає." else "Додано змінених: ${found.size}"
             } catch (e: CancellationException) {
                 throw e
@@ -350,7 +338,7 @@ class StockViewModel(
      * Без ціни магазину цінник не друкується — такі товари пропускаємо й кажемо скільки.
      */
     fun prepareLabels(barcodes: Set<String>) {
-        val list = _selected.value.filter { it.barcode in barcodes }
+        val list = selected.value.filter { it.barcode in barcodes }
         if (list.isEmpty() || _labelsProgress.value != null) return
         viewModelScope.launch {
             var done = 0
@@ -426,8 +414,7 @@ class StockViewModel(
     fun printed(message: String) {
         val printedCodes = _printTags.value.orEmpty().map { it.barcode }.toSet()
         _printTags.value = null
-        _selected.value = _selected.value.filterNot { it.barcode in printedCodes }
-        _copies.value = _copies.value - printedCodes
+        labels.remove(printedCodes)
         _batchNote.value = message
     }
     private val _import = MutableStateFlow<ImportState>(ImportState.Idle)
@@ -614,7 +601,7 @@ fun rememberStockViewModel(employee: Employee, owner: ViewModelStoreOwner): Stoc
         key = "stock-${employee.uid}-${employee.shopId}",
         factory = viewModelFactory {
             initializer {
-                StockViewModel(employee, app.repository, app.shopStock, app.prefs, app.networkLookup, networkView = true)
+                StockViewModel(employee, app.repository, app.shopStock, app.prefs, app.networkLookup, networkView = true, labels = app.labels)
             }
         },
     )

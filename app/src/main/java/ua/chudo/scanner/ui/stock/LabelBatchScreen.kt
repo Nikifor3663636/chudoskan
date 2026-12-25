@@ -78,6 +78,7 @@ fun LabelBatchScreen(employee: Employee, vm: StockViewModel, onBack: () -> Unit,
         },
         progress = progress, note = note,
         copies = copies, onCopies = vm::setCopies,
+        onRemove = { vm.removeSelected(checked) },
     )
     printTags?.let { tags ->
         PrintSheet(tags, onDismiss = vm::closePrint, openSheetPreview = openPreview, copies = copies, onDone = { message ->
@@ -102,6 +103,8 @@ internal fun LabelBatchContent(
     /** Скільки цінників кожного товару (штрихкод → кількість; немає — 1). */
     copies: Map<String, Int> = emptyMap(),
     onCopies: (String, Int) -> Unit = { _, _ -> },
+    /** Прибрати вибрані зі списку без друку. */
+    onRemove: () -> Unit = {},
 ) {
     val m = Mine.colors
     val all = candidates.isNotEmpty() && checked.size == candidates.size
@@ -132,6 +135,9 @@ internal fun LabelBatchContent(
                         TextButton(onClick = onToggleAll, enabled = progress == null) {
                             BatchCheck(all, mixed = checked.isNotEmpty() && !all)
                             Text(if (all) "Зняти всі" else "Вибрати всі", Modifier.padding(start = 8.dp), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = m.text)
+                        }
+                        if (checked.isNotEmpty()) TextButton(onClick = onRemove, enabled = progress == null) {
+                            Text("Прибрати вибрані", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = m.onDanger)
                         }
                     }
                     HorizontalDivider(color = m.line)
