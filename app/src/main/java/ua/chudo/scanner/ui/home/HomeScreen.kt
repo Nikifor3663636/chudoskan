@@ -310,17 +310,18 @@ fun HomeContent(
                 }
             }
             Column(Modifier.padding(start = Mine.spacing16, end = Mine.spacing16, top = 10.dp)) {
+                // Час невідомий — без напису; висота рядка та сама, щоб екран не стрибав, коли час завантажиться.
                 Row(
+                    Modifier.heightIn(min = 20.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    val dot = if (ui.stockAt == null) m.outline else m.success
                     // Зелена крапка з ореолом — залишки свіжі.
-                    Box(Modifier.size(14.dp).background(dot.copy(alpha = 0.22f), CircleShape), contentAlignment = Alignment.Center) {
-                        StatusDot(dot, Modifier.size(8.dp))
+                    if (ui.stockAt != null) Box(Modifier.size(14.dp).background(m.success.copy(alpha = 0.22f), CircleShape), contentAlignment = Alignment.Center) {
+                        StatusDot(m.success, Modifier.size(8.dp))
                     }
                     Text(
-                        updatedText(ui.stockAt) ?: "Час оновлення залишків невідомий",
+                        updatedText(ui.stockAt).orEmpty(),
                         fontSize = 14.sp, color = m.textSecondary,
                     )
                 }
