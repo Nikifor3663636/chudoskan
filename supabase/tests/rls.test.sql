@@ -1685,6 +1685,18 @@ select is((select delivered from staff_notices_sent() limit 1), 1, 'адмінк
 select is((select count(*)::int from staff_notice_recipients((select max(id) from staff_notices_sent()))), 1, 'список отримувачів');
 select tests.login('adm22');
 select is((select count(*)::int from staff_notices_sent()), 0, 'адмін магазину не бачить розсилок');
+
+-- «ЧудоСкан Друк»: співробітники магазину на підключеному ПК.
+select tests.login('pc22');
+select ok(print_shop_staff() -> 'staff' @> '[{"name": "Новенька", "approved": false}]', 'щойно зареєстрована — уже в списку ПК');
+select ok(print_shop_staff() -> 'staff' @> '[{"name": "Оля", "approved": true}]', 'ПК бачить співробітницю свого магазину');
+select ok(not print_shop_staff() -> 'staff' @> '[{"name": "Іра"}]', 'чужий магазин ПК не бачить');
+select is(print_shop_staff() ->> 'address', 'вул. Тестова, 1', 'адреса магазину ПК');
+select ok(not (print_shop_staff() -> 'staff' -> 0) ? 'phone', 'телефонів немає');
+select tests.login('emp22');
+select is(print_shop_staff(), null, 'співробітник через цю функцію нічого не отримує');
+select tests.login('pcOld');
+select is(print_shop_staff(), null, 'непідключений ПК нічого не отримує');
 reset role;
 select * from finish();
 rollback;

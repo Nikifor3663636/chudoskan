@@ -15,7 +15,9 @@ public sealed record AgentStatus(
     IReadOnlyList<GodexPrinter> Printers,
     int Queue,
     int PrintedToday,
-    string? LastError);
+    string? LastError,
+    ShopStaff? Staff = null,
+    string? Paper = null);
 
 /// <summary>
 /// Підключення ПК до магазину (devicePairing → devices/{uid}), пульс agents/{uid} кожні 60 с, друк printJobs
@@ -65,6 +67,10 @@ public sealed class AgentService : IDisposable
         try { await action(); }
         finally { _idleSince = Environment.TickCount64; _updateGate.Release(); }
     }
+    private volatile ShopStaff? _staff;
+    private bool _staffFailed;
+    private volatile bool _beatNow;
+    private string? _paper = ReadPaper();
     private int _queue;
     private int _printedToday;
     private DateOnly _today = DateOnly.FromDateTime(DateTime.Now);
@@ -215,14 +221,16 @@ public sealed class AgentService : IDisposable
     /// <summary>Підключено: пульс, друк, обслуговування черги.</summary>
     private async Task WorkAsync(string shopId, CancellationToken ct)
     {
+        if (_shopId != shopId) _staff = null;
         _shopId = shopId;
         var nextBeat = DateTimeOffset.MinValue;
         var nextMaintenance = DateTimeOffset.MinValue;
         while (!ct.IsCancellationRequested)
         {
             var now = DateTimeOffset.UtcNow;
-            if (now >= nextBeat)
+            if (now >= nextBeat || _beatNow)
             {
+                _beatNow = false;
                 RefreshPrinters();
                 if (await DeviceAsync(ct) == null)
                 {
@@ -231,6 +239,7 @@ public sealed class AgentService : IDisposable
                     return;
                 }
                 await HeartbeatAsync(true, ct);
+                await RefreshStaffAsync(ct);
                 nextBeat = now + HeartbeatEvery;
             }
             if (now >= nextMaintenance)
@@ -243,6 +252,22 @@ public sealed class AgentService : IDisposable
             if (job != null) await RunPrintAsync(() => PrintJobAsync(job, ct), ct);
             else await SleepAsync(PollEvery, ct);
         }
+    }
+
+    /// <summary>Список співробітників — разом з пульсом; збій не заважає друку, лишається попередній список.</summary>
+    private async Task RefreshStaffAsync(CancellationToken ct)
+    {
+        try
+        {
+            _staff = await _store.StaffAsync(ct) ?? _staff;
+            _staffFailed = false;
+        }
+        catch (Exception e) when (!ct.IsCancellationRequested)
+        {
+            if (!_staffFailed) Log.Error("Список співробітників", e);
+            _staffFailed = true;
+        }
+        Publish();
     }
 
     private Task HeartbeatAsync(bool online, CancellationToken ct) =>
@@ -354,6 +379,25 @@ public sealed class AgentService : IDisposable
         return $"Тестове завдання надіслано на «{target.Name}»";
     }
 
+    /// <summary>Принтер для паперу A4 для всіх співробітників: зберегти й одразу повідомити серверу.</summary>
+    public void SelectPaper(string name)
+    {
+        Directory.CreateDirectory(AppPaths.Root);
+        File.WriteAllText(AppPaths.Paper, name);
+        _paper = name;
+        Log.Info($"Папір A4 друкує «{name}»");
+        RefreshPrinters();
+        Publish();
+        _beatNow = true;
+        _wake.Cancel();
+    }
+
+    private static string? ReadPaper()
+    {
+        try { return File.Exists(AppPaths.Paper) ? File.ReadAllText(AppPaths.Paper).Trim() : null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Error("Принтер для паперу", e); return null; }
+    }
+
     /// <summary>«Відключити від магазину»: прибрати agents/{uid} і devices/{uid} — далі знову код.</summary>
     public async Task DisconnectAsync()
     {
@@ -366,7 +410,7 @@ public sealed class AgentService : IDisposable
 
     // ---------- Допоміжне ----------
 
-    private void RefreshPrinters() => _printers = Printers.Windows(WmiPrinters.Read());
+    private void RefreshPrinters() => _printers = Printers.ForPaper(Printers.Windows(WmiPrinters.Read()), _paper);
 
     private void CountPrinted()
     {
@@ -390,7 +434,8 @@ public sealed class AgentService : IDisposable
             text = "Сервер не дав створити код підключення. Натисніть «Перевірити зв’язок»; якщо не допоможе — " +
                    "закрийте програму, перейменуйте %LOCALAPPDATA%\\ChudoScan\\auth.dat і запустіть знову.";
         if (DateOnly.FromDateTime(DateTime.Now) != _today) { _today = DateOnly.FromDateTime(DateTime.Now); _printedToday = 0; }
-        Status = new AgentStatus(state, text, _connected, paired, _shopId, paired ? null : _code, paired ? null : _codeExpires, _printers, _queue, _printedToday, _lastError);
+        Status = new AgentStatus(state, text, _connected, paired, _shopId, paired ? null : _code, paired ? null : _codeExpires, _printers, _queue, _printedToday, _lastError,
+            paired ? _staff : null, _printers.FirstOrDefault(p => p.Kind == "a4" && p.IsDefault)?.Name);
         StatusChanged?.Invoke(Status);
     }
 

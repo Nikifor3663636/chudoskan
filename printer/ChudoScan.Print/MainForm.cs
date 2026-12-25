@@ -74,6 +74,19 @@ public sealed class MainForm : Form
     private readonly Label _note = Copy("", color: Muted);
     private readonly Label _printer = Copy("", 14, FontStyle.Bold);
     private readonly Label _printerState = Copy("", color: Muted);
+    private readonly ComboBox _paper = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Top, AccessibleName = "Принтер для паперу A4" };
+    private readonly TableLayoutPanel _printPage = Stack();
+    private readonly TableLayoutPanel _staffPage = Stack();
+    private readonly Label _staffTitle = Copy("Співробітники", 14, FontStyle.Bold);
+    private readonly Label _staffNote = Copy("", color: Muted);
+    private readonly ListView _staff = new()
+    {
+        View = View.Details, FullRowSelect = true, HeaderStyle = ColumnHeaderStyle.Nonclickable, BorderStyle = BorderStyle.None,
+        Dock = DockStyle.Top, Height = 330, MultiSelect = false, ShowItemToolTips = true, AccessibleName = "Співробітники магазину",
+    };
+    private Button _printTab = null!, _staffTab = null!;
+    private ShopStaff? _shownStaff;
+    private bool _filling;
     private readonly ComboBox _printers = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Top };
     private readonly Label _queue = Copy("0", 20, FontStyle.Bold);
     private readonly Label _printed = Copy("0", 20, FontStyle.Bold);
@@ -90,7 +103,7 @@ public sealed class MainForm : Form
         Text = "ЧудоСкан Друк";
         // Логотип програми (ApplicationIcon) — у заголовку вікна й на панелі задач; значок у треї показує стан.
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-        ClientSize = new Size(544, 520);
+        ClientSize = new Size(560, 640);
         MinimumSize = new Size(460, 480);
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -109,7 +122,32 @@ public sealed class MainForm : Form
         AddRow(content, header);
 
         AddRow(content, Card(_status, _code, _note));
-        AddRow(content, Card(_printer, _printers, _printerState));
+
+        var tabs = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, WrapContents = false, Margin = new Padding(0, 0, 0, 4) };
+        _printTab = ActionButton("Друк", () => { ShowTab(false); return Task.CompletedTask; });
+        _staffTab = ActionButton("Співробітники", () => { ShowTab(true); return Task.CompletedTask; });
+        tabs.Controls.Add(_printTab);
+        tabs.Controls.Add(_staffTab);
+        AddRow(content, tabs);
+        _printPage.Dock = _staffPage.Dock = DockStyle.Fill;
+        AddRow(content, _printPage);
+        AddRow(content, _staffPage);
+
+        AddRow(_printPage, Card(Copy("Друк на папір A4", 14, FontStyle.Bold), _paper,
+            Copy("Цей принтер отримає цінники й списки A4 від усіх співробітників магазину.", color: Muted)));
+        _paper.SelectionChangeCommitted += async (_, _) => await RunAsync(() =>
+        {
+            if (_paper.SelectedItem is PaperOption p) { _agent.SelectPaper(p.Name); Say($"Папір A4 друкує «{p.Name}»."); }
+            return Task.CompletedTask;
+        });
+        AddRow(_printPage, Card(_printer, _printers, _printerState));
+
+        _staff.Columns.Add("Співробітник", 190);
+        _staff.Columns.Add("Посада", 110);
+        _staff.Columns.Add("Доступ", 90);
+        _staff.Columns.Add("Останній друк", 90);
+        _staff.SizeChanged += (_, _) => FitStaff();
+        AddRow(_staffPage, Card(_staffTitle, _staffNote, _staff));
         _printers.SelectedIndexChanged += (_, _) => ShowPrinter();
 
         _totals.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
@@ -120,7 +158,7 @@ public sealed class MainForm : Form
         printedCard.Margin = new Padding(6, 0, 0, 0);
         _totals.Controls.Add(queueCard, 0, 0);
         _totals.Controls.Add(printedCard, 1, 0);
-        AddRow(content, _totals);
+        AddRow(_printPage, _totals);
 
         var actions = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, WrapContents = true, Margin = new Padding(0) };
         actions.Controls.Add(ActionButton("Тест вибраного принтера", async () =>
@@ -130,7 +168,7 @@ public sealed class MainForm : Form
         }, primary: true));
         actions.Controls.Add(ActionButton("Перевірити зв’язок", () => { _agent.Retry(); Say("Перевіряю…"); return Task.CompletedTask; }));
         actions.Controls.Add(ActionButton("Журнал", () => { OpenLog(); return Task.CompletedTask; }));
-        AddRow(content, actions);
+        AddRow(_printPage, actions);
         _message.Visible = false;
         AddRow(content, _message);
 
@@ -141,6 +179,8 @@ public sealed class MainForm : Form
         AddRow(content, _disconnect);
         AddRow(content, Copy($"{_agent.PcName} · версія {AgentService.Version}", 9, color: Muted));
         Controls.Add(content);
+
+        ShowTab(false);
 
         _tray.Text = "ЧудоСкан Друк";
         _tray.Visible = true;
@@ -217,7 +257,7 @@ public sealed class MainForm : Form
             _code.Visible = false;
             _note.Text = s.State switch
             {
-                OverallState.Ok => s.ShopId != null ? $"Магазин: {s.ShopId}" : s.Text,
+                OverallState.Ok => s.ShopId != null ? $"Магазин: {(s.Staff is { Address.Length: > 0 } shop ? shop.Address : s.ShopId)}" : s.Text,
                 OverallState.Offline => "Перевірте інтернет — програма підключиться сама.",
                 _ => s.Text,
             };
@@ -233,6 +273,8 @@ public sealed class MainForm : Form
         }
         _printer.Text = $"Принтери Windows ({options.Length})";
         ShowPrinter();
+        ShowPaper(s);
+        ShowStaff(s);
         _queue.Text = s.Queue.ToString("N0");
         _printed.Text = s.PrintedToday.ToString("N0");
         _totals.Visible = s.Paired;
@@ -244,6 +286,71 @@ public sealed class MainForm : Form
         if (s.State == OverallState.Error && _shownState != OverallState.Error)
             _tray.ShowBalloonTip(5000, "ЧудоСкан Друк: потрібна увага", s.Text, ToolTipIcon.Warning);
         _shownState = s.State;
+    }
+
+    private void ShowTab(bool staff)
+    {
+        _printPage.Visible = !staff;
+        _staffPage.Visible = staff;
+        foreach (var (tab, on) in new[] { (_printTab, !staff), (_staffTab, staff) })
+        {
+            tab.BackColor = on ? Orange : Color.White;
+            tab.FlatAppearance.BorderColor = on ? Orange : Line;
+        }
+    }
+
+    private void ShowPaper(AgentStatus s)
+    {
+        if (_paper.DroppedDown) return;
+        var options = s.Printers.Where(p => p.Kind == "a4").Select(p => new PaperOption(p.Name)).ToArray();
+        if (!_paper.Items.Cast<PaperOption>().SequenceEqual(options))
+        {
+            _paper.Items.Clear();
+            _paper.Items.AddRange(options);
+        }
+        _paper.Enabled = options.Length > 0;
+        _paper.SelectedIndex = Array.FindIndex(options, p => p.Name == s.Paper);
+    }
+
+    private void ShowStaff(AgentStatus s)
+    {
+        var people = s.Staff?.People ?? [];
+        _staffTab.Text = people.Count > 0 ? $"Співробітники ({people.Count})" : "Співробітники";
+        _staffNote.Text = !s.Paired ? "Спершу підключіть комп'ютер до магазину."
+            : s.Staff is null ? "Список ще не завантажено."
+            : people.Count == 0 ? "У магазині ще ніхто не зареєструвався."
+            : "Хто зареєструвався в цьому магазині, з'являється тут сам протягом хвилини. Друкувати можна після підтвердження.";
+        if (ReferenceEquals(_shownStaff, s.Staff)) return;
+        _shownStaff = s.Staff;
+        _staff.BeginUpdate();
+        _staff.Items.Clear();
+        foreach (var p in people)
+        {
+            var row = new ListViewItem(p.Name) { ForeColor = p.Approved ? Ink : Amber };
+            row.SubItems.Add(p.JobTitle);
+            row.SubItems.Add(p.Approved ? "Підключено" : "Очікує");
+            row.SubItems.Add(p.LastPrint is { } at ? at.ToLocalTime().ToString("dd.MM HH:mm") : "—");
+            row.ToolTipText = p.Approved ? $"Завдань друку сьогодні: {p.Today}" : "Адмін магазину ще не підтвердив реєстрацію";
+            _staff.Items.Add(row);
+        }
+        _staff.EndUpdate();
+        FitStaff();
+    }
+
+    /// <summary>Колонки — на всю ширину списку, без горизонтального прокручування.</summary>
+    private void FitStaff()
+    {
+        if (_filling || _staff.Columns.Count < 4) return;
+        _filling = true;
+        var width = Math.Max(200, _staff.ClientSize.Width - 4);
+        double[] share = [0.38, 0.21, 0.20, 0.21];
+        for (var i = 0; i < share.Length; i++) _staff.Columns[i].Width = (int)(width * share[i]);
+        _filling = false;
+    }
+
+    private sealed record PaperOption(string Name)
+    {
+        public override string ToString() => Name;
     }
 
     private void ShowPrinter()
