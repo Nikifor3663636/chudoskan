@@ -10,6 +10,7 @@ import {
   mergeLog, periodHeading, periodRange, setShopNames, shopOptions, shopText, shortTime, sortTeam, statusText, summarySheet, teamTotals, visitCount, visitList,
   visitSheet,
 } from './team.js';
+import { bindPager, pageOf, pagerHtml } from './pager.js';
 import { esc } from './ui.js';
 import { workbookBytes } from './xlsxWrite.js';
 
@@ -25,7 +26,7 @@ const fmt = n => new Intl.NumberFormat('uk-UA').format(n ?? 0);
 
 const state = {
   access: 'none', me: null, period: 'today', custom: {}, range: null, customPending: false,
-  rows: [], shop: '', job: '', query: '', sort: 'last', dir: 'desc', loading: false, error: null,
+  rows: [], shop: '', job: '', query: '', sort: 'last', dir: 'desc', page: 1, loading: false, error: null,
 };
 
 const SORT_CHOICES = [
@@ -223,11 +224,12 @@ function shellView() {
   $('#from').onchange = onCustomDate;
   $('#to').onchange = onCustomDate;
   $('#apply').onclick = () => applyCustom(true);
-  $('#query').oninput = event => { state.query = event.target.value; renderTable(); };
-  $('#shop').onchange = event => { state.shop = event.target.value; renderTable(); };
-  $('#job').onchange = event => { state.job = event.target.value; renderTable(); };
+  $('#query').oninput = event => { state.query = event.target.value; state.page = 1; renderTable(); };
+  $('#shop').onchange = event => { state.shop = event.target.value; state.page = 1; renderTable(); };
+  $('#job').onchange = event => { state.job = event.target.value; state.page = 1; renderTable(); };
   $('#sort').onchange = event => {
     state.sort = event.target.value;
+    state.page = 1;
     state.dir = state.sort === 'name' || state.sort === 'shop' ? 'asc' : 'desc';
     renderTable();
   };
@@ -319,6 +321,8 @@ function renderTable() {
     return;
   }
   const rows = visibleRows();
+  const part = pageOf(rows, state.page);
+  state.page = part.page;
   const totals = teamTotals(rows);
   $('#tiles').innerHTML = [
     [`${fmt(totals.active)} / ${fmt(totals.people)}`, 'працювали / усього'],
@@ -344,7 +348,8 @@ function renderTable() {
       <th scope="col">IP</th><th scope="col">Телефон</th>
       ${head('logins', 'Заходи')}${head('actions', 'Дій', 'num')}${head('devices', 'Пристроїв / IP', 'num')}${head('last', 'Остання активність')}
     </tr></thead>
-    <tbody>${rows.map((row, i) => {
+    <tbody>${part.rows.map((row, n) => {
+      const i = part.start + n;
       const devices = deviceList(row);
       const ips = ipList(row);
       const parts = actionParts(row);
@@ -360,7 +365,8 @@ function renderTable() {
         <td class="mono" title="${esc(dateTime(row.last_at))}">${esc(shortTime(row.last_at, now) || '—')}</td>
       </tr>`;
     }).join('')}</tbody></table></div>
-    <div class="people">${rows.map((row, i) => {
+    <div class="people">${part.rows.map((row, n) => {
+      const i = part.start + n;
       const devices = deviceList(row);
       const ips = ipList(row);
       const parts = actionParts(row);
@@ -376,10 +382,12 @@ function renderTable() {
           <div><dt>Пристроїв / IP</dt><dd>${fmt(devices.length)} / ${fmt(ips.length)}</dd></div>
         </dl>
       </article>`;
-    }).join('')}</div>`
+    }).join('')}</div>${pagerHtml(part.page, rows.length)}`
     : `<p class="muted">${state.rows.length ? 'За цим відбором нікого.' : 'Немає співробітників.'}</p>`;
+  bindPager(box, number => { state.page = number; renderTable(); box.scrollIntoView({ block: 'start' }); });
   box.querySelectorAll('[data-sort]').forEach(button => button.onclick = event => {
     event.stopPropagation();
+    state.page = 1;
     const key = button.dataset.sort;
     if (state.sort === key) state.dir = state.dir === 'asc' ? 'desc' : 'asc';
     else { state.sort = key; state.dir = key === 'name' || key === 'shop' ? 'asc' : 'desc'; }

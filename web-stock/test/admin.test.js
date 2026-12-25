@@ -59,11 +59,11 @@ test('admin search uses one whitelisted field, escaped text and stable paginatio
   adminQuery(client, 'printers', '100%_test', PAGE_SIZE);
   assert.deepEqual(calls, [
     ['from', 'printers'],
-    ['select', 'name,model,shop_id,kind,transport,id,agent_id,last_seen'],
+    ['select', 'name,model,shop_id,kind,transport,id,agent_id,last_seen', { count: 'exact' }],
     ['ilike', 'model', '%100\\%\\_test%'],
     ['order', 'shop_id', { ascending: true }],
     ['order', 'id'],
-    ['range', PAGE_SIZE, PAGE_SIZE * 2],
+    ['range', PAGE_SIZE, PAGE_SIZE * 2 - 1],
   ]);
   assert.equal(adminSections.products.columns.at(-1).get({ q: { 21: 3, 31: 7 } }), 10);
 });
@@ -117,7 +117,7 @@ test('virtual columns are not requested from the database', () => {
     client[method] = (...args) => { calls.push([method, ...args]); return client; };
   }
   adminQuery(client, 'shops', '', 0);
-  assert.deepEqual(calls[1], ['select', 'address,code1c,id,region']);
+  assert.deepEqual(calls[1], ['select', 'address,code1c,id,region', { count: 'exact' }]);
 });
 
 test('printer state: Godex computer online, stale, missing; network printer by last print', () => {
@@ -191,12 +191,12 @@ test('products chips «Акції» / «Новинки» read active highlights 
   adminQuery(client, 'products', 'крем', 0, 'promo');
   assert.deepEqual(calls, [
     ['from', 'product_highlights'],
-    ['select', 'name,article,barcode,promo_price,kind,starts_on,ends_on'],
+    ['select', 'name,article,barcode,promo_price,kind,starts_on,ends_on', { count: 'exact' }],
     ['ilike', 'name', '%крем%'],
     ['eq', 'kind', 'promo'],
     ['order', 'name', { ascending: true }],
     ['order', 'barcode'],
-    ['range', 0, PAGE_SIZE],
+    ['range', 0, PAGE_SIZE - 1],
   ]);
 });
 

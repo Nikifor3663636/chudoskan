@@ -24,6 +24,7 @@ import {
 import { loadSiteShops } from './siteShops.js';
 import { stockCountsQuestion, stockCountsState, storePricesQuestion, storePricesVisibleState } from './stockCounts.js';
 import { confirmDialog, settingHtml } from './ui.js';
+import { bindPager, pageCount, pageOf, pagerHtml } from './pager.js';
 import { deliveredText, NOTICE_BODY_MAX, NOTICE_JOBS, NOTICE_TITLE_MAX, noticeError, noticeJobsText, noticeQuestion } from './notices.js';
 import { MAINTENANCE_DEFAULT, MAINTENANCE_MAX, maintenanceOffQuestion, maintenanceState, maintenanceText } from './maintenance.js';
 import { activityChartHtml, activityDays, activitySince } from './activity.js';
@@ -578,6 +579,18 @@ function toast(text, kind = 'ok') {
   setTimeout(() => box.remove(), kind === 'error' ? 9000 : 4500);
 }
 
+/** Сторінки для вже намальованої таблиці: решту рядків ховаємо, вибір сторінки — під таблицею. */
+function pageRows(body, number = 1) {
+  if (!body) return;
+  const all = [...body.rows];
+  const { page, start, rows } = pageOf(all, number);
+  all.forEach((row, index) => { row.hidden = index < start || index >= start + rows.length; });
+  const wrap = body.closest('.table-wrap');
+  wrap.parentElement.querySelector('.pager')?.remove();
+  wrap.insertAdjacentHTML('afterend', pagerHtml(page, all.length));
+  bindPager(wrap.parentElement, next => pageRows(body, next));
+}
+
 async function adminView(key, search = '', offset = 0, status = '') {
   const section = adminSections[sectionKey(key, status)];
   if (!me || !canViewSection(key, me)) return;
@@ -622,9 +635,15 @@ async function adminView(key, search = '', offset = 0, status = '') {
   const picker = $('#shop-filter');
   if (picker) picker.onchange = () => { shopFilter = picker.value; adminView(key, search, 0, status); };
   try {
-    const rows = await timed(adminQuery(sb, key, search, offset, status, shop, sortBy[sectionKey(key, status)]).then(must).then(found => enrichRows(sb, sectionKey(key, status), found)),
-      READ_TIMEOUT, section.title);
+    let total = 0;
+    const page = await timed(adminQuery(sb, key, search, offset, status, shop, sortBy[sectionKey(key, status)]).then(answer => {
+      // Список скоротився, і такої сторінки вже немає (416 / PGRST103) — нижче відкриємо наявну.
+      if (offset && answer.error?.code === 'PGRST103') return [];
+      total = answer.count ?? 0;
+      return enrichRows(sb, sectionKey(key, status), must(answer));
+    }), READ_TIMEOUT, section.title);
     if (!result.isConnected) return;
+    if (offset && !page.length) { await adminView(key, search, total ? (pageCount(total, PAGE_SIZE) - 1) * PAGE_SIZE : 0, status); return; }
     const cell = (column, row) => {
       const value = column.get(row);
       if (staff && column.key === 'name') {
@@ -670,7 +689,6 @@ async function adminView(key, search = '', offset = 0, status = '') {
       if (key === 'products' && column.key === 'q') return `${esc(fmt(value))} шт`;
       return esc(typeof value === 'number' ? fmt(value) : value);
     };
-    const page = rows.slice(0, PAGE_SIZE);
     const columnClass = column => {
       if (['q', 'staff', 'printers', 'queue', 'promo_price'].includes(column.key)) return 'num';
       if (['barcode', 'code', 'code1c'].includes(column.key)) return 'mono';
@@ -719,11 +737,7 @@ async function adminView(key, search = '', offset = 0, status = '') {
       <table><thead><tr>${bulk ? '<th scope="col" class="sel-col"><input type="checkbox" id="select-all" aria-label="Вибрати всі анкети"></th>' : ''}${columns.map(column => headCell(column)).join('')}${hasActions ? '<th scope="col">Дії</th>' : ''}</tr></thead>
       <tbody>${page.map((row, index) => `<tr>${bulk ? `<td class="sel-col">${selectable(row) ? `<input type="checkbox" data-select="${index}" aria-label="Вибрати ${esc(row.name || 'анкету')}">` : ''}</td>` : ''}${columns.map(column => `<td class="${columnClass(column)}">${cell(column, row)}</td>`).join('')}${hasActions ? `<td data-action-row="${index}">${rowButtons(row)}</td>` : ''}</tr>`).join('')}</tbody></table>
     </div>` : `<p class="admin-message muted">${search || status ? 'За цим фільтром нічого не знайдено.' : 'Записів немає.'}</p>`}
-    ${offset || rows.length > PAGE_SIZE ? `<div class="row pagination">
-      ${offset ? '<button type="button" id="previous-page">Назад</button>' : ''}
-      <span>Сторінка ${offset / PAGE_SIZE + 1}</span>
-      ${rows.length > PAGE_SIZE ? '<button type="button" id="next-page">Далі</button>' : ''}
-    </div>` : ''}`;
+    ${pagerHtml(offset / PAGE_SIZE + 1, total, PAGE_SIZE)}`;
     // Відкрите меню «⋯» — лише одне.
     result.querySelectorAll('.row-menu').forEach(menu => {
       menu.ontoggle = () => {
@@ -862,10 +876,7 @@ async function adminView(key, search = '', offset = 0, status = '') {
     result.querySelectorAll('[data-card]').forEach(button => {
       button.onclick = () => openStaffCard(page.find(row => row.uid === button.dataset.card), reload);
     });
-    const previous = $('#previous-page');
-    const next = $('#next-page');
-    if (previous) previous.onclick = () => adminView(key, search, offset - PAGE_SIZE, status);
-    if (next) next.onclick = () => adminView(key, search, offset + PAGE_SIZE, status);
+    bindPager(result, number => adminView(key, search, (number - 1) * PAGE_SIZE, status));
   } catch (error) {
     if (!result.isConnected) return;
     result.innerHTML = `<p class="error" role="alert">${esc(errorText(error))}</p><button type="button" id="retry-admin">Повторити</button>`;
@@ -1531,12 +1542,12 @@ async function noticesView() {
       <p class="error" role="alert" id="notice-error" hidden></p>
       <div class="row end"><button type="submit" class="primary" id="notice-send">Надіслати</button></div>
     </form>
-    <section class="card">
+    <section class="card" id="notices-sent">
       <h2>Надіслані</h2>
       ${sent?.error ? `<p class="error" role="alert">${esc(errorText(sent.error))}</p><p class="muted">Якщо це перший запуск — на сервері ще немає міграції staff_notices.</p>`
         : rows.length ? `<div class="table-wrap" tabindex="0" role="region" aria-label="Надіслані повідомлення"><table>
         <thead><tr><th scope="col">Коли</th><th scope="col">Повідомлення</th><th scope="col">Кому</th><th scope="col">Доставлено</th></tr></thead>
-        <tbody>${rows.map((row, index) => `<tr>
+        <tbody id="notice-rows">${rows.map((row, index) => `<tr>
           <td>${esc(when(row.at))}<small>${esc(row.by_name || '')}</small></td>
           <td><span class="cell-2"><b>${esc(row.title)}</b><small>${esc(row.body)}</small></span></td>
           <td>${esc(noticeJobsText(row.jobs))}</td>
@@ -1579,6 +1590,7 @@ async function noticesView() {
       toast(errorText(error), 'error');
     }
   };
+  pageRows($('#notice-rows'));
   app.querySelectorAll('[data-notice]').forEach(button => {
     button.onclick = () => openNoticeRecipients(rows[Number(button.dataset.notice)]);
   });
@@ -1603,7 +1615,7 @@ async function openNoticeRecipients(row) {
 
 // ---------- «Онлайн і прив'язка»: хто зараз працює, з якого телефону, і керування прив'язкою ----------
 
-const liveState = { filter: 'online', query: '', rows: [], policy: null, at: 0, timer: null, error: null };
+const liveState = { filter: 'online', query: '', page: 1, rows: [], policy: null, at: 0, timer: null, error: null };
 const LIVE_REFRESH_MS = 15_000;
 
 async function loadLive() {
@@ -1638,7 +1650,7 @@ async function onlineView() {
 // ---------- «Стрічка дій»: усе, що роблять співробітники, у реальному часі ----------
 
 const FEED_REFRESH_MS = 3_000;
-const feedState = { rows: [], group: '', query: '', paused: false, error: null, at: 0, timer: 0, busy: false };
+const feedState = { rows: [], group: '', query: '', page: 1, paused: false, error: null, at: 0, timer: 0, busy: false };
 
 async function loadFeed() {
   if (feedState.busy) return;
@@ -1697,6 +1709,8 @@ function renderFeed() {
   }
   const now = new Date();
   const rows = filterFeed(feedState.rows, feedState.group, feedState.query);
+  const part = pageOf(rows, feedState.page);
+  feedState.page = part.page;
   const count = group => (group ? feedState.rows.filter(row => feedGroup(row) === group).length : feedState.rows.length);
   const chip = ([value, label]) => `<button type="button" data-feed="${value}" aria-pressed="${feedState.group === value}">${label} <span class="n">${fmt(count(value))}</span></button>`;
   const focused = document.activeElement?.id === 'feed-query';
@@ -1712,19 +1726,20 @@ function renderFeed() {
     </div>
     ${rows.length ? `<div class="table-wrap" tabindex="0" role="region" aria-label="Стрічка дій"><table>
       <thead><tr><th scope="col">Час</th><th scope="col">Співробітник</th><th scope="col">Дія</th><th scope="col">Пристрій</th><th scope="col">IP</th></tr></thead>
-      <tbody>${rows.map(row => `<tr>
+      <tbody>${part.rows.map(row => `<tr>
         <td class="mono">${esc(feedTime(row.at, now))}</td>
         <td><span class="cell-2"><span>${esc(row.name || row.uid || '—')}</span><small>${row.shop_id ? `ЧО ${esc(row.shop_id)}` : '—'}</small></span></td>
         <td>${esc(feedText(row))}</td>
         <td>${esc(row.device || '—')}</td>
         <td class="mono">${esc(row.ip || '—')}</td>
-      </tr>`).join('')}</tbody></table></div>`
+      </tr>`).join('')}</tbody></table></div>${pagerHtml(part.page, rows.length)}`
       : `<p class="muted">${feedState.rows.length ? 'За цим відбором нічого.' : 'Поки що дій немає. Щойно співробітник щось зробить у застосунку — з’явиться тут.'}</p>`}
     <p class="muted">Показано до 500 останніх дій. Дії в застосунках зберігаються 30 днів.</p>`;
-  box.querySelectorAll('[data-feed]').forEach(button => button.onclick = () => { feedState.group = button.dataset.feed; renderFeed(); });
+  box.querySelectorAll('[data-feed]').forEach(button => button.onclick = () => { feedState.group = button.dataset.feed; feedState.page = 1; renderFeed(); });
+  bindPager(box, number => { feedState.page = number; renderFeed(); });
   $('#feed-pause').onclick = () => { feedState.paused = !feedState.paused; renderFeed(); };
   const input = $('#feed-query');
-  input.oninput = () => { feedState.query = input.value; renderFeed(); };
+  input.oninput = () => { feedState.query = input.value; feedState.page = 1; renderFeed(); };
   if (focused) { const q = $('#feed-query'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
 }
 
@@ -1807,6 +1822,8 @@ function renderLive() {
   const enforce = Boolean(liveState.policy?.enforce_all);
   const counts = liveCounts(liveState.rows, now);
   const rows = liveFilter(liveState.rows, liveState.filter, liveState.query, now);
+  const part = pageOf(rows, liveState.page);
+  liveState.page = part.page;
   const chip = (value, label, count) => `<button type="button" data-live="${value}" aria-pressed="${liveState.filter === value}">${label} <span class="n">${fmt(count)}</span></button>`;
   const focused = document.activeElement?.id === 'live-query';
   box.innerHTML = `
@@ -1824,7 +1841,8 @@ function renderLive() {
     </div>
     ${rows.length ? `<div class="table-wrap" tabindex="0" role="region" aria-label="Співробітники зараз" id="live-table"><table>
       <thead><tr><th scope="col">Співробітник</th><th scope="col">Пристрій</th><th scope="col">IP</th><th scope="col">Телефон на зв’язку</th><th scope="col">iPhone / веб</th><th scope="col">Вебадмінка</th><th scope="col">Прив’язка</th><th scope="col">Дії</th></tr></thead>
-      <tbody>${rows.map((row, index) => {
+      <tbody>${part.rows.map((row, i) => {
+        const index = part.start + i;
         const state = onlineState(row.last_seen_at, now);
         const [pill, text] = bindingState(row, enforce);
         const web = appLoginOf(row, now);
@@ -1844,14 +1862,15 @@ function renderLive() {
             <button type="button" data-act="card">Картка співробітника</button>
           </div></details></td>
         </tr>`;
-      }).join('')}</tbody></table></div>`
+      }).join('')}</tbody></table></div>${pagerHtml(part.page, rows.length)}`
       : `<p class="admin-message muted">${liveState.filter === 'online' ? 'Зараз ніхто не працює.' : 'За цим відбором нікого немає.'}</p>`}`;
 
-  box.querySelectorAll('[data-live]').forEach(button => { button.onclick = () => { liveState.filter = button.dataset.live; renderLive(); }; });
+  box.querySelectorAll('[data-live]').forEach(button => { button.onclick = () => { liveState.filter = button.dataset.live; liveState.page = 1; renderLive(); }; });
+  bindPager(box, number => { liveState.page = number; renderLive(); });
   const approveAll = $('#approve-all-phones');
   if (approveAll) approveAll.onclick = () => approveAllPhones(rows.filter(row => row.pending), approveAll);
   const query = $('#live-query');
-  query.oninput = () => { liveState.query = query.value; renderLive(); };
+  query.oninput = () => { liveState.query = query.value; liveState.page = 1; renderLive(); };
   if (focused) { const q = $('#live-query'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
   box.querySelectorAll('[data-person]').forEach(button => {
     button.onclick = () => openStaffCard(rows[Number(button.dataset.person)], () => onlineView());
@@ -2025,10 +2044,10 @@ async function historyView() {
   try {
     const rows = must(await timed(sb.from('stock_uploads')
       .select('at,by_name,file_name,rows_total,changed,removed,status')
-      .in('status', ['done', 'failed']).order('at', { ascending: false }).order('id', { ascending: false }).limit(30),
+      .in('status', ['done', 'failed']).order('at', { ascending: false }).order('id', { ascending: false }).limit(1000),
       READ_TIMEOUT, 'історія залишків'));
     body = rows.length ? `<div class="table-wrap" tabindex="0" role="region" aria-label="Історія імпорту">
-      <table><thead><tr><th scope="col">Час</th><th scope="col">Файл і хто імпортував</th><th scope="col">Товари</th><th scope="col">Стан</th></tr></thead><tbody>
+      <table><thead><tr><th scope="col">Час</th><th scope="col">Файл і хто імпортував</th><th scope="col">Товари</th><th scope="col">Стан</th></tr></thead><tbody id="history-rows">
       ${rows.map(row => `<tr><td>${esc(when(row.at))}</td><td>${esc(row.file_name || '—')}<br><small>${esc(row.by_name || '—')}</small></td>
         <td>${fmt(row.rows_total)}<br><small>${fmt(row.changed)} змінено · ${fmt(row.removed)} вилучено</small></td>
         <td class="${row.status === 'done' ? 'ok' : 'error'}">${row.status === 'done' ? 'Завершено' : 'Помилка'}</td></tr>`).join('')}
@@ -2041,6 +2060,7 @@ async function historyView() {
   importWorkspace('history', 'Історія залишків', `<div class="card"><h2>Останні завантаження</h2>${body}</div>`);
   const retry = $('#retry-history');
   if (retry) retry.onclick = historyView;
+  pageRows($('#history-rows'));
 }
 
 const HIGHLIGHT_COLUMNS = {
@@ -2471,11 +2491,12 @@ async function noveltiesView(notice = '') {
     </div>
     ${rows && rows.length ? `<div class="card">
       <h2>Перегляд</h2>
-      <div class="table-wrap"><table><thead><tr><th scope="col">Товар</th><th scope="col">Артикул</th></tr></thead><tbody>
+      <div class="table-wrap"><table><thead><tr><th scope="col">Товар</th><th scope="col">Артикул</th></tr></thead><tbody id="novelty-rows">
         ${rows.map(row => `<tr><td><span class="cell-wrap">${esc(row.name)}</span></td><td>${esc(row.article)}</td></tr>`).join('')}
       </tbody></table></div>
     </div>` : ''}`, '', sub);
 
+  pageRows($('#novelty-rows'));
   const button = $('#refresh-novelties');
   if (button) button.onclick = async () => {
     button.disabled = true;
@@ -2512,6 +2533,7 @@ async function waitNovelties(account, shell) {
 // Що показуємо: таблиця мережі (той самий CSV, що читає застосунок) або завантажений файл того ж формату.
 let promoBook = null; // {list, source: 'table' | 'file', name, at}
 const promoFilter = { when: 'active', scope: '', code: '', query: '' };
+let promoPage = 1;
 let promoShops = null; // [{code, label}] — склади 1С з назвами магазинів
 
 async function loadPromoShops() {
@@ -2579,6 +2601,8 @@ function renderCampaigns() {
   const today = kyivToday();
   const counts = promoCounts(promoBook.list, today);
   const list = filterPromos(promoBook.list, promoFilter, today);
+  const part = pageOf(list, promoPage);
+  promoPage = part.page;
   const chip = (group, value, label, count) => `<button type="button" data-${group}="${value}" aria-pressed="${promoFilter[group] === value}">${label}${count != null ? ` <span class="n">${fmt(count)}</span>` : ''}</button>`;
   const fromFile = promoBook.source === 'file';
   box.innerHTML = `
@@ -2608,25 +2632,26 @@ function renderCampaigns() {
     ${promoFilter.code ? `<div class="banner ok-banner" role="status"><span>Так «Акції» бачить продавець <b>ЧО ${esc(promoFilter.code)} · ${esc(shopLabel(promoFilter.code))}</b>: акції всієї мережі й ті, де цей магазин названо окремо.</span></div>` : ''}
     ${list.length ? `<div class="table-wrap" tabindex="0" role="region" aria-label="Акції мережі"><table>
       <thead><tr><th scope="col">Акція</th><th scope="col">Для кого</th><th scope="col">Період</th><th scope="col">Стан</th></tr></thead>
-      <tbody>${list.map((campaign, index) => `<tr>
-        <td><button type="button" class="promo-title" data-promo="${index}"><strong>${esc(campaign.title)}</strong>${campaign.brand || campaign.supplier ? `<small>${esc([campaign.brand, campaign.supplier].filter(Boolean).join(' · '))}</small>` : ''}</button></td>
+      <tbody>${part.rows.map((campaign, i) => `<tr>
+        <td><button type="button" class="promo-title" data-promo="${part.start + i}"><strong>${esc(campaign.title)}</strong>${campaign.brand || campaign.supplier ? `<small>${esc([campaign.brand, campaign.supplier].filter(Boolean).join(' · '))}</small>` : ''}</button></td>
         <td>${scopeChip(campaign)}</td>
         <td>${esc([campaign.startsOn, campaign.endsOn || 'до розпродажу'].filter(Boolean).join(' – '))}</td>
         <td><span class="status-pill ${STATE_PILL[campaign.state][0]}">${STATE_PILL[campaign.state][1]}</span></td>
-      </tr>`).join('')}</tbody></table></div>`
+      </tr>`).join('')}</tbody></table></div>${pagerHtml(part.page, list.length)}`
       : '<p class="admin-message muted">За цим відбором акцій немає.</p>'}`;
 
-  box.querySelectorAll('[data-when]').forEach(button => { button.onclick = () => { promoFilter.when = button.dataset.when; renderCampaigns(); }; });
-  box.querySelectorAll('[data-scope]').forEach(button => { button.onclick = () => { promoFilter.scope = button.dataset.scope; renderCampaigns(); }; });
-  $('#promo-shop').onchange = event => { promoFilter.code = event.currentTarget.value; renderCampaigns(); };
+  box.querySelectorAll('[data-when]').forEach(button => { button.onclick = () => { promoFilter.when = button.dataset.when; promoPage = 1; renderCampaigns(); }; });
+  bindPager(box, number => { promoPage = number; renderCampaigns(); });
+  box.querySelectorAll('[data-scope]').forEach(button => { button.onclick = () => { promoFilter.scope = button.dataset.scope; promoPage = 1; renderCampaigns(); }; });
+  $('#promo-shop').onchange = event => { promoFilter.code = event.currentTarget.value; promoPage = 1; renderCampaigns(); };
   const query = $('#promo-query');
   let timer;
-  query.oninput = () => { clearTimeout(timer); timer = setTimeout(() => { promoFilter.query = query.value; renderCampaigns(); $('#promo-query')?.focus(); const q = $('#promo-query'); if (q) q.setSelectionRange(q.value.length, q.value.length); }, 250); };
+  query.oninput = () => { clearTimeout(timer); timer = setTimeout(() => { promoFilter.query = query.value; promoPage = 1; renderCampaigns(); $('#promo-query')?.focus(); const q = $('#promo-query'); if (q) q.setSelectionRange(q.value.length, q.value.length); }, 250); };
   box.querySelectorAll('[data-promo]').forEach(button => { button.onclick = () => openPromoCard(list[Number(button.dataset.promo)]); });
   const refresh = $('#promo-refresh');
   if (refresh) refresh.onclick = () => loadPromoTable(true);
   const back = $('#promo-back');
-  if (back) back.onclick = () => { promoBook = null; Object.assign(promoFilter, { when: 'active', scope: '', code: '', query: '' }); loadPromoTable(true); };
+  if (back) back.onclick = () => { promoBook = null; Object.assign(promoFilter, { when: 'active', scope: '', code: '', query: '' }); promoPage = 1; loadPromoTable(true); };
 }
 
 /** Картка акції: охоплення з назвами магазинів і всі поля таблиці. */

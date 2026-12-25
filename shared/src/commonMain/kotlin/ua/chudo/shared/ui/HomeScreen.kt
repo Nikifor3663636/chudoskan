@@ -207,13 +207,13 @@ fun HomeScreen(nav: Navigator) {
                 }
             }
             Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val dot = if (stamp == null) m.outline else m.success
+                // Час невідомий — без напису; висота рядка та сама, щоб екран не стрибав, коли час завантажиться.
+                Row(Modifier.heightIn(min = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     // Зелена крапка з ореолом — залишки свіжі.
-                    Box(Modifier.size(14.dp).background(dot.copy(alpha = 0.22f), CircleShape), contentAlignment = Alignment.Center) {
-                        Box(Modifier.size(8.dp).background(dot, CircleShape))
+                    if (stamp != null) Box(Modifier.size(14.dp).background(m.success.copy(alpha = 0.22f), CircleShape), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(8.dp).background(m.success, CircleShape))
                     }
-                    Text(stamp ?: "Час оновлення залишків невідомий", fontSize = 14.sp, color = m.textSecondary)
+                    Text(stamp.orEmpty(), fontSize = 14.sp, color = m.textSecondary)
                 }
                 OfflineBanner(Modifier.padding(vertical = 8.dp))
             }
