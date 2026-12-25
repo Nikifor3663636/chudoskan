@@ -294,7 +294,7 @@ export function periodText(row) {
 export function adminQuery(client, key, search, offset, status = '', shop = '', sort = null) {
   const section = adminSections[sectionKey(key, status)];
   const keys = [...section.columns.filter(column => !column.virtual).map(column => column.key), ...(section.fields ?? [])];
-  let query = client.from(section.table).select([...new Set(keys)].join(','));
+  let query = client.from(section.table).select([...new Set(keys)].join(','), { count: 'exact' });
   if (search) {
     const pattern = '%' + search.replace(/[\\%_]/g, '\\$&') + '%';
     if (key === 'staff') {
@@ -314,7 +314,7 @@ export function adminQuery(client, key, search, offset, status = '', shop = '', 
   if (sort && sortable(section, sort.key)) query = query.order(sort.key, { ascending: !sort.desc, nullsFirst: false });
   query = query.order(section.order, { ascending: !section.descending });
   if (section.tie) query = query.order(section.tie);
-  return query.range(offset, offset + PAGE_SIZE);
+  return query.range(offset, offset + PAGE_SIZE - 1);
 }
 
 /** Лічильник у бічному меню: товари й магазини — сірим, анкети на підтвердження — акцентом. */

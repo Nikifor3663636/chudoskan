@@ -137,6 +137,15 @@
     .j-cashier { background: var(--green-bg); color: var(--green); }
     .job.j-none { background: none; color: var(--muted); font-weight: 400; outline: 1px dashed var(--strong); outline-offset: -1px; }
     .people { display: none; }
+    .pager { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; margin-block-start: 12px; color: var(--muted); font-size: 14px; }
+    .pager-info { margin-inline-end: auto; }
+    .pager button { min-height: 40px; min-width: 40px; padding: 0 12px; font-size: 14px; }
+    .pager button:disabled { opacity: .45; cursor: default; }
+    .pager button[aria-current="page"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+    .pager-go { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 400; margin-inline-start: 6px; }
+    .pager .pager-go input { width: 84px; min-height: 40px; padding: 0 10px; }
+    #table > .pager { margin: 16px; }
+    #table { scroll-margin-top: calc(var(--top-h, 58px) + var(--controls-h, 0px)); }
     .note { margin: 16px 0 0; font-size: 14px; max-width: 80ch; }
     #table > .muted, #table > .error, #table > button { margin: 16px; }
     #table > .muted { padding: 16px 0; }
