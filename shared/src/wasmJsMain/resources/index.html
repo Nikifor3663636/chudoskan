@@ -123,6 +123,9 @@
     #install button { min-height: 48px; border: 0; border-radius: 24px; font: 600 16px -apple-system, system-ui, sans-serif;
       color: #1C0D00; background: #FF7500; }
     #install button.copy { color: #FF7500; background: #FFF0E3; }
+    /* «Відкрити в Safari» з вбудованого браузера (Telegram, Viber…): x-safari-https:// одразу відкриває Safari, iOS 17+. */
+    #install a.safari { min-height: 48px; border-radius: 24px; display: flex; align-items: center; justify-content: center;
+      font: 600 16px -apple-system, system-ui, sans-serif; color: #1C0D00; background: #FF7500; text-decoration: none; }
     @media (prefers-color-scheme: dark) {
       #install .sheet { color: #ECEEF1; background: #22262B; }
       #install .head p { color: #A3A9B1; }

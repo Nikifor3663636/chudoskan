@@ -9,6 +9,13 @@ const HEDGE_MS = 6000;
 const ATTEMPTS = 3;
 /** Позначка запиту повз кеш: service worker (sw.js, route) такі не чіпає. */
 const RETRY_PARAM = "chudo-retry";
+/**
+ * Скільки ще пробувати після всіх швидких спроб. Мережа зникла на хвилину (LTE, Приватний вузол iCloud) —
+ * раніше іконки лишались порожніми кружечками до перезапуску; тепер дозавантажуються, щойно мережа повернеться.
+ */
+const PATIENCE_MS = 5 * 60 * 1000;
+const PAUSE_MS = 3000;
+const MAX_PAUSE_MS = 15000;
 
 function isResource(url) {
   try { return /\/composeResources\//.test(new URL(url).pathname); } catch (e) { return false; }
@@ -50,8 +57,16 @@ function responseOf(buffer, plainBlob) {
   return response;
 }
 
-/** Прочитати цілий файл. [load](адреса, init) — fetch; [forget](адреса) — прибрати зіпсовану копію з кешу. */
-function readIntact(url, load, forget, hedgeMs) {
+/**
+ * Прочитати цілий файл. [load](адреса, init) — fetch; [forget](адреса) — прибрати зіпсовану копію з кешу.
+ * Усі [ATTEMPTS] спроби не вдались — ще одне коло після паузи [later](мс) (вона ж закінчується, коли мережа
+ * повернулась), поки не мине [patienceMs]; тоді помилка.
+ */
+function readIntact(url, load, forget, hedgeMs, patienceMs, later) {
+  patienceMs = patienceMs || 0;
+  later = later || ((ms) => new Promise((r) => setTimeout(r, ms)));
+  const t0 = Date.now();
+  let pause = PAUSE_MS;
   return new Promise((resolve, reject) => {
     let started = 0, failed = 0, done = false, timer;
     const attempt = () => {
@@ -83,7 +98,20 @@ function readIntact(url, load, forget, hedgeMs) {
         failed++;
         if (done) return;
         // «Load failed» — збій мережі: startup-guard.js не вважає його падінням застосунку.
-        if (failed >= ATTEMPTS) { done = true; clearTimeout(timer); reject(new TypeError("Load failed: " + url + " — " + (e && e.message))); return; }
+        if (failed >= ATTEMPTS) {
+          clearTimeout(timer);
+          if (Date.now() - t0 + pause <= patienceMs) {
+            const wait = pause;
+            pause = Math.min(pause * 2, MAX_PAUSE_MS);
+            started = 0;
+            failed = 0;
+            later(wait).then(attempt);
+            return;
+          }
+          done = true;
+          reject(new TypeError("Load failed: " + url + " — " + (e && e.message)));
+          return;
+        }
         if (failed === started) { clearTimeout(timer); timer = setTimeout(attempt, 300 * failed); }
       });
     };
@@ -92,7 +120,7 @@ function readIntact(url, load, forget, hedgeMs) {
 }
 
 if (typeof module === "object" && module.exports) {
-  module.exports = { isResource, intact, responseOf, readIntact, RETRY_PARAM, ATTEMPTS };
+  module.exports = { isResource, intact, responseOf, readIntact, RETRY_PARAM, ATTEMPTS, PATIENCE_MS };
 }
 
 if (typeof window === "object" && typeof document === "object") (function () {
@@ -101,10 +129,16 @@ if (typeof window === "object" && typeof document === "object") (function () {
     if (!window.caches) return;
     caches.keys().then((names) => Promise.all(names.map((n) => caches.open(n).then((c) => c.delete(url))))).catch(() => {});
   };
+  /** Пауза перед новим колом спроб: [ms] або доки мережа не повернеться (подія online), що раніше. */
+  const untilOnline = (ms) => new Promise((resolve) => {
+    const done = () => { clearTimeout(t); window.removeEventListener("online", done); resolve(); };
+    const t = setTimeout(done, ms);
+    window.addEventListener("online", done);
+  });
   window.fetch = function (input, init) {
     const raw = typeof input === "string" ? input : input instanceof URL ? input.href : null;
     const url = raw && !init ? new URL(raw, location.href).href : null;
     if (!url || !isResource(url)) return load(input, init);
-    return readIntact(url, load, forget, HEDGE_MS).then((buffer) => responseOf(buffer, window.chudoUseJs));
+    return readIntact(url, load, forget, HEDGE_MS, PATIENCE_MS, untilOnline).then((buffer) => responseOf(buffer, window.chudoUseJs));
   };
 })();
