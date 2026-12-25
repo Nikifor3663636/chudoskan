@@ -781,6 +781,7 @@ private fun ManyRow(item: ProductSummary, selected: Boolean, own: Map<String, Do
             Text(item.name, fontSize = 15.sp, lineHeight = 19.5.sp, fontWeight = FontWeight.Medium, color = m.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             item.article?.takeIf { it.isNotBlank() }?.let { Text("арт. $it", fontSize = 13.sp, color = m.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             RowBadges(item)
+            ShopMark(own[stockArticleKey(item.article)])
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             val price = item.price
@@ -788,20 +789,16 @@ private fun ManyRow(item: ProductSummary, selected: Boolean, own: Map<String, Do
             if (price != null && price.regularPrice > price.finalPrice + 0.001) {
                 Text(productPrice(price.regularPrice), fontSize = 12.sp, color = m.textSecondary, textDecoration = TextDecoration.LineThrough)
             }
-            // Залишок свого магазину — кольоровою пігулкою; немає даних 1С — наявність із сайту.
-            own[stockArticleKey(item.article)]?.let { ShopQtyPill(it) } ?: run {
-                val available = item.stock == StockStatus.IN_STOCK
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Box(Modifier.size(8.dp).background(if (available) m.success else m.outline, CircleShape))
-                    Text(
-                        when (item.stock) {
-                            StockStatus.IN_STOCK -> "Є на сайті"
-                            StockStatus.OUT_OF_STOCK -> "Немає на сайті"
-                            StockStatus.UNKNOWN -> "Невідомо"
-                        },
-                        fontSize = 13.sp, color = if (available) m.success else m.textTertiary,
-                    )
-                }
+            // Про свій магазин — позначка під назвою; 1С товару не знає — наявність із сайту, сірим.
+            if (stockArticleKey(item.article) !in own) {
+                Text(
+                    when (item.stock) {
+                        StockStatus.IN_STOCK -> "Є на сайті"
+                        StockStatus.OUT_OF_STOCK -> "Немає на сайті"
+                        StockStatus.UNKNOWN -> "Невідомо"
+                    },
+                    fontSize = 13.sp, color = m.textTertiary,
+                )
             }
         }
     }

@@ -145,6 +145,7 @@ fun HomeScreen(
             stockAt = stockAt,
             query = query,
             history = history,
+            own = ua.chudo.scanner.ui.common.rememberShopStock(employee.shopId, history.take(3).map { it.article }),
             newOrders = orders.count { it.stage == OrderStage.NEW },
             cartUnits = Cart.units(cart),
             // Кількість на плитках — лише кому ввімкнув адмін мережі («Бачить кількість новинок і акцій»).
@@ -189,6 +190,8 @@ data class HomeUi(
     val greeting: String = "",
     /** Червона точка на дзвіночку. */
     val unreadNotifications: Boolean = false,
+    /** Наявність «Нещодавніх» у своєму магазині за артикулом. */
+    val own: Map<String, Double> = emptyMap(),
 )
 /** «Доступна нова версія 3.2.0 · Оновити» → завантаження з прогресом → системне встановлення. */
 @Composable
@@ -353,7 +356,7 @@ fun HomeContent(
                             if (i > 0) drawLine(line, Offset(66.dp.toPx(), 0f), Offset(size.width, 0f), 1.dp.toPx())
                         },
                     ) {
-                        RecentProductRow(product, onOpenProduct, compact = true)
+                        RecentProductRow(product, onOpenProduct, ui.own[ua.chudo.scanner.data.stockArticleKey(product.article)], compact = true)
                     }
                 }
             }
@@ -525,7 +528,7 @@ private fun QuickAction(
 
 /** Рядок нещодавнього товару; [compact] — для головної: назва в один рядок, щоб плиткам лишилось місце. */
 @Composable
-private fun RecentProductRow(product: HistoryItem, onOpenProduct: (String) -> Unit, compact: Boolean = false) {
+private fun RecentProductRow(product: HistoryItem, onOpenProduct: (String) -> Unit, own: Double? = null, compact: Boolean = false) {
     val m = Mine.colors
     Row(
         // На головній картку малює блок «Нещодавні» (заокруглена), тут — лише вміст рядка.
@@ -553,14 +556,17 @@ private fun RecentProductRow(product: HistoryItem, onOpenProduct: (String) -> Un
                 fontWeight = FontWeight.Medium, maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                product.article?.let {
+                // На головній місця на один рядок: наявність важливіша за артикул, інакше стискались мітки.
+                product.article?.takeIf { !compact || own == null }?.let {
                     Text(
                         "арт. $it", fontSize = if (compact) 13.sp else 15.sp, color = m.textTertiary,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
+                if (compact) ua.chudo.scanner.ui.common.ShopMark(own)
                 ua.chudo.scanner.ui.product.HistoryBadgesRow(product, Modifier.weight(1f))
             }
+            if (!compact) ua.chudo.scanner.ui.common.ShopMark(own)
         }
         product.priceKop?.let {
             Text(
@@ -572,10 +578,11 @@ private fun RecentProductRow(product: HistoryItem, onOpenProduct: (String) -> Un
 }
 
 @Composable
-fun HistoryScreen(onBack: () -> Unit, onOpenProduct: (String) -> Unit) {
+fun HistoryScreen(shopId: String, onBack: () -> Unit, onOpenProduct: (String) -> Unit) {
     val prefs = LocalContext.current.chudoApp.prefs
     val history by prefs.history.collectAsStateWithLifecycle()
-    HistoryContent(history, onBack, prefs::clearHistory, onOpenProduct)
+    val own = ua.chudo.scanner.ui.common.rememberShopStock(shopId, history.map { it.article })
+    HistoryContent(history, onBack, prefs::clearHistory, onOpenProduct, own)
 }
 
 @Composable
@@ -584,6 +591,8 @@ internal fun HistoryContent(
     onBack: () -> Unit,
     onClear: () -> Unit,
     onOpenProduct: (String) -> Unit,
+    /** Наявність у своєму магазині за артикулом. */
+    own: Map<String, Double> = emptyMap(),
 ) {
     val m = Mine.colors
     Column(Modifier.fillMaxSize().background(m.bg).statusBarsPadding()) {
@@ -634,7 +643,7 @@ internal fun HistoryContent(
             LazyColumn(contentPadding = PaddingValues(bottom = Mine.spacing16)) {
                 item { HorizontalDivider(color = m.line) }
                 items(history, key = { it.urlKey }) { product ->
-                    RecentProductRow(product, onOpenProduct)
+                    RecentProductRow(product, onOpenProduct, own[ua.chudo.scanner.data.stockArticleKey(product.article)])
                     HorizontalDivider(color = m.line)
                 }
             }

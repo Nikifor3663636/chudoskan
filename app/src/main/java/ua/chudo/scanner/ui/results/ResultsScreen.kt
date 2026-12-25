@@ -818,6 +818,7 @@ internal fun ManyList(
                         Text("арт. $it", fontSize = 13.sp, color = m.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     ua.chudo.scanner.ui.product.RowBadges(item)
+                    ua.chudo.scanner.ui.common.ShopMark(own[articleKey(item.article)])
                 }
                 Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     item.price?.let {
@@ -827,45 +828,21 @@ internal fun ManyList(
                     if (price != null && price.regularPrice > price.finalPrice + 0.001) {
                         Text(Cart.money((price.regularPrice * 100).roundToLong()), fontSize = 12.sp, color = m.textSecondary, textDecoration = TextDecoration.LineThrough)
                     }
-                    // Залишок свого магазину — завжди, кольоровою пігулкою; немає даних 1С — наявність із сайту.
-                    own[articleKey(item.article)]?.let { qty -> ShopQtyPill(qty) } ?: run {
-                        val available = item.stock == StockStatus.IN_STOCK
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            StatusDot(if (available) m.success else m.outline, Modifier.size(8.dp))
+                    // Про свій магазин — позначка під назвою; 1С товару не знає — наявність із сайту, сірим.
+                    if (articleKey(item.article) !in own) {
                             Text(
                                 when (item.stock) {
                                     StockStatus.IN_STOCK -> "Є на сайті"
                                     StockStatus.OUT_OF_STOCK -> "Немає на сайті"
                                     StockStatus.UNKNOWN -> "Невідомо"
                                 },
-                                fontSize = 13.sp, color = if (available) m.success else m.textTertiary,
+                                fontSize = 13.sp, color = m.textTertiary,
                             )
-                        }
                     }
                 }
             }
         } }
         item { Spacer(Modifier.height(16.dp)) }
-    }
-}
-
-/** «4 шт» зеленим, «1 шт» бурштиновим, «немає» сірим — залишок свого магазину з 1С. */
-@Composable
-private fun ShopQtyPill(qty: Double) {
-    val m = Mine.colors
-    val (tone, ink) = when {
-        qty <= 0 -> m.surface to m.textTertiary
-        qty <= 2 -> m.warningTint to m.warningText
-        else -> m.successTint to m.success
-    }
-    Box(
-        Modifier.padding(top = 2.dp).height(24.dp).background(tone, RoundedCornerShape(50)).padding(horizontal = 10.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            ua.chudo.scanner.data.stockLabel(qty, ua.chudo.scanner.data.StockCounts.visible) { java.text.NumberFormat.getInstance().format(it) },
-            fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = ink, maxLines = 1,
-        )
     }
 }
 

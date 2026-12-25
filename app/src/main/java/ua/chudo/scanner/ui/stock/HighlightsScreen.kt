@@ -174,6 +174,7 @@ fun HighlightsScreen(
         }
     }
 
+    val own = ua.chudo.scanner.ui.common.rememberShopStock(shopId, rows.map { it.article })
     LazyColumn(Modifier.fillMaxSize().background(Mine.colors.bg).statusBarsPadding()) {
         item {
             HighlightsHeader(kind, onBack)
@@ -223,7 +224,7 @@ fun HighlightsScreen(
                         val image by androidx.compose.runtime.produceState(images.cached(row.barcode, row.article, row.name), row.barcode, row.article) {
                             value = images.image(row.barcode, row.article, row.name)
                         }
-                        NewTile(row, image, Modifier.weight(1f)) { if (!working) selected = row }
+                        NewTile(row, image, Modifier.weight(1f), own[ua.chudo.scanner.data.stockArticleKey(row.article)]) { if (!working) selected = row }
                     }
                     if (pair.size == 1) Box(Modifier.weight(1f))
                 }
@@ -535,7 +536,7 @@ internal fun <T> newGridRows(rows: List<T>): List<List<T>> = rows.chunked(2)
 
 /** Велика плитка новинки: квадратне фото, назва до двох рядків, артикул, зелена мітка «Новинка». */
 @Composable
-internal fun NewTile(product: ProductHighlight, image: String?, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun NewTile(product: ProductHighlight, image: String?, modifier: Modifier = Modifier, own: Double? = null, onClick: () -> Unit) {
     val m = Mine.colors
     Surface(onClick = onClick, modifier = modifier, shape = RoundedCornerShape(20.dp), color = m.card, contentColor = m.text) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -557,6 +558,7 @@ internal fun NewTile(product: ProductHighlight, image: String?, modifier: Modifi
             product.article.takeIf { it.isNotBlank() }?.let {
                 Text("арт. $it", fontSize = 14.sp, color = m.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            ua.chudo.scanner.ui.common.ShopMark(own)
         }
     }
 }

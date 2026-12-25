@@ -339,6 +339,48 @@ fun ownByArticle(items: List<NetItem>, code: String): Map<String, Double> =
         .groupBy { stockArticleKey(it.article) }
         .mapValues { (_, same) -> same.sumOf { it.q[code] ?: 0.0 } }
 
+/**
+ * Товари, яких немає в залишках за артикулом, але є в довіднику 1С ([known]: артикул → штрихкоди). У звіті 1С артикул
+ * буває порожнім, тож спершу дивимось залишок за штрихкодом ([byBarcode]); немає й там — у магазині 0.
+ */
+fun ownOfKnown(known: List<Pair<String, List<String>>>, byBarcode: Map<String, Double>): Map<String, Double> =
+    known.filter { stockArticleKey(it.first).isNotEmpty() }.groupBy { stockArticleKey(it.first) }
+        .mapValues { (_, same) -> same.flatMap { it.second }.flatMap(StockSearch::barcodeVariants).distinct().sumOf { byBarcode[it] ?: 0.0 } }
+
+/** Наявність у своєму магазині на [TTL_MS]: повернулись у список — без нового запиту до бази. */
+class ShopStockCache {
+    private var code = ""
+    private val byKey = HashMap<String, Pair<Long, Double?>>()
+
+    /** Ключі, про які треба питати; відомі свіжі — в [known]. */
+    fun missing(code: String, keys: Collection<String>, now: Long): Set<String> {
+        if (code != this.code) { byKey.clear(); this.code = code }
+        return keys.filterTo(LinkedHashSet()) { k -> byKey[k]?.let { now - it.first in 0 until TTL_MS } != true }
+    }
+
+    /** [found] — відповідь на [asked]; чого в ній немає, 1С не знає — теж пам'ятаємо. */
+    fun put(code: String, asked: Collection<String>, found: Map<String, Double>, now: Long) {
+        if (code == this.code) asked.forEach { byKey[it] = now to found[it] }
+    }
+
+    fun known(code: String, keys: Collection<String>): Map<String, Double> =
+        if (code != this.code) emptyMap() else keys.mapNotNull { k -> byKey[k]?.second?.let { k to it } }.toMap()
+
+    companion object {
+        const val TTL_MS = 5 * 60_000L
+        /** Артикулів в одному запиті: довша адреса чи понад 500 рядків відповіді — і частина товарів лишалась без позначки. */
+        const val CHUNK = 80
+        const val PARALLEL = 3
+    }
+}
+
+/** Позначка в списку: чи є товар у своєму магазині; кількість — лише кому її видно. */
+fun shopMarkText(qty: Double, counts: Boolean, format: (Double) -> String): String = when {
+    qty <= 0 -> "Немає в магазині"
+    counts -> "У магазині: ${format(qty)} шт"
+    else -> "Є в магазині"
+}
+
 /** Останнє завантаження залишків мережі: коли, хто, скільки товарів і магазинів. */
 @Serializable
 data class StockInfo(

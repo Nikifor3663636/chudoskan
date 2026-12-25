@@ -229,6 +229,7 @@ fun HomeScreen(nav: Navigator) {
                 // Рядки — одна біла картка з кутами 16. Скільки рядків уміститься, знає лише Layout нижче
                 // ([shownRecent]), тому картку малюємо під час малювання: нижні кути — в останнього показаного.
                 val recent = history.take(3)
+                val own = rememberShopStock(recent.map { it.article })
                 val card = m.card
                 val line = m.line
                 recent.forEachIndexed { i, h ->
@@ -245,7 +246,7 @@ fun HomeScreen(nav: Navigator) {
                                 if (i > 0) drawLine(line, androidx.compose.ui.geometry.Offset(66.dp.toPx(), 0f), androidx.compose.ui.geometry.Offset(size.width, 0f), 1.dp.toPx())
                             },
                         ) {
-                            RecentProductRow(h, compact = true) { ProductBrowse.ofKeys(recent.map { it.urlKey }); nav.go(Screen.Product(h.urlKey, null)) }
+                            RecentProductRow(h, own[ua.chudo.shared.data.stockArticleKey(h.article)], compact = true, home = true) { ProductBrowse.ofKeys(recent.map { it.urlKey }); nav.go(Screen.Product(h.urlKey, null)) }
                         }
                     }
                 }
@@ -401,7 +402,7 @@ private fun QuickAction(
 
 /** Рядок нещодавнього товару; [compact] — для головної: назва в один рядок. */
 @Composable
-private fun RecentProductRow(product: HistoryItem, compact: Boolean = false, onClick: () -> Unit) {
+private fun RecentProductRow(product: HistoryItem, own: Double? = null, compact: Boolean = false, home: Boolean = false, onClick: () -> Unit) {
     val m = Mine.colors
     Row(
         Modifier.fillMaxWidth().then(if (compact) Modifier else Modifier.background(m.card)).clickable(onClick = onClick)
@@ -412,9 +413,12 @@ private fun RecentProductRow(product: HistoryItem, compact: Boolean = false, onC
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text(product.name, fontSize = if (compact) 15.sp else 17.sp, lineHeight = if (compact) 20.sp else 22.sp, fontWeight = FontWeight.Medium, color = m.text, maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                product.article?.let { Text("арт. $it", fontSize = if (compact) 13.sp else 15.sp, color = m.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                // На головній місця на один рядок: наявність важливіша за артикул, інакше стискались мітки.
+                product.article?.takeIf { !home || own == null }?.let { Text("арт. $it", fontSize = if (compact) 13.sp else 15.sp, color = m.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                if (home) ShopMark(own)
                 HistoryBadgesRow(product, Modifier.weight(1f))
             }
+            if (!home) ShopMark(own)
         }
         product.priceKop?.let { Text(Cart.money(it), fontSize = if (compact) 15.sp else 16.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.16).sp, color = m.text) }
     }
@@ -426,6 +430,7 @@ fun RecentScreen(nav: Navigator) {
     val graph = LocalGraph.current
     val m = Mine.colors
     val history by graph.prefs.history.collectAsStateWithLifecycle()
+    val own = rememberShopStock(history.map { it.article })
     Column(Modifier.fillMaxSize().background(m.bg).safeDrawingPadding()) {
         ProtoTopBar(onBack = { nav.back() }) {
             if (history.isNotEmpty()) Box(Modifier.height(44.dp).clip(Mine.pillShape).clickable(onClick = graph.prefs::clearHistory).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
@@ -442,7 +447,7 @@ fun RecentScreen(nav: Navigator) {
             }
         } else LazyColumn(contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp)) {
             itemsIndexed(history, key = { _, it -> it.urlKey }) { i, h ->
-                GroupItem(i, history.size) { RecentProductRow(h, compact = true) { ProductBrowse.ofKeys(history.map { it.urlKey }); nav.go(Screen.Product(h.urlKey, null)) } }
+                GroupItem(i, history.size) { RecentProductRow(h, own[ua.chudo.shared.data.stockArticleKey(h.article)], compact = true) { ProductBrowse.ofKeys(history.map { it.urlKey }); nav.go(Screen.Product(h.urlKey, null)) } }
             }
         }
     }

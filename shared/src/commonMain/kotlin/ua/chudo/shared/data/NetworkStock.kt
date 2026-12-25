@@ -1,6 +1,8 @@
 package ua.chudo.shared.data
 
 import io.ktor.http.encodeURLParameter
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -90,16 +92,38 @@ class NetworkStock(private val auth: AuthRepository) {
     }
 
     /**
-     * Кількість у своєму магазині для цілого списку товарів — одним запитом.
-     * Ключ — [stockArticleKey]; артикулів, яких немає в 1С, у відповіді немає.
+     * Кількість у своєму магазині для цілого списку товарів — пачками, з пам'яттю на 5 хв.
+     * Ключ — [stockArticleKey]; 0 — 1С знає товар, але в магазині його немає; невідомих 1С у відповіді немає.
      */
+    @OptIn(ExperimentalTime::class)
     suspend fun ownByArticles(shopId: String, articles: List<String>): Map<String, Double> {
         val code = storeCode(shopId) ?: return emptyMap()
         val clean = articles.map(String::trim).filter(String::isNotEmpty).distinct()
         if (clean.isEmpty()) return emptyMap()
-        val list = clean.joinToString(",") { "\"" + it.replace("\"", "\\\"") + "\"" }
-        return ownByArticle(rows("stock?select=barcode,name,code,article,q&article=in.(${list.encodeURLParameter()})&limit=500").map { it.item() }, code)
+        val keys = clean.map(::stockArticleKey).filter(String::isNotEmpty).distinct()
+        val ask = shopStock.missing(code, keys, Clock.System.now().toEpochMilliseconds())
+        for (group in clean.filter { stockArticleKey(it) in ask }.chunked(ShopStockCache.CHUNK).chunked(ShopStockCache.PARALLEL)) {
+            val parts = kotlinx.coroutines.coroutineScope { group.map { part -> async { part to ownPart(code, part) } }.awaitAll() }
+            for ((part, found) in parts) shopStock.put(code, part.map(::stockArticleKey), found, Clock.System.now().toEpochMilliseconds())
+        }
+        return shopStock.known(code, keys)
     }
+
+    private val shopStock = ShopStockCache()
+
+    private suspend fun ownPart(code: String, articles: List<String>): Map<String, Double> {
+        val found = ownByArticle(rows("stock?select=barcode,name,code,article,q&article=${inList(articles)}&limit=500").map { it.item() }, code)
+        val rest = articles.filter { stockArticleKey(it) !in found }
+        if (rest.isEmpty()) return found
+        val known = json.decodeFromString<List<NomenclatureRow>>(auth.supabaseGet("nomenclature?select=code,article,barcodes&article=${inList(rest)}&limit=500"))
+        val barcodes = known.flatMap { it.barcodes }.flatMap(StockSearch::barcodeVariants).distinct()
+        val byBarcode = barcodes.chunked(150).flatMap { rows("stock?select=barcode,name,code,article,q&barcode=${inList(it)}&limit=500") }
+            .associate { it.barcode to (it.q[code] ?: 0.0) }
+        return found + ownOfKnown(known.map { it.article to it.barcodes }, byBarcode)
+    }
+
+    private fun inList(values: List<String>): String =
+        "in.(" + values.joinToString(",") { "\"" + it.replace("\\", "\\\\").replace("\"", "\\\"") + "\"" }.encodeURLParameter() + ")"
 
     /** «Що в магазині ЧО NN»: товари з кількістю > 0, найбільші залишки першими (rpc stock_in_store). */
     suspend fun storeItems(code: String, limit: Int = 100): List<StoreItem> =
