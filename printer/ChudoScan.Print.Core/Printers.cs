@@ -72,6 +72,14 @@ public static class Printers
         return queues.Select(p => p.Kind == "a4" ? p with { IsDefault = p == main } : p).ToList();
     }
 
+    /// <summary>Назва для людей: «Brother HL-L2360D series [30055ca644ec]» → «Brother HL-L2360D».</summary>
+    public static string Title(string name)
+    {
+        var n = Regex.Replace(name, @"\s*\[[0-9a-f]{6,}\]", "", RegexOptions.IgnoreCase);
+        n = Regex.Replace(n, @"\s+series\b", "", RegexOptions.IgnoreCase).Trim();
+        return n.Length > 0 ? n : name;
+    }
+
     /// <summary>Розшарений принтер іншого ПК?</summary>
     public static bool IsShared(string name) => UncName().IsMatch(name) || OnHost().IsMatch(name);
 

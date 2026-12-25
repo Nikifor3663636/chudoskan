@@ -27,4 +27,19 @@ public class ShopStaffTests
         Assert.Equal("Brother HL", Main(Printers.ForPaper(queues, "Видалений принтер")));
         Assert.DoesNotContain(Printers.ForPaper(Printers.Windows([new WmiPrinter("Godex G500")]), "x"), p => p.Kind == "a4");
     }
+
+    [Fact]
+    public void TextsForWindow()
+    {
+        Assert.Equal("ШО", ShopStaff.Initials("Шевченко Ольга Іванівна"));
+        Assert.Equal("О", ShopStaff.Initials(" оля "));
+        Assert.Equal("", ShopStaff.Initials(""));
+        var now = new DateTimeOffset(2026, 12, 25, 10, 0, 0, TimeSpan.FromHours(2));
+        var p = new StaffPerson("Оля", "seller", true, 0, null);
+        Assert.Equal("ще не друкували", ShopStaff.PrintText(p, now));
+        Assert.Equal("сьогодні друків: 3", ShopStaff.PrintText(p with { Today = 3, LastPrint = now }, now));
+        Assert.Equal("останній друк 24.12 о 16:05", ShopStaff.PrintText(p with { LastPrint = new DateTimeOffset(2026, 12, 24, 14, 5, 0, TimeSpan.Zero) }, now));
+        Assert.Equal("Brother HL-L2360D", Printers.Title("Brother HL-L2360D series [30055ca644ec]"));
+        Assert.Equal(@"\\pc\Godex G500", Printers.Title(@"\\pc\Godex G500"));
+    }
 }
