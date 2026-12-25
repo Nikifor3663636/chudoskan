@@ -27,11 +27,24 @@ export function injectPreload(html, list) {
   return html.replace(PLACEHOLDER, JSON.stringify(list));
 }
 
+const TOUCH_ICON = '<link rel="apple-touch-icon" href="apple-touch-icon.png">';
+
+/**
+ * Значок для екрана «Додому» — прямо в index.html (data:), а не окремим файлом. iPhone качає його сам, окремим
+ * запитом, у мить «На екран „Додому“»; не встиг (повільна мережа, Приватний вузол iCloud) — замість значка сіра
+ * літера «Ч». Зі сторінки, яка вже відкрилась, значок береться завжди.
+ */
+export function injectTouchIcon(html, png) {
+  if (!html.includes(TOUCH_ICON)) throw new Error('index.html: немає <link rel="apple-touch-icon" href="apple-touch-icon.png">');
+  return html.replace(TOUCH_ICON, `<link rel="apple-touch-icon" sizes="180x180" href="data:image/png;base64,${Buffer.from(png).toString('base64')}">`);
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const dir = process.argv[2];
   const read = (f) => readFileSync(join(dir, f), 'utf8');
   const list = preloadList(readdirSync(dir).filter((f) => f.endsWith('.wasm')), read('originJsChudoscan.js'), read('originWasmChudoscan.js'));
   if (!list.wasm.length || !list.both.length) throw new Error(`Не знайшов wasm застосунку й skiko: ${JSON.stringify(list)}`);
-  writeFileSync(join(dir, 'index.html'), injectPreload(read('index.html'), list));
+  const html = injectTouchIcon(injectPreload(read('index.html'), list), readFileSync(join(dir, 'apple-touch-icon.png')));
+  writeFileSync(join(dir, 'index.html'), html);
   console.log('preload', JSON.stringify(list));
 }

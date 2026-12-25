@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 
 const require = createRequire(import.meta.url);
-const { installMode, installSteps, iosMajor } = require("../../shared/src/wasmJsMain/resources/install-hint.js");
+const { installMode, installSteps, iosMajor, safariUrl } = require("../../shared/src/wasmJsMain/resources/install-hint.js");
 const safari = (v) => `Mozilla/5.0 (iPhone; CPU iPhone OS ${v} like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1`;
 const chrome = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0 Mobile/15E148 Safari/604.1";
 const instagram = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 350.0";
@@ -50,4 +50,13 @@ test("меню показується один раз — позначка ст�
   assert.doesNotMatch(html, /a2hs/);
   const sw = readFileSync(new URL("../../shared/src/wasmJsMain/resources/sw.js", import.meta.url), "utf8");
   assert.match(sw, /"install-hint\.js"/);
+});
+
+test("з Telegram/Viber — кнопка, що одразу відкриває Safari (x-safari-https, iOS 17+)", () => {
+  const telegram = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Telegram-iOS/12.0";
+  assert.equal(installMode(telegram, false), "inapp");
+  assert.equal(safariUrl("https://chudoskan.pages.dev/?a=1", telegram), "x-safari-https://chudoskan.pages.dev/?a=1");
+  assert.equal(safariUrl("https://chudoskan.pages.dev/", safari("16_7")), null);
+  assert.equal(safariUrl("https://chudoskan.pages.dev/", android), null);
+  assert.equal(safariUrl("file:///x", telegram), null);
 });

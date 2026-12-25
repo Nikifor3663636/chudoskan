@@ -6,7 +6,7 @@ import { readFileSync, readdirSync } from "node:fs";
 
 const require = createRequire(import.meta.url);
 const res = "../../shared/src/wasmJsMain/resources/";
-const { isResource, intact, responseOf, readIntact, RETRY_PARAM, ATTEMPTS } = require(res + "resource-fetch.js");
+const { isResource, intact, responseOf, readIntact, RETRY_PARAM, ATTEMPTS, PATIENCE_MS } = require(res + "resource-fetch.js");
 const sw = require(res + "sw.js");
 const root = new URL("../../shared/src/commonMain/composeResources/", import.meta.url);
 const bytes = (p) => { const b = readFileSync(new URL(p, root)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
@@ -63,4 +63,28 @@ test("підключено в index.html після попереднього з�
   assert.ok(sw.SHELL_FILES.includes("resource-fetch.js"));
   assert.equal(isResource(url), true);
   assert.equal(isResource("https://chudoskan.pages.dev/chudo_core.wasm"), false);
+});
+
+test("мережа повернулась — іконка дозавантажується, а не лишається порожньою", async () => {
+  let online = false, n = 0;
+  const waits = [];
+  const load = async () => { n++; if (!online) throw new TypeError("offline"); return new Response(font); };
+  const later = (ms) => { waits.push(ms); online = true; return Promise.resolve(); };
+  const got = await readIntact(url, load, () => {}, 1000, 60000, later);
+  assert.equal(got.byteLength, font.byteLength);
+  assert.equal(waits.length, 1);
+  assert.equal(n, ATTEMPTS + 1);
+  assert.ok(PATIENCE_MS >= 60000);
+});
+
+test("мережі так і немає — паузи ростуть, і зрештою помилка", async () => {
+  const waits = [];
+  let clock = 0;
+  const realNow = Date.now;
+  Date.now = () => clock;
+  try {
+    const later = (ms) => { waits.push(ms); clock += ms; return Promise.resolve(); };
+    await assert.rejects(readIntact(url, async () => { throw new TypeError("offline"); }, () => {}, 1000, 20000, later), /Load failed/);
+  } finally { Date.now = realNow; }
+  assert.deepEqual(waits, [3000, 6000]);
 });

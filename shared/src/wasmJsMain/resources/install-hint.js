@@ -14,6 +14,15 @@ function installMode(ua, standalone, platform, touchPoints) {
   return "browser";
 }
 
+/**
+ * Адреса, що з вбудованого браузера (Telegram, Viber, Instagram…) одразу відкриває цю сторінку в Safari:
+ * x-safari-https://… — iOS 17+. Не iPhone/iPad, старіша iOS чи не http(s) — null (кнопку не показуємо).
+ */
+function safariUrl(href, ua) {
+  if (!/^https?:\/\//.test(href || "") || iosMajor(ua) < 17) return null;
+  return "x-safari-" + href;
+}
+
 /** Версія iOS (лише головна): 26; невідома — 0. */
 function iosMajor(ua) {
   const m = / OS (\d+)_/.exec(ua || "");
@@ -48,7 +57,7 @@ function installSteps(mode, ua) {
 }
 
 if (typeof module === "object" && module.exports) {
-  module.exports = { installMode, installSteps, iosMajor };
+  module.exports = { installMode, installSteps, iosMajor, safariUrl };
 }
 
 if (typeof window === "object" && typeof document === "object") (function () {
@@ -65,11 +74,13 @@ if (typeof window === "object" && typeof document === "object") (function () {
     const lead = mode === "inapp"
       ? "Це вбудований браузер месенджера — звідси ЧудоСкан не встановити."
       : "Так він відкриватиметься як застосунок — на весь екран, з іконки, без рядка браузера.";
+    const safari = mode === "inapp" && detected === "inapp" ? safariUrl(location.href, navigator.userAgent) : null;
     box.innerHTML =
       '<div class="sheet">' +
         '<div class="head"><img src="apple-touch-icon.png" alt=""><div><b>' + title + '</b><p>' + lead + '</p></div></div>' +
         '<ol>' + installSteps(mode, navigator.userAgent).map((s) => '<li><span class="ic">' + s.icon + '</span><span>' + s.text + '</span></li>').join("") + '</ol>' +
         '<div class="actions">' +
+          (mode === "inapp" && safari ? '<a class="safari" href="' + safari + '">Відкрити в Safari</a>' : '') +
           (mode === "inapp" ? '<button type="button" class="copy">Скопіювати посилання</button>' : '') +
           '<button type="button" class="later">Зрозуміло</button>' +
         '</div>' +
