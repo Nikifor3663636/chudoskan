@@ -18,7 +18,8 @@
     <Version>1.0.0</Version>
     <ApplicationIcon>Assets/ChudoScanPrint.ico</ApplicationIcon>
     <Description>Друк цінників та етикеток із телефонів ЧудоСкан через принтери Windows</Description>
-    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <!-- Вікно малює себе саме під масштаб головного екрана; на іншому екрані його масштабує Windows. -->
+    <ApplicationHighDpiMode>SystemAware</ApplicationHighDpiMode>
     <SatelliteResourceLanguages>uk</SatelliteResourceLanguages>
     <RuntimeIdentifiers>win-x64;win-x86</RuntimeIdentifiers>
   </PropertyGroup>

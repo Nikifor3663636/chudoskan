@@ -36,6 +36,8 @@ public static class AppPaths
     public static string Root { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ChudoScan");
     public static string Logs => Path.Combine(Root, "logs");
     public static string Auth => Path.Combine(Root, "auth.dat");
+    /// <summary>Черга Windows для паперу A4, вибрана у вікні.</summary>
+    public static string Paper => Path.Combine(Root, "paper-printer.txt");
 }
 
 /// <summary>Журнал: %LOCALAPPDATA%\ChudoScan\logs, до 5 файлів по 5 МБ. Токени сюди не пишемо.</summary>

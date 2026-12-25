@@ -42,6 +42,8 @@ class PrintersTest {
         val pc = ShopPrinter("agent:pc1:HL", "HL", "", LabelKind.PLAIN, "", transport = "agent", agentId = "pc1", printerName = "HL", windowsDriver = true)
         assertEquals("agent:pc1:HL", Printers.forBrowserPaper(listOf(tcp, pc))?.id)
         assertNull(Printers.forBrowserPaper(listOf(tcp)))
+        val chosen = pc.copy(id = "agent:pc1:MFC", model = "MFC", printerName = "MFC", mainQueue = true)
+        assertEquals("agent:pc1:MFC", Printers.forBrowserPaper(listOf(tcp, pc, chosen))?.id) // вибраний у програмі на ПК
     }
 
     @OptIn(kotlin.time.ExperimentalTime::class)

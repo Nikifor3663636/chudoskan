@@ -29,6 +29,8 @@ data class ShopPrinter(
     val speed: Int? = null,
     val windowsDriver: Boolean = false,
     val computerName: String = "",
+    /** Основна черга ПК: для A4 — вибрана в «ЧудоСкан Друк», її бере «Автоматично». */
+    val mainQueue: Boolean = false,
 ) {
     /** Етикетки 40×24 — Godex через ПК магазину (як на Android). */
     val viaAgent: Boolean get() = transport == "agent" && agentId.isNotBlank()
@@ -70,7 +72,8 @@ object Printers {
                         val id = saved?.id ?: "agent:$uid:$name"
                         ShopPrinter(id, name, saved?.name.orEmpty(), kind, "", transport = "agent", agentId = uid,
                             printerName = name, density = saved?.density, speed = saved?.speed, windowsDriver = windows,
-                            computerName = agent.text("pc_name").orEmpty())
+                            computerName = agent.text("pc_name").orEmpty(),
+                            mainQueue = queue["isDefault"]?.jsonPrimitive?.booleanOrNull == true)
                     }
                 }
             registered.filterNot { it.viaAgent } + live.distinctBy { it.id }
@@ -96,12 +99,12 @@ object Printers {
     /** Для цінників з iPhone — Brother по мережі; кілька — перший за назвою. */
     fun forPhone(all: List<ShopPrinter>, preferredId: String? = null): ShopPrinter? =
         all.filter { it.phonePrintable }.let { ok ->
-            ok.firstOrNull { it.id == preferredId } ?: ok.minWithOrNull(compareBy({ it.viaAgent }, { it.title }))
+            ok.firstOrNull { it.id == preferredId } ?: ok.minWithOrNull(compareBy({ it.viaAgent }, { !it.mainQueue }, { it.title }))
         }
 
-    /** Браузер: аркуш A4 — через черги Windows на ПК магазину («ЧудоСкан Друк»), перша за назвою. */
+    /** Браузер: аркуш A4 — через черги Windows на ПК магазину («ЧудоСкан Друк»): вибрана там для паперу, інакше перша за назвою. */
     fun forBrowserPaper(all: List<ShopPrinter>): ShopPrinter? =
-        all.filter { it.viaAgent && it.phonePrintable }.minByOrNull { it.title }
+        all.filter { it.viaAgent && it.phonePrintable }.minWithOrNull(compareBy({ !it.mainQueue }, { it.title }))
 
     /** Чому ПК магазину не дає принтер [kind]: щоб людина знала, що виправити. Помилка мережі — null. */
     @OptIn(kotlin.time.ExperimentalTime::class)

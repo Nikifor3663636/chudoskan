@@ -1685,6 +1685,29 @@ select is((select delivered from staff_notices_sent() limit 1), 1, 'адмінк
 select is((select count(*)::int from staff_notice_recipients((select max(id) from staff_notices_sent()))), 1, 'список отримувачів');
 select tests.login('adm22');
 select is((select count(*)::int from staff_notices_sent()), 0, 'адмін магазину не бачить розсилок');
+
+-- «ЧудоСкан Друк»: співробітники магазину на підключеному ПК (свої дані: pc22 вище вже відключено).
+reset role;
+insert into shops (id, region, address) values ('prn', 'Київ', 'вул. Друкарська, 5');
+insert into devices (uid, shop_id, name, code, approved_by) values ('pcPrn', 'prn', 'КАСА-П', '333333', 'sup');
+insert into users (uid, name, phone, approved, blocked, shop_id) values
+  ('prnOk', 'Друкарка', '+380000000001', true, false, 'prn'),
+  ('prnNew', 'Щойно Зареєстрована', '+380000000002', false, false, 'prn'),
+  ('prnBlk', 'Заблокована', '+380000000003', false, true, 'prn');
+insert into print_jobs (agent_id, printer, shop_id, by_uid, status, data, done_at) values
+  ('pcPrn', 'HL', 'prn', 'prnOk', 'done', '\x01', now()), ('pcPrn', 'HL', 'prn', 'prnOk', 'error', '\x01', now());
+select tests.login('pcPrn');
+select is(jsonb_array_length(print_shop_staff() -> 'staff'), 2, 'лише свій магазин, без заблокованих');
+select ok(print_shop_staff() -> 'staff' @> '[{"name": "Щойно Зареєстрована", "approved": false}]', 'щойно зареєстрована — уже в списку ПК');
+select ok(print_shop_staff() -> 'staff' @> '[{"name": "Друкарка", "approved": true, "today": 1}]', 'підтверджена; невдалий друк не рахується');
+select is(print_shop_staff() ->> 'address', 'вул. Друкарська, 5', 'адреса магазину ПК');
+select ok(print_shop_staff()::text not like '%+380%', 'телефонів немає');
+select tests.login('prnOk');
+select is(print_shop_staff(), null, 'співробітник через цю функцію нічого не отримує');
+select tests.login('pcOld');
+select is(print_shop_staff(), null, 'непідключений ПК нічого не отримує');
+select tests.anon();
+select ok(tests.no($$select print_shop_staff()$$), 'анонім — ні');
 reset role;
 select * from finish();
 rollback;

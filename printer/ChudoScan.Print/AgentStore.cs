@@ -32,6 +32,8 @@ public interface IAgentStore
     Task<bool> CreatePairingAsync(string code, string pcName, DateTimeOffset expires, CancellationToken ct);
     Task DeletePairingAsync(string code, CancellationToken ct);
     Task HeartbeatAsync(AgentBeat beat, CancellationToken ct);
+    /// <summary>Магазин і співробітники, які друкують через цей ПК; null — сервер цього не вміє.</summary>
+    Task<ShopStaff?> StaffAsync(CancellationToken ct);
     Task<PrintJob?> NextQueuedAsync(CancellationToken ct);
     /// <summary>Забрати завдання (лише якщо воно ще queued): printing, attempts+1. false — уже взято.</summary>
     Task<bool> ClaimAsync(PrintJob job, CancellationToken ct);
@@ -93,6 +95,8 @@ public sealed class FirestoreAgentStore(FirestoreGateway fs, AgentAuthClient aut
         };
         return fs.SetWithServerTimeAsync($"agents/{auth.Uid}", fields, ["lastSeen"], ct);
     }
+
+    public Task<ShopStaff?> StaffAsync(CancellationToken ct) => Task.FromResult<ShopStaff?>(null);
 
     public async Task<PrintJob?> NextQueuedAsync(CancellationToken ct) =>
         (await fs.JobsAsync(auth.Uid!, "queued", 1, ct)).Select(ToJob).FirstOrDefault();
@@ -206,6 +210,12 @@ public sealed class SupabaseAgentStore : IAgentStore, IDisposable
         };
         // last_seen ставить сервер (тригер agents_touch).
         using var _ = await SendAsync(HttpMethod.Post, "agents?on_conflict=uid", body, ct, prefer: "resolution=merge-duplicates,return=minimal");
+    }
+
+    public async Task<ShopStaff?> StaffAsync(CancellationToken ct)
+    {
+        using var r = await SendAsync(HttpMethod.Post, "rpc/print_shop_staff", new JsonObject(), ct);
+        return ShopStaff.Parse(await r.Content.ReadAsStringAsync(ct));
     }
 
     public async Task<PrintJob?> NextQueuedAsync(CancellationToken ct)
