@@ -45,6 +45,24 @@ class TagQueueTest {
         assertEquals("Немає в залишках: 4820000000999", tagScanStatus(null, "4820000000999", already = false))
     }
 
+    @Test fun listSurvivesRestartPerShop() {
+        val disk = mutableMapOf<String, String>()
+        fun queue(owner: String) = TagQueue(disk::get) { k, v -> disk[k] = v }.also { it.attach(owner) }
+        queue("u1|22").apply { add(car); add(car.copy(barcode = "2")); addCopy(car.barcode) }
+        val again = queue("u1|22")
+        // Повторно відсканований — останній (у сканері він угорі).
+        assertEquals(listOf(car.copy(barcode = "2"), car), again.items.value)
+        assertEquals(2, again.count(car.barcode))
+        assertTrue(queue("u1|15").items.value.isEmpty())
+        assertEquals("2 товари · 3 цінники", tagListTitle(again.items.value.map { it.barcode }, again.copies.value))
+    }
+
+    @Test fun productButton() {
+        assertEquals("+ До цінників", productTagText(added = false, copies = 1, known = true, loading = false))
+        assertEquals("✓ У цінниках · 2 шт  +1", productTagText(added = true, copies = 2, known = true, loading = false))
+        assertEquals("Немає в залишках", productTagText(added = false, copies = 1, known = false, loading = false))
+    }
+
     @Test fun printButton() {
         assertEquals("Друкувати цінники", batchPrintText(0))
         assertEquals("Друкувати · 1 товар", batchPrintText(1))

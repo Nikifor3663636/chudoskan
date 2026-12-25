@@ -198,7 +198,8 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
     val auto by ScannerCamera.auto.collectAsState()
     androidx.compose.runtime.LaunchedEffect(auto) { auto?.let { zoom = it.zoom; torch = it.torch } }
     var tagStatus by remember { mutableStateOf<String?>(null) }
-    var lastTag by remember { mutableStateOf<TagCandidate?>(null) }
+    // Друк усього списку цінників прямо зі сканера.
+    val labels = rememberLabelPrinter()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val gate = remember { ScanGate() }
     val hold = remember { HiddenCodeHold() }
@@ -208,8 +209,8 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
 
     fun accept(raw: String, fromCamera: Boolean = true) {
         val value = raw.trim().ifEmpty { return }
-        // Набирають у полі — камера не перебиває список знайденого.
-        if (fromCamera && currentQuery.isNotBlank()) return
+        // Набирають у полі — камера не перебиває список знайденого; відкрите вікно друку — не сканує.
+        if (fromCamera && (currentQuery.isNotBlank() || labels.ready != null)) return
         when (tab) {
             // «Сканувати підряд» (як на Android): наступний код одразу оновлює картку; вимкнено — чекаємо «Сканувати далі».
             // Вибір у полі чи в «Останніх» — завжди відкриває картку.
@@ -231,7 +232,6 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
                 if (graph.tags.contains(value)) {
                     // Повторний скан — ще один цінник цього товару.
                     graph.tags.addCopy(value)
-                    lastTag = graph.tags.items.value.firstOrNull { it.barcode == value }
                     tagStatus = tagScanStatus(value, value, already = true, copies = graph.tags.count(value))
                     return
                 }
@@ -242,8 +242,8 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
                     val c = off?.let { TagCandidate(it.barcode, it.name, it.code, it.article) }
                         ?: employee.let { e -> optional { graph.stock.byBarcode(e.shopId, value) } }
                             ?.let { TagCandidate(it.barcode, it.item.name, it.item.code, it.item.article) }
-                    c?.let(graph.tags::add)
-                    lastTag = c
+                    // Поки шукали, той самий код відсканували ще раз — це ще один цінник.
+                    if (c != null && !graph.tags.add(c)) graph.tags.addCopy(c.barcode)
                     tagStatus = tagScanStatus(c?.name?.ifBlank { value }, value, already = false)
                 }
             }
@@ -299,6 +299,8 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF0D0F12))) {
         // Картка товару — не вище 60% екрана (далі прокрутка): на невисоких екранах інакше вікно камери стискалось у смужку.
         val sheetMax = maxHeight * 0.6f
+        // Список цінників — до третини екрана, далі гортається: камера лишається видимою.
+        val listMax = maxHeight * 0.3f
         // Браузер: відео камери — у вікні між панеллю й кнопками (нижче); телефон — на весь екран.
         val web = cameraInWindow(ua.chudo.shared.platformName)
         if (!web) BarcodeScannerView(Modifier.fillMaxSize(), onCode = ::accept, onUnavailable = { error = it })
@@ -339,7 +341,7 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
                 // У браузері відео камери — окремий шар поверх застосунку: під налаштуваннями
                 // його не сховати, тож під налаштуваннями й вікном друку цінника камеру вимикаємо
                 // (інакше картинка камери закриває екран).
-                if (!settings && !printing) BarcodeScannerView(Modifier.fillMaxSize(), onCode = ::accept, onUnavailable = { error = it })
+                if (!settings && !printing && labels.ready == null) BarcodeScannerView(Modifier.fillMaxSize(), onCode = ::accept, onUnavailable = { error = it })
             } else Spacer(Modifier.weight(1f))
             if (tab == ScanTab.PRODUCT && c != null) {
                 val inCart = lines.firstOrNull { it.barcode == c }?.qty ?: 0
@@ -379,10 +381,13 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
                             modifier = Modifier.padding(bottom = 12.dp),
                         )
                     }
-                    // Цінник: останній відсканований товар із ціною магазину — видно, що піде на цінник.
-                    val tag = lastTag
+                    // Цінники: усе відскановане з кількістю й ціною магазину — видно й правиться прямо тут.
                     if (!searching) {
-                        if (tab == ScanTab.PRICE && tag != null) LastTagCard(tag, Modifier.padding(bottom = 12.dp))
+                        if (tab == ScanTab.PRICE && tags.isNotEmpty()) TagScanList(
+                            tags, tagCopies, enabled = labels.progress == null, maxList = listMax,
+                            onCopies = graph.tags::setCopies, onRemove = { graph.tags.remove(it); tagStatus = null },
+                            onOpen = { nav.replace(Screen.Labels) }, modifier = Modifier.padding(bottom = 12.dp),
+                        )
                         if (tab == ScanTab.PRODUCT && recent.isNotEmpty() && error == null) {
                             RecentStrip(recent, onPick = { accept(it, fromCamera = false) }, modifier = Modifier.padding(bottom = 12.dp))
                         }
@@ -395,13 +400,17 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
                         }
                         val hint = error ?: when (tab) {
                             ScanTab.CART -> if (cartLine == null) cartStatus ?: "Скануйте товари підряд" else null
-                            ScanTab.PRICE -> tagStatus ?: "Скануйте товари підряд — потім «Цінники»"
+                            ScanTab.PRICE -> labels.progress ?: tagStatus ?: labels.note ?: if (tags.isEmpty()) "Скануйте товари підряд — список з'явиться тут" else null
                             ScanTab.PRODUCT -> "Наведіть на штрихкод — скан спрацює сам"
                         }
                         if (hint != null) Text(hint, Modifier.padding(bottom = 12.dp), color = Color.White, fontSize = 16.sp, textAlign = TextAlign.Center, maxLines = 2)
                         when (tab) {
                             ScanTab.CART -> CameraAction("Кошик · ${Cart.units(lines)}", Modifier.fillMaxWidth().padding(bottom = 10.dp), light = true) { nav.replace(Screen.Cart) }
-                            ScanTab.PRICE -> CameraAction("Цінники · ${tags.size}", Modifier.fillMaxWidth().padding(bottom = 10.dp), light = true) { nav.replace(Screen.Labels) }
+                            ScanTab.PRICE -> if (tags.isEmpty()) CameraAction("Список цінників", Modifier.fillMaxWidth().padding(bottom = 10.dp), light = true) { nav.replace(Screen.Labels) }
+                            else CameraAction("Друкувати · ${tagsWord(labelTotal(tags.map { it.barcode }, tagCopies))}", Modifier.fillMaxWidth().padding(bottom = 10.dp), light = true) {
+                                tagStatus = null
+                                labels.prepare(tags)
+                            }
                             ScanTab.PRODUCT -> Unit
                         }
                     }
@@ -410,6 +419,7 @@ fun ScanHubScreen(employee: Employee, nav: Navigator, initial: ScanTab = ScanTab
             }
         }
     }
+    LabelPrinterSheet(labels)
     if (settings) ScannerOptionsSheet(
         options,
         vibrationAvailable = !ua.chudo.shared.platformName.startsWith("Web"),
@@ -546,14 +556,52 @@ private fun LastCartCard(line: ua.chudo.shared.data.CartLine, onQty: (Int) -> Un
     }
 }
 
-/** Останній скан у режимі «Цінник»: назва, штрихкод і ціна магазину. */
+/**
+ * «У цінники»: усе відскановане прямо на сканері — останній товар угорі, у кожного −/+ (скільки цінників).
+ * «−» на одному цінникові прибирає товар; «Очистити» питає ще раз тим самим місцем.
+ */
 @Composable
-private fun LastTagCard(tag: TagCandidate, modifier: Modifier) {
-    Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = Color.White, contentColor = Color(0xFF111111)) {
-        Column(Modifier.padding(12.dp)) {
-            Text(tag.name.ifBlank { tag.barcode }, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(listOfNotNull(tag.article.ifBlank { null }?.let { "арт. $it" }, tag.barcode).joinToString(" · "), fontSize = 14.sp, color = Color(0xFF6B7280), maxLines = 1)
-            ScanStorePriceText(tag.code, null)
+private fun TagScanList(
+    items: List<TagCandidate>, copies: Map<String, Int>, enabled: Boolean, maxList: androidx.compose.ui.unit.Dp,
+    onCopies: (String, Int) -> Unit, onRemove: (Set<String>) -> Unit, onOpen: () -> Unit, modifier: Modifier,
+) {
+    val codes = items.map { it.barcode }
+    var confirm by remember(codes) { mutableStateOf(false) }
+    val scroll = androidx.compose.foundation.lazy.rememberLazyListState()
+    // Новий чи повторний скан — угорі списку: показуємо його, навіть якщо список прогорнули.
+    LaunchedEffect(codes.lastOrNull(), codes.size) { scroll.scrollToItem(0) }
+    val ink = Color(0xFF111111)
+    val bad = Color(0xFFD93025)
+    Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = Color.White, contentColor = ink) {
+        Column {
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(tagListTitle(codes, copies), Modifier.weight(1f), fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold)
+                if (confirm) androidx.compose.material3.TextButton(onClick = { confirm = false }) { Text("Ні", color = ink, fontSize = 15.sp) }
+                else androidx.compose.material3.TextButton(onClick = onOpen, enabled = enabled) { Text("Список", color = ink, fontSize = 15.sp) }
+                androidx.compose.material3.TextButton(onClick = { if (confirm) onRemove(codes.toSet()) else confirm = true }, enabled = enabled) {
+                    Text(if (confirm) "Так, очистити" else "Очистити", color = bad, fontSize = 15.sp)
+                }
+            }
+            androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().heightIn(max = maxList), state = scroll) {
+                items(items.size, key = { items[items.lastIndex - it].barcode }) { i ->
+                    val tag = items[items.lastIndex - i]
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFFF1F3F5)))
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(tag.name.ifBlank { tag.barcode }, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                ua.chudo.shared.data.cleanArticle(tag.article).ifBlank { null }?.let { "арт. $it" } ?: tag.barcode,
+                                fontSize = 13.sp, color = Color(0xFF6B7280), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                            ScanStorePriceText(tag.code, null)
+                        }
+                        Stepper(copies[tag.barcode] ?: 1, onChange = { n -> if (enabled) { if (n < 1) onRemove(setOf(tag.barcode)) else onCopies(tag.barcode, n) } })
+                    }
+                }
+            }
         }
     }
 }

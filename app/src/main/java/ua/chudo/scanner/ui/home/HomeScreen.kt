@@ -148,6 +148,7 @@ fun HomeScreen(
             own = ua.chudo.scanner.ui.common.rememberShopStock(employee.shopId, history.take(3).map { it.article }),
             newOrders = orders.count { it.stage == OrderStage.NEW },
             cartUnits = Cart.units(cart),
+            labels = app.labels.items.collectAsStateWithLifecycle().value.size,
             // Кількість на плитках — лише кому ввімкнув адмін мережі («Бачить кількість новинок і акцій»).
             newCount = newCount?.takeIf { employee.seesHighlightCounts },
             promoCount = promoCount?.takeIf { employee.seesHighlightCounts },
@@ -182,6 +183,8 @@ data class HomeUi(
     val history: List<HistoryItem>,
     val newOrders: Int,
     val cartUnits: Int = 0,
+    /** Товарів у списку «Друк цінників», ще не надрукованих. */
+    val labels: Int = 0,
     val newCount: Long? = null,
     val promoCount: Long? = null,
     val ordersDemo: Boolean = false,
@@ -193,6 +196,22 @@ data class HomeUi(
     /** Наявність «Нещодавніх» у своєму магазині за артикулом. */
     val own: Map<String, Double> = emptyMap(),
 )
+
+/** «Цінники до друку · 3» — набраний у сканері список чекає; дотик — «Друк цінників». */
+@Composable
+private fun LabelsWaiting(count: Int, onClick: () -> Unit) {
+    val m = Mine.colors
+    Row(
+        Modifier.padding(top = 8.dp).fillMaxWidth().heightIn(min = 48.dp).clip(Mine.pillShape).background(m.card)
+            .clickable(onClickLabel = "Відкрити список цінників", onClick = onClick).padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        HomeIcon(R.drawable.ic_redesign_printer, 20, m.link)
+        Text("Цінники до друку · $count", Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = m.text)
+        HomeIcon(R.drawable.ic_redesign_chevron_right, 18, m.textTertiary)
+    }
+}
+
 /** «Доступна нова версія 3.2.0 · Оновити» → завантаження з прогресом → системне встановлення. */
 @Composable
 fun UpdateBanner(state: ua.chudo.scanner.data.UpdateState, onUpdate: () -> Unit) {
@@ -326,6 +345,7 @@ fun HomeContent(
                     )
                 }
                 banner()
+                if (ui.labels > 0) LabelsWaiting(ui.labels, onLabels)
             }
         }
         // «Нещодавні»: заголовок і кожен рядок — окремо, щоб Layout узяв лише ті, що вміщаються над плитками.

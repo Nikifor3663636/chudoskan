@@ -60,6 +60,8 @@ import androidx.compose.material3.Text
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ua.chudo.scanner.chudoApp
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -458,7 +460,10 @@ internal fun ScannerChrome(
     // Внизу — над клавіатурою, коли набирають у полі.
     val bottomInsets = WindowInsets.navigationBars.union(WindowInsets.ime)
     Box(Modifier.fillMaxSize()) {
-        ScanOverlay(Modifier.fillMaxSize(), hit)
+        // Рамка — між верхніми й нижніми кнопками: високий список унизу її не закриває, а піднімає.
+        var topBar by remember { mutableIntStateOf(0) }
+        var bottomBar by remember { mutableIntStateOf(0) }
+        ScanOverlay(Modifier.fillMaxSize(), hit, { topBar }, { if (result == null && panel == null) bottomBar else 0 })
         // Набирають назву — знайдене замість камери; поле — те саме, внизу (не губить фокус і клавіатуру).
         if (panel != null && result == null) Column(
             Modifier.fillMaxSize().background(Color(0xFF0D0F12)).statusBarsPadding()
@@ -484,7 +489,7 @@ internal fun ScannerChrome(
             }
         }
 
-        Column(Modifier.fillMaxWidth().statusBarsPadding()) {
+        Column(Modifier.fillMaxWidth().onSizeChanged { topBar = it.height }.statusBarsPadding()) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -516,7 +521,7 @@ internal fun ScannerChrome(
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) { result() }
         } else if (onManual != null || action != null || extra != null || field != null) {
             Column(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().windowInsetsPadding(bottomInsets)
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { bottomBar = it.height }.windowInsetsPadding(bottomInsets)
                     .padding(start = 16.dp, end = 16.dp, bottom = 30.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -611,16 +616,19 @@ private fun centerFocus(): FocusMeteringAction =
 
 /** Затемнение, уголки и бегущая линия. */
 @Composable
-private fun ScanOverlay(modifier: Modifier, hit: Boolean) {
+private fun ScanOverlay(modifier: Modifier, hit: Boolean, topBar: () -> Int = { 0 }, bottomBar: () -> Int = { 0 }) {
     val accent = Color(0xFFFF7500)
     val t = rememberInfiniteTransition(label = "laser")
     val p by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1600, easing = androidx.compose.animation.core.FastOutSlowInEasing), RepeatMode.Reverse), label = "p")
 
     Canvas(modifier) {
         val w = minOf(280.dp.toPx(), size.width - 32.dp.toPx()).coerceAtLeast(0f)
-        val h = w * (150f / 280f)
+        // Вільне місце між кнопками; звичайно рамка вміщається на своєму місці (42 % висоти).
+        val gap = 12.dp.toPx()
+        val free = size.height - topBar() - bottomBar() - 2 * gap
+        val h = minOf(w * (150f / 280f), free).coerceAtLeast(minOf(72.dp.toPx(), size.height))
         val left = (size.width - w) / 2
-        val top = size.height * 0.42f - h / 2
+        val top = minOf(size.height * 0.42f - h / 2, size.height - bottomBar() - gap - h)
         val rect = Rect(Offset(left, top), Size(w, h))
         val r = 10.dp.toPx()
         val hole = Path().apply { addRoundRect(RoundRect(rect, CornerRadius(r))) }

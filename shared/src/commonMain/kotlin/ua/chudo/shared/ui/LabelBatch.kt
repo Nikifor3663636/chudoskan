@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -35,6 +36,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
 import ua.chudo.shared.data.LookupResult
 import ua.chudo.shared.data.cleanArticle
 import ua.chudo.shared.print.PriceTag
@@ -43,20 +47,36 @@ import ua.chudo.shared.print.TagData
 /** Товар у пакеті цінників (скан у режимі «Цінник» або із залишків): дані 1С. */
 data class TagCandidate(val barcode: String, val name: String, val code: String, val article: String)
 
+/** Товар списку цінників, як він лежить на пристрої. */
+@Serializable
+private data class SavedTag(val barcode: String, val name: String = "", val code: String = "", val article: String = "", val copies: Int = 1)
+
 /**
- * Пакет «Друк цінників» — як вибрані товари на Android. Повторний скан не прибирає товар,
- * а додає ще один цінник ([addCopy]); кількість кожного товару — [copies].
+ * Пакет «Друк цінників» — як на Android. Повторний скан не прибирає товар, а додає ще один цінник ([addCopy]);
+ * кількість кожного товару — [copies]. Зберігається на пристрої окремо для співробітника й магазину ([attach]).
  */
-class TagQueue {
+class TagQueue(private val read: (String) -> String? = { null }, private val write: (String, String) -> Unit = { _, _ -> }) {
+    private val json = Json { ignoreUnknownKeys = true }
+    private var owner: String? = null
     private val _items = MutableStateFlow<List<TagCandidate>>(emptyList())
     val items: StateFlow<List<TagCandidate>> = _items.asStateFlow()
     private val _copies = MutableStateFlow<Map<String, Int>>(emptyMap())
     /** Скільки цінників кожного товару (штрихкод → кількість; немає — 1). */
     val copies: StateFlow<Map<String, Int>> = _copies.asStateFlow()
 
+    /** Чий список: [owner] — співробітник і магазин. Інший — його власний збережений список. */
+    fun attach(owner: String) {
+        if (owner == this.owner) return
+        this.owner = owner
+        val saved = runCatching { json.decodeFromString(ListSerializer(SavedTag.serializer()), read(KEY + owner) ?: "[]") }.getOrDefault(emptyList())
+        _items.value = saved.map { TagCandidate(it.barcode, it.name, it.code, it.article) }
+        _copies.value = saved.filter { it.copies > 1 }.associate { it.barcode to it.copies.coerceIn(1, 99) }
+    }
+
     fun add(c: TagCandidate): Boolean {
-        if (_items.value.any { it.barcode == c.barcode }) return false
+        if (contains(c.barcode)) return false
         _items.value = _items.value + c
+        save()
         return true
     }
 
@@ -64,53 +84,63 @@ class TagQueue {
 
     fun count(barcode: String): Int = _copies.value[barcode] ?: 1
 
-    /** Ще один цінник товару, який уже в пакеті. */
+    /** Ще один цінник товару зі списку; товар стає останнім — у сканері він угорі, видно нову кількість. */
     fun addCopy(barcode: String) {
-        if (contains(barcode)) setCopies(barcode, count(barcode) + 1)
+        val item = _items.value.firstOrNull { it.barcode == barcode } ?: return
+        _items.value = _items.value.filter { it.barcode != barcode } + item
+        setCopies(barcode, count(barcode) + 1)
     }
 
     /** Кількість цінників товару: 1…99. */
     fun setCopies(barcode: String, n: Int) {
+        if (!contains(barcode)) return
         _copies.value = _copies.value + (barcode to n.coerceIn(1, 99))
+        save()
     }
 
     fun remove(codes: Set<String>) {
         _items.value = _items.value.filterNot { it.barcode in codes }
         _copies.value = _copies.value - codes
+        save()
     }
+
+    private fun save() {
+        val key = owner ?: return
+        write(KEY + key, json.encodeToString(ListSerializer(SavedTag.serializer()), _items.value.map { SavedTag(it.barcode, it.name, it.code, it.article, count(it.barcode)) }))
+    }
+
+    private companion object { const val KEY = "label_queue|" }
 }
 
-/** «Друкувати · 3 товари» — як на Android. */
-fun batchPrintText(count: Int): String {
-    if (count <= 0) return "Друкувати цінники"
-    val word = when {
-        count % 100 in 11..14 -> "товарів"
-        count % 10 == 1 -> "товар"
-        count % 10 in 2..4 -> "товари"
-        else -> "товарів"
+/** Скільки всього цінників надрукується: товари з їхніми кількостями. */
+fun labelTotal(barcodes: List<String>, copies: Map<String, Int>): Int = barcodes.sumOf { copies[it] ?: 1 }
+
+/** «3 товари · 7 цінників» — підсумок списку на сканері. */
+fun tagListTitle(barcodes: List<String>, copies: Map<String, Int>): String =
+    "${barcodes.size} ${goodsWord(barcodes.size)} · ${tagsWord(labelTotal(barcodes, copies))}"
+
+/** Підготовка цінників до друку — спільна для сканера й «Друку цінників». */
+class LabelPrinter internal constructor(private val graph: AppGraph, private val scope: CoroutineScope) {
+    /** «Ціни: 2 з 5…», поки готуємо. */
+    var progress by mutableStateOf<String?>(null)
+        private set
+    var note by mutableStateOf<String?>(null)
+        private set
+    /** Готові цінники — відкрите вікно друку. */
+    var ready by mutableStateOf<List<PriceTag>?>(null)
+        private set
+
+    fun close() { ready = null }
+
+    fun printed(message: String) {
+        graph.tags.remove(ready.orEmpty().map { it.barcode }.toSet())
+        note = message
     }
-    return "Друкувати · $count $word"
-}
 
-/**
- * «Друк цінників» як на Android: вибрані й відскановані товари, «Знайти товар», «Друкувати · N товарів»
- * → повне вікно друку. Без ціни магазину цінник не друкується — пишемо скільки пропущено.
- */
-@Composable
-fun LabelBatchScreen(nav: Navigator) {
-    val graph = LocalGraph.current
-    val candidates by graph.tags.items.collectAsState()
-    val copies by graph.tags.copies.collectAsState()
-    var excluded by remember { mutableStateOf(setOf<String>()) }
-    var progress by remember { mutableStateOf<String?>(null) }
-    var note by remember { mutableStateOf<String?>(null) }
-    var ready by remember { mutableStateOf<List<PriceTag>?>(null) }
-    val scope = rememberCoroutineScope()
-    val checked = candidates.map { it.barcode }.filterNot { it in excluded }.toSet()
-
-    fun prepare() {
-        val list = candidates.filter { it.barcode in checked }
-        if (list.isEmpty()) return
+    /** Ціни магазину й назви → вікно друку. Без ціни цінник не друкується: кажемо, скільки пропущено. */
+    fun prepare(list: List<TagCandidate>) {
+        if (list.isEmpty() || progress != null) return
+        progress = "Ціни: 0 з ${list.size}…"
         scope.launch {
             var done = 0
             progress = "Ціни: 0 з ${list.size}…"
@@ -147,6 +177,49 @@ fun LabelBatchScreen(nav: Navigator) {
             if (ok.isNotEmpty()) ready = ok
         }
     }
+}
+
+@Composable
+fun rememberLabelPrinter(): LabelPrinter {
+    val graph = LocalGraph.current
+    val scope = rememberCoroutineScope()
+    return remember(graph) { LabelPrinter(graph, scope) }
+}
+
+/** Вікно друку підготовлених цінників; надруковані зникають зі списку. */
+@Composable
+fun LabelPrinterSheet(printer: LabelPrinter) {
+    val copies by LocalGraph.current.tags.copies.collectAsState()
+    printer.ready?.let { tags -> PrintSheet(tags, onDismiss = printer::close, copies = copies, onDone = printer::printed) }
+}
+
+/** «Друкувати · 3 товари» — як на Android. */
+fun batchPrintText(count: Int): String {
+    if (count <= 0) return "Друкувати цінники"
+    val word = when {
+        count % 100 in 11..14 -> "товарів"
+        count % 10 == 1 -> "товар"
+        count % 10 in 2..4 -> "товари"
+        else -> "товарів"
+    }
+    return "Друкувати · $count $word"
+}
+
+/**
+ * «Друк цінників» як на Android: вибрані й відскановані товари, «Знайти товар», «Друкувати · N товарів»
+ * → повне вікно друку. Без ціни магазину цінник не друкується — пишемо скільки пропущено.
+ */
+@Composable
+fun LabelBatchScreen(nav: Navigator) {
+    val graph = LocalGraph.current
+    val candidates by graph.tags.items.collectAsState()
+    val copies by graph.tags.copies.collectAsState()
+    var excluded by remember { mutableStateOf(setOf<String>()) }
+    val checked = candidates.map { it.barcode }.filterNot { it in excluded }.toSet()
+
+    val printer = rememberLabelPrinter()
+    val progress = printer.progress
+    val note = printer.note
 
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         TopBar("Друк цінників", onBack = { nav.back() })
@@ -157,10 +230,15 @@ fun LabelBatchScreen(nav: Navigator) {
             } else item {
                 // «Вибрати всі / Зняти всі» — як на Android.
                 val all = checked.size == candidates.size
+                Row(Modifier.fillMaxWidth().padding(end = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 androidx.compose.material3.TextButton(
                     onClick = { excluded = if (all) candidates.map { it.barcode }.toSet() else emptySet() },
                     enabled = progress == null, modifier = Modifier.padding(start = 4.dp),
                 ) { Text(if (all) "Зняти всі" else "Вибрати всі", fontSize = 15.sp, fontWeight = FontWeight.Medium) }
+                if (checked.isNotEmpty()) androidx.compose.material3.TextButton(onClick = { graph.tags.remove(checked) }, enabled = progress == null) {
+                    Text("Прибрати вибрані", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = ua.chudo.shared.ui.Mine.colors.onDanger)
+                }
+                }
                 HorizontalDivider()
             }
             items(candidates, key = { it.barcode }) { c ->
@@ -194,11 +272,9 @@ fun LabelBatchScreen(nav: Navigator) {
             }
         }
         AppButton(
-            onClick = ::prepare, modifier = Modifier.fillMaxWidth().padding(16.dp),
+            onClick = { printer.prepare(candidates.filter { it.barcode in checked }) }, modifier = Modifier.fillMaxWidth().padding(16.dp),
             enabled = checked.isNotEmpty() && progress == null,
         ) { Text(batchPrintText(checked.size), fontSize = 16.sp) }
     }
-    ready?.let { tags ->
-        PrintSheet(tags, onDismiss = { ready = null }, copies = copies, onDone = { graph.tags.remove(tags.map { it.barcode }.toSet()) })
-    }
+    LabelPrinterSheet(printer)
 }

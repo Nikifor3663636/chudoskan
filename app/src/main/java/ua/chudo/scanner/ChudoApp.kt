@@ -1,5 +1,6 @@
 package ua.chudo.scanner
 
+import androidx.core.content.edit
 import android.app.Application
 import android.content.Context
 import com.google.firebase.firestore.FirebaseFirestore
@@ -134,6 +135,11 @@ class ChudoApp : Application(), coil.ImageLoaderFactory {
     val cart by lazy { ua.chudo.scanner.data.CartRepository(this, repository, networkLookup, trail) }
     /** «Переслати касиру»: кошики продавців для касирів, «прочитано» — на сервері. */
     val handoffs by lazy { ua.chudo.scanner.data.CartHandoffs() }
+    /** Список «Друк цінників»: зберігається на телефоні. */
+    val labels by lazy {
+        val sp = getSharedPreferences("label_queue", MODE_PRIVATE)
+        ua.chudo.scanner.data.LabelQueue(read = { sp.getString(it, null) }, write = { k, v -> sp.edit { putString(k, v) } })
+    }
     /** Смужка «Останні» на сканері. */
     val recentScans by lazy { ua.chudo.scanner.data.RecentScansRepository(this) }
 }

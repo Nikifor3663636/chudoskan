@@ -23,7 +23,19 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -169,4 +181,57 @@ internal class HiddenCodeHold(private val holdMs: Long = 3000) {
     private var at = 0L
     fun hide(code: String, now: Long) { this.code = code; at = now }
     fun blocks(value: String, now: Long): Boolean = value == code && now - at < holdMs
+}
+
+/** «3 товари · 7 цінників» — підсумок списку на сканері. */
+internal fun tagListTitle(barcodes: List<String>, copies: Map<String, Int>): String =
+    scanGoodsCount(barcodes.size) + " · " + ua.chudo.scanner.ui.stock.tagsWord(ua.chudo.scanner.data.labelTotal(barcodes, copies))
+
+/**
+ * «У цінники»: усе відскановане прямо на сканері — останній товар угорі, у кожного −/+ (скільки цінників).
+ * «−» на одному цінникові прибирає товар; «Очистити» питає ще раз тим самим місцем.
+ */
+@Composable
+internal fun TagScanList(
+    items: List<ua.chudo.scanner.data.NetAvailability>, copies: Map<String, Int>, enabled: Boolean = true,
+    onCopies: (String, Int) -> Unit = { _, _ -> }, onRemove: (Set<String>) -> Unit = {}, onOpen: () -> Unit = {},
+) {
+    val codes = items.map { it.barcode }
+    var confirm by remember(codes) { mutableStateOf(false) }
+    val scroll = rememberLazyListState()
+    // Новий чи повторний скан — угорі списку: показуємо його, навіть якщо список прогорнули.
+    LaunchedEffect(codes.lastOrNull(), codes.size) { scroll.scrollToItem(0) }
+    // Список не закриває камеру: приблизно третина екрана, далі гортається.
+    val height = LocalWindowInfo.current.containerSize.height
+    val max = with(LocalDensity.current) { (height * 0.3f).toDp() }.coerceAtLeast(150.dp)
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = Color.White, contentColor = Ink) {
+        Column {
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(tagListTitle(codes, copies), Modifier.weight(1f), fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold)
+                if (confirm) TextButton(onClick = { confirm = false }) { Text("Ні", color = Ink, fontSize = 15.sp) }
+                else TextButton(onClick = onOpen, enabled = enabled) { Text("Список", color = Ink, fontSize = 15.sp) }
+                TextButton(onClick = { if (confirm) onRemove(codes.toSet()) else confirm = true }, enabled = enabled) {
+                    Text(if (confirm) "Так, очистити" else "Очистити", color = Bad, fontSize = 15.sp)
+                }
+            }
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = max), state = scroll) {
+                items(items.asReversed(), key = { it.barcode }) { av ->
+                    HorizontalDivider(color = Color(0xFFF1F3F5))
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(av.item.name.ifBlank { av.barcode }, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                ua.chudo.scanner.data.cleanArticle(av.item.article).ifBlank { null }?.let { "арт. $it" } ?: av.barcode,
+                                fontSize = 13.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Stepper(copies[av.barcode] ?: 1, { n -> if (enabled) { if (n < 1) onRemove(setOf(av.barcode)) else onCopies(av.barcode, n) } })
+                    }
+                }
+            }
+        }
+    }
 }
