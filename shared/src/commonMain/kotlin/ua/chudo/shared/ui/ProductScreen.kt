@@ -205,12 +205,7 @@ fun ProductScreen(urlKey: String, barcode: String?, nav: Navigator, scanned: Str
                         if (p.description.isNotBlank()) item { ProductDescription(p.description) }
                         if (p.specs.isNotEmpty()) item { SpecsSection(p.specs) }
                         if (similar.isNotEmpty()) item { SimilarSection(similar) { nav.go(Screen.Product(it, null)) } }
-                        item {
-                            Text(
-                                listOfNotNull("Ціна й опис — із сайту мережі.", net?.let { graph.stock.stamp(it.updatedAt) }?.let { "$it." }).joinToString(" "),
-                                Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp), fontSize = 12.sp, color = m.textTertiary,
-                            )
-                        }
+                        item { Spacer(Modifier.height(16.dp)) }
                     }
                 }
             }

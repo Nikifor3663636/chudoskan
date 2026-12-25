@@ -9,7 +9,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.ui.res.painterResource
 import ua.chudo.scanner.R
 import ua.chudo.scanner.ui.stock.seesNetworkStock
-import ua.chudo.scanner.ui.home.updatedText
 import ua.chudo.scanner.ui.stock.qtyText
 import ua.chudo.scanner.ui.theme.CodeStyle
 import ua.chudo.scanner.ui.theme.PriceStyle
@@ -426,14 +425,7 @@ fun ProductPage(
         if (p.description.isNotBlank()) item { Description(p.description) }
         if (p.specs.isNotEmpty()) item { SpecsSection(p.specs, H) }
         if (onOpenProduct != null && similar.isNotEmpty()) item { SimilarSection(similar, H, onOpenProduct) }
-        item {
-            val update = updatedText(net?.updatedAt)
-            Text(
-                listOfNotNull("Ціна й опис — із сайту мережі.", update?.let { "$it." }).joinToString(" "),
-                Modifier.padding(start = H, end = H, top = 12.dp, bottom = 16.dp),
-                fontSize = 12.sp, color = m.textTertiary,
-            )
-        }
+        item { Spacer(Modifier.height(16.dp)) }
     }
 }
 
