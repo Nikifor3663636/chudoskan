@@ -598,8 +598,8 @@ class DesignSnapshots {
                     )
                     // Новинки — великими плитками по дві в ряд.
                     androidx.compose.foundation.layout.Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth(), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
-                        ua.chudo.scanner.ui.stock.NewTile(ua.chudo.scanner.data.ProductHighlight(barcode = "5702016911114", article = "10954", name = "Конструктор LEGO DUPLO Потяг із цифрами"), null, Modifier.weight(1f)) {}
-                        ua.chudo.scanner.ui.stock.NewTile(ua.chudo.scanner.data.ProductHighlight(barcode = "6903317562084", article = "SK014D2", name = "Crackin Eggs динозавр"), null, Modifier.weight(1f)) {}
+                        ua.chudo.scanner.ui.stock.NewTile(ua.chudo.scanner.data.ProductHighlight(barcode = "5702016911114", article = "10954", name = "Конструктор LEGO DUPLO Потяг із цифрами"), null, Modifier.weight(1f), own = 2.0) {}
+                        ua.chudo.scanner.ui.stock.NewTile(ua.chudo.scanner.data.ProductHighlight(barcode = "6903317562084", article = "SK014D2", name = "Crackin Eggs динозавр"), null, Modifier.weight(1f), own = 0.0) {}
                     }
                 }
             }
@@ -633,7 +633,7 @@ class DesignSnapshots {
 
     @Test fun recentProducts() = paparazzi.snapshot {
         ChudoTheme(dark = false) {
-            ua.chudo.scanner.ui.home.HistoryContent(recent, onBack = {}, onClear = {}, onOpenProduct = {})
+            ua.chudo.scanner.ui.home.HistoryContent(recent, onBack = {}, onClear = {}, onOpenProduct = {}, own = recentOwn)
         }
     }
 
@@ -663,6 +663,9 @@ class DesignSnapshots {
         }
     }
 
+    /** Перший товар у магазині є, другого немає, про решту 1С не знає. */
+    private val recentOwn get() = recent.take(2).mapIndexed { i, h -> ua.chudo.scanner.data.stockArticleKey(h.article) to if (i == 0) 3.0 else 0.0 }.toMap()
+
     private fun home(dark: Boolean) = paparazzi.snapshot {
         val site = ua.chudo.scanner.data.SiteBadges(setOf(1), listOf(ua.chudo.scanner.data.BrandPromo("lukky", "1+1=3", "", false, setOf(2))))
         ChudoTheme(dark = dark) { androidx.compose.runtime.CompositionLocalProvider(ua.chudo.scanner.ui.product.LocalSiteBadges provides site) {
@@ -673,7 +676,7 @@ class DesignSnapshots {
                 Box(Modifier.padding(inner)) {
                     ua.chudo.scanner.ui.home.HomeContent(
                         // Сьогодні о 09:30 — щоб знімок не залежав від часу запуску.
-                        ua.chudo.scanner.ui.home.HomeUi("Одеса", "ЧО 22 · ТРЦ Gagarin Plaza", todayAt930(), "", recent, 3, cartUnits = 4, newCount = 12, promoCount = 28, greeting = "Доброго ранку, Олено", unreadNotifications = true),
+                        ua.chudo.scanner.ui.home.HomeUi("Одеса", "ЧО 22 · ТРЦ Gagarin Plaza", todayAt930(), "", recent, 3, cartUnits = 4, newCount = 12, promoCount = 28, greeting = "Доброго ранку, Олено", unreadNotifications = true, own = recentOwn),
                         onHighlights = {},
                     )
                 }
@@ -788,7 +791,7 @@ class DesignSnapshots {
                 Box(Modifier.fillMaxSize().background(Mine.colors.bg)) {
                     ua.chudo.scanner.ui.results.ManyList(
                         ua.chudo.scanner.data.LookupResult.Many("lego", null, items, ua.chudo.scanner.data.Via.Direct),
-                        items, null, emptyMap(), filtered = false, categoryTotal = 2409, onClick = {},
+                        items, null, mapOf("76331" to 2.0, "76332" to 0.0, "76333" to 1.0), filtered = false, categoryTotal = 2409, onClick = {},
                     )
                 }
             }

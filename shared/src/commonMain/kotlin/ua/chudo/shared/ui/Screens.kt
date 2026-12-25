@@ -180,7 +180,7 @@ private fun StockBadge(stock: StockStatus) {
 
 /** Рядок товару як `prow` у прототипі: фото 48, назва й наявність, ціна праворуч (стара — закреслена під нею). Обгортка — [GroupItem]. */
 @Composable
-internal fun ProductCard(p: ProductSummary, onClick: () -> Unit) {
+internal fun ProductCard(p: ProductSummary, own: Double? = null, onClick: () -> Unit) {
     val m = Mine.colors
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp),
@@ -190,13 +190,15 @@ internal fun ProductCard(p: ProductSummary, onClick: () -> Unit) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(p.name, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, color = m.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             RowBadges(p)
-            val (text, color) = when (p.stock) {
-                StockStatus.IN_STOCK -> "Є на сайті" to m.success
+            // Знаємо про свій магазин — пишемо про нього; «на сайті» — сірим, щоб не сплутати з магазином.
+            val (text, color) = if (own != null) "" to m.textSecondary else when (p.stock) {
+                StockStatus.IN_STOCK -> "Є на сайті" to m.textSecondary
                 StockStatus.OUT_OF_STOCK -> "Немає онлайн" to m.textSecondary
                 StockStatus.UNKNOWN -> (p.article?.let { "арт. $it" } ?: "") to m.textSecondary
             }
-            Text(listOfNotNull(p.article?.let { "арт. $it" }.takeIf { p.stock != StockStatus.UNKNOWN }, text).filter(String::isNotBlank).joinToString(" · "),
-                fontSize = 13.sp, lineHeight = 17.sp, fontWeight = if (p.stock == StockStatus.IN_STOCK) FontWeight.SemiBold else FontWeight.Normal, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(listOfNotNull(p.article?.let { "арт. $it" }.takeIf { own != null || p.stock != StockStatus.UNKNOWN }, text).filter(String::isNotBlank).joinToString(" · "),
+                fontSize = 13.sp, lineHeight = 17.sp, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            ShopMark(own)
         }
         val price = p.price
         if (price == null) Text("—", fontSize = 15.sp, color = m.textSecondary)

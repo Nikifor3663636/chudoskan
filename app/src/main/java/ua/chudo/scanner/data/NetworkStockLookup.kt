@@ -2,6 +2,8 @@ package ua.chudo.scanner.data
 
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
@@ -237,19 +239,42 @@ class NetworkStockLookup(
         query(shopId, "code", code.trim().uppercase())
 
     /**
-     * Кількість у своєму магазині для цілого списку товарів — одним запитом (Firestore — пачками по 30).
-     * Ключ — [stockArticleKey]; артикулів, яких немає в 1С, у відповіді немає.
+     * Кількість у своєму магазині для цілого списку товарів — пачками, з пам'яттю на 5 хв (Firestore — по 30).
+     * Ключ — [stockArticleKey]; 0 — 1С знає товар, але в магазині його немає; невідомих 1С у відповіді немає.
      */
     suspend fun ownByArticles(shopId: String, articles: List<String>): Map<String, Double> {
         val code = ownCode(shopId) ?: return emptyMap()
         val clean = articles.map(String::trim).filter(String::isNotEmpty).distinct()
         if (clean.isEmpty()) return emptyMap()
-        val items = if (Backend.isSupabase) live({ c -> c.articles(clean).map { it.item() } }) { SupabaseStock.byArticles(clean) }
-        else clean.chunked(30).flatMap { chunk ->
+        if (Backend.isSupabase) return ownSupabase(code, clean)
+        val items = clean.chunked(30).flatMap { chunk ->
             db.collection(NetworkStockRepository.STOCK).whereIn("article", chunk).limit(300).get().await().documents.mapNotNull { it.toNetItem() }
         }
         return ownByArticle(items, code)
     }
+
+    private val shopStock = ShopStockCache()
+
+    private suspend fun ownSupabase(code: String, clean: List<String>): Map<String, Double> {
+        val keys = clean.map(::stockArticleKey).filter(String::isNotEmpty).distinct()
+        val ask = shopStock.missing(code, keys, System.currentTimeMillis())
+        for (group in clean.filter { stockArticleKey(it) in ask }.chunked(ShopStockCache.CHUNK).chunked(ShopStockCache.PARALLEL)) {
+            val parts = kotlinx.coroutines.coroutineScope { group.map { part -> async { part to ownPart(code, part) } }.awaitAll() }
+            for ((part, found) in parts) shopStock.put(code, part.map(::stockArticleKey), found, System.currentTimeMillis())
+        }
+        return shopStock.known(code, keys)
+    }
+
+    private suspend fun ownPart(code: String, articles: List<String>): Map<String, Double> =
+        live({ c -> ownByArticle(c.articles(articles).map { it.item() }, code) }) {
+            val found = ownByArticle(SupabaseStock.byArticles(articles), code)
+            val rest = articles.filter { stockArticleKey(it) !in found }
+            if (rest.isEmpty()) return@live found
+            val known = SupabaseStock.knownByArticles(rest)
+            val barcodes = known.flatMap { it.barcodes }.flatMap(NetworkAvailability::barcodeVariants).distinct()
+            val byBarcode = barcodes.chunked(150).flatMap { SupabaseStock.byBarcodes(it) }.associate { (b, item) -> b to (item.q[code] ?: 0.0) }
+            found + ownOfKnown(known.map { it.article to it.barcodes }, byBarcode)
+        }
 
     /** Довідник номенклатури 1С — коли в залишках мережі товару немає. Лише Supabase; не завантажували — порожньо. */
     /** Ціна магазину за кодом BOC…; без інтернету — з копії на телефоні; `null` — ціни немає. */

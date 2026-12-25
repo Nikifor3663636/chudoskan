@@ -86,6 +86,17 @@ object SupabaseStock {
         if (articles.isEmpty()) emptyList()
         else db.from("stock").select { filter { isIn("article", articles) }; limit(limit) }.decodeList<SbStockRow>().map { it.item() }
 
+    suspend fun byBarcodes(barcodes: List<String>): List<Pair<String, NetItem>> =
+        if (barcodes.isEmpty()) emptyList()
+        else db.from("stock").select { filter { isIn("barcode", barcodes) }; limit(500) }.decodeList<SbStockRow>().map { it.barcode to it.item() }
+
+    /** Довідник 1С за кількома артикулами: товари, яких зараз немає на жодному складі. */
+    suspend fun knownByArticles(articles: List<String>): List<SbNomenclatureRow> =
+        if (articles.isEmpty()) emptyList()
+        else db.from("nomenclature").select(Columns.list("code", "article", "name", "name_uk", "on_site", "barcodes")) {
+            filter { isIn("article", articles) }; limit(500)
+        }.decodeList()
+
     suspend fun byField(field: String, value: String, limit: Long = 10): List<Pair<String, NetItem>> =
         db.from("stock").select { filter { eq(field, value) }; limit(limit) }.decodeList<SbStockRow>().map { it.barcode to it.item() }
 

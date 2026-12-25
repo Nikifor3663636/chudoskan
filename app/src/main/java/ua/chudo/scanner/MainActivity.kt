@@ -486,6 +486,7 @@ private fun AppNavHost(
         composable(Routes.HISTORY) { historyRoute ->
             val history = LocalContext.current.chudoApp.prefs.history
             HistoryScreen(
+                employee.shopId,
                 onBack = { nav.popBackStack() },
                 onOpenProduct = {
                     historyRoute.savedStateHandle["productBrowse"] = ArrayList(history.value.map { h -> h.urlKey })

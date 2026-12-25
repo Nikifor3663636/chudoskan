@@ -184,6 +184,7 @@ fun CatalogProductsScreen(title: String, path: String, nav: Navigator) {
         }
     }
     val m = Mine.colors
+    val own = rememberShopStock(result?.first.orEmpty().map { it.article })
     Column(Modifier.fillMaxSize().background(m.bg).safeDrawingPadding()) {
         ProtoTopBar(onBack = { nav.back() })
         val r = result
@@ -194,7 +195,7 @@ fun CatalogProductsScreen(title: String, path: String, nav: Navigator) {
             r.first.isEmpty() -> Text(if (ua.chudo.shared.data.PromoGoods.parse(path) != null) "Товарів цієї акції на сайті немає." else "У цій категорії товарів немає.", Modifier.padding(16.dp), color = m.textSecondary)
             else -> LazyColumn(contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp)) {
                 itemsIndexed(r.first, key = { _, it -> it.id }) { i, p ->
-                    GroupItem(i, r.first.size) { ProductCard(p) { ProductBrowse.ofKeys(r.first.map { it.urlKey }); nav.go(Screen.Product(p.urlKey, null)) } }
+                    GroupItem(i, r.first.size) { ProductCard(p, own[ua.chudo.shared.data.stockArticleKey(p.article)]) { ProductBrowse.ofKeys(r.first.map { it.urlKey }); nav.go(Screen.Product(p.urlKey, null)) } }
                 }
             }
         }

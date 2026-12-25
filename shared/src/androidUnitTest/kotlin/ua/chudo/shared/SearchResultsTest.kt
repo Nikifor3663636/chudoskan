@@ -4,6 +4,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import ua.chudo.shared.core.BlockKind
+import ua.chudo.shared.data.shopMarkText
+import ua.chudo.shared.data.ShopStockCache
+import ua.chudo.shared.data.ownOfKnown
 import ua.chudo.shared.data.BlockedException
 import ua.chudo.shared.data.HttpException
 import ua.chudo.shared.data.LookupResult
@@ -60,5 +63,28 @@ class SearchResultsTest {
         assertEquals("товари", goodsWord(3))
         assertEquals("товарів", goodsWord(11))
         assertEquals("товарів", goodsWord(25))
+    }
+
+    /** У звіті 1С артикул порожній, але довідник знає штрихкод — рахуємо за ним; немає ніде — 0. */
+    @Test fun ownStockThroughNomenclature() {
+        val known = listOf("A-1" to listOf("123456789012"), "a1" to listOf("0123456789012"), "B2" to emptyList(), "" to listOf("5"))
+        assertEquals(mapOf("a1" to 2.0, "b2" to 0.0), ownOfKnown(known, mapOf("0123456789012" to 2.0, "5" to 9.0)))
+    }
+
+    @Test fun shopStockCacheAsksOnlyNew() {
+        val c = ShopStockCache()
+        assertEquals(setOf("a", "b"), c.missing("22", listOf("a", "b"), 0))
+        c.put("22", listOf("a", "b"), mapOf("a" to 1.0), 0)
+        assertEquals(setOf("c"), c.missing("22", listOf("a", "b", "c"), 1000))
+        assertEquals(mapOf("a" to 1.0), c.known("22", listOf("a", "b", "c")))
+        assertEquals(setOf("a"), c.missing("22", listOf("a"), ShopStockCache.TTL_MS))
+        assertEquals(setOf("a"), c.missing("62", listOf("a"), 1000))
+        assertEquals(emptyMap<String, Double>(), c.known("22", listOf("a")))
+    }
+
+    @Test fun shopMarkHidesQuantity() {
+        assertEquals("Є в магазині", shopMarkText(3.0, false) { "3" })
+        assertEquals("У магазині: 3 шт", shopMarkText(3.0, true) { "3" })
+        assertEquals("Немає в магазині", shopMarkText(0.0, true) { "0" })
     }
 }

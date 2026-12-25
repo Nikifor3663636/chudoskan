@@ -122,6 +122,7 @@ private fun NewProductsList(nav: Navigator) {
         else nav.go(Screen.Results(code))
     }
 
+    val own = rememberShopStock(rows.map { it.article })
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             Box(Modifier.padding(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 12.dp)) {
@@ -138,7 +139,7 @@ private fun NewProductsList(nav: Navigator) {
         // Новинки — великими плитками по дві в ряд (на прохання власника).
         items(newGridRows(rows)) { pair ->
             Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                pair.forEach { row -> NewTile(row, Modifier.weight(1f)) { if (openProduct == null) openProduct = row } }
+                pair.forEach { row -> NewTile(row, own[ua.chudo.shared.data.stockArticleKey(row.article)], Modifier.weight(1f)) { if (openProduct == null) openProduct = row } }
                 if (pair.size == 1) Box(Modifier.weight(1f))
             }
         }
@@ -237,7 +238,7 @@ fun <T> newGridRows(rows: List<T>): List<List<T>> = rows.chunked(2)
 
 /** Велика плитка новинки: квадратне фото, назва до двох рядків, артикул, зелена мітка «Новинка». */
 @Composable
-private fun NewTile(product: ProductHighlight, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun NewTile(product: ProductHighlight, own: Double?, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val m = Mine.colors
     Column(
         modifier.clip(RoundedCornerShape(20.dp)).background(m.card).clickable(onClick = onClick).padding(10.dp),
@@ -254,5 +255,6 @@ private fun NewTile(product: ProductHighlight, modifier: Modifier = Modifier, on
         product.article.takeIf { it.isNotBlank() }?.let {
             Text("арт. $it", fontSize = 14.sp, color = m.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        ShopMark(own)
     }
 }
