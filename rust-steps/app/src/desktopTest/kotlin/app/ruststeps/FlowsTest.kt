@@ -191,8 +191,8 @@ class FlowsTest {
             waitUntil(timeoutMillis = 5_000) { Library.loaded(s.app.toc.page(page)!!, Lang.RU) != null }
             onAllNodes(hasScrollToNodeAction())[1].performScrollToNode(hasContentDescription("Запустить"))
             onAllNodes(hasContentDescription("Запустить")).onFirst().performClick()
-            wait("Hello, world!", 40)
-            wait("Вывод")
+            wait("Вывод · Этот компьютер", 20)
+            assertEquals("программа, терминал и её вывод", true, onAllNodesWithText("Привет, мир!", substring = true).fetchSemanticsNodes().size >= 2)
             save("run-output")
         }
     }

@@ -17,6 +17,7 @@ import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.security.GeneralSecurityException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Semaphore
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
@@ -62,10 +63,14 @@ class SyncServer(
         rev.get()
     }
 
+    /** Соединения телефонов: при смене кода их нужно закрыть, а не ждать, пока закроются сами. */
+    private val sockets: MutableSet<Socket> = ConcurrentHashMap.newKeySet()
+
     /** Новый код сразу отключает все привязанные телефоны. */
     fun setCode(code: String) {
         secret = Secret(code)
         peersFlow.value = emptyMap()
+        sockets.forEach { runCatching { it.close() } }
     }
 
     fun start() {
@@ -85,11 +90,13 @@ class SyncServer(
                     continue
                 }
                 thread(isDaemon = true, name = "sync-client") {
+                    sockets += client
                     try {
                         client.use(::serve)
                     } catch (_: IOException) {
                         // телефон ушёл из сети — обычное дело
                     } finally {
+                        sockets -= client
                         slots.release()
                     }
                 }
@@ -105,6 +112,7 @@ class SyncServer(
     fun stop() {
         server?.close()
         discovery?.close()
+        sockets.forEach { runCatching { it.close() } }
         server = null
         discovery = null
         portFlow.value = 0

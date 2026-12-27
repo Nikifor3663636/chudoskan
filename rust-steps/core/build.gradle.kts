@@ -24,7 +24,7 @@ dependencies {
 
 tasks.test {
     // Тесты берут настоящие книгу и задания из ресурсов приложения.
-    val files = rootProject.file("app/src/commonMain/composeResources/files")
+    val files = file("../app/src/commonMain/composeResources/files")
     inputs.dir(files)
     systemProperty("content", files.path)
     testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }

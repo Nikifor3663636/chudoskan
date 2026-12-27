@@ -32,10 +32,32 @@ class Phone:
         self.pc = pc
 
     def shot(self, name: str):
+        """Снимок и сразу проверка: экран не пустой, текст не залезает под системные панели и за края."""
         time.sleep(1.2)
-        with open(self.pc.shots / f"{name}.png", "wb") as f:
+        path = self.pc.shots / f"{name}.png"
+        with open(path, "wb") as f:
             subprocess.run(["adb", "exec-out", "screencap", "-p"], stdout=f, timeout=60)
-        print("снимок", name, flush=True)
+        out = subprocess.run(["identify", "-format", "%w %h %[fx:mean] %[fx:standard_deviation]", str(path)], capture_output=True, text=True).stdout.split()
+        nodes = [n for n in self.nodes() if n[1][2] > n[1][0] and n[1][3] > n[1][1]]
+        print(f"снимок {name}: {out}\n   ", " | ".join(f"{t[:40]!r}@{b[0]},{b[1]}-{b[2]},{b[3]}" for t, b in nodes), flush=True)
+        if len(out) == 4:
+            width, height, spread = int(out[0]), int(out[1]), float(out[3])
+            if spread < 0.01:
+                raise SystemExit(f"✗ {name}: экран пустой")
+            top, bottom = self.bars()
+            for t, (l, tp, r, b) in nodes:
+                if l < 0 or r > width or tp < 0 or b > height:
+                    raise SystemExit(f"✗ {name}: «{t}» вылезает за край: {l},{tp}-{r},{b} при {width}×{height}")
+            first = min((b[1] for _, b in nodes), default=0)
+            print(f"    строка состояния {top}, панель навигации {bottom}, верхний текст {first}")
+
+    def bars(self) -> tuple[int, int]:
+        """Высота строки состояния и панели навигации в точках."""
+        text = shell("dumpsys window", check=False)
+        def height(kind: str) -> int:
+            m = re.search(kind + r"[^\n]*?(?:frame|mFrame)=\[(\d+),(\d+)\]\[(\d+),(\d+)\]", text)
+            return int(m[4]) - int(m[2]) if m else 0
+        return height("(?:statusBars|ITYPE_STATUS_BAR)"), height("(?:navigationBars|ITYPE_NAVIGATION_BAR)")
 
     def nodes(self) -> list[tuple[str, tuple[int, int, int, int]]]:
         for _ in range(5):
