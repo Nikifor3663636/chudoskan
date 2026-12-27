@@ -37,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -100,6 +101,10 @@ fun CartScreen(nav: Navigator) {
     var sending by remember { mutableStateOf(false) }
     var sent by remember { mutableStateOf<String?>(null) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
+    // Вибір людини (поки лише для учасників перевірки — вирішує сервер); решта — «Переслати касиру».
+    val pick by graph.handoffs.pick.collectAsStateWithLifecycle()
+    var send by remember { mutableStateOf<SendCartUi?>(null) }
+    LaunchedEffect(employee?.uid) { if (graph.auth.isSupabase) employee?.let { graph.handoffs.loadPick(it.uid) } }
     val m = Mine.colors
     Column(Modifier.fillMaxSize().background(m.bg).safeDrawingPadding()) {
         CartHeader(Cart.units(lines), onBack = { nav.back() }, onClear = if (lines.isNotEmpty()) ({ confirmClear = true }) else null)
@@ -125,7 +130,7 @@ fun CartScreen(nav: Navigator) {
             }
             val total = Cart.total(lines)
             // «Переслати касиру»: кошик з'являється в «Сповіщеннях» у касирів магазину (самому касиру — не треба).
-            val canSend = graph.auth.isSupabase && employee != null && employee.jobTitle != ua.chudo.shared.auth.JobTitle.CASHIER
+            val canSend = graph.auth.isSupabase && employee != null && (pick?.send == true || employee.jobTitle != ua.chudo.shared.auth.JobTitle.CASHIER)
             Column(
                 Modifier.fillMaxWidth().shadow(12.dp, RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).background(m.card, RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
                     .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 12.dp),
@@ -146,7 +151,11 @@ fun CartScreen(nav: Navigator) {
                     }, Modifier.weight(1f), bg = m.fill, color = m.text, enabled = lines.any { !it.loading })
                     ProtoButton("Сума для термінала", { terminal = total }, Modifier.weight(1f), enabled = total > 0 && lines.none { it.loading })
                 }
-                if (canSend) ProtoButton(if (sending) "Надсилаю…" else "Переслати касиру", {
+                if (canSend && pick?.send == true) ProtoButton("Переслати кошик", {
+                    val ready = lines.filter { !it.loading && !it.failed }
+                    send = SendCartUi(pick?.people.orEmpty(), "${ua.chudo.shared.data.handoffGoods(Cart.units(ready))} · ${Cart.money(Cart.total(ready))}")
+                }, bg = m.accentTone, color = m.link, enabled = lines.any { !it.loading && !it.failed })
+                else if (canSend) ProtoButton(if (sending) "Надсилаю…" else "Переслати касиру", {
                     sending = true
                     scope.launch {
                         sent = try {
@@ -181,10 +190,33 @@ fun CartScreen(nav: Navigator) {
             onDone = { terminal = null; nav.back() },
         )
     }
+    send?.let { ui ->
+        SendCartSheet(
+            ui, onSelect = { send = ui.copy(selected = it, error = null) }, onDismiss = { send = null },
+            onSend = send@{
+                val to = ui.people.firstOrNull { it.uid == ui.selected } ?: return@send
+                val goods = lines
+                send = ui.copy(sending = true, error = null)
+                scope.launch {
+                    val done = try {
+                        graph.handoffs.sendTo(to.uid, goods)
+                        graph.logActivity(employee, ua.chudo.shared.data.ActivityKind.CART, "Кошик переслано: ${to.name}", "${Cart.units(goods)} шт · ${Cart.money(Cart.total(goods))}")
+                        ui.copy(sending = false, error = null, sentTo = to)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        ui.copy(sending = false, error = "Не вдалося переслати. Перевірте інтернет і спробуйте ще раз.")
+                    }
+                    // Шторку вже закрили — результат покажемо окремим вікном.
+                    if (send != null) send = done else sent = done.error ?: "Кошик надіслано: ${to.name}."
+                }
+            },
+        )
+    }
     sent?.let { text ->
         NativeCover { AlertDialog(
             onDismissRequest = { sent = null },
-            title = { Text("Переслати касиру") },
+            title = { Text(if (pick?.send == true) "Переслати кошик" else "Переслати касиру") },
             text = { Text(text) },
             confirmButton = { TextButton(onClick = { sent = null }) { Text("Добре") } },
         ) }

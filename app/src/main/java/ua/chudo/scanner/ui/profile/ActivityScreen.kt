@@ -91,13 +91,15 @@ fun ActivityScreen(employee: Employee, onBack: () -> Unit, notifications: Boolea
     )
 }
 
-/** Касиру — кошики від продавців з сервера, одразу й далі раз на [CartHandoffs.POLL_MS]. Іншим нічого не запитуємо. */
+/** Кошики для мене з сервера, одразу й далі раз на [CartHandoffs.POLL_MS]: касиру — завжди, іншим — коли колеги можуть обрати отримувача. */
 @Composable
 fun PollHandoffs(employee: Employee) {
     val app = LocalContext.current.chudoApp
     val cashier = employee.jobTitle == ua.chudo.scanner.data.JobTitle.CASHIER && ua.chudo.scanner.data.Backend.isSupabase
     LaunchedEffect(employee.uid, cashier) {
-        if (!cashier) { app.handoffs.clear(); return@LaunchedEffect }
+        if (!ua.chudo.scanner.data.Backend.isSupabase) { app.handoffs.clear(); return@LaunchedEffect }
+        val inbox = app.handoffs.loadPick(employee.uid)?.inbox == true
+        if (!cashier && !inbox) return@LaunchedEffect
         while (true) {
             app.handoffs.refresh()
             kotlinx.coroutines.delay(CartHandoffs.POLL_MS)
@@ -168,7 +170,7 @@ fun ActivityContent(
             }
         }
         if (handoffs.isNotEmpty()) {
-            item { GroupLabel("Кошики для каси", Modifier.padding(start = 16.dp)) }
+            item { GroupLabel("Кошики для вас", Modifier.padding(start = 16.dp)) }
             itemsIndexed(handoffs, key = { _, it -> "h-" + it.id }) { i, h -> GroupItem(i, handoffs.size) {
                 Row(
                     Modifier.fillMaxWidth().background(if (!h.read) m.info.copy(alpha = 0.05f).compositeOver(m.card) else m.card)

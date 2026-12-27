@@ -41,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -90,8 +91,12 @@ fun CartScreen(employee: ua.chudo.scanner.data.Employee, onBack: () -> Unit, onS
     var sending by remember { mutableStateOf(false) }
     var sent by remember { mutableStateOf<String?>(null) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
+    // Вибір людини (поки лише для учасників перевірки — вирішує сервер); решта — «Переслати касиру».
+    val pick by app.handoffs.pick.collectAsStateWithLifecycle()
+    var send by remember { mutableStateOf<SendCartUi?>(null) }
+    LaunchedEffect(employee.uid) { if (ua.chudo.scanner.data.Backend.isSupabase) app.handoffs.loadPick(employee.uid) }
     // «Переслати касиру»: кошик з'являється в «Сповіщеннях» у касирів магазину (самому касиру — не треба).
-    val canSend = ua.chudo.scanner.data.Backend.isSupabase && employee.jobTitle != ua.chudo.scanner.data.JobTitle.CASHIER
+    val canSend = ua.chudo.scanner.data.Backend.isSupabase && (pick?.send == true || employee.jobTitle != ua.chudo.scanner.data.JobTitle.CASHIER)
     CartContent(
         lines, onBack = onBack, onScan = onScan,
         onQty = cart::setQty, onRemove = cart::remove, onRetry = cart::retry, onClear = cart::clear,
@@ -100,7 +105,11 @@ fun CartScreen(employee: ua.chudo.scanner.data.Employee, onBack: () -> Unit, onS
             app.prefs.addActivity(employee, ua.chudo.scanner.data.ActivityKind.CART, "Кошик показано касиру",
                 "${Cart.units(lines)} шт · ${Cart.money(Cart.total(lines))}")
         },
-        onSend = if (!canSend) null else ({
+        sendLabel = if (pick?.send == true) "Переслати кошик" else "Переслати касиру",
+        onSend = if (!canSend) null else if (pick?.send == true) ({
+            val ready = lines.filter { !it.loading && !it.failed }
+            send = SendCartUi(pick?.people.orEmpty(), "${ua.chudo.scanner.data.CartHandoffs.goods(Cart.units(ready))} · ${Cart.money(Cart.total(ready))}")
+        }) else ({
             sending = true
             scope.launch {
                 sent = try {
@@ -119,10 +128,34 @@ fun CartScreen(employee: ua.chudo.scanner.data.Employee, onBack: () -> Unit, onS
         sending = sending,
         history = history, onAddFromHistory = cart::addFromHistory,
     )
+    send?.let { ui ->
+        SendCartSheet(
+            ui, onSelect = { send = ui.copy(selected = it, error = null) }, onDismiss = { send = null },
+            onSend = send@{
+                val to = ui.people.firstOrNull { it.uid == ui.selected } ?: return@send
+                val goods = lines
+                send = ui.copy(sending = true, error = null)
+                scope.launch {
+                    val done = try {
+                        app.handoffs.sendTo(to.uid, goods)
+                        app.prefs.addActivity(employee, ua.chudo.scanner.data.ActivityKind.CART, "Кошик переслано: ${to.name}",
+                            "${Cart.units(goods)} шт · ${Cart.money(Cart.total(goods))}")
+                        ui.copy(sending = false, error = null, sentTo = to)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        ui.copy(sending = false, error = "Не вдалося переслати. Перевірте інтернет і спробуйте ще раз.")
+                    }
+                    // Шторку вже закрили — результат покажемо окремим вікном.
+                    if (send != null) send = done else sent = done.error ?: "Кошик надіслано: ${to.name}."
+                }
+            },
+        )
+    }
     sent?.let { text ->
         AlertDialog(
             onDismissRequest = { sent = null },
-            title = { Text("Переслати касиру") },
+            title = { Text(if (pick?.send == true) "Переслати кошик" else "Переслати касиру") },
             text = { Text(text) },
             confirmButton = { TextButton(onClick = { sent = null }) { Text("Добре") } },
         )
@@ -154,6 +187,7 @@ fun CartContent(
     onShowCashier: () -> Unit = {},
     /** «Переслати касиру»; `null` — кнопки немає (сам касир, або не Supabase). */
     onSend: (() -> Unit)? = null,
+    sendLabel: String = "Переслати касиру",
     sending: Boolean = false,
     /** «Історія»: усе, що додавали в кошик, по днях. */
     history: List<ua.chudo.scanner.data.CartHistoryItem> = emptyList(),
@@ -194,7 +228,7 @@ fun CartContent(
             CartActionBar(
                 lines, onCashier = { onShowCashier(); cashier = true },
                 cashierReady = lines.any { !it.loading }, onTerminal = onTerminal, terminalReady = terminalReady,
-                onSend = onSend, sendReady = !sending && lines.any { !it.loading && !it.failed }, sending = sending,
+                onSend = onSend, sendReady = !sending && lines.any { !it.loading && !it.failed }, sending = sending, sendLabel = sendLabel,
             )
         }
     }
@@ -380,6 +414,7 @@ private fun CartActionBar(
     onSend: (() -> Unit)? = null,
     sendReady: Boolean = false,
     sending: Boolean = false,
+    sendLabel: String = "Переслати касиру",
 ) {
     val m = Mine.colors
     val top = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
@@ -400,7 +435,7 @@ private fun CartActionBar(
             ProtoButton("Показати касиру", onCashier, Modifier.weight(1f), bg = m.fill, color = m.text, enabled = cashierReady)
             if (onTerminal != null) ProtoButton("Сума для термінала", onTerminal, Modifier.weight(1f), enabled = terminalReady)
         }
-        if (onSend != null) ProtoButton(if (sending) "Надсилаю…" else "Переслати касиру", onSend, bg = m.accentTone, color = m.link, enabled = sendReady)
+        if (onSend != null) ProtoButton(if (sending) "Надсилаю…" else sendLabel, onSend, bg = m.accentTone, color = m.link, enabled = sendReady)
     }
 }
 
