@@ -1,0 +1,3165 @@
+{
+ "mark": "// ───────── Проверка: ниже ничего менять не нужно ─────────",
+ "tasks": [
+  {
+   "id": "ch01-02-a",
+   "page": "ch01-02-hello-world",
+   "level": 1,
+   "title": "Первое приветствие",
+   "text": "Функция `greeting` должна вернуть строку `Привет, Rust!`. Сейчас она возвращает другой текст — исправьте.\n\nВ `main` приветствие печатается макросом `println!`. На ПК программу можно запустить прямо в RustRover.",
+   "hints": [
+    "Меняйте только текст в кавычках. Важны и запятая, и восклицательный знак."
+   ],
+   "start": "fn greeting() -> &'static str {\n    \"Привет, мир\"\n}\n\nfn main() {\n    println!(\"{}\", greeting());\n}",
+   "solution": "fn greeting() -> &'static str {\n    \"Привет, Rust!\"\n}\n\nfn main() {\n    println!(\"{}\", greeting());\n}",
+   "tests": "#[test]\nfn приветствие_совпадает() {\n    assert_eq!(greeting(), \"Привет, Rust!\");\n}"
+  },
+  {
+   "id": "ch02-00-a",
+   "page": "ch02-00-guessing-game-tutorial",
+   "level": 1,
+   "title": "Больше, меньше или угадал",
+   "text": "Допишите `check`: сравните догадку с загаданным числом и верните `Слишком мало!`, `Слишком много!` или `Угадали!`.\n\nВ книге для этого используется метод `cmp` и `match` по `Ordering`.",
+   "hints": [
+    "`guess.cmp(&secret)` возвращает `Ordering::Less`, `Ordering::Greater` или `Ordering::Equal`.",
+    "Каждая ветка `match` возвращает строку: `Ordering::Less => \"Слишком мало!\",`"
+   ],
+   "start": "use std::cmp::Ordering;\n\nfn check(guess: u32, secret: u32) -> &'static str {\n    todo!(\"сравните guess и secret\")\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "use std::cmp::Ordering;\n\nfn check(guess: u32, secret: u32) -> &'static str {\n    match guess.cmp(&secret) {\n        Ordering::Less => \"Слишком мало!\",\n        Ordering::Greater => \"Слишком много!\",\n        Ordering::Equal => \"Угадали!\",\n    }\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn меньше() {\n    assert_eq!(check(10, 50), \"Слишком мало!\");\n}\n\n#[test]\nfn больше() {\n    assert_eq!(check(70, 50), \"Слишком много!\");\n}\n\n#[test]\nfn угадал() {\n    assert_eq!(check(50, 50), \"Угадали!\");\n}"
+  },
+  {
+   "id": "ch02-00-b",
+   "page": "ch02-00-guessing-game-tutorial",
+   "level": 2,
+   "title": "Прочитать число от игрока",
+   "text": "Игрок вводит строку, после Enter в ней остаётся перевод строки: `\"42\\n\"`. Верните `Some(число)`, если это целое от 1 до 100, иначе `None`.",
+   "hints": [
+    "Сначала уберите пробелы и перевод строки: `input.trim()`.",
+    "`parse::<u32>()` возвращает `Result`. Разберите его через `match`: `Ok(n) => …`, `Err(_) => None`.",
+    "Условие можно добавить прямо в ветку: `Ok(n) if n >= 1 && n <= 100 => Some(n)`."
+   ],
+   "start": "fn read_guess(input: &str) -> Option<u32> {\n    todo!()\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "fn read_guess(input: &str) -> Option<u32> {\n    match input.trim().parse::<u32>() {\n        Ok(n) if n >= 1 && n <= 100 => Some(n),\n        _ => None,\n    }\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn число_с_переводом_строки() {\n    assert_eq!(read_guess(\"42\\n\"), Some(42));\n    assert_eq!(read_guess(\"  7 \\r\\n\"), Some(7));\n}\n\n#[test]\nfn границы() {\n    assert_eq!(read_guess(\"1\"), Some(1));\n    assert_eq!(read_guess(\"100\"), Some(100));\n    assert_eq!(read_guess(\"0\"), None);\n    assert_eq!(read_guess(\"101\"), None);\n}\n\n#[test]\nfn не_число() {\n    assert_eq!(read_guess(\"привет\"), None);\n    assert_eq!(read_guess(\"-5\"), None);\n    assert_eq!(read_guess(\"\"), None);\n}"
+  },
+  {
+   "id": "ch03-01-a",
+   "page": "ch03-01-variables-and-mutability",
+   "level": 1,
+   "title": "Счётчик не считает",
+   "text": "Код не компилируется: переменная `visitors` меняется, но объявлена неизменяемой. Исправьте одним словом.",
+   "hints": [
+    "По умолчанию переменные нельзя менять. Какое слово ставят после `let`?"
+   ],
+   "start": "fn count_visitors() -> u32 {\n    let visitors = 0;\n    visitors += 1;\n    visitors += 2;\n    visitors\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "fn count_visitors() -> u32 {\n    let mut visitors = 0;\n    visitors += 1;\n    visitors += 2;\n    visitors\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn трое() {\n    assert_eq!(count_visitors(), 3);\n}"
+  },
+  {
+   "id": "ch03-01-b",
+   "page": "ch03-01-variables-and-mutability",
+   "level": 1,
+   "title": "Затенение: пробелы в число",
+   "text": "Верните количество пробелов в начале работы — то есть длину строки `spaces`. Не заводите второе имя: затените `spaces` её длиной и верните её.",
+   "hints": [
+    "`let spaces = spaces.len();` создаёт новую переменную с тем же именем и другим типом."
+   ],
+   "start": "fn spaces_count() -> usize {\n    let spaces = \"     \";\n    // затените spaces её длиной\n    spaces\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "fn spaces_count() -> usize {\n    let spaces = \"     \";\n    let spaces = spaces.len();\n    spaces\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn пять_пробелов() {\n    assert_eq!(spaces_count(), 5);\n}"
+  },
+  {
+   "id": "ch03-02-a",
+   "page": "ch03-02-data-types",
+   "level": 1,
+   "title": "Минуты и секунды",
+   "text": "Переведите секунды в пару «минуты, секунды». Например, 125 секунд — это `(2, 5)`.",
+   "hints": [
+    "Деление целых отбрасывает дробную часть: `125 / 60 == 2`.",
+    "Остаток даёт оператор `%`: `125 % 60 == 5`. Кортеж пишется в круглых скобках."
+   ],
+   "start": "fn split_time(seconds: u32) -> (u32, u32) {\n    todo!()\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "fn split_time(seconds: u32) -> (u32, u32) {\n    (seconds / 60, seconds % 60)\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn две_минуты_пять_секунд() {\n    assert_eq!(split_time(125), (2, 5));\n}\n\n#[test]\nfn меньше_минуты() {\n    assert_eq!(split_time(59), (0, 59));\n    assert_eq!(split_time(60), (1, 0));\n}"
+  },
+  {
+   "id": "ch03-02-b",
+   "page": "ch03-02-data-types",
+   "level": 2,
+   "title": "Сложение без переполнения",
+   "text": "Тип `u8` хранит числа до 255. Сложите два байта так, чтобы при переполнении получить `None`, а не панику.",
+   "hints": [
+    "Поищите в документации `u8` методы, которые начинаются с `checked_`.",
+    "`a.checked_add(b)` возвращает `Option<u8>` — ровно то, что нужно."
+   ],
+   "start": "fn safe_add(a: u8, b: u8) -> Option<u8> {\n    Some(a + b)\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "fn safe_add(a: u8, b: u8) -> Option<u8> {\n    a.checked_add(b)\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn обычная_сумма() {\n    assert_eq!(safe_add(200, 55), Some(255));\n}\n\n#[test]\nfn переполнение() {\n    assert_eq!(safe_add(200, 56), None);\n}"
+  },
+  {
+   "id": "ch03-03-a",
+   "page": "ch03-03-how-functions-work",
+   "level": 1,
+   "title": "Лишняя точка с запятой",
+   "text": "Функция должна возвращать квадрат числа, но компилятор недоволен. Найдите лишний символ.",
+   "hints": [
+    "Выражение без точки с запятой в конце функции становится её результатом."
+   ],
+   "start": "fn square(x: i32) -> i32 {\n    x * x;\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "fn square(x: i32) -> i32 {\n    x * x\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn квадраты() {\n    assert_eq!(square(4), 16);\n    assert_eq!(square(-3), 9);\n}"
+  },
+  {
+   "id": "ch03-03-b",
+   "page": "ch03-03-how-functions-work",
+   "level": 1,
+   "title": "Цена со скидкой",
+   "text": "Напишите функцию `price_with_discount` целиком. Она принимает цену `price: u32` и скидку в процентах `percent: u32`, а возвращает цену после скидки (`u32`, дробная часть отбрасывается).",
+   "hints": [
+    "Объявление: `fn price_with_discount(price: u32, percent: u32) -> u32 { … }`",
+    "Чтобы не потерять точность, сначала умножайте, потом делите: `price * (100 - percent) / 100`."
+   ],
+   "start": "// напишите функцию здесь\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "fn price_with_discount(price: u32, percent: u32) -> u32 {\n    price * (100 - percent) / 100\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn скидка_25() {\n    assert_eq!(price_with_discount(400, 25), 300);\n}\n\n#[test]\nfn без_скидки_и_бесплатно() {\n    assert_eq!(price_with_discount(99, 0), 99);\n    assert_eq!(price_with_discount(99, 100), 0);\n}\n\n#[test]\nfn дробная_часть_отбрасывается() {\n    assert_eq!(price_with_discount(99, 10), 89);\n}"
+  },
+  {
+   "id": "ch03-04-a",
+   "page": "ch03-04-comments",
+   "level": 1,
+   "title": "Закомментируйте мешающее",
+   "text": "Одна строка портит результат. Не удаляйте её, а превратите в комментарий, чтобы функция вернула 10.",
+   "hints": [
+    "Комментарий начинается с `//` и действует до конца строки."
+   ],
+   "start": "fn ten() -> i32 {\n    let mut x = 10;\n    x = x * 100;\n    x\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "fn ten() -> i32 {\n    let mut x = 10;\n    // x = x * 100;\n    x\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn десять() {\n    assert_eq!(ten(), 10);\n}"
+  },
+  {
+   "id": "ch03-05-a",
+   "page": "ch03-05-control-flow",
+   "level": 1,
+   "title": "FizzBuzz",
+   "text": "Классика: для числа, кратного 3, верните `Fizz`, кратного 5 — `Buzz`, кратного и 3, и 5 — `FizzBuzz`. Иначе — само число строкой.",
+   "hints": [
+    "Начните с самого строгого условия: `n % 15 == 0`.",
+    "Текст превращает в `String` метод `to_string()`: и `\"Fizz\".to_string()`, и `n.to_string()`."
+   ],
+   "start": "fn fizzbuzz(n: u32) -> String {\n    todo!()\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "fn fizzbuzz(n: u32) -> String {\n    if n % 15 == 0 {\n        \"FizzBuzz\".to_string()\n    } else if n % 3 == 0 {\n        \"Fizz\".to_string()\n    } else if n % 5 == 0 {\n        \"Buzz\".to_string()\n    } else {\n        n.to_string()\n    }\n}\n\nfn main() {\n    for n in 1..=15 {\n        println!(\"{}\", fizzbuzz(n));\n    }\n}",
+   "tests": "#[test]\nfn кратные() {\n    assert_eq!(fizzbuzz(9), \"Fizz\");\n    assert_eq!(fizzbuzz(10), \"Buzz\");\n    assert_eq!(fizzbuzz(30), \"FizzBuzz\");\n}\n\n#[test]\nfn обычное_число() {\n    assert_eq!(fizzbuzz(7), \"7\");\n}"
+  },
+  {
+   "id": "ch03-05-b",
+   "page": "ch03-05-control-flow",
+   "level": 2,
+   "title": "Число Фибоначчи",
+   "text": "Задание из конца главы 3. Верните n-е число Фибоначчи: `fib(0) = 0`, `fib(1) = 1`, а каждое следующее равно сумме двух предыдущих.\n\nРешите циклом: рекурсия для `n = 90` не дождётся ответа.",
+   "hints": [
+    "Храните два соседних числа: `let mut a = 0; let mut b = 1;` и сдвигайте их `n` раз.",
+    "Внутри `for _ in 0..n` посчитайте `let next = a + b;`, затем `a = b;` и `b = next;`. Ответ — `a`."
+   ],
+   "start": "fn fib(n: u32) -> u64 {\n    todo!()\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "fn fib(n: u32) -> u64 {\n    let mut a = 0;\n    let mut b = 1;\n    for _ in 0..n {\n        let next = a + b;\n        a = b;\n        b = next;\n    }\n    a\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn начало_ряда() {\n    let first: Vec<u64> = (0..10).map(fib).collect();\n    assert_eq!(first, [0, 1, 1, 2, 3, 5, 8, 13, 21, 34]);\n}\n\n#[test]\nfn большое_число() {\n    assert_eq!(fib(90), 2880067194370816120);\n}"
+  },
+  {
+   "id": "ch03-05-c",
+   "page": "ch03-05-control-flow",
+   "level": 1,
+   "title": "Градусы Фаренгейта",
+   "text": "Ещё одно задание из книги. Переведите температуру из Фаренгейта в Цельсий: вычтите 32, умножьте на 5 и разделите на 9.",
+   "hints": [
+    "Все числа должны быть `f64`, поэтому пишите `32.0`, `5.0` и `9.0`."
+   ],
+   "start": "fn to_celsius(fahrenheit: f64) -> f64 {\n    todo!()\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "fn to_celsius(fahrenheit: f64) -> f64 {\n    (fahrenheit - 32.0) * 5.0 / 9.0\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn лёд_и_кипяток() {\n    assert!((to_celsius(32.0) - 0.0).abs() < 1e-9);\n    assert!((to_celsius(212.0) - 100.0).abs() < 1e-9);\n}\n\n#[test]\nfn одинаковое_значение() {\n    assert!((to_celsius(-40.0) + 40.0).abs() < 1e-9);\n}"
+  },
+  {
+   "id": "ch03-05-d",
+   "page": "ch03-05-control-flow",
+   "level": 2,
+   "title": "Выйти из вложенного цикла",
+   "text": "Найдите первую пару чисел `(a, b)`, где `a` и `b` от 1 до 20, `a <= b`, а `a * b` равно `product`. Верните `None`, если такой пары нет.\n\nПопробуйте метку цикла: `'поиск: loop` и `break 'поиск …`. Подойдёт и обычный `return`.",
+   "hints": [
+    "Два цикла: `for a in 1..=20` и внутри `for b in a..=20`.",
+    "Как только `a * b == product`, верните `Some((a, b))` через `return`."
+   ],
+   "start": "fn find_pair(product: u32) -> Option<(u32, u32)> {\n    todo!()\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "fn find_pair(product: u32) -> Option<(u32, u32)> {\n    for a in 1..=20 {\n        for b in a..=20 {\n            if a * b == product {\n                return Some((a, b));\n            }\n        }\n    }\n    None\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn находит_первую() {\n    assert_eq!(find_pair(12), Some((1, 12)));\n    assert_eq!(find_pair(91), Some((7, 13)));\n}\n\n#[test]\nfn нет_пары() {\n    assert_eq!(find_pair(23), None);\n    assert_eq!(find_pair(401), None);\n}"
+  },
+  {
+   "id": "ch04-01-a",
+   "page": "ch04-01-what-is-ownership",
+   "level": 1,
+   "title": "Значение переехало",
+   "text": "После `let s2 = s1;` переменная `s1` больше не действует. Почините функцию так, чтобы она вернула обе строки. Здесь уместна копия данных.",
+   "hints": [
+    "Глубокую копию строки вместе с данными в куче делает метод `clone()`."
+   ],
+   "start": "fn two_copies() -> (String, String) {\n    let s1 = String::from(\"привет\");\n    let s2 = s1;\n    (s1, s2)\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "fn two_copies() -> (String, String) {\n    let s1 = String::from(\"привет\");\n    let s2 = s1.clone();\n    (s1, s2)\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn обе_строки_на_месте() {\n    assert_eq!(two_copies(), (\"привет\".to_string(), \"привет\".to_string()));\n}"
+  },
+  {
+   "id": "ch04-01-b",
+   "page": "ch04-01-what-is-ownership",
+   "level": 2,
+   "title": "Забрать и вернуть",
+   "text": "Функция `shout` забирает строку во владение, дописывает `!` и возвращает её обратно. Лишних копий делать не нужно.",
+   "hints": [
+    "Чтобы менять полученную строку, объявите параметр изменяемым: `mut text: String`.",
+    "Символ добавляет `text.push('!')`. Последней строкой верните `text`."
+   ],
+   "start": "fn shout(text: String) -> String {\n    todo!()\n}\n\nfn main() {\n    let word = String::from(\"Ура\");\n    let word = shout(word); // владение ушло в функцию и вернулось\n    println!(\"{word}\");\n}",
+   "solution": "fn shout(mut text: String) -> String {\n    text.push('!');\n    text\n}\n\nfn main() {\n    let word = String::from(\"Ура\");\n    let word = shout(word); // владение ушло в функцию и вернулось\n    println!(\"{word}\");\n}",
+   "tests": "#[test]\nfn добавляет_знак() {\n    assert_eq!(shout(String::from(\"Ура\")), \"Ура!\");\n}\n\n#[test]\nfn та_же_память() {\n    let mut s = String::with_capacity(64);\n    s.push_str(\"Rust\");\n    let before = s.as_ptr();\n    let s = shout(s);\n    assert_eq!(before, s.as_ptr(), \"строка скопирована, а должна переехать\");\n}"
+  },
+  {
+   "id": "ch04-02-a",
+   "page": "ch04-02-references-and-borrowing",
+   "level": 1,
+   "title": "Длина без переезда",
+   "text": "Функция забирает строку, и после вызова ею уже нельзя пользоваться. Перепишите `length` и её вызов так, чтобы строка только одалживалась.",
+   "hints": [
+    "Тип параметра — ссылка: `s: &String`. Ещё лучше `&str`.",
+    "При вызове передайте `&text`."
+   ],
+   "start": "fn length(s: String) -> usize {\n    s.len()\n}\n\nfn describe() -> String {\n    let text = String::from(\"rust\");\n    let n = length(text);\n    format!(\"{text}: {n}\")\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "fn length(s: &str) -> usize {\n    s.len()\n}\n\nfn describe() -> String {\n    let text = String::from(\"rust\");\n    let n = length(&text);\n    format!(\"{text}: {n}\")\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn строка_осталась() {\n    assert_eq!(describe(), \"rust: 4\");\n}"
+  },
+  {
+   "id": "ch04-02-b",
+   "page": "ch04-02-references-and-borrowing",
+   "level": 2,
+   "title": "Изменить через ссылку",
+   "text": "Напишите `double_all`: она получает изменяемую ссылку на вектор и удваивает каждое число на месте.",
+   "hints": [
+    "Тип параметра: `numbers: &mut Vec<i32>`.",
+    "Цикл `for n in numbers.iter_mut()` даёт ссылки `&mut i32`. Меняйте значение через `*n *= 2;`."
+   ],
+   "start": "fn double_all(numbers: Vec<i32>) {\n    todo!()\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "fn double_all(numbers: &mut Vec<i32>) {\n    for n in numbers.iter_mut() {\n        *n *= 2;\n    }\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn удваивает_на_месте() {\n    let mut v = vec![1, 2, 3];\n    double_all(&mut v);\n    assert_eq!(v, [2, 4, 6]);\n}\n\n#[test]\nfn пустой_вектор() {\n    let mut v = Vec::new();\n    double_all(&mut v);\n    assert!(v.is_empty());\n}"
+  },
+  {
+   "id": "ch04-03-a",
+   "page": "ch04-03-slices",
+   "level": 2,
+   "title": "Первое слово",
+   "text": "Верните первое слово строки как срез, без копирования. Если пробелов нет, верните всю строку.",
+   "hints": [
+    "Метод `find(' ')` вернёт `Option<usize>` — позицию первого пробела в байтах.",
+    "`match s.find(' ') { Some(i) => &s[..i], None => s }`"
+   ],
+   "start": "fn first_word(s: &str) -> &str {\n    todo!()\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "fn first_word(s: &str) -> &str {\n    match s.find(' ') {\n        Some(i) => &s[..i],\n        None => s,\n    }\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn несколько_слов() {\n    assert_eq!(first_word(\"привет мир\"), \"привет\");\n}\n\n#[test]\nfn одно_слово_и_пусто() {\n    assert_eq!(first_word(\"rust\"), \"rust\");\n    assert_eq!(first_word(\"\"), \"\");\n}"
+  },
+  {
+   "id": "ch04-03-b",
+   "page": "ch04-03-slices",
+   "level": 1,
+   "title": "Середина массива",
+   "text": "Верните срез без первого и последнего элементов. Если элементов меньше трёх, верните пустой срез.",
+   "hints": [
+    "Срез с индекса 1 до предпоследнего: `&a[1..a.len() - 1]`.",
+    "Сначала проверьте длину: при `a.len() == 0` выражение `a.len() - 1` вызовет панику."
+   ],
+   "start": "fn middle(a: &[i32]) -> &[i32] {\n    &a[1..]\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "fn middle(a: &[i32]) -> &[i32] {\n    if a.len() < 3 {\n        return &[];\n    }\n    &a[1..a.len() - 1]\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn без_краёв() {\n    assert_eq!(middle(&[1, 2, 3, 4]), [2, 3]);\n}\n\n#[test]\nfn короткие() {\n    assert!(middle(&[]).is_empty());\n    assert!(middle(&[1]).is_empty());\n    assert!(middle(&[1, 2]).is_empty());\n}"
+  },
+  {
+   "id": "ch05-01-a",
+   "page": "ch05-01-defining-structs",
+   "level": 1,
+   "title": "Карточка пользователя",
+   "text": "Допишите `new_user`: создайте `User` с переданными именем и почтой, `active: true` и `sign_in_count: 1`.",
+   "hints": [
+    "Если переменная называется так же, как поле, хватит короткой записи: `User { name, email, … }`."
+   ],
+   "start": "#[derive(Debug, PartialEq)]\nstruct User {\n    name: String,\n    email: String,\n    active: bool,\n    sign_in_count: u64,\n}\n\nfn new_user(name: String, email: String) -> User {\n    todo!()\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "#[derive(Debug, PartialEq)]\nstruct User {\n    name: String,\n    email: String,\n    active: bool,\n    sign_in_count: u64,\n}\n\nfn new_user(name: String, email: String) -> User {\n    User {\n        name,\n        email,\n        active: true,\n        sign_in_count: 1,\n    }\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn поля_заполнены() {\n    let u = new_user(\"Оля\".to_string(), \"olya@example.com\".to_string());\n    assert_eq!(u.name, \"Оля\");\n    assert_eq!(u.email, \"olya@example.com\");\n    assert!(u.active);\n    assert_eq!(u.sign_in_count, 1);\n}"
+  },
+  {
+   "id": "ch05-01-b",
+   "page": "ch05-01-defining-structs",
+   "level": 2,
+   "title": "Настройки с одним отличием",
+   "text": "Верните такие же настройки, как `base`, но с тёмной темой. Используйте синтаксис обновления структуры `..base`.",
+   "hints": [
+    "Сначала перечислите то, что меняется, последним напишите `..base`."
+   ],
+   "start": "#[derive(Debug, PartialEq)]\nstruct Settings {\n    dark: bool,\n    font_size: u32,\n    language: String,\n}\n\nfn make_dark(base: Settings) -> Settings {\n    base\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "#[derive(Debug, PartialEq)]\nstruct Settings {\n    dark: bool,\n    font_size: u32,\n    language: String,\n}\n\nfn make_dark(base: Settings) -> Settings {\n    Settings { dark: true, ..base }\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn меняется_только_тема() {\n    let base = Settings { dark: false, font_size: 17, language: \"ru\".to_string() };\n    assert_eq!(make_dark(base), Settings { dark: true, font_size: 17, language: \"ru\".to_string() });\n}"
+  },
+  {
+   "id": "ch05-02-a",
+   "page": "ch05-02-example-structs",
+   "level": 1,
+   "title": "Печать структуры",
+   "text": "Чтобы напечатать структуру через `{:?}`, нужен трейт `Debug`. Добавьте одну строку перед `struct`.",
+   "hints": [
+    "Атрибут `#[derive(…)]` просит компилятор написать реализацию за вас."
+   ],
+   "start": "struct Rectangle {\n    width: u32,\n    height: u32,\n}\n\nfn show(r: &Rectangle) -> String {\n    format!(\"{r:?}\")\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "#[derive(Debug)]\nstruct Rectangle {\n    width: u32,\n    height: u32,\n}\n\nfn show(r: &Rectangle) -> String {\n    format!(\"{r:?}\")\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn печатается() {\n    let r = Rectangle { width: 30, height: 50 };\n    assert_eq!(show(&r), \"Rectangle { width: 30, height: 50 }\");\n}"
+  },
+  {
+   "id": "ch05-03-a",
+   "page": "ch05-03-method-syntax",
+   "level": 2,
+   "title": "Методы прямоугольника",
+   "text": "Допишите в `impl` три функции:\n\n`area` — площадь; `can_hold` — помещается ли внутрь другой прямоугольник (строго меньше по обеим сторонам); `square` — ассоциированная функция, создаёт квадрат.",
+   "hints": [
+    "Методы принимают `&self`: `fn area(&self) -> u32`. У `square` параметра `self` нет.",
+    "`fn can_hold(&self, other: &Rectangle) -> bool`"
+   ],
+   "start": "#[derive(Debug, PartialEq)]\nstruct Rectangle {\n    width: u32,\n    height: u32,\n}\n\nimpl Rectangle {\n    // area, can_hold, square\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "#[derive(Debug, PartialEq)]\nstruct Rectangle {\n    width: u32,\n    height: u32,\n}\n\nimpl Rectangle {\n    fn square(size: u32) -> Self {\n        Self { width: size, height: size }\n    }\n\n    fn area(&self) -> u32 {\n        self.width * self.height\n    }\n\n    fn can_hold(&self, other: &Rectangle) -> bool {\n        self.width > other.width && self.height > other.height\n    }\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn площадь() {\n    assert_eq!(Rectangle { width: 30, height: 50 }.area(), 1500);\n}\n\n#[test]\nfn помещается() {\n    let big = Rectangle { width: 30, height: 50 };\n    let small = Rectangle { width: 10, height: 40 };\n    assert!(big.can_hold(&small));\n    assert!(!small.can_hold(&big));\n    assert!(!big.can_hold(&big));\n}\n\n#[test]\nfn квадрат() {\n    assert_eq!(Rectangle::square(7), Rectangle { width: 7, height: 7 });\n}"
+  },
+  {
+   "id": "ch05-03-b",
+   "page": "ch05-03-method-syntax",
+   "level": 2,
+   "title": "Копилка",
+   "text": "Допишите методы копилки. `put` добавляет сумму, `smash` разбивает копилку и отдаёт всё накопленное. После `smash` копилкой пользоваться нельзя — это должен запрещать сам компилятор.",
+   "hints": [
+    "Метод, который меняет поля, принимает `&mut self`.",
+    "Метод, который забирает владение, принимает просто `self`. После вызова объект недоступен."
+   ],
+   "start": "struct PiggyBank {\n    coins: u32,\n}\n\nimpl PiggyBank {\n    fn new() -> Self {\n        Self { coins: 0 }\n    }\n\n    // put и smash\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "struct PiggyBank {\n    coins: u32,\n}\n\nimpl PiggyBank {\n    fn new() -> Self {\n        Self { coins: 0 }\n    }\n\n    fn put(&mut self, sum: u32) {\n        self.coins += sum;\n    }\n\n    fn smash(self) -> u32 {\n        self.coins\n    }\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn копит_и_отдаёт() {\n    let mut bank = PiggyBank::new();\n    bank.put(5);\n    bank.put(10);\n    assert_eq!(bank.smash(), 15);\n}\n\n#[test]\nfn smash_забирает_владение() {\n    let smash: fn(PiggyBank) -> u32 = PiggyBank::smash;\n    assert_eq!(smash(PiggyBank::new()), 0);\n}"
+  },
+  {
+   "id": "ch06-01-a",
+   "page": "ch06-01-defining-an-enum",
+   "level": 2,
+   "title": "Сообщения чата",
+   "text": "Опишите перечисление `Message` с тремя вариантами: `Quit` без данных, `Text` со строкой `String` и `Move` с именованными полями `x: i32` и `y: i32`.",
+   "hints": [
+    "Варианты могут хранить разные данные: `Quit,`, `Text(String),`, `Move { x: i32, y: i32 },`."
+   ],
+   "start": "enum Message {\n    // три варианта\n}\n\nfn describe(m: &Message) -> String {\n    match m {\n        Message::Quit => \"выход\".to_string(),\n        Message::Text(t) => format!(\"текст: {t}\"),\n        Message::Move { x, y } => format!(\"сдвиг: {x}, {y}\"),\n    }\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "enum Message {\n    Quit,\n    Text(String),\n    Move { x: i32, y: i32 },\n}\n\nfn describe(m: &Message) -> String {\n    match m {\n        Message::Quit => \"выход\".to_string(),\n        Message::Text(t) => format!(\"текст: {t}\"),\n        Message::Move { x, y } => format!(\"сдвиг: {x}, {y}\"),\n    }\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn все_варианты() {\n    assert_eq!(describe(&Message::Quit), \"выход\");\n    assert_eq!(describe(&Message::Text(\"привет\".to_string())), \"текст: привет\");\n    assert_eq!(describe(&Message::Move { x: 1, y: -2 }), \"сдвиг: 1, -2\");\n}"
+  },
+  {
+   "id": "ch06-01-b",
+   "page": "ch06-01-defining-an-enum",
+   "level": 1,
+   "title": "Вместо null",
+   "text": "Найдите товар по коду. Если его нет, верните `None`: в Rust нет `null`, вместо него `Option`.\n\nИзвестны два товара: код 1 — `молоко`, код 2 — `хлеб`.",
+   "hints": [
+    "Есть значение — `Some(\"молоко\")`, нет значения — `None`."
+   ],
+   "start": "fn find_product(code: u32) -> Option<&'static str> {\n    todo!()\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "fn find_product(code: u32) -> Option<&'static str> {\n    if code == 1 {\n        Some(\"молоко\")\n    } else if code == 2 {\n        Some(\"хлеб\")\n    } else {\n        None\n    }\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn известные() {\n    assert_eq!(find_product(1), Some(\"молоко\"));\n    assert_eq!(find_product(2), Some(\"хлеб\"));\n}\n\n#[test]\nfn неизвестный() {\n    assert_eq!(find_product(99), None);\n}"
+  },
+  {
+   "id": "ch06-02-a",
+   "page": "ch06-02-match",
+   "level": 1,
+   "title": "Стоимость монет",
+   "text": "Верните стоимость монеты в центах: пенни — 1, никель — 5, дайм — 10, четвертак — 25.",
+   "hints": [
+    "Каждая ветка: `Coin::Penny => 1,`. Перечислите все варианты, иначе компилятор не согласится."
+   ],
+   "start": "enum Coin {\n    Penny,\n    Nickel,\n    Dime,\n    Quarter,\n}\n\nfn cents(coin: Coin) -> u32 {\n    match coin {\n        Coin::Penny => 1,\n    }\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "enum Coin {\n    Penny,\n    Nickel,\n    Dime,\n    Quarter,\n}\n\nfn cents(coin: Coin) -> u32 {\n    match coin {\n        Coin::Penny => 1,\n        Coin::Nickel => 5,\n        Coin::Dime => 10,\n        Coin::Quarter => 25,\n    }\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn все_монеты() {\n    assert_eq!(cents(Coin::Penny), 1);\n    assert_eq!(cents(Coin::Nickel), 5);\n    assert_eq!(cents(Coin::Dime), 10);\n    assert_eq!(cents(Coin::Quarter), 25);\n}"
+  },
+  {
+   "id": "ch06-02-b",
+   "page": "ch06-02-match",
+   "level": 2,
+   "title": "Калькулятор на match",
+   "text": "Посчитайте выражение. Деление на ноль даёт `None`.",
+   "hints": [
+    "Из варианта можно достать данные: `Op::Add(a, b) => Some(a + b),`",
+    "Ветку с нулём поставьте раньше общей: `Op::Div(_, 0) => None,`"
+   ],
+   "start": "enum Op {\n    Add(i32, i32),\n    Mul(i32, i32),\n    Div(i32, i32),\n}\n\nfn eval(op: Op) -> Option<i32> {\n    todo!()\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "enum Op {\n    Add(i32, i32),\n    Mul(i32, i32),\n    Div(i32, i32),\n}\n\nfn eval(op: Op) -> Option<i32> {\n    match op {\n        Op::Add(a, b) => Some(a + b),\n        Op::Mul(a, b) => Some(a * b),\n        Op::Div(_, 0) => None,\n        Op::Div(a, b) => Some(a / b),\n    }\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn считает() {\n    assert_eq!(eval(Op::Add(2, 3)), Some(5));\n    assert_eq!(eval(Op::Mul(4, -5)), Some(-20));\n    assert_eq!(eval(Op::Div(9, 3)), Some(3));\n}\n\n#[test]\nfn деление_на_ноль() {\n    assert_eq!(eval(Op::Div(1, 0)), None);\n}"
+  },
+  {
+   "id": "ch06-03-a",
+   "page": "ch06-03-if-let",
+   "level": 2,
+   "title": "Один вариант через let…else",
+   "text": "Верните первую букву слова в верхнем регистре, а для пустой строки — `?`. Используйте `let … else`, чтобы основной код не уходил внутрь вложенных блоков.",
+   "hints": [
+    "`let Some(first) = word.chars().next() else { return '?'; };`",
+    "Верхний регистр: `first.to_uppercase().next().unwrap_or(first)`."
+   ],
+   "start": "fn initial(word: &str) -> char {\n    todo!()\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "fn initial(word: &str) -> char {\n    let Some(first) = word.chars().next() else {\n        return '?';\n    };\n    first.to_uppercase().next().unwrap_or(first)\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn первая_буква() {\n    assert_eq!(initial(\"анна\"), 'А');\n    assert_eq!(initial(\"rust\"), 'R');\n}\n\n#[test]\nfn пустая_строка() {\n    assert_eq!(initial(\"\"), '?');\n}"
+  },
+  {
+   "id": "ch07-02-a",
+   "page": "ch07-02-defining-modules-to-control-scope-and-privacy",
+   "level": 1,
+   "title": "Модуль кухни",
+   "text": "Соберите дерево модулей: внутри `kitchen` должен быть модуль `oven` с открытой функцией `bake`, которая возвращает `\"пирог\"`. Функция `order` уже вызывает её.",
+   "hints": [
+    "Модули вкладываются друг в друга: `mod kitchen { pub mod oven { … } }`.",
+    "Открытой должна быть и вложенная `oven`, и функция `bake`: слово `pub` нужно дважды."
+   ],
+   "start": "mod kitchen {\n}\n\nfn order() -> &'static str {\n    kitchen::oven::bake()\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "mod kitchen {\n    pub mod oven {\n        pub fn bake() -> &'static str {\n            \"пирог\"\n        }\n    }\n}\n\nfn order() -> &'static str {\n    kitchen::oven::bake()\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn заказ_готов() {\n    assert_eq!(order(), \"пирог\");\n}"
+  },
+  {
+   "id": "ch07-03-a",
+   "page": "ch07-03-paths-for-referring-to-an-item-in-the-module-tree",
+   "level": 2,
+   "title": "Завтрак с секретом",
+   "text": "Повар сам выбирает фрукт, а гость — только хлеб. Сделайте так, чтобы поле `toast` было доступно снаружи, а `fruit` осталось закрытым. Допишите и конструктор `summer`: фрукт — `персики`.",
+   "hints": [
+    "`pub struct` открывает структуру, но не поля. Каждое поле открывают отдельно.",
+    "Без конструктора внутри модуля такую структуру не создать: закрытое поле снаружи не заполнить."
+   ],
+   "start": "mod kitchen {\n    pub struct Breakfast {\n        toast: String,\n        fruit: String,\n    }\n\n    impl Breakfast {\n        // pub fn summer(toast: &str) -> Breakfast\n\n        pub fn describe(&self) -> String {\n            format!(\"{} и {}\", self.toast, self.fruit)\n        }\n    }\n}\n\nfn order() -> String {\n    let mut meal = kitchen::Breakfast::summer(\"ржаной\");\n    meal.toast = String::from(\"пшеничный\");\n    meal.describe()\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "mod kitchen {\n    pub struct Breakfast {\n        pub toast: String,\n        fruit: String,\n    }\n\n    impl Breakfast {\n        pub fn summer(toast: &str) -> Breakfast {\n            Breakfast {\n                toast: String::from(toast),\n                fruit: String::from(\"персики\"),\n            }\n        }\n\n        pub fn describe(&self) -> String {\n            format!(\"{} и {}\", self.toast, self.fruit)\n        }\n    }\n}\n\nfn order() -> String {\n    let mut meal = kitchen::Breakfast::summer(\"ржаной\");\n    meal.toast = String::from(\"пшеничный\");\n    meal.describe()\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn хлеб_можно_сменить() {\n    assert_eq!(order(), \"пшеничный и персики\");\n}\n\n#[test]\nfn конструктор() {\n    assert_eq!(kitchen::Breakfast::summer(\"белый\").describe(), \"белый и персики\");\n}"
+  },
+  {
+   "id": "ch07-04-a",
+   "page": "ch07-04-bringing-paths-into-scope-with-the-use-keyword",
+   "level": 1,
+   "title": "Короткие имена",
+   "text": "Добавьте одну или две строки `use`, чтобы код собрался. Тело функций не меняйте.",
+   "hints": [
+    "Структуры подключают полным путём: `use std::collections::HashMap;`.",
+    "Два разных `Result` не подружатся под одним именем, поэтому второй переименуйте: `use std::fmt::Result as FmtResult;`."
+   ],
+   "start": "// строки use — здесь\n\nfn stock() -> HashMap<&'static str, u32> {\n    HashMap::from([(\"яблоки\", 3), (\"груши\", 0)])\n}\n\nfn write_ok() -> FmtResult {\n    Ok(())\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "use std::collections::HashMap;\nuse std::fmt::Result as FmtResult;\n\nfn stock() -> HashMap<&'static str, u32> {\n    HashMap::from([(\"яблоки\", 3), (\"груши\", 0)])\n}\n\nfn write_ok() -> FmtResult {\n    Ok(())\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn имена_найдены() {\n    assert_eq!(stock()[\"яблоки\"], 3);\n    assert!(write_ok().is_ok());\n}"
+  },
+  {
+   "id": "ch08-01-a",
+   "page": "ch08-01-vectors",
+   "level": 2,
+   "title": "Среднее и медиана",
+   "text": "Задание из конца главы 8. Верните медиану: число посередине отсортированного списка. Если чисел чётное количество, возьмите среднее двух центральных. Для пустого списка верните `None`.",
+   "hints": [
+    "Срез сортировать нельзя, сделайте копию: `let mut v = numbers.to_vec(); v.sort();`",
+    "Середина — `v.len() / 2`. При чётной длине сложите `v[mid - 1]` и `v[mid]`, переведите в `f64` и разделите на 2."
+   ],
+   "start": "fn median(numbers: &[i32]) -> Option<f64> {\n    todo!()\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "fn median(numbers: &[i32]) -> Option<f64> {\n    if numbers.is_empty() {\n        return None;\n    }\n    let mut v = numbers.to_vec();\n    v.sort();\n    let mid = v.len() / 2;\n    if v.len() % 2 == 1 {\n        Some(v[mid] as f64)\n    } else {\n        Some((v[mid - 1] as f64 + v[mid] as f64) / 2.0)\n    }\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn нечётное_количество() {\n    assert_eq!(median(&[5, 1, 3]), Some(3.0));\n}\n\n#[test]\nfn чётное_количество() {\n    assert_eq!(median(&[4, 1, 2, 3]), Some(2.5));\n}\n\n#[test]\nfn пусто() {\n    assert_eq!(median(&[]), None);\n}"
+  },
+  {
+   "id": "ch08-01-b",
+   "page": "ch08-01-vectors",
+   "level": 1,
+   "title": "Безопасное обращение",
+   "text": "Верните элемент вектора по номеру. Если номера нет, верните `0`, а не панику.",
+   "hints": [
+    "`v.get(index)` возвращает `Option<&i32>` и никогда не паникует.",
+    "`match v.get(index) { Some(n) => *n, None => 0 }`"
+   ],
+   "start": "fn get_or_zero(v: &Vec<i32>, index: usize) -> i32 {\n    v[index]\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "fn get_or_zero(v: &Vec<i32>, index: usize) -> i32 {\n    match v.get(index) {\n        Some(n) => *n,\n        None => 0,\n    }\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn есть_элемент() {\n    assert_eq!(get_or_zero(&vec![10, 20], 1), 20);\n}\n\n#[test]\nfn нет_элемента() {\n    assert_eq!(get_or_zero(&vec![10, 20], 5), 0);\n}"
+  },
+  {
+   "id": "ch08-02-a",
+   "page": "ch08-02-strings",
+   "level": 2,
+   "title": "Аккуратное имя",
+   "text": "Человек ввёл имя как попало: `\"  аННА \"`. Уберите пробелы по краям, первую букву сделайте заглавной, остальные — строчными.",
+   "hints": [
+    "`trim()` убирает пробелы, `chars()` даёт символы. Помните: русские буквы занимают по 2 байта, поэтому по индексам резать нельзя.",
+    "Возьмите первый символ через `let mut chars = name.trim().chars();` и `chars.next()`, а остаток — `chars.as_str().to_lowercase()`.",
+    "Первая буква: `first.to_uppercase().collect::<String>()`."
+   ],
+   "start": "fn tidy_name(name: &str) -> String {\n    todo!()\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "fn tidy_name(name: &str) -> String {\n    let mut chars = name.trim().chars();\n    match chars.next() {\n        Some(first) => first.to_uppercase().collect::<String>() + &chars.as_str().to_lowercase(),\n        None => String::new(),\n    }\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn русское_имя() {\n    assert_eq!(tidy_name(\"  аННА \"), \"Анна\");\n}\n\n#[test]\nfn латиница_и_пусто() {\n    assert_eq!(tidy_name(\"bOB\"), \"Bob\");\n    assert_eq!(tidy_name(\"   \"), \"\");\n}"
+  },
+  {
+   "id": "ch08-02-b",
+   "page": "ch08-02-strings",
+   "level": 2,
+   "title": "Поросячья латынь",
+   "text": "Задание из книги. Если слово начинается с согласной, перенесите её в конец и добавьте `ay`: `first` → `irst-fay`. Если с гласной (`a e i o u`), просто добавьте `-hay`: `apple` → `apple-hay`.",
+   "hints": [
+    "Первый символ: `word.chars().next()`. Остаток слова: `&word[first.len_utf8()..]`.",
+    "Проверка гласной: `\"aeiou\".contains(first)`."
+   ],
+   "start": "fn pig_latin(word: &str) -> String {\n    todo!()\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "fn pig_latin(word: &str) -> String {\n    let Some(first) = word.chars().next() else {\n        return String::new();\n    };\n    if \"aeiou\".contains(first) {\n        format!(\"{word}-hay\")\n    } else {\n        format!(\"{}-{first}ay\", &word[first.len_utf8()..])\n    }\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn согласная() {\n    assert_eq!(pig_latin(\"first\"), \"irst-fay\");\n}\n\n#[test]\nfn гласная() {\n    assert_eq!(pig_latin(\"apple\"), \"apple-hay\");\n}\n\n#[test]\nfn пустое_слово() {\n    assert_eq!(pig_latin(\"\"), \"\");\n}"
+  },
+  {
+   "id": "ch08-03-a",
+   "page": "ch08-03-hash-maps",
+   "level": 2,
+   "title": "Счётчик слов",
+   "text": "Посчитайте, сколько раз встречается каждое слово. Слова разделены пробелами, регистр не важен.",
+   "hints": [
+    "Метод `entry(key).or_insert(0)` возвращает `&mut` на значение: если ключа не было, сначала вставит ноль.",
+    "`*map.entry(word.to_lowercase()).or_insert(0) += 1;`"
+   ],
+   "start": "use std::collections::HashMap;\n\nfn count_words(text: &str) -> HashMap<String, u32> {\n    let mut map = HashMap::new();\n    // пройдите по text.split_whitespace()\n    map\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "use std::collections::HashMap;\n\nfn count_words(text: &str) -> HashMap<String, u32> {\n    let mut map = HashMap::new();\n    for word in text.split_whitespace() {\n        *map.entry(word.to_lowercase()).or_insert(0) += 1;\n    }\n    map\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn считает_повторы() {\n    let m = count_words(\"Да нет да  ДА\");\n    assert_eq!(m.get(\"да\"), Some(&3));\n    assert_eq!(m.get(\"нет\"), Some(&1));\n    assert_eq!(m.len(), 2);\n}\n\n#[test]\nfn пустой_текст() {\n    assert!(count_words(\"\").is_empty());\n}"
+  },
+  {
+   "id": "ch08-03-b",
+   "page": "ch08-03-hash-maps",
+   "level": 3,
+   "title": "Отделы компании",
+   "text": "Задание из книги. Разбирайте команды вида `Добавить Анна в Продажи` и храните сотрудников по отделам. Непонятные команды пропускайте.\n\n`list` возвращает сотрудников отдела по алфавиту, для неизвестного отдела — пустой вектор.",
+   "hints": [
+    "Разбейте команду на слова: `let words: Vec<&str> = command.split_whitespace().collect();`",
+    "Срез можно сопоставить с образцом: `if let [\"Добавить\", name, \"в\", department] = words[..] { … }`",
+    "`self.people.entry(department.to_string()).or_insert_with(Vec::new).push(name.to_string());`"
+   ],
+   "start": "use std::collections::HashMap;\n\nstruct Company {\n    people: HashMap<String, Vec<String>>,\n}\n\nimpl Company {\n    fn new() -> Self {\n        Self { people: HashMap::new() }\n    }\n\n    fn run(&mut self, command: &str) {\n        todo!()\n    }\n\n    fn list(&self, department: &str) -> Vec<String> {\n        todo!()\n    }\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "use std::collections::HashMap;\n\nstruct Company {\n    people: HashMap<String, Vec<String>>,\n}\n\nimpl Company {\n    fn new() -> Self {\n        Self { people: HashMap::new() }\n    }\n\n    fn run(&mut self, command: &str) {\n        let words: Vec<&str> = command.split_whitespace().collect();\n        if let [\"Добавить\", name, \"в\", department] = words[..] {\n            self.people.entry(department.to_string()).or_default().push(name.to_string());\n        }\n    }\n\n    fn list(&self, department: &str) -> Vec<String> {\n        let mut names = self.people.get(department).cloned().unwrap_or_default();\n        names.sort();\n        names\n    }\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn по_алфавиту() {\n    let mut c = Company::new();\n    c.run(\"Добавить Ян в Продажи\");\n    c.run(\"Добавить Анна в Продажи\");\n    c.run(\"Добавить Олег в Склад\");\n    assert_eq!(c.list(\"Продажи\"), [\"Анна\", \"Ян\"]);\n    assert_eq!(c.list(\"Склад\"), [\"Олег\"]);\n}\n\n#[test]\nfn непонятное_пропускает() {\n    let mut c = Company::new();\n    c.run(\"Уволить всех\");\n    c.run(\"\");\n    assert!(c.list(\"Продажи\").is_empty());\n}"
+  },
+  {
+   "id": "ch09-01-a",
+   "page": "ch09-01-unrecoverable-errors-with-panic",
+   "level": 1,
+   "title": "Паника с понятным текстом",
+   "text": "Возраст больше 150 — точно ошибка в программе. Сделайте так, чтобы `new_age` паниковала с сообщением `возраст 200 слишком большой` (с тем числом, что передали).",
+   "hints": [
+    "`panic!` умеет подставлять значения так же, как `println!`: `panic!(\"возраст {age} …\")`."
+   ],
+   "start": "fn new_age(age: u32) -> u32 {\n    age\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "fn new_age(age: u32) -> u32 {\n    if age > 150 {\n        panic!(\"возраст {age} слишком большой\");\n    }\n    age\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn обычный_возраст() {\n    assert_eq!(new_age(150), 150);\n}\n\n#[test]\n#[should_panic(expected = \"возраст 200 слишком большой\")]\nfn паника() {\n    new_age(200);\n}"
+  },
+  {
+   "id": "ch09-02-a",
+   "page": "ch09-02-recoverable-errors-with-result",
+   "level": 2,
+   "title": "Сумма из двух строк",
+   "text": "Разберите обе строки как числа и верните сумму. Ошибку разбора передайте вызывающему оператором `?`.",
+   "hints": [
+    "`a.trim().parse::<i32>()?` либо даст число, либо сразу вернёт ошибку из функции.",
+    "Последняя строка заворачивает ответ: `Ok(x + y)`."
+   ],
+   "start": "use std::num::ParseIntError;\n\nfn sum(a: &str, b: &str) -> Result<i32, ParseIntError> {\n    todo!()\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "use std::num::ParseIntError;\n\nfn sum(a: &str, b: &str) -> Result<i32, ParseIntError> {\n    let x = a.trim().parse::<i32>()?;\n    let y = b.trim().parse::<i32>()?;\n    Ok(x + y)\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn складывает() {\n    assert_eq!(sum(\"2\", \" 40 \"), Ok(42));\n}\n\n#[test]\nfn ошибка_передаётся() {\n    assert!(sum(\"два\", \"2\").is_err());\n    assert!(sum(\"2\", \"\").is_err());\n}"
+  },
+  {
+   "id": "ch09-02-b",
+   "page": "ch09-02-recoverable-errors-with-result",
+   "level": 3,
+   "title": "Своя ошибка",
+   "text": "Снимите деньги со счёта. Если сумма нулевая, верните `BankError::ZeroAmount`; если денег не хватает — `BankError::NotEnough` с недостающей суммой. При ошибке баланс не должен измениться.",
+   "hints": [
+    "Проверяйте условия по порядку и возвращайте `Err(…)` до изменения баланса.",
+    "Недостающая сумма: `amount - *balance`. Успех: `*balance -= amount; Ok(*balance)`."
+   ],
+   "start": "#[derive(Debug, PartialEq)]\nenum BankError {\n    ZeroAmount,\n    NotEnough { missing: u32 },\n}\n\n/// Возвращает остаток после снятия.\nfn withdraw(balance: &mut u32, amount: u32) -> Result<u32, BankError> {\n    todo!()\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "#[derive(Debug, PartialEq)]\nenum BankError {\n    ZeroAmount,\n    NotEnough { missing: u32 },\n}\n\n/// Возвращает остаток после снятия.\nfn withdraw(balance: &mut u32, amount: u32) -> Result<u32, BankError> {\n    if amount == 0 {\n        return Err(BankError::ZeroAmount);\n    }\n    if amount > *balance {\n        return Err(BankError::NotEnough { missing: amount - *balance });\n    }\n    *balance -= amount;\n    Ok(*balance)\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn хватает() {\n    let mut b = 100;\n    assert_eq!(withdraw(&mut b, 30), Ok(70));\n    assert_eq!(b, 70);\n}\n\n#[test]\nfn не_хватает() {\n    let mut b = 100;\n    assert_eq!(withdraw(&mut b, 130), Err(BankError::NotEnough { missing: 30 }));\n    assert_eq!(b, 100);\n}\n\n#[test]\nfn ноль() {\n    let mut b = 100;\n    assert_eq!(withdraw(&mut b, 0), Err(BankError::ZeroAmount));\n}"
+  },
+  {
+   "id": "ch09-03-a",
+   "page": "ch09-03-to-panic-or-not-to-panic",
+   "level": 2,
+   "title": "Тип, который не бывает неправильным",
+   "text": "Сделайте тип `Percent`: внутри всегда число от 0 до 100. `new` возвращает `Result`, а поле закрыто, поэтому испортить значение снаружи нельзя.",
+   "hints": [
+    "Поле без `pub` недоступно за пределами модуля. Прочитать его даёт метод `value(&self) -> u8`.",
+    "Текст ошибки — любая `String`, например `format!(\"{value} не процент\")`."
+   ],
+   "start": "mod percent {\n    #[derive(Debug)]\n    pub struct Percent {\n        value: u8,\n    }\n\n    impl Percent {\n        // pub fn new(value: u8) -> Result<Percent, String>\n        // pub fn value(&self) -> u8\n    }\n}\n\nuse percent::Percent;\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "mod percent {\n    #[derive(Debug)]\n    pub struct Percent {\n        value: u8,\n    }\n\n    impl Percent {\n        pub fn new(value: u8) -> Result<Percent, String> {\n            if value > 100 {\n                return Err(format!(\"{value} не процент\"));\n            }\n            Ok(Percent { value })\n        }\n\n        pub fn value(&self) -> u8 {\n            self.value\n        }\n    }\n}\n\nuse percent::Percent;\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn правильные() {\n    assert_eq!(Percent::new(0).unwrap().value(), 0);\n    assert_eq!(Percent::new(100).unwrap().value(), 100);\n}\n\n#[test]\nfn неправильные() {\n    assert!(Percent::new(101).is_err());\n}"
+  },
+  {
+   "id": "ch10-01-a",
+   "page": "ch10-01-syntax",
+   "level": 1,
+   "title": "Самый большой элемент",
+   "text": "Функция находит наибольшее число, но только `i32`. Сделайте её обобщённой, чтобы она работала с любыми сравнимыми значениями.",
+   "hints": [
+    "Объявление: `fn largest<T: PartialOrd>(list: &[T]) -> &T`.",
+    "Верните ссылку, тогда копировать элемент не понадобится."
+   ],
+   "start": "fn largest(list: &[i32]) -> &i32 {\n    let mut best = &list[0];\n    for item in list {\n        if item > best {\n            best = item;\n        }\n    }\n    best\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "fn largest<T: PartialOrd>(list: &[T]) -> &T {\n    let mut best = &list[0];\n    for item in list {\n        if item > best {\n            best = item;\n        }\n    }\n    best\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn числа() {\n    assert_eq!(*largest(&[34, 50, 25, 100, 65]), 100);\n    assert_eq!(*largest(&[1.5, 0.2]), 1.5);\n}\n\n#[test]\nfn буквы_и_строки() {\n    assert_eq!(*largest(&['y', 'm', 'a']), 'y');\n    assert_eq!(largest(&[\"а\".to_string(), \"я\".to_string()]), \"я\");\n}"
+  },
+  {
+   "id": "ch10-01-b",
+   "page": "ch10-01-syntax",
+   "level": 2,
+   "title": "Обобщённая точка",
+   "text": "Структура `Point` должна хранить координаты разных типов. Метод `swap` меняет их местами: из `Point<X, Y>` получается `Point<Y, X>`.",
+   "hints": [
+    "`struct Point<X, Y> { x: X, y: Y }` и `impl<X, Y> Point<X, Y> { … }`.",
+    "`fn swap(self) -> Point<Y, X>` — метод забирает точку, потому что координаты переезжают."
+   ],
+   "start": "struct Point {\n    x: i32,\n    y: i32,\n}\n\nimpl Point {\n    fn swap(self) -> Point {\n        Point { x: self.y, y: self.x }\n    }\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "struct Point<X, Y> {\n    x: X,\n    y: Y,\n}\n\nimpl<X, Y> Point<X, Y> {\n    fn swap(self) -> Point<Y, X> {\n        Point { x: self.y, y: self.x }\n    }\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn разные_типы() {\n    let p = Point { x: 5, y: \"привет\".to_string() }.swap();\n    assert_eq!(p.x, \"привет\");\n    assert_eq!(p.y, 5);\n}"
+  },
+  {
+   "id": "ch10-02-a",
+   "page": "ch10-02-traits",
+   "level": 2,
+   "title": "Краткое содержание",
+   "text": "Реализуйте трейт `Summary` для двух типов. У `Article` свой метод `summarize`: `заголовок, автор`. `Post` пользуется готовой реализацией по умолчанию.",
+   "hints": [
+    "`impl Summary for Article { fn summarize(&self) -> String { format!(…) } }`",
+    "Чтобы взять поведение по умолчанию, хватит пустого блока: `impl Summary for Post {}`."
+   ],
+   "start": "trait Summary {\n    fn summarize(&self) -> String {\n        String::from(\"(читать далее)\")\n    }\n}\n\nstruct Article {\n    title: String,\n    author: String,\n}\n\nstruct Post {\n    text: String,\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "trait Summary {\n    fn summarize(&self) -> String {\n        String::from(\"(читать далее)\")\n    }\n}\n\nstruct Article {\n    title: String,\n    author: String,\n}\n\nstruct Post {\n    text: String,\n}\n\nimpl Summary for Article {\n    fn summarize(&self) -> String {\n        format!(\"{}, {}\", self.title, self.author)\n    }\n}\n\nimpl Summary for Post {}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn статья() {\n    let a = Article { title: \"Владение\".into(), author: \"Стив\".into() };\n    assert_eq!(a.summarize(), \"Владение, Стив\");\n}\n\n#[test]\nfn запись_по_умолчанию() {\n    assert_eq!(Post { text: \"…\".into() }.summarize(), \"(читать далее)\");\n}"
+  },
+  {
+   "id": "ch10-02-b",
+   "page": "ch10-02-traits",
+   "level": 2,
+   "title": "Любые значения, которые можно показать",
+   "text": "Напишите `join_all`: она принимает срез любых значений с трейтом `Display` и соединяет их через `, `.",
+   "hints": [
+    "Ограничение удобно записать через `where T: Display`.",
+    "`items.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(\", \")` — либо цикл, если итераторы ещё впереди."
+   ],
+   "start": "use std::fmt::Display;\n\nfn join_all(items: &[i32]) -> String {\n    todo!()\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "use std::fmt::Display;\n\nfn join_all<T: Display>(items: &[T]) -> String {\n    let mut out = String::new();\n    for (i, item) in items.iter().enumerate() {\n        if i > 0 {\n            out.push_str(\", \");\n        }\n        out.push_str(&item.to_string());\n    }\n    out\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn числа() {\n    assert_eq!(join_all(&[1, 2, 3]), \"1, 2, 3\");\n}\n\n#[test]\nfn строки_и_пусто() {\n    assert_eq!(join_all(&[\"а\", \"б\"]), \"а, б\");\n    assert_eq!(join_all::<f64>(&[]), \"\");\n}"
+  },
+  {
+   "id": "ch10-03-a",
+   "page": "ch10-03-lifetime-syntax",
+   "level": 1,
+   "title": "Строка подлиннее",
+   "text": "Компилятор не понимает, на что ссылается результат. Добавьте параметр времени жизни.",
+   "hints": [
+    "Объявите время жизни рядом с именем функции: `fn longest<'a>(…)`.",
+    "`x: &'a str, y: &'a str` и результат `&'a str`."
+   ],
+   "start": "fn longest(x: &str, y: &str) -> &str {\n    if x.len() >= y.len() { x } else { y }\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "fn longest<'a>(x: &'a str, y: &'a str) -> &'a str {\n    if x.len() >= y.len() { x } else { y }\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn возвращает_длинную() {\n    let a = String::from(\"длинная строка\");\n    let b = \"xyz\";\n    assert_eq!(longest(&a, b), \"длинная строка\");\n    assert_eq!(longest(b, &a), \"длинная строка\");\n}"
+  },
+  {
+   "id": "ch10-03-b",
+   "page": "ch10-03-lifetime-syntax",
+   "level": 2,
+   "title": "Структура со ссылкой",
+   "text": "`Excerpt` хранит ссылку на часть чужого текста. Добавьте времена жизни и допишите `first_sentence`: текст до первой точки (без неё), а если точки нет — весь текст.",
+   "hints": [
+    "`struct Excerpt<'a> { part: &'a str }`",
+    "`text.split('.').next().unwrap_or(text)` вернёт всё до первой точки."
+   ],
+   "start": "struct Excerpt {\n    part: &str,\n}\n\nfn first_sentence(text: &str) -> Excerpt {\n    todo!()\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "struct Excerpt<'a> {\n    part: &'a str,\n}\n\nfn first_sentence(text: &str) -> Excerpt<'_> {\n    Excerpt { part: text.split('.').next().unwrap_or(text) }\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn до_точки() {\n    let text = String::from(\"Зовите меня Измаил. Несколько лет назад…\");\n    assert_eq!(first_sentence(&text).part, \"Зовите меня Измаил\");\n}\n\n#[test]\nfn без_точки() {\n    assert_eq!(first_sentence(\"Одна фраза\").part, \"Одна фраза\");\n}"
+  },
+  {
+   "id": "ch11-01-a",
+   "page": "ch11-01-writing-tests",
+   "level": 2,
+   "title": "Сначала тесты",
+   "text": "Тесты уже написаны, а функции нет. Прочитайте их внизу и напишите `leap_year` так, чтобы все прошли. Это и есть разработка через тестирование.",
+   "hints": [
+    "Год високосный, если делится на 4, но не на 100 — кроме тех, что делятся на 400.",
+    "`(year % 4 == 0 && year % 100 != 0) || year % 400 == 0`"
+   ],
+   "start": "fn leap_year(year: u32) -> bool {\n    todo!(\"посмотрите на тесты ниже\")\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "fn leap_year(year: u32) -> bool {\n    (year % 4 == 0 && year % 100 != 0) || year % 400 == 0\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn делится_на_4() {\n    assert!(leap_year(2024));\n    assert!(!leap_year(2023));\n}\n\n#[test]\nfn век_не_високосный() {\n    assert!(!leap_year(1900), \"1900 делится на 100, но не на 400\");\n}\n\n#[test]\nfn кроме_каждого_четвёртого() {\n    assert!(leap_year(2000));\n}"
+  },
+  {
+   "id": "ch11-01-b",
+   "page": "ch11-01-writing-tests",
+   "level": 3,
+   "title": "Поймать ошибку тестом",
+   "text": "Наоборот: функция `is_sorted_test` должна проверять чужую сортировку. Она получает функцию `sort` и возвращает `Err` с описанием, если та работает неправильно, и `Ok(())`, если правильно.\n\nПроверьте хотя бы: порядок, сохранность одинаковых чисел и пустой список.",
+   "hints": [
+    "Вызывайте `sort` на своих примерах и сравнивайте с правильным ответом: `if sort(vec![3, 1, 2]) != [1, 2, 3] { return Err(…) }`.",
+    "Сломанные версии в проверке теряют повторы, сортируют по убыванию или не трогают список."
+   ],
+   "start": "fn is_sorted_test(sort: fn(Vec<i32>) -> Vec<i32>) -> Result<(), String> {\n    Ok(())\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "fn is_sorted_test(sort: fn(Vec<i32>) -> Vec<i32>) -> Result<(), String> {\n    let cases = [\n        (vec![3, 1, 2], vec![1, 2, 3]),\n        (vec![2, 1, 2], vec![1, 2, 2]),\n        (vec![], vec![]),\n        (vec![-1, -5], vec![-5, -1]),\n    ];\n    for (input, expected) in cases {\n        let got = sort(input.clone());\n        if got != expected {\n            return Err(format!(\"для {input:?} ожидалось {expected:?}, вышло {got:?}\"));\n        }\n    }\n    Ok(())\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn правильная_сортировка_принята() {\n    fn good(mut v: Vec<i32>) -> Vec<i32> {\n        v.sort();\n        v\n    }\n    assert_eq!(is_sorted_test(good), Ok(()));\n}\n\n#[test]\nfn ловит_убывание() {\n    fn bad(mut v: Vec<i32>) -> Vec<i32> {\n        v.sort_by(|a, b| b.cmp(a));\n        v\n    }\n    assert!(is_sorted_test(bad).is_err());\n}\n\n#[test]\nfn ловит_потерю_повторов() {\n    fn bad(mut v: Vec<i32>) -> Vec<i32> {\n        v.sort();\n        v.dedup();\n        v\n    }\n    assert!(is_sorted_test(bad).is_err());\n}\n\n#[test]\nfn ловит_бездействие() {\n    fn bad(v: Vec<i32>) -> Vec<i32> {\n        v\n    }\n    assert!(is_sorted_test(bad).is_err());\n}"
+  },
+  {
+   "id": "ch12-01-a",
+   "page": "ch12-01-accepting-command-line-arguments",
+   "level": 1,
+   "title": "Аргументы программы",
+   "text": "Начало проекта `minigrep`. Аргументы приходят вектором строк: первый — имя программы, второй — что искать, третий — где искать. Верните ссылки на второй и третий.",
+   "hints": [
+    "Нумерация с нуля: имя программы — `args[0]`."
+   ],
+   "start": "fn parse_config(args: &[String]) -> (&str, &str) {\n    todo!()\n}\n\nfn main() {\n    let args: Vec<String> = std::env::args().collect();\n    println!(\"{args:?}\");\n}",
+   "solution": "fn parse_config(args: &[String]) -> (&str, &str) {\n    (&args[1], &args[2])\n}\n\nfn main() {\n    let args: Vec<String> = std::env::args().collect();\n    println!(\"{args:?}\");\n}",
+   "tests": "#[test]\nfn берёт_второй_и_третий() {\n    let args = [\"minigrep\", \"кот\", \"стихи.txt\"].map(String::from);\n    assert_eq!(parse_config(&args), (\"кот\", \"стихи.txt\"));\n}"
+  },
+  {
+   "id": "ch12-02-a",
+   "page": "ch12-02-reading-a-file",
+   "level": 2,
+   "title": "Файл: создать и прочитать",
+   "text": "Запишите текст в файл по пути `path`, затем прочитайте его обратно и верните количество строк. Ошибки передавайте через `?`.",
+   "hints": [
+    "Модуль `std::fs` умеет и то и другое: `fs::write(path, text)?` и `fs::read_to_string(path)?`.",
+    "Строки текста считает `contents.lines().count()`."
+   ],
+   "start": "use std::fs;\nuse std::io;\nuse std::path::Path;\n\nfn save_and_count(path: &Path, text: &str) -> io::Result<usize> {\n    todo!()\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "use std::fs;\nuse std::io;\nuse std::path::Path;\n\nfn save_and_count(path: &Path, text: &str) -> io::Result<usize> {\n    fs::write(path, text)?;\n    let contents = fs::read_to_string(path)?;\n    Ok(contents.lines().count())\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn пишет_и_читает() {\n    let path = std::env::temp_dir().join(format!(\"rust_steps_{}.txt\", std::process::id()));\n    let n = save_and_count(&path, \"раз\\nдва\\nтри\\n\").unwrap();\n    assert_eq!(fs::read_to_string(&path).unwrap(), \"раз\\nдва\\nтри\\n\");\n    fs::remove_file(&path).unwrap();\n    assert_eq!(n, 3);\n}\n\n#[test]\nfn ошибка_не_паника() {\n    assert!(save_and_count(Path::new(\"/нет/такой/папки/x.txt\"), \"\").is_err());\n}"
+  },
+  {
+   "id": "ch12-03-a",
+   "page": "ch12-03-improving-error-handling-and-modularity",
+   "level": 2,
+   "title": "Config::build",
+   "text": "Соберите аргументы в структуру `Config`. Если их не хватает, верните `Err(\"недостаточно аргументов\")`, а не панику.",
+   "hints": [
+    "Сначала проверьте `args.len() < 3`.",
+    "`Config` владеет строками, поэтому их нужно скопировать: `args[1].clone()`."
+   ],
+   "start": "#[derive(Debug, PartialEq)]\nstruct Config {\n    query: String,\n    file_path: String,\n}\n\nimpl Config {\n    fn build(args: &[String]) -> Result<Config, &'static str> {\n        todo!()\n    }\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "#[derive(Debug, PartialEq)]\nstruct Config {\n    query: String,\n    file_path: String,\n}\n\nimpl Config {\n    fn build(args: &[String]) -> Result<Config, &'static str> {\n        if args.len() < 3 {\n            return Err(\"недостаточно аргументов\");\n        }\n        Ok(Config { query: args[1].clone(), file_path: args[2].clone() })\n    }\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn хватает() {\n    let args = [\"minigrep\", \"кот\", \"стихи.txt\"].map(String::from);\n    let c = Config::build(&args).unwrap();\n    assert_eq!(c, Config { query: \"кот\".into(), file_path: \"стихи.txt\".into() });\n}\n\n#[test]\nfn не_хватает() {\n    let args = [\"minigrep\", \"кот\"].map(String::from);\n    assert_eq!(Config::build(&args), Err(\"недостаточно аргументов\"));\n}"
+  },
+  {
+   "id": "ch12-04-a",
+   "page": "ch12-04-testing-the-librarys-functionality",
+   "level": 2,
+   "title": "Поиск по строкам",
+   "text": "Сердце `minigrep`: верните все строки текста, где встречается `query`, в исходном порядке.",
+   "hints": [
+    "Результат ссылается на `contents`, а не на `query`: время жизни `'a` нужно им двоим.",
+    "Пройдите `for line in contents.lines()` и добавляйте строки, для которых `line.contains(query)`."
+   ],
+   "start": "fn search<'a>(query: &str, contents: &'a str) -> Vec<&'a str> {\n    vec![]\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "fn search<'a>(query: &str, contents: &'a str) -> Vec<&'a str> {\n    let mut results = Vec::new();\n    for line in contents.lines() {\n        if line.contains(query) {\n            results.push(line);\n        }\n    }\n    results\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "const TEXT: &str = \"Rust:\\nбезопасный, быстрый,\\nпродуктивный.\\nВыбирайте три.\";\n\n#[test]\nfn одна_строка() {\n    assert_eq!(search(\"дукт\", TEXT), [\"продуктивный.\"]);\n}\n\n#[test]\nfn несколько_и_ни_одной() {\n    assert_eq!(search(\"ы\", TEXT), [\"безопасный, быстрый,\", \"продуктивный.\", \"Выбирайте три.\"]);\n    assert!(search(\"python\", TEXT).is_empty());\n}"
+  },
+  {
+   "id": "ch12-05-a",
+   "page": "ch12-05-working-with-environment-variables",
+   "level": 2,
+   "title": "Без учёта регистра",
+   "text": "Тот же поиск, но регистр букв не важен. Возвращайте исходные строки, а не приведённые к нижнему регистру.",
+   "hints": [
+    "Приведите к нижнему регистру и запрос, и каждую строку — только для сравнения.",
+    "`line.to_lowercase().contains(&query)`: `query` теперь `String`, поэтому нужна `&`."
+   ],
+   "start": "fn search_case_insensitive<'a>(query: &str, contents: &'a str) -> Vec<&'a str> {\n    todo!()\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "fn search_case_insensitive<'a>(query: &str, contents: &'a str) -> Vec<&'a str> {\n    let query = query.to_lowercase();\n    let mut results = Vec::new();\n    for line in contents.lines() {\n        if line.to_lowercase().contains(&query) {\n            results.push(line);\n        }\n    }\n    results\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn регистр_не_важен() {\n    let text = \"Rust:\\nбезопасный\\nДоверяйте RUST\";\n    assert_eq!(search_case_insensitive(\"rUsT\", text), [\"Rust:\", \"Доверяйте RUST\"]);\n    assert_eq!(search_case_insensitive(\"ДОВЕР\", text), [\"Доверяйте RUST\"]);\n}"
+  },
+  {
+   "id": "ch12-06-a",
+   "page": "ch12-06-writing-to-stderr-instead-of-stdout",
+   "level": 2,
+   "title": "Отчёт отдельно, ошибки отдельно",
+   "text": "Напишите `report`: чётные числа пишите строками в `out`, а для нечётных — строку `нечётное: N` в `err`. Так программы разделяют стандартный вывод и поток ошибок.",
+   "hints": [
+    "Макрос `writeln!(out, \"{n}\")?` пишет в любой `Write`. В настоящей программе это `io::stdout()` и `io::stderr()`."
+   ],
+   "start": "use std::io::{self, Write};\n\nfn report(numbers: &[i32], out: &mut impl Write, err: &mut impl Write) -> io::Result<()> {\n    todo!()\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "use std::io::{self, Write};\n\nfn report(numbers: &[i32], out: &mut impl Write, err: &mut impl Write) -> io::Result<()> {\n    for n in numbers {\n        if n % 2 == 0 {\n            writeln!(out, \"{n}\")?;\n        } else {\n            writeln!(err, \"нечётное: {n}\")?;\n        }\n    }\n    Ok(())\n}\n\nfn main() -> io::Result<()> {\n    report(&[1, 2, 3, 4], &mut io::stdout(), &mut io::stderr())\n}",
+   "tests": "#[test]\nfn потоки_разделены() {\n    let (mut out, mut err) = (Vec::new(), Vec::new());\n    report(&[2, 3, 4], &mut out, &mut err).unwrap();\n    assert_eq!(String::from_utf8(out).unwrap(), \"2\\n4\\n\");\n    assert_eq!(String::from_utf8(err).unwrap(), \"нечётное: 3\\n\");\n}"
+  },
+  {
+   "id": "ch13-01-a",
+   "page": "ch13-01-closures",
+   "level": 1,
+   "title": "Замыкание помнит число",
+   "text": "Верните замыкание, которое прибавляет `n` к своему аргументу.",
+   "hints": [
+    "Замыкание переживёт функцию, поэтому должно забрать `n` себе: `move |x| x + n`."
+   ],
+   "start": "fn make_adder(n: i32) -> impl Fn(i32) -> i32 {\n    |x| x\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "fn make_adder(n: i32) -> impl Fn(i32) -> i32 {\n    move |x| x + n\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn прибавляет_своё() {\n    let add5 = make_adder(5);\n    let add10 = make_adder(10);\n    assert_eq!(add5(1), 6);\n    assert_eq!(add10(1), 11);\n    assert_eq!(add5(-5), 0);\n}"
+  },
+  {
+   "id": "ch13-01-b",
+   "page": "ch13-01-closures",
+   "level": 3,
+   "title": "Посчитать один раз",
+   "text": "`Cache` хранит замыкание и его результат. Первый вызов `get` считает значение, следующие возвращают запомненное.",
+   "hints": [
+    "Поле с результатом — `Option<T>`. Пока ничего не посчитано, там `None`.",
+    "У `Option` есть готовый метод: `self.value.get_or_insert_with(&self.compute)`."
+   ],
+   "start": "struct Cache<T, F>\nwhere\n    F: Fn() -> T,\n{\n    compute: F,\n    value: Option<T>,\n}\n\nimpl<T, F> Cache<T, F>\nwhere\n    F: Fn() -> T,\n{\n    fn new(compute: F) -> Self {\n        Self { compute, value: None }\n    }\n\n    fn get(&mut self) -> &T {\n        todo!()\n    }\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "struct Cache<T, F>\nwhere\n    F: Fn() -> T,\n{\n    compute: F,\n    value: Option<T>,\n}\n\nimpl<T, F> Cache<T, F>\nwhere\n    F: Fn() -> T,\n{\n    fn new(compute: F) -> Self {\n        Self { compute, value: None }\n    }\n\n    fn get(&mut self) -> &T {\n        self.value.get_or_insert_with(&self.compute)\n    }\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn считает_один_раз() {\n    let calls = std::cell::Cell::new(0);\n    let mut c = Cache::new(|| {\n        calls.set(calls.get() + 1);\n        42\n    });\n    assert_eq!(calls.get(), 0, \"до первого get считать не нужно\");\n    assert_eq!(*c.get(), 42);\n    assert_eq!(*c.get(), 42);\n    assert_eq!(calls.get(), 1);\n}"
+  },
+  {
+   "id": "ch13-02-a",
+   "page": "ch13-02-iterators",
+   "level": 2,
+   "title": "Цепочка итераторов",
+   "text": "Верните сумму квадратов чётных чисел. Решите одной цепочкой, без `for` и без `mut`.",
+   "hints": [
+    "`filter` оставляет нужное, `map` преобразует, `sum` складывает.",
+    "`numbers.iter().filter(|n| *n % 2 == 0).map(|n| n * n).sum()`"
+   ],
+   "start": "fn even_squares(numbers: &[i32]) -> i32 {\n    todo!()\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "fn even_squares(numbers: &[i32]) -> i32 {\n    numbers.iter().filter(|n| *n % 2 == 0).map(|n| n * n).sum()\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn чётные_квадраты() {\n    assert_eq!(even_squares(&[1, 2, 3, 4]), 20);\n    assert_eq!(even_squares(&[1, 3]), 0);\n    assert_eq!(even_squares(&[-2]), 4);\n}"
+  },
+  {
+   "id": "ch13-02-b",
+   "page": "ch13-02-iterators",
+   "level": 2,
+   "title": "Обувь по размеру",
+   "text": "Верните из списка обувь нужного размера. Функция забирает вектор во владение.",
+   "hints": [
+    "Чтобы забрать элементы, начните с `into_iter()`.",
+    "Замыкание в `filter` видит параметр функции: `.filter(|s| s.size == size).collect()`."
+   ],
+   "start": "#[derive(PartialEq, Debug)]\nstruct Shoe {\n    size: u32,\n    style: String,\n}\n\nfn in_size(shoes: Vec<Shoe>, size: u32) -> Vec<Shoe> {\n    shoes\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "#[derive(PartialEq, Debug)]\nstruct Shoe {\n    size: u32,\n    style: String,\n}\n\nfn in_size(shoes: Vec<Shoe>, size: u32) -> Vec<Shoe> {\n    shoes.into_iter().filter(|s| s.size == size).collect()\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "fn shoe(size: u32, style: &str) -> Shoe {\n    Shoe { size, style: style.to_string() }\n}\n\n#[test]\nfn только_нужный_размер() {\n    let all = vec![shoe(42, \"кеды\"), shoe(45, \"сандалии\"), shoe(42, \"ботинки\")];\n    assert_eq!(in_size(all, 42), [shoe(42, \"кеды\"), shoe(42, \"ботинки\")]);\n}"
+  },
+  {
+   "id": "ch13-03-a",
+   "page": "ch13-03-improving-our-io-project",
+   "level": 2,
+   "title": "Поиск итератором",
+   "text": "Перепишите `search` из главы 12 одной цепочкой итераторов.",
+   "hints": [
+    "`contents.lines()` уже итератор. Осталось `filter` и `collect`."
+   ],
+   "start": "fn search<'a>(query: &str, contents: &'a str) -> Vec<&'a str> {\n    todo!()\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "fn search<'a>(query: &str, contents: &'a str) -> Vec<&'a str> {\n    contents.lines().filter(|line| line.contains(query)).collect()\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn находит_строки() {\n    assert_eq!(search(\"о\", \"кот\\nпёс\\nслон\"), [\"кот\", \"слон\"]);\n    assert!(search(\"ы\", \"кот\\nпёс\").is_empty());\n}"
+  },
+  {
+   "id": "ch14-02-a",
+   "page": "ch14-02-publishing-to-crates-io",
+   "level": 2,
+   "title": "Удобный вход в библиотеку",
+   "text": "Пользователь вашей библиотеки должен писать `art::mix` и `art::Color`, не зная про внутренние модули. Добавьте реэкспорт и документацию к `mix` через `///`.",
+   "hints": [
+    "Внутри `mod art` добавьте `pub use self::kinds::Color;` и `pub use self::utils::mix;`."
+   ],
+   "start": "mod art {\n    pub mod kinds {\n        #[derive(Debug, PartialEq, Clone, Copy)]\n        pub enum Color {\n            Red,\n            Yellow,\n            Orange,\n        }\n    }\n\n    pub mod utils {\n        use super::kinds::Color;\n\n        pub fn mix(a: Color, b: Color) -> Color {\n            if a == b { a } else { Color::Orange }\n        }\n    }\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "mod art {\n    pub use self::kinds::Color;\n    pub use self::utils::mix;\n\n    pub mod kinds {\n        #[derive(Debug, PartialEq, Clone, Copy)]\n        pub enum Color {\n            Red,\n            Yellow,\n            Orange,\n        }\n    }\n\n    pub mod utils {\n        use super::kinds::Color;\n\n        /// Смешивает два цвета.\n        ///\n        /// Одинаковые цвета дают тот же цвет.\n        pub fn mix(a: Color, b: Color) -> Color {\n            if a == b { a } else { Color::Orange }\n        }\n    }\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn короткие_пути_работают() {\n    assert_eq!(art::mix(art::Color::Red, art::Color::Yellow), art::Color::Orange);\n    assert_eq!(art::mix(art::Color::Red, art::Color::Red), art::Color::Red);\n}"
+  },
+  {
+   "id": "ch15-01-a",
+   "page": "ch15-01-box",
+   "level": 2,
+   "title": "Список из коробок",
+   "text": "Рекурсивный тип не компилируется: его размер бесконечен. Исправьте определение и допишите сумму элементов.",
+   "hints": [
+    "Указатель имеет известный размер: `Cons(i32, Box<List>)`.",
+    "`match list { Cons(n, rest) => n + sum(rest), Nil => 0 }`"
+   ],
+   "start": "enum List {\n    Cons(i32, List),\n    Nil,\n}\n\nuse List::{Cons, Nil};\n\nfn sum(list: &List) -> i32 {\n    todo!()\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "enum List {\n    Cons(i32, Box<List>),\n    Nil,\n}\n\nuse List::{Cons, Nil};\n\nfn sum(list: &List) -> i32 {\n    match list {\n        Cons(n, rest) => n + sum(rest),\n        Nil => 0,\n    }\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn сумма_списка() {\n    let list = Cons(1, Box::new(Cons(2, Box::new(Cons(3, Box::new(Nil))))));\n    assert_eq!(sum(&list), 6);\n    assert_eq!(sum(&Nil), 0);\n}"
+  },
+  {
+   "id": "ch15-02-a",
+   "page": "ch15-02-deref",
+   "level": 2,
+   "title": "Свой умный указатель",
+   "text": "Реализуйте `Deref` для `MyBox`, чтобы работали `*x` и автоматическое превращение `&MyBox<String>` в `&str`.",
+   "hints": [
+    "Трейт требует тип и метод: `type Target = T;` и `fn deref(&self) -> &Self::Target`.",
+    "Метод возвращает ссылку на первое поле: `&self.0`."
+   ],
+   "start": "use std::ops::Deref;\n\nstruct MyBox<T>(T);\n\nimpl<T> MyBox<T> {\n    fn new(x: T) -> MyBox<T> {\n        MyBox(x)\n    }\n}\n\nfn hello(name: &str) -> String {\n    format!(\"Привет, {name}!\")\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "use std::ops::Deref;\n\nstruct MyBox<T>(T);\n\nimpl<T> MyBox<T> {\n    fn new(x: T) -> MyBox<T> {\n        MyBox(x)\n    }\n}\n\nimpl<T> Deref for MyBox<T> {\n    type Target = T;\n\n    fn deref(&self) -> &Self::Target {\n        &self.0\n    }\n}\n\nfn hello(name: &str) -> String {\n    format!(\"Привет, {name}!\")\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn звёздочка_работает() {\n    assert_eq!(*MyBox::new(5), 5);\n}\n\n#[test]\nfn приведение_при_разыменовании() {\n    let m = MyBox::new(String::from(\"Rust\"));\n    assert_eq!(hello(&m), \"Привет, Rust!\");\n}"
+  },
+  {
+   "id": "ch15-03-a",
+   "page": "ch15-03-drop",
+   "level": 2,
+   "title": "Журнал прощаний",
+   "text": "При уничтожении `Guest` должен записать в журнал `имя ушёл`. Реализуйте `Drop`.\n\nОбратите внимание на тест: переменные уничтожаются в порядке, обратном объявлению.",
+   "hints": [
+    "`impl Drop for Guest<'_> { fn drop(&mut self) { … } }`",
+    "Журнал лежит в `RefCell`, поэтому для записи нужен `borrow_mut()`: `self.log.borrow_mut().push(…)`."
+   ],
+   "start": "use std::cell::RefCell;\n\nstruct Guest<'a> {\n    name: &'static str,\n    log: &'a RefCell<Vec<String>>,\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "use std::cell::RefCell;\n\nstruct Guest<'a> {\n    name: &'static str,\n    log: &'a RefCell<Vec<String>>,\n}\n\nimpl Drop for Guest<'_> {\n    fn drop(&mut self) {\n        self.log.borrow_mut().push(format!(\"{} ушёл\", self.name));\n    }\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn обратный_порядок() {\n    let log = RefCell::new(Vec::new());\n    {\n        let _a = Guest { name: \"Олег\", log: &log };\n        let _b = Guest { name: \"Пётр\", log: &log };\n    }\n    assert_eq!(*log.borrow(), [\"Пётр ушёл\", \"Олег ушёл\"]);\n}\n\n#[test]\nfn можно_раньше() {\n    let log = RefCell::new(Vec::new());\n    let a = Guest { name: \"Олег\", log: &log };\n    drop(a);\n    assert_eq!(log.borrow().len(), 1);\n}"
+  },
+  {
+   "id": "ch15-04-a",
+   "page": "ch15-04-rc",
+   "level": 2,
+   "title": "Общий владелец",
+   "text": "Два плейлиста делят одну песню. Верните три значения: оба плейлиста и сколько владельцев у песни в этот момент (считая переменную `song`).",
+   "hints": [
+    "`Rc::clone(&song)` не копирует песню, а лишь увеличивает счётчик.",
+    "Счётчик показывает `Rc::strong_count(&song)`."
+   ],
+   "start": "use std::rc::Rc;\n\nstruct Playlist {\n    song: Rc<String>,\n}\n\nfn share(title: &str) -> (Playlist, Playlist, usize) {\n    let song = Rc::new(title.to_string());\n    todo!()\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "use std::rc::Rc;\n\nstruct Playlist {\n    song: Rc<String>,\n}\n\nfn share(title: &str) -> (Playlist, Playlist, usize) {\n    let song = Rc::new(title.to_string());\n    let a = Playlist { song: Rc::clone(&song) };\n    let b = Playlist { song: Rc::clone(&song) };\n    let owners = Rc::strong_count(&song);\n    (a, b, owners)\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn одна_песня_на_двоих() {\n    let (a, b, owners) = share(\"Кукушка\");\n    assert_eq!(owners, 3);\n    assert!(Rc::ptr_eq(&a.song, &b.song), \"песня скопирована, а должна быть общей\");\n    assert_eq!(Rc::strong_count(&a.song), 2);\n}"
+  },
+  {
+   "id": "ch15-05-a",
+   "page": "ch15-05-interior-mutability",
+   "level": 3,
+   "title": "Подставной отправитель",
+   "text": "Трейт `Messenger` принимает `&self`, а тестовый отправитель должен запоминать сообщения, то есть меняться. Реализуйте его с помощью `RefCell`.\n\nИ допишите `LimitTracker::set_value`: при 100% и больше отправьте `Лимит превышен`, при 75% и больше — `Осталось мало`.",
+   "hints": [
+    "Поле: `sent: RefCell<Vec<String>>`. Запись: `self.sent.borrow_mut().push(message.to_string())`.",
+    "Доля: `value as f64 / self.max as f64`. Проверяйте сначала большее условие."
+   ],
+   "start": "use std::cell::RefCell;\n\ntrait Messenger {\n    fn send(&self, message: &str);\n}\n\nstruct LimitTracker<'a, T: Messenger> {\n    messenger: &'a T,\n    max: usize,\n}\n\nimpl<T: Messenger> LimitTracker<'_, T> {\n    fn set_value(&self, value: usize) {\n        todo!()\n    }\n}\n\nstruct MockMessenger {\n    sent: Vec<String>,\n}\n\nimpl MockMessenger {\n    fn new() -> Self {\n        todo!()\n    }\n\n    fn messages(&self) -> Vec<String> {\n        todo!()\n    }\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "use std::cell::RefCell;\n\ntrait Messenger {\n    fn send(&self, message: &str);\n}\n\nstruct LimitTracker<'a, T: Messenger> {\n    messenger: &'a T,\n    max: usize,\n}\n\nimpl<T: Messenger> LimitTracker<'_, T> {\n    fn set_value(&self, value: usize) {\n        let share = value as f64 / self.max as f64;\n        if share >= 1.0 {\n            self.messenger.send(\"Лимит превышен\");\n        } else if share >= 0.75 {\n            self.messenger.send(\"Осталось мало\");\n        }\n    }\n}\n\nstruct MockMessenger {\n    sent: RefCell<Vec<String>>,\n}\n\nimpl MockMessenger {\n    fn new() -> Self {\n        Self { sent: RefCell::new(Vec::new()) }\n    }\n\n    fn messages(&self) -> Vec<String> {\n        self.sent.borrow().clone()\n    }\n}\n\nimpl Messenger for MockMessenger {\n    fn send(&self, message: &str) {\n        self.sent.borrow_mut().push(message.to_string());\n    }\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn предупреждает_вовремя() {\n    let mock = MockMessenger::new();\n    let tracker = LimitTracker { messenger: &mock, max: 100 };\n    tracker.set_value(50);\n    assert!(mock.messages().is_empty());\n    tracker.set_value(80);\n    tracker.set_value(100);\n    assert_eq!(mock.messages(), [\"Осталось мало\", \"Лимит превышен\"]);\n}"
+  },
+  {
+   "id": "ch15-06-a",
+   "page": "ch15-06-reference-cycles",
+   "level": 3,
+   "title": "Дерево без утечек",
+   "text": "Узел знает своих детей и родителя. Если обе ссылки сделать через `Rc`, они будут держать друг друга вечно. Свяжите `child` с `parent`: ребёнок добавляется в `children`, а родитель хранится слабой ссылкой.",
+   "hints": [
+    "Слабую ссылку даёт `Rc::downgrade(parent)`.",
+    "`*child.parent.borrow_mut() = Rc::downgrade(parent);` и `parent.children.borrow_mut().push(Rc::clone(child));`"
+   ],
+   "start": "use std::cell::RefCell;\nuse std::rc::{Rc, Weak};\n\nstruct Node {\n    value: i32,\n    parent: RefCell<Weak<Node>>,\n    children: RefCell<Vec<Rc<Node>>>,\n}\n\nfn node(value: i32) -> Rc<Node> {\n    Rc::new(Node { value, parent: RefCell::new(Weak::new()), children: RefCell::new(vec![]) })\n}\n\nfn attach(parent: &Rc<Node>, child: &Rc<Node>) {\n    todo!()\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "use std::cell::RefCell;\nuse std::rc::{Rc, Weak};\n\nstruct Node {\n    value: i32,\n    parent: RefCell<Weak<Node>>,\n    children: RefCell<Vec<Rc<Node>>>,\n}\n\nfn node(value: i32) -> Rc<Node> {\n    Rc::new(Node { value, parent: RefCell::new(Weak::new()), children: RefCell::new(vec![]) })\n}\n\nfn attach(parent: &Rc<Node>, child: &Rc<Node>) {\n    *child.parent.borrow_mut() = Rc::downgrade(parent);\n    parent.children.borrow_mut().push(Rc::clone(child));\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn связь_в_обе_стороны() {\n    let (leaf, branch) = (node(3), node(5));\n    attach(&branch, &leaf);\n    assert_eq!(leaf.parent.borrow().upgrade().map(|p| p.value), Some(5));\n    assert_eq!(branch.children.borrow()[0].value, 3);\n}\n\n#[test]\nfn родитель_освобождается() {\n    let leaf = node(3);\n    {\n        let branch = node(5);\n        attach(&branch, &leaf);\n        assert_eq!(Rc::strong_count(&branch), 1);\n        assert_eq!(Rc::weak_count(&branch), 1);\n    }\n    assert!(leaf.parent.borrow().upgrade().is_none());\n}"
+  },
+  {
+   "id": "ch16-01-a",
+   "page": "ch16-01-threads",
+   "level": 2,
+   "title": "Сумма в два потока",
+   "text": "Разделите вектор пополам и сложите половины в разных потоках.",
+   "hints": [
+    "Поток должен владеть данными, поэтому нужно `move`: `thread::spawn(move || part.iter().sum::<u64>())`.",
+    "Вторую половину удобно отрезать: `let right = numbers.split_off(numbers.len() / 2);`. Результат потока даёт `handle.join().unwrap()`."
+   ],
+   "start": "use std::thread;\n\nfn parallel_sum(mut numbers: Vec<u64>) -> u64 {\n    todo!()\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "use std::thread;\n\nfn parallel_sum(mut numbers: Vec<u64>) -> u64 {\n    let right = numbers.split_off(numbers.len() / 2);\n    let a = thread::spawn(move || numbers.iter().sum::<u64>());\n    let b = thread::spawn(move || right.iter().sum::<u64>());\n    a.join().unwrap() + b.join().unwrap()\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn сумма_верна() {\n    assert_eq!(parallel_sum((1..=1000).collect()), 500500);\n    assert_eq!(parallel_sum(vec![7]), 7);\n    assert_eq!(parallel_sum(vec![]), 0);\n}"
+  },
+  {
+   "id": "ch16-02-a",
+   "page": "ch16-02-message-passing",
+   "level": 2,
+   "title": "Много отправителей",
+   "text": "Запустите поток на каждое слово. Поток отправляет в канал длину своего слова в символах. Верните сумму всех полученных чисел.",
+   "hints": [
+    "Отправителя копируют для каждого потока: `let tx = tx.clone();`.",
+    "Приём `for n in rx` закончится, только когда исчезнут все отправители. Не забудьте `drop(tx)` у исходного."
+   ],
+   "start": "use std::sync::mpsc;\nuse std::thread;\n\nfn total_length(words: Vec<String>) -> usize {\n    let (tx, rx) = mpsc::channel::<usize>();\n    todo!()\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "use std::sync::mpsc;\nuse std::thread;\n\nfn total_length(words: Vec<String>) -> usize {\n    let (tx, rx) = mpsc::channel::<usize>();\n    for word in words {\n        let tx = tx.clone();\n        thread::spawn(move || tx.send(word.chars().count()).unwrap());\n    }\n    drop(tx);\n    rx.iter().sum()\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn складывает_длины() {\n    let words = [\"раз\", \"два\", \"четыре\"].map(String::from).to_vec();\n    assert_eq!(total_length(words), 12);\n}\n\n#[test]\nfn нет_слов() {\n    assert_eq!(total_length(vec![]), 0);\n}"
+  },
+  {
+   "id": "ch16-03-a",
+   "page": "ch16-03-shared-state",
+   "level": 2,
+   "title": "Общий счётчик",
+   "text": "Запустите `threads` потоков, каждый прибавляет к общему счётчику 1 по `times` раз. Верните итог.",
+   "hints": [
+    "Общее владение между потоками — `Arc`, изменение по очереди — `Mutex`: `Arc::new(Mutex::new(0))`.",
+    "В потоке: `*counter.lock().unwrap() += 1;`. Соберите все `JoinHandle` и дождитесь каждого."
+   ],
+   "start": "use std::sync::{Arc, Mutex};\nuse std::thread;\n\nfn count(threads: usize, times: u32) -> u32 {\n    todo!()\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "use std::sync::{Arc, Mutex};\nuse std::thread;\n\nfn count(threads: usize, times: u32) -> u32 {\n    let counter = Arc::new(Mutex::new(0));\n    let mut handles = vec![];\n    for _ in 0..threads {\n        let counter = Arc::clone(&counter);\n        handles.push(thread::spawn(move || {\n            for _ in 0..times {\n                *counter.lock().unwrap() += 1;\n            }\n        }));\n    }\n    for h in handles {\n        h.join().unwrap();\n    }\n    *counter.lock().unwrap()\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn ничего_не_теряется() {\n    assert_eq!(count(8, 1000), 8000);\n    assert_eq!(count(0, 5), 0);\n}"
+  },
+  {
+   "id": "ch16-04-a",
+   "page": "ch16-04-extensible-concurrency-sync-and-send",
+   "level": 2,
+   "title": "Проверка на Send",
+   "text": "Структура `Report` должна передаваться между потоками, но одно поле этому мешает. Замените тип так, чтобы `Report` стал `Send`.",
+   "hints": [
+    "У `Rc` счётчик не защищён, поэтому `Rc<T>` не реализует `Send`.",
+    "Замена для потоков — `std::sync::Arc`."
+   ],
+   "start": "use std::rc::Rc;\n\nstruct Report {\n    title: Rc<String>,\n}\n\nfn new_report(title: &str) -> Report {\n    Report { title: Rc::new(title.to_string()) }\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "use std::sync::Arc;\n\nstruct Report {\n    title: Arc<String>,\n}\n\nfn new_report(title: &str) -> Report {\n    Report { title: Arc::new(title.to_string()) }\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn уходит_в_поток() {\n    fn needs_send<T: Send>(value: T) -> T {\n        value\n    }\n    let r = needs_send(new_report(\"итоги\"));\n    let len = std::thread::spawn(move || r.title.chars().count()).join().unwrap();\n    assert_eq!(len, 5);\n}"
+  },
+  {
+   "id": "ch17-01-a",
+   "page": "ch17-01-futures-and-syntax",
+   "level": 2,
+   "title": "Первая async-функция",
+   "text": "Сделайте `page_title` асинхронной: дождитесь страницы от `fetch` и верните текст между `<title>` и `</title>`.\n\nИсполнитель `block_on` уже написан на стандартной библиотеке, поэтому крейты не нужны.",
+   "hints": [
+    "Слово `async` ставится перед `fn`, а `.await` — после вызова: `let html = fetch(url).await;`",
+    "`html.split(\"<title>\").nth(1)?` и затем `.split(\"</title>\").next()`. Внутри `async fn` оператор `?` работает как обычно."
+   ],
+   "start": "use std::future::Future;\nuse std::pin::pin;\nuse std::task::{Context, Poll, Waker};\n\n/// Самый простой исполнитель: опрашивает футуру, пока та не будет готова.\nfn block_on<F: Future>(future: F) -> F::Output {\n    let mut future = pin!(future);\n    let mut cx = Context::from_waker(Waker::noop());\n    loop {\n        if let Poll::Ready(value) = future.as_mut().poll(&mut cx) {\n            return value;\n        }\n    }\n}\n\n/// Вместо сети — готовые страницы.\nasync fn fetch(url: &str) -> String {\n    match url {\n        \"rust-lang.org\" => \"<html><title>Язык Rust</title></html>\".to_string(),\n        _ => \"<html></html>\".to_string(),\n    }\n}\n\nfn page_title(url: &str) -> Option<String> {\n    todo!()\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "use std::future::Future;\nuse std::pin::pin;\nuse std::task::{Context, Poll, Waker};\n\n/// Самый простой исполнитель: опрашивает футуру, пока та не будет готова.\nfn block_on<F: Future>(future: F) -> F::Output {\n    let mut future = pin!(future);\n    let mut cx = Context::from_waker(Waker::noop());\n    loop {\n        if let Poll::Ready(value) = future.as_mut().poll(&mut cx) {\n            return value;\n        }\n    }\n}\n\n/// Вместо сети — готовые страницы.\nasync fn fetch(url: &str) -> String {\n    match url {\n        \"rust-lang.org\" => \"<html><title>Язык Rust</title></html>\".to_string(),\n        _ => \"<html></html>\".to_string(),\n    }\n}\n\nasync fn page_title(url: &str) -> Option<String> {\n    let html = fetch(url).await;\n    let rest = html.split(\"<title>\").nth(1)?;\n    rest.split(\"</title>\").next().map(String::from)\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn находит_заголовок() {\n    assert_eq!(block_on(page_title(\"rust-lang.org\")), Some(\"Язык Rust\".to_string()));\n}\n\n#[test]\nfn заголовка_нет() {\n    assert_eq!(block_on(page_title(\"example.com\")), None);\n}"
+  },
+  {
+   "id": "ch17-02-a",
+   "page": "ch17-02-concurrency-with-async",
+   "level": 3,
+   "title": "По очереди",
+   "text": "Напишите `yield_now`: футуру, которая при первом опросе говорит «ещё не готова» и уступает место другим, а при втором завершается. На ней держится вся совместная работа футур.",
+   "hints": [
+    "Храните в структуре флаг: `struct YieldNow { done: bool }`.",
+    "В `poll`: если флаг стоит — `Poll::Ready(())`. Иначе поставьте его, вызовите `cx.waker().wake_by_ref()` и верните `Poll::Pending`."
+   ],
+   "start": "use std::cell::RefCell;\nuse std::future::Future;\nuse std::pin::{pin, Pin};\nuse std::task::{Context, Poll, Waker};\n\nstruct YieldNow {\n    done: bool,\n}\n\nimpl Future for YieldNow {\n    type Output = ();\n\n    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()> {\n        Poll::Ready(())\n    }\n}\n\nfn yield_now() -> YieldNow {\n    YieldNow { done: false }\n}\n\n/// Опрашивает две футуры по кругу, пока обе не закончат.\nfn run_both(a: impl Future<Output = ()>, b: impl Future<Output = ()>) {\n    let (mut a, mut b) = (pin!(a), pin!(b));\n    let mut cx = Context::from_waker(Waker::noop());\n    let (mut a_done, mut b_done) = (false, false);\n    while !(a_done && b_done) {\n        a_done = a_done || a.as_mut().poll(&mut cx).is_ready();\n        b_done = b_done || b.as_mut().poll(&mut cx).is_ready();\n    }\n}\n\nasync fn count(name: &str, log: &RefCell<Vec<String>>) {\n    for i in 1..=2 {\n        log.borrow_mut().push(format!(\"{name}{i}\"));\n        yield_now().await;\n    }\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "use std::cell::RefCell;\nuse std::future::Future;\nuse std::pin::{pin, Pin};\nuse std::task::{Context, Poll, Waker};\n\nstruct YieldNow {\n    done: bool,\n}\n\nimpl Future for YieldNow {\n    type Output = ();\n\n    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()> {\n        if self.done {\n            return Poll::Ready(());\n        }\n        self.done = true;\n        cx.waker().wake_by_ref();\n        Poll::Pending\n    }\n}\n\nfn yield_now() -> YieldNow {\n    YieldNow { done: false }\n}\n\n/// Опрашивает две футуры по кругу, пока обе не закончат.\nfn run_both(a: impl Future<Output = ()>, b: impl Future<Output = ()>) {\n    let (mut a, mut b) = (pin!(a), pin!(b));\n    let mut cx = Context::from_waker(Waker::noop());\n    let (mut a_done, mut b_done) = (false, false);\n    while !(a_done && b_done) {\n        a_done = a_done || a.as_mut().poll(&mut cx).is_ready();\n        b_done = b_done || b.as_mut().poll(&mut cx).is_ready();\n    }\n}\n\nasync fn count(name: &str, log: &RefCell<Vec<String>>) {\n    for i in 1..=2 {\n        log.borrow_mut().push(format!(\"{name}{i}\"));\n        yield_now().await;\n    }\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn футуры_чередуются() {\n    let log = RefCell::new(vec![]);\n    run_both(count(\"а\", &log), count(\"б\", &log));\n    assert_eq!(*log.borrow(), [\"а1\", \"б1\", \"а2\", \"б2\"]);\n}"
+  },
+  {
+   "id": "ch17-03-a",
+   "page": "ch17-03-more-futures",
+   "level": 3,
+   "title": "Дождаться всех",
+   "text": "Напишите `join_all` для любого количества футур: опрашивайте их по кругу и верните результаты в исходном порядке.",
+   "hints": [
+    "Футуры разных `async`-блоков имеют разные типы, поэтому их хранят как `Pin<Box<dyn Future<Output = T>>>`.",
+    "Заведите `let mut results: Vec<Option<T>>` и опрашивайте только те, где пока `None`.",
+    "Когда готовы все: `results.into_iter().map(|r| r.unwrap()).collect()`."
+   ],
+   "start": "use std::future::Future;\nuse std::pin::Pin;\nuse std::task::{Context, Poll, Waker};\n\ntype BoxFuture<T> = Pin<Box<dyn Future<Output = T>>>;\n\nfn join_all<T>(mut futures: Vec<BoxFuture<T>>) -> Vec<T> {\n    let mut cx = Context::from_waker(Waker::noop());\n    todo!()\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "use std::future::Future;\nuse std::pin::Pin;\nuse std::task::{Context, Poll, Waker};\n\ntype BoxFuture<T> = Pin<Box<dyn Future<Output = T>>>;\n\nfn join_all<T>(mut futures: Vec<BoxFuture<T>>) -> Vec<T> {\n    let mut cx = Context::from_waker(Waker::noop());\n    let mut results: Vec<Option<T>> = futures.iter().map(|_| None).collect();\n    while results.iter().any(|r| r.is_none()) {\n        for (future, result) in futures.iter_mut().zip(&mut results) {\n            if result.is_none() {\n                if let Poll::Ready(value) = future.as_mut().poll(&mut cx) {\n                    *result = Some(value);\n                }\n            }\n        }\n    }\n    results.into_iter().map(|r| r.unwrap()).collect()\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "struct Later(u32);\n\nimpl Future for Later {\n    type Output = ();\n    fn poll(mut self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<()> {\n        if self.0 == 0 {\n            return Poll::Ready(());\n        }\n        self.0 -= 1;\n        Poll::Pending\n    }\n}\n\n#[test]\nfn порядок_сохраняется() {\n    let futures: Vec<BoxFuture<&str>> = vec![\n        Box::pin(async {\n            Later(3).await;\n            \"медленная\"\n        }),\n        Box::pin(async { \"быстрая\" }),\n    ];\n    assert_eq!(join_all(futures), [\"медленная\", \"быстрая\"]);\n}\n\n#[test]\nfn пустой_список() {\n    assert!(join_all::<u8>(vec![]).is_empty());\n}"
+  },
+  {
+   "id": "ch17-04-a",
+   "page": "ch17-04-streams",
+   "level": 3,
+   "title": "Свой поток данных",
+   "text": "`Stream` — это итератор, которого можно подождать. Реализуйте `Countdown`: он выдаёт числа от `n` до 1, а потом `None`.",
+   "hints": [
+    "`poll_next` возвращает `Poll::Ready(Some(число))`, а в конце — `Poll::Ready(None)`.",
+    "`self` здесь `Pin<&mut Self>`, но поля простых типов менять можно: `self.n -= 1`."
+   ],
+   "start": "use std::pin::{pin, Pin};\nuse std::task::{Context, Poll, Waker};\n\ntrait Stream {\n    type Item;\n    fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>>;\n}\n\nstruct Countdown {\n    n: u32,\n}\n\nimpl Stream for Countdown {\n    type Item = u32;\n\n    fn poll_next(mut self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Option<u32>> {\n        todo!()\n    }\n}\n\nfn collect<S: Stream>(stream: S) -> Vec<S::Item> {\n    let mut stream = pin!(stream);\n    let mut cx = Context::from_waker(Waker::noop());\n    let mut out = vec![];\n    loop {\n        match stream.as_mut().poll_next(&mut cx) {\n            Poll::Ready(Some(item)) => out.push(item),\n            Poll::Ready(None) => return out,\n            Poll::Pending => {}\n        }\n    }\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "use std::pin::{pin, Pin};\nuse std::task::{Context, Poll, Waker};\n\ntrait Stream {\n    type Item;\n    fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>>;\n}\n\nstruct Countdown {\n    n: u32,\n}\n\nimpl Stream for Countdown {\n    type Item = u32;\n\n    fn poll_next(mut self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Option<u32>> {\n        if self.n == 0 {\n            return Poll::Ready(None);\n        }\n        self.n -= 1;\n        Poll::Ready(Some(self.n + 1))\n    }\n}\n\nfn collect<S: Stream>(stream: S) -> Vec<S::Item> {\n    let mut stream = pin!(stream);\n    let mut cx = Context::from_waker(Waker::noop());\n    let mut out = vec![];\n    loop {\n        match stream.as_mut().poll_next(&mut cx) {\n            Poll::Ready(Some(item)) => out.push(item),\n            Poll::Ready(None) => return out,\n            Poll::Pending => {}\n        }\n    }\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn обратный_отсчёт() {\n    assert_eq!(collect(Countdown { n: 3 }), [3, 2, 1]);\n    assert!(collect(Countdown { n: 0 }).is_empty());\n}"
+  },
+  {
+   "id": "ch18-01-a",
+   "page": "ch18-01-what-is-oo",
+   "level": 2,
+   "title": "Среднее, которое не соврёт",
+   "text": "Коллекция хранит числа и готовое среднее. Поля закрыты, поэтому рассинхронизировать их снаружи нельзя. Допишите `add` и `remove` так, чтобы среднее всегда было верным. Для пустого списка среднее равно 0.",
+   "hints": [
+    "Вынесите пересчёт в закрытый метод `update_average` и вызывайте его после каждого изменения.",
+    "`remove` забирает последнее число: `self.list.pop()` вернёт `Option<i32>`."
+   ],
+   "start": "pub struct Averaged {\n    list: Vec<i32>,\n    average: f64,\n}\n\nimpl Averaged {\n    pub fn new() -> Self {\n        Self { list: vec![], average: 0.0 }\n    }\n\n    pub fn add(&mut self, value: i32) {\n        self.list.push(value);\n    }\n\n    pub fn remove(&mut self) -> Option<i32> {\n        self.list.pop()\n    }\n\n    pub fn average(&self) -> f64 {\n        self.average\n    }\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "pub struct Averaged {\n    list: Vec<i32>,\n    average: f64,\n}\n\nimpl Averaged {\n    pub fn new() -> Self {\n        Self { list: vec![], average: 0.0 }\n    }\n\n    pub fn add(&mut self, value: i32) {\n        self.list.push(value);\n        self.update_average();\n    }\n\n    pub fn remove(&mut self) -> Option<i32> {\n        let value = self.list.pop();\n        self.update_average();\n        value\n    }\n\n    pub fn average(&self) -> f64 {\n        self.average\n    }\n\n    fn update_average(&mut self) {\n        self.average = if self.list.is_empty() {\n            0.0\n        } else {\n            self.list.iter().sum::<i32>() as f64 / self.list.len() as f64\n        };\n    }\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn среднее_обновляется() {\n    let mut a = Averaged::new();\n    a.add(10);\n    a.add(20);\n    assert_eq!(a.average(), 15.0);\n    assert_eq!(a.remove(), Some(20));\n    assert_eq!(a.average(), 10.0);\n}\n\n#[test]\nfn пустая() {\n    let mut a = Averaged::new();\n    assert_eq!(a.remove(), None);\n    assert_eq!(a.average(), 0.0);\n}"
+  },
+  {
+   "id": "ch18-02-a",
+   "page": "ch18-02-trait-objects",
+   "level": 2,
+   "title": "Экран из разных деталей",
+   "text": "`Screen` хранит компоненты разных типов. Сделайте список из трейт-объектов и соедините результаты `draw` пробелом.",
+   "hints": [
+    "Тип поля: `components: Vec<Box<dyn Draw>>`.",
+    "`self.components.iter().map(|c| c.draw()).collect::<Vec<_>>().join(\" \")`"
+   ],
+   "start": "trait Draw {\n    fn draw(&self) -> String;\n}\n\nstruct Button {\n    label: String,\n}\n\nstruct Slider {\n    value: u8,\n}\n\nimpl Draw for Button {\n    fn draw(&self) -> String {\n        format!(\"[{}]\", self.label)\n    }\n}\n\nimpl Draw for Slider {\n    fn draw(&self) -> String {\n        format!(\"--{}--\", self.value)\n    }\n}\n\nstruct Screen {\n    components: Vec<Button>,\n}\n\nimpl Screen {\n    fn run(&self) -> String {\n        todo!()\n    }\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "trait Draw {\n    fn draw(&self) -> String;\n}\n\nstruct Button {\n    label: String,\n}\n\nstruct Slider {\n    value: u8,\n}\n\nimpl Draw for Button {\n    fn draw(&self) -> String {\n        format!(\"[{}]\", self.label)\n    }\n}\n\nimpl Draw for Slider {\n    fn draw(&self) -> String {\n        format!(\"--{}--\", self.value)\n    }\n}\n\nstruct Screen {\n    components: Vec<Box<dyn Draw>>,\n}\n\nimpl Screen {\n    fn run(&self) -> String {\n        self.components.iter().map(|c| c.draw()).collect::<Vec<_>>().join(\" \")\n    }\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn рисует_разное() {\n    let screen = Screen {\n        components: vec![Box::new(Button { label: \"OK\".into() }), Box::new(Slider { value: 7 })],\n    };\n    assert_eq!(screen.run(), \"[OK] --7--\");\n}"
+  },
+  {
+   "id": "ch18-03-a",
+   "page": "ch18-03-oo-design-patterns",
+   "level": 3,
+   "title": "Состояния как типы",
+   "text": "Сделайте так, чтобы текст неопубликованной записи нельзя было прочитать — его не даст прочитать сам компилятор.\n\n`Post::new()` возвращает `Draft`. `Draft::request_review()` → `Pending`. `Pending::approve()` → `Post`. Метод `content` есть только у `Post`.",
+   "hints": [
+    "Каждый переход забирает старое состояние: `fn request_review(self) -> Pending`.",
+    "Состояния просто передают друг другу текст: `Pending { content: self.content }`."
+   ],
+   "start": "struct Post {\n    content: String,\n}\n\nstruct Draft {\n    content: String,\n}\n\nstruct Pending {\n    content: String,\n}\n\nimpl Post {\n    fn new() -> Draft {\n        Draft { content: String::new() }\n    }\n\n    fn content(&self) -> &str {\n        &self.content\n    }\n}\n\nimpl Draft {\n    fn add_text(&mut self, text: &str) {\n        self.content.push_str(text);\n    }\n\n    // request_review\n}\n\n// approve\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "struct Post {\n    content: String,\n}\n\nstruct Draft {\n    content: String,\n}\n\nstruct Pending {\n    content: String,\n}\n\nimpl Post {\n    fn new() -> Draft {\n        Draft { content: String::new() }\n    }\n\n    fn content(&self) -> &str {\n        &self.content\n    }\n}\n\nimpl Draft {\n    fn add_text(&mut self, text: &str) {\n        self.content.push_str(text);\n    }\n\n    fn request_review(self) -> Pending {\n        Pending { content: self.content }\n    }\n}\n\nimpl Pending {\n    fn approve(self) -> Post {\n        Post { content: self.content }\n    }\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn путь_до_публикации() {\n    let mut draft = Post::new();\n    draft.add_text(\"Сегодня я ел салат\");\n    let post = draft.request_review().approve();\n    assert_eq!(post.content(), \"Сегодня я ел салат\");\n}"
+  },
+  {
+   "id": "ch19-01-a",
+   "page": "ch19-01-all-the-places-for-patterns",
+   "level": 1,
+   "title": "Разобрать стек",
+   "text": "Доставайте числа с конца стека, пока он не опустеет, и соберите их через пробел: для `[1, 2, 3]` — `3 2 1`. Используйте `while let`.",
+   "hints": [
+    "`while let Some(top) = stack.pop() { … }` остановится сам, когда `pop` вернёт `None`."
+   ],
+   "start": "fn unwind(mut stack: Vec<i32>) -> String {\n    let mut parts: Vec<String> = Vec::new();\n    // while let …\n    parts.join(\" \")\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "fn unwind(mut stack: Vec<i32>) -> String {\n    let mut parts: Vec<String> = Vec::new();\n    while let Some(top) = stack.pop() {\n        parts.push(top.to_string());\n    }\n    parts.join(\" \")\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn сверху_вниз() {\n    assert_eq!(unwind(vec![1, 2, 3]), \"3 2 1\");\n    assert_eq!(unwind(vec![]), \"\");\n}"
+  },
+  {
+   "id": "ch19-03-a",
+   "page": "ch19-03-pattern-syntax",
+   "level": 2,
+   "title": "Клавиши",
+   "text": "Определите вид символа с помощью образцов: цифра — `цифра`, гласная `a e i o u` — `гласная`, другая латинская строчная буква — `согласная`, всё остальное — `другое`.",
+   "hints": [
+    "Диапазон: `'0'..='9'`. Несколько вариантов: `'a' | 'e' | 'i'`.",
+    "Порядок важен: гласные проверяйте раньше, чем `'a'..='z'`."
+   ],
+   "start": "fn kind(c: char) -> &'static str {\n    match c {\n        _ => \"другое\",\n    }\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "fn kind(c: char) -> &'static str {\n    match c {\n        '0'..='9' => \"цифра\",\n        'a' | 'e' | 'i' | 'o' | 'u' => \"гласная\",\n        'a'..='z' => \"согласная\",\n        _ => \"другое\",\n    }\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn виды() {\n    assert_eq!(kind('7'), \"цифра\");\n    assert_eq!(kind('e'), \"гласная\");\n    assert_eq!(kind('r'), \"согласная\");\n    assert_eq!(kind('Ж'), \"другое\");\n    assert_eq!(kind('A'), \"другое\");\n}"
+  },
+  {
+   "id": "ch19-03-b",
+   "page": "ch19-03-pattern-syntax",
+   "level": 3,
+   "title": "Точка на плоскости",
+   "text": "Опишите положение точки одним `match`:\n\n`начало` — обе координаты 0; `ось x` — y равен 0; `ось y` — x равен 0; `диагональ` — координаты равны; иначе `четверть N`, где N от 1 до 4.",
+   "hints": [
+    "Структуру можно разобрать с литералами: `Point { x: 0, y: 0 } => …`, `Point { y: 0, .. } => …`.",
+    "Условие добавляет `if`: `Point { x, y } if x == y => …`."
+   ],
+   "start": "struct Point {\n    x: i32,\n    y: i32,\n}\n\nfn place(p: Point) -> String {\n    todo!()\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "struct Point {\n    x: i32,\n    y: i32,\n}\n\nfn place(p: Point) -> String {\n    match p {\n        Point { x: 0, y: 0 } => \"начало\".to_string(),\n        Point { y: 0, .. } => \"ось x\".to_string(),\n        Point { x: 0, .. } => \"ось y\".to_string(),\n        Point { x, y } if x == y => \"диагональ\".to_string(),\n        Point { x: 1.., y: 1.. } => \"четверть 1\".to_string(),\n        Point { x: ..0, y: 1.. } => \"четверть 2\".to_string(),\n        Point { x: ..0, y: ..0 } => \"четверть 3\".to_string(),\n        _ => \"четверть 4\".to_string(),\n    }\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn оси_и_начало() {\n    assert_eq!(place(Point { x: 0, y: 0 }), \"начало\");\n    assert_eq!(place(Point { x: 5, y: 0 }), \"ось x\");\n    assert_eq!(place(Point { x: 0, y: -5 }), \"ось y\");\n}\n\n#[test]\nfn диагональ() {\n    assert_eq!(place(Point { x: 3, y: 3 }), \"диагональ\");\n    assert_eq!(place(Point { x: -3, y: -3 }), \"диагональ\");\n}\n\n#[test]\nfn четверти() {\n    assert_eq!(place(Point { x: 2, y: 1 }), \"четверть 1\");\n    assert_eq!(place(Point { x: -2, y: 1 }), \"четверть 2\");\n    assert_eq!(place(Point { x: -2, y: -1 }), \"четверть 3\");\n    assert_eq!(place(Point { x: 2, y: -1 }), \"четверть 4\");\n}"
+  },
+  {
+   "id": "ch20-01-a",
+   "page": "ch20-01-unsafe-rust",
+   "level": 2,
+   "title": "Безопасная обёртка",
+   "text": "Функция делит срез на две изменяемые части. Два `&mut` на один срез компилятор не разрешит, хотя части не пересекаются. Напишите безопасную обёртку над `unsafe`.",
+   "hints": [
+    "Возьмите указатель `values.as_mut_ptr()` и длину, проверьте `assert!(mid <= len)`.",
+    "Внутри `unsafe`: `slice::from_raw_parts_mut(ptr, mid)` и `slice::from_raw_parts_mut(ptr.add(mid), len - mid)`."
+   ],
+   "start": "use std::slice;\n\nfn split_at_mut(values: &mut [i32], mid: usize) -> (&mut [i32], &mut [i32]) {\n    (&mut values[..mid], &mut values[mid..])\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "use std::slice;\n\nfn split_at_mut(values: &mut [i32], mid: usize) -> (&mut [i32], &mut [i32]) {\n    let len = values.len();\n    let ptr = values.as_mut_ptr();\n    assert!(mid <= len);\n    // Части не пересекаются, и обе лежат внутри исходного среза.\n    unsafe { (slice::from_raw_parts_mut(ptr, mid), slice::from_raw_parts_mut(ptr.add(mid), len - mid)) }\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn делит_и_меняет() {\n    let mut v = vec![1, 2, 3, 4, 5];\n    let (a, b) = split_at_mut(&mut v, 2);\n    a[0] = 10;\n    b[0] = 30;\n    assert_eq!(v, [10, 2, 30, 4, 5]);\n}\n\n#[test]\nfn края() {\n    let mut v = vec![1, 2];\n    assert_eq!(split_at_mut(&mut v, 2).1.len(), 0);\n    assert_eq!(split_at_mut(&mut v, 0).0.len(), 0);\n}\n\n#[test]\n#[should_panic]\nfn за_границей() {\n    split_at_mut(&mut [1, 2], 3);\n}"
+  },
+  {
+   "id": "ch20-02-a",
+   "page": "ch20-02-advanced-traits",
+   "level": 2,
+   "title": "Сложение точек",
+   "text": "Реализуйте `Add` для `Point`, чтобы точки складывались оператором `+`. И отдельно — `Add<Meters>` для `Millimeters`.",
+   "hints": [
+    "`impl Add for Point { type Output = Point; fn add(self, other: Point) -> Point { … } }`",
+    "У `Add` есть параметр: `impl Add<Meters> for Millimeters`. Метр — это 1000 миллиметров."
+   ],
+   "start": "use std::ops::Add;\n\n#[derive(Debug, Clone, Copy, PartialEq)]\nstruct Point {\n    x: i32,\n    y: i32,\n}\n\n#[derive(Debug, PartialEq)]\nstruct Millimeters(u32);\n\nstruct Meters(u32);\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "use std::ops::Add;\n\n#[derive(Debug, Clone, Copy, PartialEq)]\nstruct Point {\n    x: i32,\n    y: i32,\n}\n\n#[derive(Debug, PartialEq)]\nstruct Millimeters(u32);\n\nstruct Meters(u32);\n\nimpl Add for Point {\n    type Output = Point;\n\n    fn add(self, other: Point) -> Point {\n        Point { x: self.x + other.x, y: self.y + other.y }\n    }\n}\n\nimpl Add<Meters> for Millimeters {\n    type Output = Millimeters;\n\n    fn add(self, other: Meters) -> Millimeters {\n        Millimeters(self.0 + other.0 * 1000)\n    }\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn точки() {\n    assert_eq!(Point { x: 1, y: 0 } + Point { x: 2, y: 3 }, Point { x: 3, y: 3 });\n}\n\n#[test]\nfn метры_и_миллиметры() {\n    assert_eq!(Millimeters(5) + Meters(2), Millimeters(2005));\n}"
+  },
+  {
+   "id": "ch20-02-b",
+   "page": "ch20-02-advanced-traits",
+   "level": 2,
+   "title": "Обёртка для чужого типа",
+   "text": "`Display` для `Vec<String>` реализовать нельзя: оба чужие. Оберните вектор в свой тип `Wrapper` и выведите элементы как `[а, б]`.",
+   "hints": [
+    "Кортежная структура с одним полем: `struct Wrapper(Vec<String>);`",
+    "`write!(f, \"[{}]\", self.0.join(\", \"))`"
+   ],
+   "start": "use std::fmt;\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "use std::fmt;\n\nstruct Wrapper(Vec<String>);\n\nimpl fmt::Display for Wrapper {\n    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {\n        write!(f, \"[{}]\", self.0.join(\", \"))\n    }\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn показывает_список() {\n    let w = Wrapper(vec![\"а\".to_string(), \"б\".to_string()]);\n    assert_eq!(w.to_string(), \"[а, б]\");\n    assert_eq!(Wrapper(vec![]).to_string(), \"[]\");\n}"
+  },
+  {
+   "id": "ch20-03-a",
+   "page": "ch20-03-advanced-types",
+   "level": 2,
+   "title": "Километры отдельно от миль",
+   "text": "Псевдоним не мешает сложить километры с милями. Превратите `Kilometers` и `Miles` в отдельные типы и напишите `to_km`: миля — 1,609344 км.",
+   "hints": [
+    "`#[derive(Debug, Clone, Copy, PartialEq)] struct Miles(f64);`"
+   ],
+   "start": "type Kilometers = f64;\ntype Miles = f64;\n\nfn to_km(m: Miles) -> Kilometers {\n    todo!()\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "#[derive(Debug, Clone, Copy, PartialEq)]\nstruct Kilometers(f64);\n\n#[derive(Debug, Clone, Copy, PartialEq)]\nstruct Miles(f64);\n\nfn to_km(m: Miles) -> Kilometers {\n    Kilometers(m.0 * 1.609344)\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn переводит() {\n    let Kilometers(km) = to_km(Miles(10.0));\n    assert!((km - 16.09344).abs() < 1e-9);\n}\n\n#[test]\nfn типы_разные() {\n    use std::any::TypeId;\n    assert_ne!(TypeId::of::<Kilometers>(), TypeId::of::<Miles>());\n}"
+  },
+  {
+   "id": "ch20-04-a",
+   "page": "ch20-04-advanced-functions-and-closures",
+   "level": 2,
+   "title": "Конвейер функций",
+   "text": "Примените к числу по очереди все функции из вектора. В нём лежат и обычные функции, и замыкания.",
+   "hints": [
+    "Замыкания разных видов имеют разные типы, поэтому их складывают в `Box<dyn Fn(i32) -> i32>`.",
+    "Одной строкой: `steps.iter().fold(start, |x, f| f(x))`."
+   ],
+   "start": "type Step = Box<dyn Fn(i32) -> i32>;\n\nfn pipeline(start: i32, steps: &[Step]) -> i32 {\n    todo!()\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "type Step = Box<dyn Fn(i32) -> i32>;\n\nfn pipeline(start: i32, steps: &[Step]) -> i32 {\n    steps.iter().fold(start, |x, f| f(x))\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "fn double(x: i32) -> i32 {\n    x * 2\n}\n\n#[test]\nfn по_порядку() {\n    let bonus = 3;\n    let steps: Vec<Step> = vec![Box::new(double), Box::new(move |x| x + bonus), Box::new(i32::abs)];\n    assert_eq!(pipeline(5, &steps), 13);\n    assert_eq!(pipeline(-5, &steps), 7);\n    assert_eq!(pipeline(9, &[]), 9);\n}"
+  },
+  {
+   "id": "ch20-05-a",
+   "page": "ch20-05-macros",
+   "level": 3,
+   "title": "Свой макрос",
+   "text": "Напишите макрос `map!`, который создаёт `HashMap`: `map!{ \"а\" => 1, \"б\" => 2 }`. Поддержите пустой вызов и запятую в конце.",
+   "hints": [
+    "Повтор в образце: `( $( $k:expr => $v:expr ),* $(,)? ) => { … }`.",
+    "В теле тот же повтор: `$( m.insert($k, $v); )*`. Оберните всё в двойные скобки `{{ … }}`, чтобы получилось выражение."
+   ],
+   "start": "use std::collections::HashMap;\n\nmacro_rules! map {\n    () => {\n        HashMap::new()\n    };\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "use std::collections::HashMap;\n\nmacro_rules! map {\n    ( $( $k:expr => $v:expr ),* $(,)? ) => {{\n        #[allow(unused_mut)]\n        let mut m = HashMap::new();\n        $( m.insert($k, $v); )*\n        m\n    }};\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn заполняет() {\n    let m = map! { \"а\" => 1, \"б\" => 1 + 1, };\n    assert_eq!(m.len(), 2);\n    assert_eq!(m[\"б\"], 2);\n}\n\n#[test]\nfn пустая() {\n    let m: HashMap<u8, u8> = map! {};\n    assert!(m.is_empty());\n}"
+  },
+  {
+   "id": "ch21-01-a",
+   "page": "ch21-01-single-threaded",
+   "level": 2,
+   "title": "Ответ веб-сервера",
+   "text": "Главная часть сервера: по первой строке запроса соберите ответ.\n\n`GET / HTTP/1.1` → статус `HTTP/1.1 200 OK` и страница `HELLO`. Всё остальное → `HTTP/1.1 404 NOT FOUND` и `MISSING`. Формат: статус, `\\r\\n`, `Content-Length: N`, `\\r\\n\\r\\n`, тело. N — длина тела в байтах.",
+   "hints": [
+    "Сначала выберите пару: `let (status, body) = if request_line == \"GET / HTTP/1.1\" { … } else { … };`",
+    "`format!(\"{status}\\r\\nContent-Length: {}\\r\\n\\r\\n{body}\", body.len())`"
+   ],
+   "start": "const HELLO: &str = \"<h1>Привет!</h1>\";\nconst MISSING: &str = \"<h1>Не найдено</h1>\";\n\nfn respond(request_line: &str) -> String {\n    todo!()\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "const HELLO: &str = \"<h1>Привет!</h1>\";\nconst MISSING: &str = \"<h1>Не найдено</h1>\";\n\nfn respond(request_line: &str) -> String {\n    let (status, body) = if request_line == \"GET / HTTP/1.1\" {\n        (\"HTTP/1.1 200 OK\", HELLO)\n    } else {\n        (\"HTTP/1.1 404 NOT FOUND\", MISSING)\n    };\n    format!(\"{status}\\r\\nContent-Length: {}\\r\\n\\r\\n{body}\", body.len())\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "#[test]\nfn главная() {\n    let r = respond(\"GET / HTTP/1.1\");\n    assert!(r.starts_with(\"HTTP/1.1 200 OK\\r\\n\"));\n    assert!(r.contains(&format!(\"Content-Length: {}\\r\\n\\r\\n\", HELLO.len())));\n    assert!(r.ends_with(HELLO));\n}\n\n#[test]\nfn не_найдено() {\n    let r = respond(\"GET /secret HTTP/1.1\");\n    assert!(r.starts_with(\"HTTP/1.1 404 NOT FOUND\\r\\n\"));\n    assert!(r.ends_with(MISSING));\n}"
+  },
+  {
+   "id": "ch21-02-a",
+   "page": "ch21-02-multithreaded",
+   "level": 3,
+   "title": "Пул потоков",
+   "text": "Соберите пул. `new` запускает `size` потоков, которые берут задачи из общего канала. `execute` отправляет задачу. Для `size == 0` — паника.",
+   "hints": [
+    "Приёмник один на всех: `Arc<Mutex<mpsc::Receiver<Job>>>`.",
+    "Поток крутится в цикле: `let job = receiver.lock().unwrap().recv();`. Точка с запятой здесь важна: блокировка снимается до выполнения задачи.",
+    "`match job { Ok(job) => job(), Err(_) => break }` — ошибка означает, что отправителя больше нет."
+   ],
+   "start": "use std::sync::{mpsc, Arc, Mutex};\nuse std::thread;\n\ntype Job = Box<dyn FnOnce() + Send + 'static>;\n\nstruct ThreadPool {\n    sender: mpsc::Sender<Job>,\n}\n\nimpl ThreadPool {\n    fn new(size: usize) -> ThreadPool {\n        let (sender, receiver) = mpsc::channel::<Job>();\n        todo!()\n    }\n\n    fn execute<F>(&self, f: F)\n    where\n        F: FnOnce() + Send + 'static,\n    {\n        todo!()\n    }\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "use std::sync::{mpsc, Arc, Mutex};\nuse std::thread;\n\ntype Job = Box<dyn FnOnce() + Send + 'static>;\n\nstruct ThreadPool {\n    sender: mpsc::Sender<Job>,\n}\n\nimpl ThreadPool {\n    fn new(size: usize) -> ThreadPool {\n        assert!(size > 0);\n        let (sender, receiver) = mpsc::channel::<Job>();\n        let receiver = Arc::new(Mutex::new(receiver));\n        for _ in 0..size {\n            let receiver = Arc::clone(&receiver);\n            thread::spawn(move || loop {\n                let job = receiver.lock().unwrap().recv();\n                match job {\n                    Ok(job) => job(),\n                    Err(_) => break,\n                }\n            });\n        }\n        ThreadPool { sender }\n    }\n\n    fn execute<F>(&self, f: F)\n    where\n        F: FnOnce() + Send + 'static,\n    {\n        self.sender.send(Box::new(f)).unwrap();\n    }\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "use std::time::{Duration, Instant};\n\n#[test]\nfn выполняет_все_задачи() {\n    let pool = ThreadPool::new(3);\n    let (tx, rx) = mpsc::channel();\n    for i in 0..20 {\n        let tx = tx.clone();\n        pool.execute(move || tx.send(i).unwrap());\n    }\n    drop(tx);\n    let mut got: Vec<i32> = rx.iter().collect();\n    got.sort();\n    assert_eq!(got, (0..20).collect::<Vec<_>>());\n}\n\n#[test]\nfn работает_параллельно() {\n    let pool = ThreadPool::new(4);\n    let (tx, rx) = mpsc::channel();\n    let start = Instant::now();\n    for _ in 0..4 {\n        let tx = tx.clone();\n        pool.execute(move || {\n            thread::sleep(Duration::from_millis(300));\n            tx.send(()).unwrap();\n        });\n    }\n    drop(tx);\n    assert_eq!(rx.iter().count(), 4);\n    assert!(start.elapsed() < Duration::from_millis(900), \"задачи идут по очереди\");\n}\n\n#[test]\n#[should_panic]\nfn ноль_потоков() {\n    ThreadPool::new(0);\n}"
+  },
+  {
+   "id": "ch21-03-a",
+   "page": "ch21-03-graceful-shutdown-and-cleanup",
+   "level": 3,
+   "title": "Мягкая остановка",
+   "text": "При уничтожении пула потоки должны доделать все принятые задачи и завершиться. Реализуйте `Drop`.",
+   "hints": [
+    "Потоки завершатся, когда исчезнет отправитель. Поле `sender` — `Option`, поэтому его можно забрать: `drop(self.sender.take())`.",
+    "После этого дождитесь каждого: `for w in self.workers.drain(..) { w.join().unwrap(); }`."
+   ],
+   "start": "use std::sync::{mpsc, Arc, Mutex};\nuse std::thread::{self, JoinHandle};\n\ntype Job = Box<dyn FnOnce() + Send + 'static>;\n\nstruct ThreadPool {\n    workers: Vec<JoinHandle<()>>,\n    sender: Option<mpsc::Sender<Job>>,\n}\n\nimpl ThreadPool {\n    fn new(size: usize) -> ThreadPool {\n        let (sender, receiver) = mpsc::channel::<Job>();\n        let receiver = Arc::new(Mutex::new(receiver));\n        let workers = (0..size)\n            .map(|_| {\n                let receiver = Arc::clone(&receiver);\n                thread::spawn(move || loop {\n                    let job = receiver.lock().unwrap().recv();\n                    match job {\n                        Ok(job) => job(),\n                        Err(_) => break,\n                    }\n                })\n            })\n            .collect();\n        ThreadPool { workers, sender: Some(sender) }\n    }\n\n    fn execute(&self, f: impl FnOnce() + Send + 'static) {\n        self.sender.as_ref().unwrap().send(Box::new(f)).unwrap();\n    }\n}\n\n// impl Drop\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "solution": "use std::sync::{mpsc, Arc, Mutex};\nuse std::thread::{self, JoinHandle};\n\ntype Job = Box<dyn FnOnce() + Send + 'static>;\n\nstruct ThreadPool {\n    workers: Vec<JoinHandle<()>>,\n    sender: Option<mpsc::Sender<Job>>,\n}\n\nimpl ThreadPool {\n    fn new(size: usize) -> ThreadPool {\n        let (sender, receiver) = mpsc::channel::<Job>();\n        let receiver = Arc::new(Mutex::new(receiver));\n        let workers = (0..size)\n            .map(|_| {\n                let receiver = Arc::clone(&receiver);\n                thread::spawn(move || loop {\n                    let job = receiver.lock().unwrap().recv();\n                    match job {\n                        Ok(job) => job(),\n                        Err(_) => break,\n                    }\n                })\n            })\n            .collect();\n        ThreadPool { workers, sender: Some(sender) }\n    }\n\n    fn execute(&self, f: impl FnOnce() + Send + 'static) {\n        self.sender.as_ref().unwrap().send(Box::new(f)).unwrap();\n    }\n}\n\nimpl Drop for ThreadPool {\n    fn drop(&mut self) {\n        drop(self.sender.take());\n        for worker in self.workers.drain(..) {\n            worker.join().unwrap();\n        }\n    }\n}\n\nfn main() {\n    // Здесь можно запускать и пробовать свой код.\n}",
+   "tests": "use std::sync::atomic::{AtomicU32, Ordering};\nuse std::time::Duration;\n\n#[test]\nfn доделывает_всё() {\n    let done = Arc::new(AtomicU32::new(0));\n    {\n        let pool = ThreadPool::new(2);\n        for _ in 0..6 {\n            let done = Arc::clone(&done);\n            pool.execute(move || {\n                thread::sleep(Duration::from_millis(30));\n                done.fetch_add(1, Ordering::SeqCst);\n            });\n        }\n    }\n    assert_eq!(done.load(Ordering::SeqCst), 6);\n}"
+  }
+ ],
+ "quiz": [
+  {
+   "id": "ch01-01-q1",
+   "page": "ch01-01-installation",
+   "q": "Какая программа устанавливает и обновляет Rust?",
+   "code": null,
+   "options": [
+    "`rustup`",
+    "`cargo`",
+    "`rustc`"
+   ],
+   "right": [
+    0
+   ],
+   "why": "`rustup` управляет версиями Rust. `rustc` — сам компилятор, `cargo` — сборщик и менеджер зависимостей."
+  },
+  {
+   "id": "ch01-02-q1",
+   "page": "ch01-02-hello-world",
+   "q": "Что означает восклицательный знак в `println!`?",
+   "code": null,
+   "options": [
+    "Вызывается макрос, а не обычная функция",
+    "Вывод важный и печатается сразу",
+    "Функция может завершиться ошибкой"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Макросы разворачиваются в код при компиляции, поэтому `println!` умеет принимать любое число аргументов. Подробно — в главе 20."
+  },
+  {
+   "id": "ch01-02-q2",
+   "page": "ch01-02-hello-world",
+   "q": "Собранную программу нужно запустить на другом компьютере, где Rust не установлен. Получится?",
+   "code": null,
+   "options": [
+    "Да, если там та же система и архитектура",
+    "Нет, нужен `rustc`",
+    "Нет, нужен `cargo`"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Rust компилируется заранее: на выходе самостоятельный исполняемый файл."
+  },
+  {
+   "id": "ch01-03-q1",
+   "page": "ch01-03-hello-cargo",
+   "q": "Нужно быстро узнать, компилируется ли код, но программу не запускать. Какая команда самая быстрая?",
+   "code": null,
+   "options": [
+    "`cargo check`",
+    "`cargo build`",
+    "`cargo run`"
+   ],
+   "right": [
+    0
+   ],
+   "why": "`cargo check` проверяет код, но не создаёт исполняемый файл, поэтому работает заметно быстрее `cargo build`."
+  },
+  {
+   "id": "ch01-03-q2",
+   "page": "ch01-03-hello-cargo",
+   "q": "Где лежит программа, собранная командой `cargo build --release`?",
+   "code": null,
+   "options": [
+    "`target/release`",
+    "`target/debug`",
+    "`src/release`"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Без `--release` файл попадает в `target/debug`: сборка быстрее, но сама программа работает медленнее."
+  },
+  {
+   "id": "ch02-00-q1",
+   "page": "ch02-00-guessing-game-tutorial",
+   "q": "Зачем нужен `&mut` в `read_line(&mut guess)`?",
+   "code": null,
+   "options": [
+    "Метод записывает ввод в переданную строку, для этого нужна изменяемая ссылка",
+    "Чтобы создать копию строки",
+    "Чтобы удалить строку после чтения"
+   ],
+   "right": [
+    0
+   ],
+   "why": "`read_line` дописывает введённое в существующую строку. Просто `&` дало бы доступ только на чтение."
+  },
+  {
+   "id": "ch02-00-q2",
+   "page": "ch02-00-guessing-game-tutorial",
+   "q": "Что сделает `cargo build`, если версия в `Cargo.lock` уже записана, а на crates.io вышла новая?",
+   "code": null,
+   "options": [
+    "Возьмёт версию из `Cargo.lock`",
+    "Возьмёт самую новую",
+    "Остановится с ошибкой"
+   ],
+   "right": [
+    0
+   ],
+   "why": "`Cargo.lock` делает сборку воспроизводимой. Новые подходящие версии подтянет только `cargo update`."
+  },
+  {
+   "id": "ch02-00-q3",
+   "page": "ch02-00-guessing-game-tutorial",
+   "q": "В программе две строки: `let mut guess = String::new();` и ниже `let guess: u32 = …`. Что произойдёт?",
+   "code": null,
+   "options": [
+    "Вторая переменная затенит первую",
+    "Ошибка: имя уже занято",
+    "Строка сама превратится в число"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Затенение позволяет использовать удобное имя повторно, даже с другим типом."
+  },
+  {
+   "id": "ch03-01-q1",
+   "page": "ch03-01-variables-and-mutability",
+   "q": "Что напечатает программа?",
+   "code": "fn main() {\n    let x = 5;\n    let x = x + 1;\n    {\n        let x = x * 2;\n        println!(\"{x}\");\n    }\n    println!(\"{x}\");\n}",
+   "options": [
+    "12, затем 6",
+    "12, затем 12",
+    "Не скомпилируется"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Внутри блока `x` затеняется значением 12. Когда блок заканчивается, снова видна внешняя `x`, равная 6."
+  },
+  {
+   "id": "ch03-01-q2",
+   "page": "ch03-01-variables-and-mutability",
+   "q": "Почему этот код не компилируется?",
+   "code": "let mut spaces = \"   \";\nspaces = spaces.len();",
+   "options": [
+    "`mut` разрешает менять значение, но не тип",
+    "Нельзя вызвать `len` у строкового литерала",
+    "Нужно `const` вместо `let`"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Сменить тип можно затенением: `let spaces = spaces.len();`. Это уже новая переменная."
+  },
+  {
+   "id": "ch03-01-q3",
+   "page": "ch03-01-variables-and-mutability",
+   "q": "Чем `const` отличается от неизменяемой переменной?",
+   "code": null,
+   "options": [
+    "Тип обязателен, а значение вычисляется при компиляции",
+    "Ничем, это одно и то же",
+    "`const` можно объявить только внутри функции"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Константы объявляют в любой области, в том числе глобальной, и принято писать `ЗАГЛАВНЫМИ_БУКВАМИ`."
+  },
+  {
+   "id": "ch03-02-q1",
+   "page": "ch03-02-data-types",
+   "q": "Что произойдёт при запуске в режиме отладки?",
+   "code": "let a = [1, 2, 3];\nlet i = \"7\".parse::<usize>().unwrap();\nprintln!(\"{}\", a[i]);",
+   "options": [
+    "Паника: индекс за границей массива",
+    "Напечатается случайное число из памяти",
+    "Напечатается 0"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Rust проверяет индекс при каждом обращении. В C похожая программа могла бы молча прочитать чужую память."
+  },
+  {
+   "id": "ch03-02-q2",
+   "page": "ch03-02-data-types",
+   "q": "Какой тип у `5.0 / 2.0` по умолчанию?",
+   "code": null,
+   "options": [
+    "`f64`",
+    "`f32`",
+    "`i32`"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Числа с точкой по умолчанию `f64`: на современных процессорах он почти так же быстр, как `f32`, но точнее."
+  },
+  {
+   "id": "ch03-02-q3",
+   "page": "ch03-02-data-types",
+   "q": "Сколько байт занимает `char` в Rust?",
+   "code": null,
+   "options": [
+    "4",
+    "1",
+    "2"
+   ],
+   "right": [
+    0
+   ],
+   "why": "`char` хранит любой символ Юникода: букву, иероглиф или эмодзи — и всегда занимает 4 байта."
+  },
+  {
+   "id": "ch03-03-q1",
+   "page": "ch03-03-how-functions-work",
+   "q": "Чему равен `y`?",
+   "code": "let y = {\n    let x = 3;\n    x + 1\n};\nprintln!(\"{y}\");",
+   "options": [
+    "4",
+    "`()` — у блока нет значения",
+    "3"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Блок — это выражение. Его значение — последняя строка без точки с запятой."
+  },
+  {
+   "id": "ch03-03-q2",
+   "page": "ch03-03-how-functions-work",
+   "q": "Нужно ли указывать типы параметров функции?",
+   "code": null,
+   "options": [
+    "Да, всегда",
+    "Нет, компилятор выведет их сам",
+    "Только для чисел"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Типы в сигнатуре обязательны. Благодаря этому компилятор почти нигде больше не просит их указывать и даёт понятные ошибки."
+  },
+  {
+   "id": "ch03-04-q1",
+   "page": "ch03-04-comments",
+   "q": "Чем `///` отличается от `//`?",
+   "code": null,
+   "options": [
+    "Это документация: из неё `cargo doc` делает страницы",
+    "Ничем",
+    "Так пишут комментарии на несколько строк"
+   ],
+   "right": [
+    0
+   ],
+   "why": "О документирующих комментариях подробно рассказывает глава 14."
+  },
+  {
+   "id": "ch03-05-q1",
+   "page": "ch03-05-control-flow",
+   "q": "Что напечатает программа?",
+   "code": "let mut counter = 0;\nlet result = loop {\n    counter += 1;\n    if counter == 10 {\n        break counter * 2;\n    }\n};\nprintln!(\"{result}\");",
+   "options": [
+    "20",
+    "10",
+    "Не скомпилируется: `loop` ничего не возвращает"
+   ],
+   "right": [
+    0
+   ],
+   "why": "`break` со значением завершает `loop` и делает это значение результатом всего цикла."
+  },
+  {
+   "id": "ch03-05-q2",
+   "page": "ch03-05-control-flow",
+   "q": "Почему этот код не компилируется?",
+   "code": "let number = 3;\nif number {\n    println!(\"не ноль\");\n}",
+   "options": [
+    "Условие `if` обязано быть типа `bool`",
+    "Не хватает `else`",
+    "`number` не объявлена как `mut`"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Rust не превращает числа в `bool` сам. Нужно явное сравнение: `if number != 0`."
+  },
+  {
+   "id": "ch03-05-q3",
+   "page": "ch03-05-control-flow",
+   "q": "Какие числа переберёт `for i in 1..4`?",
+   "code": null,
+   "options": [
+    "1, 2, 3",
+    "1, 2, 3, 4",
+    "0, 1, 2, 3"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Правая граница `..` не входит в диапазон. Чтобы включить её, пишут `1..=4`."
+  },
+  {
+   "id": "ch04-01-q1",
+   "page": "ch04-01-what-is-ownership",
+   "q": "Почему код не компилируется?",
+   "code": "let s1 = String::from(\"hello\");\nlet s2 = s1;\nprintln!(\"{s1}\");",
+   "options": [
+    "Значение переехало в `s2`, и `s1` больше нельзя использовать",
+    "`String` нельзя печатать через `println!`",
+    "Нужно `let mut s1`"
+   ],
+   "right": [
+    0
+   ],
+   "why": "При присваивании `String` владелец меняется. Так Rust гарантирует, что память освободят ровно один раз."
+  },
+  {
+   "id": "ch04-01-q2",
+   "page": "ch04-01-what-is-ownership",
+   "q": "А этот код компилируется. Почему?",
+   "code": "let x = 5;\nlet y = x;\nprintln!(\"{x} {y}\");",
+   "options": [
+    "`i32` реализует трейт `Copy`: значение копируется",
+    "Числа всегда хранятся в куче",
+    "Компилятор сам вызвал `clone` для кучи"
+   ],
+   "right": [
+    0
+   ],
+   "why": "У простых типов фиксированного размера данные лежат в стеке, и их копия ничего не стоит."
+  },
+  {
+   "id": "ch04-01-q3",
+   "page": "ch04-01-what-is-ownership",
+   "q": "Когда освобождается память строки `String`?",
+   "code": null,
+   "options": [
+    "Когда её владелец выходит из области видимости",
+    "Когда её найдёт сборщик мусора",
+    "Когда программист вызовет `free`"
+   ],
+   "right": [
+    0
+   ],
+   "why": "В конце области видимости Rust сам вызывает `drop`. Сборщика мусора в языке нет."
+  },
+  {
+   "id": "ch04-02-q1",
+   "page": "ch04-02-references-and-borrowing",
+   "q": "Что скажет компилятор?",
+   "code": "let mut s = String::from(\"hello\");\nlet r1 = &mut s;\nlet r2 = &mut s;\nprintln!(\"{r1}, {r2}\");",
+   "options": [
+    "Ошибка: две изменяемые ссылки одновременно",
+    "Всё хорошо, напечатает дважды `hello`",
+    "Предупреждение, но программа соберётся"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Пока жива одна изменяемая ссылка, других быть не может. Так Rust исключает гонки данных ещё при компиляции."
+  },
+  {
+   "id": "ch04-02-q2",
+   "page": "ch04-02-references-and-borrowing",
+   "q": "А так можно?",
+   "code": "let mut s = String::from(\"hello\");\nlet r1 = &s;\nlet r2 = &s;\nprintln!(\"{r1} {r2}\");\nlet r3 = &mut s;\nr3.push('!');\nprintln!(\"{r3}\");",
+   "options": [
+    "Да: `r1` и `r2` больше не используются, когда появляется `r3`",
+    "Нет: нельзя смешивать обычные и изменяемые ссылки в одной функции"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Ссылка живёт до последнего использования, а не до конца блока."
+  },
+  {
+   "id": "ch04-02-q3",
+   "page": "ch04-02-references-and-borrowing",
+   "q": "Функция создаёт строку и возвращает `&String` на неё. Почему это ошибка?",
+   "code": null,
+   "options": [
+    "Строка будет освобождена при выходе, и ссылка станет висячей",
+    "Ссылки нельзя возвращать из функций",
+    "Нужно вернуть `&mut String`"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Решение простое: верните саму `String`, владение перейдёт вызывающему коду."
+  },
+  {
+   "id": "ch04-03-q1",
+   "page": "ch04-03-slices",
+   "q": "Почему параметр лучше объявить `&str`, а не `&String`?",
+   "code": null,
+   "options": [
+    "Функция примет и строковый литерал, и `String`, и часть строки",
+    "`&str` можно изменять",
+    "`&String` нельзя передать по ссылке"
+   ],
+   "right": [
+    0
+   ],
+   "why": "`&String` автоматически превращается в `&str`, а наоборот — нет."
+  },
+  {
+   "id": "ch04-03-q2",
+   "page": "ch04-03-slices",
+   "q": "Что произойдёт при запуске?",
+   "code": "let s = String::from(\"Привет\");\nprintln!(\"{}\", &s[0..1]);",
+   "options": [
+    "Паника: срез режет букву пополам",
+    "Напечатает `П`",
+    "Напечатает пустую строку"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Индексы среза считаются в байтах, а русская буква занимает 2 байта. Подробнее — в главе 8."
+  },
+  {
+   "id": "ch05-01-q1",
+   "page": "ch05-01-defining-structs",
+   "q": "Почему последняя строка — ошибка?",
+   "code": "struct User { name: String, age: u32 }\nlet a = User { name: String::from(\"Аня\"), age: 20 };\nlet b = User { age: 21, ..a };\nprintln!(\"{} {}\", b.age, a.name);",
+   "options": [
+    "Поле `name` переехало из `a` в `b`",
+    "Нельзя создавать структуру из другой структуры",
+    "`a` не объявлена как `mut`"
+   ],
+   "right": [
+    0
+   ],
+   "why": "`..a` переносит оставшиеся поля. `age` скопировалось бы, а `String` переезжает."
+  },
+  {
+   "id": "ch05-01-q2",
+   "page": "ch05-01-defining-structs",
+   "q": "Что такое `struct Color(i32, i32, i32);`?",
+   "code": null,
+   "options": [
+    "Кортежная структура: своё имя типа, но поля без имён",
+    "Функция с тремя параметрами",
+    "Ошибка: у полей нет имён"
+   ],
+   "right": [
+    0
+   ],
+   "why": "К полям обращаются по номеру: `color.0`. `Color` и `Point` с одинаковыми полями — разные типы."
+  },
+  {
+   "id": "ch05-02-q1",
+   "page": "ch05-02-example-structs",
+   "q": "Чем `{:#?}` отличается от `{:?}`?",
+   "code": null,
+   "options": [
+    "Печатает структуру по полям на отдельных строках",
+    "Печатает только имена полей",
+    "Требует трейт `Display`"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Для быстрой отладки удобен и макрос `dbg!`: он печатает файл, строку и значение."
+  },
+  {
+   "id": "ch05-03-q1",
+   "page": "ch05-03-method-syntax",
+   "q": "Метод объявлен `fn grow(&mut self)`. Что нужно, чтобы вызвать `rect.grow()`?",
+   "code": null,
+   "options": [
+    "`rect` должна быть объявлена через `let mut`",
+    "Нужно написать `(&mut rect).grow()`",
+    "Ничего дополнительного"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Ссылку Rust подставит сам, но переменная обязана быть изменяемой."
+  },
+  {
+   "id": "ch05-03-q2",
+   "page": "ch05-03-method-syntax",
+   "q": "Как вызвать функцию `square` из `impl Rectangle`, у которой нет параметра `self`?",
+   "code": null,
+   "options": [
+    "`Rectangle::square(3)`",
+    "`rect.square(3)`",
+    "`square(3)`"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Это ассоциированная функция. Так же устроена знакомая `String::from`."
+  },
+  {
+   "id": "ch06-01-q1",
+   "page": "ch06-01-defining-an-enum",
+   "q": "Почему код не компилируется?",
+   "code": "let x: i32 = 5;\nlet y: Option<i32> = Some(5);\nprintln!(\"{}\", x + y);",
+   "options": [
+    "`Option<i32>` — другой тип, значение нужно сначала достать",
+    "`Some(5)` нельзя сохранить в переменную",
+    "Складывать можно только `u32`"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Именно поэтому Rust ловит «забытый null» при компиляции: нельзя использовать `Option`, не подумав о `None`."
+  },
+  {
+   "id": "ch06-01-q2",
+   "page": "ch06-01-defining-an-enum",
+   "q": "Нужны ли `Option::Some` и `Option::None` целиком?",
+   "code": null,
+   "options": [
+    "Нет, `Some` и `None` доступны сразу",
+    "Да, иначе ошибка",
+    "Только если подключить `use std::option`"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Они входят в прелюдию — набор имён, который подключён к каждой программе."
+  },
+  {
+   "id": "ch06-02-q1",
+   "page": "ch06-02-match",
+   "q": "Что не так с этим кодом?",
+   "code": "let x: Option<i32> = Some(5);\nlet y = match x {\n    Some(i) => i + 1,\n};",
+   "options": [
+    "Не обработан вариант `None`",
+    "Внутри `match` нельзя прибавлять числа",
+    "После `match` не нужна точка с запятой"
+   ],
+   "right": [
+    0
+   ],
+   "why": "`match` обязан покрыть все варианты. Если остальные не важны, напишите ветку `_ => …`."
+  },
+  {
+   "id": "ch06-02-q2",
+   "page": "ch06-02-match",
+   "q": "Чем ветка `other => …` отличается от `_ => …`?",
+   "code": null,
+   "options": [
+    "`other` сохраняет значение в переменную, `_` его отбрасывает",
+    "`_` срабатывает раньше остальных веток",
+    "Ничем"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Обе ветки ловят всё остальное, поэтому должны стоять последними."
+  },
+  {
+   "id": "ch06-03-q1",
+   "page": "ch06-03-if-let",
+   "q": "Чем приходится платить за краткость `if let` по сравнению с `match`?",
+   "code": null,
+   "options": [
+    "Компилятор не проверит, что обработаны все варианты",
+    "Программа работает медленнее",
+    "Нельзя достать данные из варианта"
+   ],
+   "right": [
+    0
+   ],
+   "why": "`if let` хорош, когда важен ровно один вариант."
+  },
+  {
+   "id": "ch06-03-q2",
+   "page": "ch06-03-if-let",
+   "q": "Что обязан сделать блок `else` в `let Some(x) = value else { … };`?",
+   "code": null,
+   "options": [
+    "Выйти из текущего места: `return`, `break`, `continue` или паника",
+    "Вернуть значение для `x`",
+    "Ничего, он может быть пустым"
+   ],
+   "right": [
+    0
+   ],
+   "why": "После `let … else` переменная `x` точно существует, поэтому продолжать выполнение из `else` нельзя."
+  },
+  {
+   "id": "ch07-01-q1",
+   "page": "ch07-01-packages-and-crates",
+   "q": "Сколько библиотечных крейтов может быть в одном пакете?",
+   "code": null,
+   "options": [
+    "Не больше одного",
+    "Сколько угодно",
+    "Ровно один обязателен"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Исполняемых крейтов может быть сколько угодно, а библиотечный — один или ни одного. Хотя бы один крейт в пакете обязателен."
+  },
+  {
+   "id": "ch07-01-q2",
+   "page": "ch07-01-packages-and-crates",
+   "q": "В пакете есть `src/main.rs` и `src/lib.rs`. Что это значит?",
+   "code": null,
+   "options": [
+    "В нём два крейта: программа и библиотека с именем пакета",
+    "Ошибка: корень крейта должен быть один",
+    "`main.rs` — тесты для `lib.rs`"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Обычно вся логика живёт в библиотеке, а `main.rs` только запускает её. Так устроен проект главы 12."
+  },
+  {
+   "id": "ch07-02-q1",
+   "page": "ch07-02-defining-modules-to-control-scope-and-privacy",
+   "q": "В `src/lib.rs` написано `mod garden;`. Где компилятор будет искать код модуля?",
+   "code": null,
+   "options": [
+    "В `src/garden.rs` или `src/garden/mod.rs`",
+    "В `garden.rs` рядом с `Cargo.toml`",
+    "В любом файле, где встретится `mod garden`"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Объявить модуль нужно один раз. Это не `include` из других языков: остальные файлы обращаются к нему по пути."
+  },
+  {
+   "id": "ch07-03-q1",
+   "page": "ch07-03-paths-for-referring-to-an-item-in-the-module-tree",
+   "q": "Почему это не компилируется?",
+   "code": "mod house {\n    pub mod hall {\n        fn greet() {}\n    }\n}\nfn main() {\n    house::hall::greet();\n}",
+   "options": [
+    "Функция `greet` закрытая",
+    "Модуль `house` не объявлен как `pub`",
+    "Путь должен начинаться с `crate::`"
+   ],
+   "right": [
+    0
+   ],
+   "why": "`house` лежит рядом с `main` в одном корне, поэтому доступен. А вот содержимое открытого модуля само открытым не становится."
+  },
+  {
+   "id": "ch07-03-q2",
+   "page": "ch07-03-paths-for-referring-to-an-item-in-the-module-tree",
+   "q": "Что значит `super::` в начале пути?",
+   "code": null,
+   "options": [
+    "Родительский модуль",
+    "Корень крейта",
+    "Стандартная библиотека"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Корень крейта — `crate::`. `super::` удобен, когда модуль и родитель, скорее всего, переедут вместе."
+  },
+  {
+   "id": "ch07-04-q1",
+   "page": "ch07-04-bringing-paths-into-scope-with-the-use-keyword",
+   "q": "Зачем пишут `pub use crate::kitchen::oven;`?",
+   "code": null,
+   "options": [
+    "Чтобы имя было доступно и тем, кто пользуется вашим крейтом",
+    "Чтобы модуль загрузился быстрее",
+    "Чтобы скрыть модуль от других"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Это реэкспорт. Внутреннее устройство остаётся удобным вам, а внешнее — пользователям."
+  },
+  {
+   "id": "ch07-04-q2",
+   "page": "ch07-04-bringing-paths-into-scope-with-the-use-keyword",
+   "q": "Как короче записать `use std::io;` и `use std::io::Write;`?",
+   "code": null,
+   "options": [
+    "`use std::io::{self, Write};`",
+    "`use std::io::*;`",
+    "`use std::{io, Write};`"
+   ],
+   "right": [
+    0
+   ],
+   "why": "`self` подключает сам модуль `io`. Звёздочка подключила бы вообще всё, и стало бы непонятно, откуда взялось имя."
+  },
+  {
+   "id": "ch07-05-q1",
+   "page": "ch07-05-separating-modules-into-different-files",
+   "q": "Модуль `hosting` лежит внутри `front_of_house`. В каком файле его место?",
+   "code": null,
+   "options": [
+    "`src/front_of_house/hosting.rs`",
+    "`src/hosting.rs`",
+    "`src/front_of_house.hosting.rs`"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Папки повторяют дерево модулей."
+  },
+  {
+   "id": "ch08-01-q1",
+   "page": "ch08-01-vectors",
+   "q": "Почему компилятор запрещает этот код?",
+   "code": "let mut v = vec![1, 2, 3];\nlet first = &v[0];\nv.push(4);\nprintln!(\"{first}\");",
+   "options": [
+    "`push` может перенести вектор в другую память, и ссылка повиснет",
+    "В вектор нельзя добавлять после создания через `vec!`",
+    "`first` нужно объявить как `mut`"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Элементы лежат в памяти подряд. Если места не хватает, вектор переезжает целиком."
+  },
+  {
+   "id": "ch08-01-q2",
+   "page": "ch08-01-vectors",
+   "q": "Нужно хранить в одном векторе числа и строки. Как?",
+   "code": null,
+   "options": [
+    "Завести `enum` с вариантами для числа и для строки",
+    "Просто положить их рядом",
+    "Объявить `Vec<any>`"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Все элементы вектора одного типа. Варианты перечисления — один тип, а `match` заставит обработать каждый."
+  },
+  {
+   "id": "ch08-02-q1",
+   "page": "ch08-02-strings",
+   "q": "Что напечатает программа?",
+   "code": "let s = \"Привет\";\nprintln!(\"{} {}\", s.len(), s.chars().count());",
+   "options": [
+    "`12 6`",
+    "`6 6`",
+    "`6 12`"
+   ],
+   "right": [
+    0
+   ],
+   "why": "`len` считает байты, а русская буква занимает 2 байта. Символы считает `chars().count()`."
+  },
+  {
+   "id": "ch08-02-q2",
+   "page": "ch08-02-strings",
+   "q": "Почему в Rust нельзя написать `s[0]` для строки?",
+   "code": null,
+   "options": [
+    "По номеру байта нельзя надёжно получить букву",
+    "Строки хранятся задом наперёд",
+    "Можно, если строка изменяемая"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Символ UTF-8 занимает от 1 до 4 байт. Rust просит сказать явно, что нужно: байты, символы или срез."
+  },
+  {
+   "id": "ch08-02-q3",
+   "page": "ch08-02-strings",
+   "q": "Что станет с `s1` после `let s3 = s1 + &s2;`?",
+   "code": null,
+   "options": [
+    "Она переехала в `s3`, пользоваться ею нельзя",
+    "Останется без изменений",
+    "Станет пустой строкой"
+   ],
+   "right": [
+    0
+   ],
+   "why": "`+` забирает левую строку и дописывает правую. Если нужны обе, используйте `format!(\"{s1}{s2}\")`."
+  },
+  {
+   "id": "ch08-03-q1",
+   "page": "ch08-03-hash-maps",
+   "q": "Что напечатает программа?",
+   "code": "use std::collections::HashMap;\nlet mut scores = HashMap::new();\nscores.insert(\"Синие\", 10);\nscores.insert(\"Синие\", 25);\nprintln!(\"{:?}\", scores.get(\"Синие\"));",
+   "options": [
+    "`Some(25)`",
+    "`Some(10)`",
+    "`Some(35)`"
+   ],
+   "right": [
+    0
+   ],
+   "why": "`insert` с тем же ключом заменяет значение. Вставить, только если ключа нет, умеет `entry(…).or_insert(…)`."
+  },
+  {
+   "id": "ch08-03-q2",
+   "page": "ch08-03-hash-maps",
+   "q": "В каком порядке цикл `for` обойдёт `HashMap`?",
+   "code": null,
+   "options": [
+    "В произвольном",
+    "В порядке добавления",
+    "По алфавиту"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Если важен порядок ключей, возьмите `BTreeMap`: он хранит их отсортированными."
+  },
+  {
+   "id": "ch09-01-q1",
+   "page": "ch09-01-unrecoverable-errors-with-panic",
+   "q": "Программа упала. Как узнать, какие вызовы к этому привели?",
+   "code": null,
+   "options": [
+    "Запустить с переменной `RUST_BACKTRACE=1`",
+    "Собрать с `--release`",
+    "Это невозможно без отладчика"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Читайте трассировку сверху до первой строки с вашим файлом: обычно проблема там."
+  },
+  {
+   "id": "ch09-02-q1",
+   "page": "ch09-02-recoverable-errors-with-result",
+   "q": "Что делает `?` после выражения типа `Result`?",
+   "code": null,
+   "options": [
+    "Достаёт значение из `Ok` или сразу возвращает `Err` из функции",
+    "Паникует при ошибке",
+    "Превращает ошибку в `None`"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Паникует `unwrap`. Оператор `?` передаёт ошибку вызывающему и при необходимости преобразует её тип."
+  },
+  {
+   "id": "ch09-02-q2",
+   "page": "ch09-02-recoverable-errors-with-result",
+   "q": "Почему код не компилируется?",
+   "code": "fn main() {\n    let n: i32 = \"42\".parse()?;\n    println!(\"{n}\");\n}",
+   "options": [
+    "`main` здесь ничего не возвращает, а `?` должен вернуть ошибку",
+    "`parse` не работает со строковыми литералами",
+    "`?` можно ставить только после `Option`"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Поможет `fn main() -> Result<(), Box<dyn Error>>` и `Ok(())` в конце."
+  },
+  {
+   "id": "ch09-03-q1",
+   "page": "ch09-03-to-panic-or-not-to-panic",
+   "q": "Пользователь ввёл в поле «возраст» слово вместо числа. Паника или `Result`?",
+   "code": null,
+   "options": [
+    "`Result`: такая ошибка ожидаема, её нужно обработать",
+    "`panic!`: дальше работать нельзя"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Паника — для ошибок в самой программе, когда нарушено то, что обязано выполняться."
+  },
+  {
+   "id": "ch09-03-q2",
+   "page": "ch09-03-to-panic-or-not-to-panic",
+   "q": "Когда уместен `expect`?",
+   "code": null,
+   "options": [
+    "Когда вы точно знаете, что ошибки не будет, и готовы объяснить почему",
+    "Всегда, когда лень писать `match`",
+    "Никогда"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Текст в `expect` должен говорить, почему значение обязано быть: `.expect(\"адрес записан в коде и верен\")`."
+  },
+  {
+   "id": "ch10-01-q1",
+   "page": "ch10-01-syntax",
+   "q": "Насколько медленнее работают обобщённые функции?",
+   "code": null,
+   "options": [
+    "Ни насколько: для каждого типа компилятор создаёт отдельную версию",
+    "Примерно вдвое: тип проверяется при вызове",
+    "Зависит от числа параметров"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Это называется мономорфизацией. Плата — чуть более долгая сборка и размер программы."
+  },
+  {
+   "id": "ch10-01-q2",
+   "page": "ch10-01-syntax",
+   "q": "Почему код не компилируется?",
+   "code": "struct Point<T> { x: T, y: T }\nlet p = Point { x: 5, y: 4.0 };",
+   "options": [
+    "Обе координаты имеют один тип `T`, а тут целое и дробное",
+    "Нельзя создать структуру без указания `T`",
+    "Поля структуры закрыты"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Для разных типов нужны два параметра: `struct Point<T, U>`."
+  },
+  {
+   "id": "ch10-02-q1",
+   "page": "ch10-02-traits",
+   "q": "Можно ли реализовать `Display` для `Vec<T>` в своём крейте?",
+   "code": null,
+   "options": [
+    "Нет: и трейт, и тип объявлены не у вас",
+    "Да, если подключить `use std::fmt::Display`",
+    "Да, через `derive`"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Это правило сироты: иначе два крейта могли бы дать разные реализации одного и того же. Обход — тип-обёртка из главы 20."
+  },
+  {
+   "id": "ch10-02-q2",
+   "page": "ch10-02-traits",
+   "q": "Что значит `fn notify(item: &impl Summary)`?",
+   "code": null,
+   "options": [
+    "Примет ссылку на любой тип, реализующий `Summary`",
+    "Примет только структуру по имени `Summary`",
+    "Реализует `Summary` для параметра"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Это краткая запись для `fn notify<T: Summary>(item: &T)`."
+  },
+  {
+   "id": "ch10-03-q1",
+   "page": "ch10-03-lifetime-syntax",
+   "q": "Меняет ли `'a` в сигнатуре то, сколько живёт значение?",
+   "code": null,
+   "options": [
+    "Нет, только описывает связь между ссылками",
+    "Да, продлевает жизнь значению",
+    "Да, сокращает"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Аннотации помогают компилятору проверить ссылки. На работу программы они не влияют."
+  },
+  {
+   "id": "ch10-03-q2",
+   "page": "ch10-03-lifetime-syntax",
+   "q": "Что не так?",
+   "code": "let r;\n{\n    let x = 5;\n    r = &x;\n}\nprintln!(\"{r}\");",
+   "options": [
+    "`x` исчезает раньше, чем используется ссылка на неё",
+    "Нельзя объявить `r` без значения",
+    "На число нельзя взять ссылку"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Проверка заимствований сравнивает области видимости и не даёт появиться висячей ссылке."
+  },
+  {
+   "id": "ch10-03-q3",
+   "page": "ch10-03-lifetime-syntax",
+   "q": "Почему в `fn first_word(s: &str) -> &str` время жизни писать не нужно?",
+   "code": null,
+   "options": [
+    "Входная ссылка одна, и компилятор сам свяжет с ней результат",
+    "У `&str` нет времени жизни",
+    "Потому что функция короткая"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Это правила неявного вывода. Если входных ссылок две, связь придётся указать."
+  },
+  {
+   "id": "ch11-01-q1",
+   "page": "ch11-01-writing-tests",
+   "q": "Как проверить, что функция паникует?",
+   "code": null,
+   "options": [
+    "Добавить к тесту `#[should_panic]`",
+    "Обернуть вызов в `assert!`",
+    "Это нельзя проверить"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Лучше сразу указать часть сообщения: `#[should_panic(expected = \"…\")]`, чтобы не поймать чужую панику."
+  },
+  {
+   "id": "ch11-01-q2",
+   "page": "ch11-01-writing-tests",
+   "q": "Чем `assert_eq!(a, b)` удобнее, чем `assert!(a == b)`?",
+   "code": null,
+   "options": [
+    "При неудаче покажет оба значения",
+    "Работает быстрее",
+    "Не требует никаких трейтов"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Для этого типам нужны `PartialEq` и `Debug`. Обычно хватает `#[derive(PartialEq, Debug)]`."
+  },
+  {
+   "id": "ch11-02-q1",
+   "page": "ch11-02-running-tests",
+   "q": "Как запустить только тесты, в имени которых есть `add`?",
+   "code": null,
+   "options": [
+    "`cargo test add`",
+    "`cargo test --only add`",
+    "`cargo run add`"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Cargo ищет часть имени. Имя модуля тоже считается частью имени теста."
+  },
+  {
+   "id": "ch11-02-q2",
+   "page": "ch11-02-running-tests",
+   "q": "Почему в выводе не видно `println!` из успешного теста?",
+   "code": null,
+   "options": [
+    "Вывод успешных тестов скрывается; покажет `cargo test -- --show-output`",
+    "В тестах `println!` не работает",
+    "Нужно запускать с `--release`"
+   ],
+   "right": [
+    0
+   ],
+   "why": "У упавших тестов вывод показывается сразу."
+  },
+  {
+   "id": "ch11-02-q3",
+   "page": "ch11-02-running-tests",
+   "q": "Два теста пишут в один и тот же файл и иногда падают. Почему?",
+   "code": null,
+   "options": [
+    "Тесты по умолчанию идут параллельно и мешают друг другу",
+    "Тестам запрещено работать с файлами",
+    "Файл нужно создавать заранее"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Дайте каждому тесту свой файл или запустите `cargo test -- --test-threads=1`."
+  },
+  {
+   "id": "ch11-03-q1",
+   "page": "ch11-03-test-organization",
+   "q": "Зачем модулю тестов нужен `#[cfg(test)]`?",
+   "code": null,
+   "options": [
+    "Чтобы тесты не попадали в обычную сборку",
+    "Без него тесты не найдутся",
+    "Чтобы тесты шли быстрее"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Код под этим атрибутом компилируется только при `cargo test`."
+  },
+  {
+   "id": "ch11-03-q2",
+   "page": "ch11-03-test-organization",
+   "q": "Где лежат интеграционные тесты и что им доступно?",
+   "code": null,
+   "options": [
+    "В папке `tests/`, только открытый интерфейс крейта",
+    "В `src/`, все функции, включая закрытые",
+    "В `tests/`, все функции, включая закрытые"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Каждый файл в `tests/` — отдельный крейт, который пользуется вашей библиотекой как посторонний."
+  },
+  {
+   "id": "ch12-01-q1",
+   "page": "ch12-01-accepting-command-line-arguments",
+   "q": "Что лежит в `args[0]` после `env::args().collect()`?",
+   "code": null,
+   "options": [
+    "Имя или путь самой программы",
+    "Первый аргумент пользователя",
+    "Пустая строка"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Поэтому аргументы пользователя начинаются с `args[1]`."
+  },
+  {
+   "id": "ch12-03-q1",
+   "page": "ch12-03-improving-error-handling-and-modularity",
+   "q": "Зачем переносить логику из `main.rs` в `lib.rs`?",
+   "code": null,
+   "options": [
+    "Библиотеку можно тестировать и использовать повторно",
+    "`main.rs` не может быть длиннее 100 строк",
+    "Программа будет работать быстрее"
+   ],
+   "right": [
+    0
+   ],
+   "why": "В `main` остаётся малое: прочитать аргументы, вызвать `run`, обработать ошибку."
+  },
+  {
+   "id": "ch12-05-q1",
+   "page": "ch12-05-working-with-environment-variables",
+   "q": "Что вернёт `env::var(\"IGNORE_CASE\").is_ok()`, если переменная задана пустой?",
+   "code": null,
+   "options": [
+    "`true`: важно, что она есть, а не её значение",
+    "`false`: значение пустое",
+    "Паника"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Если нужно и само значение, берите `Ok(value)` из `env::var`."
+  },
+  {
+   "id": "ch12-06-q1",
+   "page": "ch12-06-writing-to-stderr-instead-of-stdout",
+   "q": "Программу запустили так: `cargo run > output.txt`. Куда попадёт текст из `eprintln!`?",
+   "code": null,
+   "options": [
+    "На экран",
+    "В `output.txt`",
+    "Никуда"
+   ],
+   "right": [
+    0
+   ],
+   "why": "`>` перенаправляет только стандартный вывод. Поэтому ошибки и пишут в отдельный поток: они не теряются в файле."
+  },
+  {
+   "id": "ch13-01-q1",
+   "page": "ch13-01-closures",
+   "q": "Какой трейт у замыкания, которое отдаёт наружу захваченную `String`?",
+   "code": null,
+   "options": [
+    "Только `FnOnce`: второй раз отдавать будет нечего",
+    "`Fn`",
+    "`FnMut`"
+   ],
+   "right": [
+    0
+   ],
+   "why": "`Fn` только читает захваченное, `FnMut` меняет, `FnOnce` забирает и может быть вызвано один раз."
+  },
+  {
+   "id": "ch13-01-q2",
+   "page": "ch13-01-closures",
+   "q": "Что напечатает программа?",
+   "code": "let mut list = vec![1, 2, 3];\nlet mut add = || list.push(7);\nadd();\nprintln!(\"{list:?}\");",
+   "options": [
+    "`[1, 2, 3, 7]`",
+    "`[1, 2, 3]`",
+    "Не скомпилируется: `list` занята замыканием"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Замыкание держит изменяемую ссылку, но после последнего вызова она свободна."
+  },
+  {
+   "id": "ch13-02-q1",
+   "page": "ch13-02-iterators",
+   "q": "Что напечатает эта программа?",
+   "code": "let v = vec![1, 2, 3];\nlet _ = v.iter().map(|x| println!(\"{x}\"));\nprintln!(\"конец\");",
+   "options": [
+    "Только `конец`",
+    "1, 2, 3 и `конец`",
+    "Ничего"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Итераторы ленивы: `map` лишь описывает шаг. Чтобы он выполнился, нужен потребитель: `for`, `collect`, `sum`…"
+  },
+  {
+   "id": "ch13-02-q2",
+   "page": "ch13-02-iterators",
+   "q": "Чем отличаются `iter`, `iter_mut` и `into_iter` у вектора?",
+   "code": null,
+   "options": [
+    "Дают `&T`, `&mut T` и сами `T`",
+    "Только скоростью",
+    "`into_iter` идёт с конца"
+   ],
+   "right": [
+    0
+   ],
+   "why": "После `into_iter()` вектора больше нет: элементы переехали к вам."
+  },
+  {
+   "id": "ch13-04-q1",
+   "page": "ch13-04-performance",
+   "q": "Что быстрее: цикл `for` с индексами или цепочка итераторов?",
+   "code": null,
+   "options": [
+    "Примерно одинаково: итераторы — абстракция с нулевой стоимостью",
+    "Цикл намного быстрее",
+    "Цепочка вдвое медленнее: каждый шаг — новый список"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Компилятор разворачивает цепочку почти в тот же машинный код, а заодно убирает лишние проверки границ."
+  },
+  {
+   "id": "ch14-01-q1",
+   "page": "ch14-01-release-profiles",
+   "q": "За что отвечает `opt-level = 3` в `[profile.release]`?",
+   "code": null,
+   "options": [
+    "За силу оптимизации: код быстрее, сборка дольше",
+    "За число потоков программы",
+    "За подробность сообщений об ошибках"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Для разработки по умолчанию стоит 0, для выпуска — 3."
+  },
+  {
+   "id": "ch14-02-q1",
+   "page": "ch14-02-publishing-to-crates-io",
+   "q": "Опубликовали версию с ошибкой. Что делает `cargo yank`?",
+   "code": null,
+   "options": [
+    "Запрещает новым проектам брать эту версию, но не ломает старые",
+    "Удаляет код с crates.io",
+    "Возвращает предыдущую версию всем пользователям"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Опубликованный код остаётся навсегда. Если в него попал пароль, его нужно срочно сменить."
+  },
+  {
+   "id": "ch14-02-q2",
+   "page": "ch14-02-publishing-to-crates-io",
+   "q": "Код из примеров в комментариях `///` устарел и больше не работает. Кто это заметит?",
+   "code": null,
+   "options": [
+    "`cargo test`: примеры запускаются как тесты",
+    "Никто, это просто текст",
+    "`cargo doc`"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Поэтому документация в Rust редко расходится с кодом."
+  },
+  {
+   "id": "ch14-03-q1",
+   "page": "ch14-03-cargo-workspaces",
+   "q": "Сколько файлов `Cargo.lock` в рабочем пространстве из трёх крейтов?",
+   "code": null,
+   "options": [
+    "Один общий",
+    "Три",
+    "Ни одного"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Все крейты используют одни и те же версии зависимостей и общую папку `target`."
+  },
+  {
+   "id": "ch14-04-q1",
+   "page": "ch14-04-installing-binaries",
+   "q": "Что устанавливает `cargo install ripgrep`?",
+   "code": null,
+   "options": [
+    "Готовую программу `rg` в папку `~/.cargo/bin`",
+    "Библиотеку в текущий проект",
+    "Системный пакет через менеджер ОС"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Библиотеку в проект добавляет `cargo add`."
+  },
+  {
+   "id": "ch14-05-q1",
+   "page": "ch14-05-extending-cargo",
+   "q": "В `PATH` есть программа `cargo-something`. Как её запустить?",
+   "code": null,
+   "options": [
+    "`cargo something`",
+    "Только по полному пути",
+    "`cargo run something`"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Так устроены расширения Cargo. Их список показывает `cargo --list`."
+  },
+  {
+   "id": "ch15-01-q1",
+   "page": "ch15-01-box",
+   "q": "Где лежит число после `let b = Box::new(5);`?",
+   "code": null,
+   "options": [
+    "В куче, а в стеке — указатель на него",
+    "В стеке",
+    "В регистре процессора"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Когда `b` выйдет из области видимости, освободятся и указатель, и данные."
+  },
+  {
+   "id": "ch15-02-q1",
+   "page": "ch15-02-deref",
+   "q": "Как `&MyBox<String>` становится `&str` при вызове функции?",
+   "code": null,
+   "options": [
+    "Компилятор сам вызывает `deref` столько раз, сколько нужно",
+    "Строка копируется",
+    "Это работает только для `Box`"
+   ],
+   "right": [
+    0
+   ],
+   "why": "`&MyBox<String>` → `&String` → `&str`. Всё решается при компиляции, во время работы это бесплатно."
+  },
+  {
+   "id": "ch15-03-q1",
+   "page": "ch15-03-drop",
+   "q": "Как освободить значение раньше конца области видимости?",
+   "code": null,
+   "options": [
+    "`drop(value)`",
+    "`value.drop()`",
+    "`free(value)`"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Вызвать метод `drop` напрямую компилятор не даст: иначе значение освободилось бы дважды."
+  },
+  {
+   "id": "ch15-04-q1",
+   "page": "ch15-04-rc",
+   "q": "Можно ли передать `Rc<T>` в другой поток?",
+   "code": null,
+   "options": [
+    "Нет, для потоков есть `Arc<T>`",
+    "Да, счётчик защищён",
+    "Да, если `T` — число"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Счётчик `Rc` не атомарный: зато он быстрее. Попытка передать его в поток — ошибка компиляции."
+  },
+  {
+   "id": "ch15-05-q1",
+   "page": "ch15-05-interior-mutability",
+   "q": "Что будет при запуске?",
+   "code": "use std::cell::RefCell;\nlet x = RefCell::new(5);\nlet a = x.borrow_mut();\nlet b = x.borrow_mut();\nprintln!(\"{a} {b}\");",
+   "options": [
+    "Паника: два изменяемых заимствования сразу",
+    "Ошибка компиляции",
+    "Напечатает `5 5`"
+   ],
+   "right": [
+    0
+   ],
+   "why": "`RefCell` проверяет правила заимствования во время работы, а не при компиляции."
+  },
+  {
+   "id": "ch15-06-q1",
+   "page": "ch15-06-reference-cycles",
+   "q": "Что вернёт `weak.upgrade()`, если значение уже освобождено?",
+   "code": null,
+   "options": [
+    "`None`",
+    "Паника",
+    "Мусор из памяти"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Слабая ссылка не продлевает жизнь значению, поэтому перед использованием её нужно проверить."
+  },
+  {
+   "id": "ch16-01-q1",
+   "page": "ch16-01-threads",
+   "q": "Почему компилятор требует `move`?",
+   "code": "use std::thread;\nlet v = vec![1, 2, 3];\nlet handle = thread::spawn(|| println!(\"{v:?}\"));\nhandle.join().unwrap();",
+   "options": [
+    "Поток может прожить дольше, чем `v`",
+    "Без `move` вектор нельзя напечатать",
+    "`spawn` принимает только функции"
+   ],
+   "right": [
+    0
+   ],
+   "why": "С `move` вектор переезжает в поток, и ссылка на исчезнувшие данные становится невозможной."
+  },
+  {
+   "id": "ch16-02-q1",
+   "page": "ch16-02-message-passing",
+   "q": "Можно ли использовать значение после `tx.send(value)`?",
+   "code": null,
+   "options": [
+    "Нет, оно переехало к получателю",
+    "Да, канал отправляет копию",
+    "Да, но только для чтения"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Владение защищает от ситуации, когда один поток меняет данные, которые уже читает другой."
+  },
+  {
+   "id": "ch16-03-q1",
+   "page": "ch16-03-shared-state",
+   "q": "Когда освобождается блокировка `Mutex`?",
+   "code": null,
+   "options": [
+    "Когда уничтожается `MutexGuard`, который вернул `lock()`",
+    "После вызова `unlock()`",
+    "Когда завершается поток"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Забыть разблокировать нельзя: это делает `Drop`. Но два мьютекса, взятые в разном порядке, всё ещё могут заблокировать друг друга."
+  },
+  {
+   "id": "ch16-04-q1",
+   "page": "ch16-04-extensible-concurrency-sync-and-send",
+   "q": "Нужно ли реализовывать `Send` для своей структуры вручную?",
+   "code": null,
+   "options": [
+    "Нет, если все её поля — `Send`, она получит его сама",
+    "Да, всегда",
+    "Да, если структура используется в потоке"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Ручная реализация — небезопасный код: вы сами отвечаете за то, что гонок данных не будет."
+  },
+  {
+   "id": "ch17-01-q1",
+   "page": "ch17-01-futures-and-syntax",
+   "q": "Что произойдёт, если вызвать `async`-функцию без `.await`?",
+   "code": null,
+   "options": [
+    "Ничего: футура создастся, но не начнёт работу",
+    "Функция выполнится в фоновом потоке",
+    "Функция выполнится сразу"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Футуры ленивы, как и итераторы. Компилятор предупредит: `futures do nothing unless you .await or poll them`."
+  },
+  {
+   "id": "ch17-01-q2",
+   "page": "ch17-01-futures-and-syntax",
+   "q": "Почему `main` нельзя просто объявить как `async fn main()`?",
+   "code": null,
+   "options": [
+    "Кто-то должен запустить исполнитель, а в стандартной библиотеке его нет",
+    "`main` обязана возвращать число",
+    "Можно, это работает без крейтов"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Исполнитель дают крейты, например `tokio`. Атрибут `#[tokio::main]` превращает `async fn main` в обычную, которая его запускает."
+  },
+  {
+   "id": "ch17-02-q1",
+   "page": "ch17-02-concurrency-with-async",
+   "q": "Две футуры выполняются через `join`. Обязательно ли они идут в разных потоках?",
+   "code": null,
+   "options": [
+    "Нет, они могут чередоваться в одном потоке",
+    "Да, по потоку на каждую",
+    "Да, но поток создаёт система"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Переключение происходит только в точках `.await`. Поэтому код между ними выполняется без перерывов."
+  },
+  {
+   "id": "ch17-03-q1",
+   "page": "ch17-03-more-futures",
+   "q": "Внутри `async`-функции идут долгие вычисления без единого `.await`. Чем это плохо?",
+   "code": null,
+   "options": [
+    "Другие футуры на этом исполнителе не получат времени",
+    "Ничем",
+    "Компилятор выдаст ошибку"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Исполнитель не может прервать футуру сам. Уступайте время через `.await` или выносите вычисления в отдельный поток."
+  },
+  {
+   "id": "ch17-04-q1",
+   "page": "ch17-04-streams",
+   "q": "Чем поток данных (`Stream`) отличается от итератора?",
+   "code": null,
+   "options": [
+    "Следующего элемента можно дождаться через `.await`",
+    "Хранит все элементы в памяти",
+    "Работает только с сетью"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Обходят его обычно так: `while let Some(value) = stream.next().await { … }`."
+  },
+  {
+   "id": "ch17-05-q1",
+   "page": "ch17-05-traits-for-async",
+   "q": "Зачем футуре нужен `Pin`?",
+   "code": null,
+   "options": [
+    "Футура может хранить ссылки на собственные поля, и перемещать её опасно",
+    "Чтобы футура выполнялась в одном потоке",
+    "Чтобы ускорить опрос"
+   ],
+   "right": [
+    0
+   ],
+   "why": "`Pin` обещает, что значение не сдвинется в памяти. Большинству типов это безразлично: они реализуют `Unpin`."
+  },
+  {
+   "id": "ch17-05-q2",
+   "page": "ch17-05-traits-for-async",
+   "q": "Что делает `Waker`?",
+   "code": null,
+   "options": [
+    "Сообщает исполнителю, что футуру пора опросить снова",
+    "Запускает новый поток",
+    "Останавливает зависшую футуру"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Благодаря ему исполнитель не крутится впустую, а спит, пока нет работы."
+  },
+  {
+   "id": "ch17-06-q1",
+   "page": "ch17-06-futures-tasks-threads",
+   "q": "Сервер держит 10 000 соединений, которые почти всё время ждут. Что подойдёт лучше?",
+   "code": null,
+   "options": [
+    "Асинхронные задачи: они намного легче потоков",
+    "По потоку системы на каждое соединение",
+    "Один поток, который обслуживает соединения строго по очереди"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Для тяжёлых вычислений, наоборот, лучше потоки. Часто нужны оба подхода сразу."
+  },
+  {
+   "id": "ch18-01-q1",
+   "page": "ch18-01-what-is-oo",
+   "q": "Есть ли в Rust наследование полей и методов от другой структуры?",
+   "code": null,
+   "options": [
+    "Нет; общее поведение дают трейты",
+    "Да, через `extends`",
+    "Да, через `derive`"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Повторное использование кода дают методы трейтов по умолчанию, а полиморфизм — обобщения и трейт-объекты."
+  },
+  {
+   "id": "ch18-02-q1",
+   "page": "ch18-02-trait-objects",
+   "q": "Чем `Vec<Box<dyn Draw>>` отличается от `Vec<T>` с ограничением `T: Draw`?",
+   "code": null,
+   "options": [
+    "В первом могут лежать разные типы сразу",
+    "Первый быстрее",
+    "Ничем"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Плата за гибкость — динамическая диспетчеризация: нужный метод ищется во время работы."
+  },
+  {
+   "id": "ch18-03-q1",
+   "page": "ch18-03-oo-design-patterns",
+   "q": "Чем состояния-типы лучше поля `state` с проверками?",
+   "code": null,
+   "options": [
+    "Недопустимый переход не скомпилируется",
+    "Занимают меньше места на диске",
+    "Их проще сохранить в файл"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Ошибка находится до запуска программы, а не у пользователя."
+  },
+  {
+   "id": "ch19-01-q1",
+   "page": "ch19-01-all-the-places-for-patterns",
+   "q": "Где в этой строке образец? `let (x, y) = (1, 2);`",
+   "code": null,
+   "options": [
+    "`(x, y)`",
+    "`(1, 2)`",
+    "Здесь нет образца"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Образцы есть и в `let`, и в параметрах функций, и в `for`, и в `match`."
+  },
+  {
+   "id": "ch19-02-q1",
+   "page": "ch19-02-refutability",
+   "q": "Почему это ошибка?",
+   "code": "let some: Option<i32> = Some(5);\nlet Some(x) = some;\nprintln!(\"{x}\");",
+   "options": [
+    "Образец `Some(x)` может не подойти, а `let` требует, чтобы подходил всегда",
+    "Переменную `x` нужно объявить заранее",
+    "`Option` нельзя разбирать образцом"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Поможет `if let` или `let … else`."
+  },
+  {
+   "id": "ch19-03-q1",
+   "page": "ch19-03-pattern-syntax",
+   "q": "Что напечатает программа?",
+   "code": "let x = Some(5);\nlet y = 10;\nmatch x {\n    Some(50) => println!(\"50\"),\n    Some(n) if n == y => println!(\"равно y\"),\n    _ => println!(\"другое, y = {y}\"),\n}",
+   "options": [
+    "`другое, y = 10`",
+    "`равно y`",
+    "`50`"
+   ],
+   "right": [
+    0
+   ],
+   "why": "`n` равно 5, условие `n == y` ложно, поэтому срабатывает последняя ветка."
+  },
+  {
+   "id": "ch19-03-q2",
+   "page": "ch19-03-pattern-syntax",
+   "q": "Что делает `id @ 3..=7` в образце?",
+   "code": null,
+   "options": [
+    "Проверяет диапазон и сохраняет само значение в `id`",
+    "Берёт элементы с 3 по 7",
+    "Сравнивает `id` с семёркой"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Без `@` пришлось бы выбирать: либо проверить диапазон, либо получить значение."
+  },
+  {
+   "id": "ch20-01-q1",
+   "page": "ch20-01-unsafe-rust",
+   "q": "Отключает ли `unsafe` проверку заимствований?",
+   "code": null,
+   "options": [
+    "Нет, он лишь разрешает пять дополнительных действий",
+    "Да, полностью",
+    "Да, внутри блока"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Среди них: разыменовать сырой указатель, вызвать `unsafe`-функцию, обратиться к изменяемой статической переменной. Обычные ссылки проверяются как всегда."
+  },
+  {
+   "id": "ch20-02-q1",
+   "page": "ch20-02-advanced-traits",
+   "q": "У типа `Human` есть свой метод `fly` и такой же в трейте `Pilot`. Как вызвать метод трейта?",
+   "code": null,
+   "options": [
+    "`Pilot::fly(&person)`",
+    "`person.fly()`",
+    "Никак, имена конфликтуют"
+   ],
+   "right": [
+    0
+   ],
+   "why": "`person.fly()` вызовет собственный метод типа. Полная форма — `<Human as Pilot>::fly(&person)`."
+  },
+  {
+   "id": "ch20-03-q1",
+   "page": "ch20-03-advanced-types",
+   "q": "Чем `type Kilometers = i32;` отличается от `struct Kilometers(i32);`?",
+   "code": null,
+   "options": [
+    "Первое — просто другое имя, второе — новый тип",
+    "Первое медленнее",
+    "Ничем"
+   ],
+   "right": [
+    0
+   ],
+   "why": "С псевдонимом компилятор не заметит, что вы сложили километры с рублями. С новым типом — заметит."
+  },
+  {
+   "id": "ch20-03-q2",
+   "page": "ch20-03-advanced-types",
+   "q": "Какой тип у выражения `panic!(\"…\")`?",
+   "code": null,
+   "options": [
+    "`!` — тип, у которого нет значений",
+    "`()`",
+    "`String`"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Поэтому его можно поставить в любую ветку `match`: он подходит под любой тип."
+  },
+  {
+   "id": "ch20-04-q1",
+   "page": "ch20-04-advanced-functions-and-closures",
+   "q": "Можно ли передать обычную функцию туда, где ждут замыкание `Fn(i32) -> i32`?",
+   "code": null,
+   "options": [
+    "Да, указатель на функцию `fn` реализует `Fn`, `FnMut` и `FnOnce`",
+    "Нет, нужно обернуть в замыкание"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Поэтому работает короткая запись `.map(ToString::to_string)`."
+  },
+  {
+   "id": "ch20-05-q1",
+   "page": "ch20-05-macros",
+   "q": "Чем процедурный макрос отличается от `macro_rules!`?",
+   "code": null,
+   "options": [
+    "Это функция на Rust, которая получает код и возвращает новый код",
+    "Он работает во время выполнения программы",
+    "Он умеет только печатать"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Так устроен `#[derive(…)]`. Процедурные макросы живут в отдельном крейте."
+  },
+  {
+   "id": "ch21-01-q1",
+   "page": "ch21-01-single-threaded",
+   "q": "Что будет, если один запрос к однопоточному серверу обрабатывается 5 секунд?",
+   "code": null,
+   "options": [
+    "Остальные запросы будут ждать",
+    "Остальные обработаются параллельно",
+    "Сервер сразу ответит им ошибкой"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Поэтому в следующем разделе появляется пул потоков."
+  },
+  {
+   "id": "ch21-02-q1",
+   "page": "ch21-02-multithreaded",
+   "q": "Почему сервер не создаёт новый поток на каждый запрос без ограничений?",
+   "code": null,
+   "options": [
+    "Множество запросов исчерпает память и повалит сервер",
+    "Потоки в Rust можно создать только при запуске",
+    "Новый поток не увидит соединение"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Пул ограничивает число одновременных задач, остальные ждут в очереди."
+  },
+  {
+   "id": "ch21-03-q1",
+   "page": "ch21-03-graceful-shutdown-and-cleanup",
+   "q": "Почему отправителя уничтожают раньше, чем ждут потоки через `join`?",
+   "code": null,
+   "options": [
+    "Иначе потоки вечно ждут новую задачу, и `join` не закончится",
+    "Чтобы освободить память",
+    "Порядок не важен"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Когда отправителя нет, `recv` возвращает ошибку, и цикл потока завершается."
+  },
+  {
+   "id": "appendix-02-q1",
+   "page": "appendix-02-operators",
+   "q": "Что делает `?` в конце выражения?",
+   "code": null,
+   "options": [
+    "Передаёт ошибку или `None` вызывающему",
+    "Делает значение необязательным",
+    "Печатает значение для отладки"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Полный список операторов и символов — на этой странице приложения."
+  },
+  {
+   "id": "appendix-03-q1",
+   "page": "appendix-03-derivable-traits",
+   "q": "Что нужно, чтобы тип можно было сделать ключом `HashMap`?",
+   "code": null,
+   "options": [
+    "`Eq` и `Hash`",
+    "`Ord` и `Clone`",
+    "`Debug` и `Display`"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Обе реализации обычно даёт `#[derive(PartialEq, Eq, Hash)]`."
+  },
+  {
+   "id": "appendix-04-q1",
+   "page": "appendix-04-useful-development-tools",
+   "q": "Какая команда приводит код к общепринятому виду?",
+   "code": null,
+   "options": [
+    "`cargo fmt`",
+    "`cargo clippy`",
+    "`cargo fix`"
+   ],
+   "right": [
+    0
+   ],
+   "why": "`clippy` ищет подозрительные места, `fix` исправляет предупреждения компилятора."
+  },
+  {
+   "id": "appendix-05-q1",
+   "page": "appendix-05-editions",
+   "q": "Может ли крейт редакции 2024 использовать крейт редакции 2018?",
+   "code": null,
+   "options": [
+    "Да, редакции совместимы в одной программе",
+    "Нет, все крейты должны быть одной редакции"
+   ],
+   "right": [
+    0
+   ],
+   "why": "Редакция влияет только на то, как компилятор читает исходный код этого крейта."
+  }
+ ]
+}
