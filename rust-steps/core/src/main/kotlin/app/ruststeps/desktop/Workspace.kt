@@ -218,8 +218,12 @@ class Workspace(
         )
     }
 
-    private companion object {
-        const val IDE_GAP_SECONDS = 5 * 60
-        const val IDE_FIRST_SECONDS = 30
+    companion object {
+        private const val IDE_GAP_SECONDS = 5 * 60
+        private const val IDE_FIRST_SECONDS = 30
+
+        /** Папка пустая, новая или уже наша — туда можно писать задания. */
+        fun fits(dir: File): Boolean =
+            dir.list().isNullOrEmpty() && !dir.isFile || File(dir, "Cargo.toml").let { it.isFile && "Rust по шагам" in it.readText() }
     }
 }

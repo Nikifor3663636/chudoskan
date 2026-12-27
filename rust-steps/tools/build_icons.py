@@ -21,6 +21,7 @@ ICONS = {  # имя в коде: (файл, насыщенность)
     "Sync": ("arrows-clockwise", "bold"), "Moon": ("moon", "fill"), "Target": ("target", "fill"), "Trophy": ("trophy", "fill"),
     "Warning": ("warning", "fill"), "Question": ("question", "fill"), "Info": ("info", "fill"), "Folder": ("folder", "fill"),
     "List": ("list-bullets", "bold"), "Quote": ("chat-centered-text", "fill"), "Power": ("power", "bold"), "Shield": ("shield-check", "fill"),
+    "Undo": ("arrow-u-up-left", "bold"), "Redo": ("arrow-u-up-right", "bold"), "Unlink": ("link-break", "bold"),
 }
 src = Path(sys.argv[1])
 out = ["package app.ruststeps.ui.kit", "", "import androidx.compose.ui.graphics.Color", "import androidx.compose.ui.graphics.SolidColor",

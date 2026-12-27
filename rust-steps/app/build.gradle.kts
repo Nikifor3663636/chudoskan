@@ -5,19 +5,14 @@ plugins {
     alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
-    alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.compose.multiplatform)
 }
 
 val appVersion = "1.0.0"
 
 kotlin {
-    androidTarget {
-        compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
-    }
-    jvm("desktop") {
-        compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
-    }
+    androidTarget { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
+    jvm("desktop") { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
 
     sourceSets {
         commonMain.dependencies {
@@ -29,11 +24,12 @@ kotlin {
             implementation(libs.serialization.json)
             implementation(libs.haze)
         }
-        // Файлы, сокеты и шифрование одинаковы на Android и ПК: обе стороны работают на JVM.
+        // Экраны общие. Обе платформы работают на JVM, поэтому им доступно и ядро :core.
         val jvmShared by creating { dependsOn(commonMain.get()) }
         androidMain {
             dependsOn(jvmShared)
             dependencies {
+                implementation(project(":core"))
                 implementation(libs.activity.compose)
                 implementation(libs.coroutines.android)
                 implementation(libs.code.scanner)
@@ -42,6 +38,7 @@ kotlin {
         val desktopMain by getting {
             dependsOn(jvmShared)
             dependencies {
+                implementation(project(":core"))
                 implementation(compose.desktop.currentOs)
                 implementation(libs.coroutines.swing)
                 implementation(libs.zxing.core)
@@ -54,16 +51,10 @@ kotlin {
                 implementation(compose.uiTest)
             }
         }
-        androidUnitTest.dependencies {
-            implementation(libs.junit)
-            implementation(libs.robolectric)
-        }
     }
 }
 
-compose.resources {
-    packageOfResClass = "app.ruststeps.res"
-}
+compose.resources { packageOfResClass = "app.ruststeps.res" }
 
 android {
     namespace = "app.ruststeps"
@@ -89,7 +80,7 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
             signingConfig = signingConfigs.getByName("debug")
         }
     }
@@ -97,7 +88,7 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    testOptions.unitTests.isIncludeAndroidResources = true
+    packaging.resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
 }
 
 compose.desktop {
@@ -107,11 +98,11 @@ compose.desktop {
             targetFormats(TargetFormat.Msi, TargetFormat.Dmg, TargetFormat.Deb)
             packageName = "RustSteps"
             packageVersion = appVersion
-            description = "Rust по шагам"
+            description = "Rust Steps" // установщик Windows не понимает кириллицу
             vendor = "Rust Steps"
-            modules("java.naming", "jdk.crypto.ec", "jdk.unsupported")
+            modules("java.instrument", "java.management", "java.naming", "jdk.crypto.ec", "jdk.unsupported")
             windows {
-                menuGroup = "Rust по шагам"
+                menuGroup = "Rust Steps"
                 shortcut = true
                 dirChooser = true
                 perUserInstall = true
@@ -120,11 +111,10 @@ compose.desktop {
             }
             macOS {
                 bundleID = "app.ruststeps"
+                dockName = "Rust по шагам"
                 iconFile.set(project.file("icons/app.icns"))
             }
-            linux {
-                iconFile.set(project.file("icons/app.png"))
-            }
+            linux { iconFile.set(project.file("icons/app.png")) }
         }
     }
 }
