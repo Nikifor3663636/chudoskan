@@ -8,7 +8,7 @@ delete from app.device_required;
 insert into public.users (uid, name, approved, blocked, shop_id, job_title) values
   ('t-cp-me', 'Продавець П', true, false, 't-cp', 'seller'), ('t-cp-other', 'Андрій Т', true, false, 't-cp', 'seller'),
   ('t-cp-cash', 'Яна Т', true, false, 't-cp', 'cashier'), ('t-cp-new', 'Непідтверджений', false, false, 't-cp', 'seller'),
-  ('t-cp-off', 'Заблокований', true, true, 't-cp', 'seller'), ('t-cp-far', 'Чужий', true, false, 't-cp2', 'seller');
+  ('t-cp-off', 'Заблокований', false, true, 't-cp', 'seller'), ('t-cp-far', 'Чужий', true, false, 't-cp2', 'seller');
 insert into app.cart_pick_pilot values ('t-cp-me');
 
 create function pg_temp.be(p text) returns void language plpgsql as $$
