@@ -91,7 +91,7 @@ fun CartScreen(employee: ua.chudo.scanner.data.Employee, onBack: () -> Unit, onS
     var sending by remember { mutableStateOf(false) }
     var sent by remember { mutableStateOf<String?>(null) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    // Вибір людини (поки лише для учасників перевірки — вирішує сервер); решта — «Переслати касиру».
+    // Вибір людини; список колег дає сервер. Не відповів — лишається «Переслати касиру».
     val pick by app.handoffs.pick.collectAsStateWithLifecycle()
     var send by remember { mutableStateOf<SendCartUi?>(null) }
     LaunchedEffect(employee.uid) { if (ua.chudo.scanner.data.Backend.isSupabase) app.handoffs.loadPick(employee.uid) }
