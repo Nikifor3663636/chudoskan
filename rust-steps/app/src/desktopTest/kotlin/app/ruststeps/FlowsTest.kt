@@ -1,0 +1,248 @@
+package app.ruststeps
+
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.DesktopComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToKey
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import app.ruststeps.Stand.Companion.save
+import app.ruststeps.core.CodeRunner
+import app.ruststeps.core.Lang
+import app.ruststeps.core.RunResult
+import app.ruststeps.core.Settings
+import app.ruststeps.desktop.LocalRunner
+import app.ruststeps.ui.Route
+import app.ruststeps.ui.Tab
+import app.ruststeps.ui.book.Library
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+
+/** Главные пути по приложению — нажатиями, как их проходит человек. */
+@OptIn(ExperimentalTestApi::class)
+class FlowsTest {
+    private val people = sample(Stand.toc, Stand.practice)
+
+    private fun DesktopComposeUiTest.wait(text: String, seconds: Long = 10) =
+        waitUntil("на экране есть «$text»", seconds * 1000) { onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
+
+    private fun DesktopComposeUiTest.tap(text: String) = onAllNodesWithText(text).onFirst().performClick()
+
+    /** Прокручивает список экрана к тексту; [key] — ключ элемента списка, если текст далеко. */
+    private fun DesktopComposeUiTest.scrollTo(text: String, key: String? = null): SemanticsNodeInteraction {
+        val list = onAllNodes(hasScrollToNodeAction()).onFirst()
+        if (key != null) list.performScrollToKey(key)
+        list.performScrollToNode(hasText(text, substring = true))
+        return onAllNodesWithText(text, substring = true).onFirst()
+    }
+
+    @Test fun поиск_открывает_найденное_место() {
+        val s = Stand(false, people)
+        on(s) {
+            s.app.nav.select(Tab.BOOK)
+            onNodeWithContentDescription("Поиск по книге").performTextInput("заимствован")
+            wait("Найдено")
+            save("search")
+            onAllNodesWithText("4.2 Ссылки и заимствование", substring = true).onFirst().performClick()
+            waitUntil { s.app.nav.top?.route is Route.Read }
+            wait("раздел 2")
+            assertEquals("ch04-02-references-and-borrowing", (s.app.nav.top!!.route as Route.Read).page)
+            onNodeWithContentDescription("Назад").performClick()
+            onNodeWithContentDescription("Поиск по книге").performTextReplacement("ъъъ")
+            wait("Ничего не нашлось")
+        }
+    }
+
+    @Test fun вопрос_прощает_ошибку_и_помнит_верный_ответ() {
+        val s = Stand(false)
+        val q = Stand.practice.quizOf("ch03-01-variables-and-mutability").first { it.right.size == 1 }
+        on(s) {
+            s.app.nav.open(Route.Read(q.page), Tab.BOOK)
+            waitUntil(timeoutMillis = 5_000) { Library.loaded(s.app.toc.page(q.page)!!, Lang.RU) != null }
+            scrollTo(q.options[q.options.indices.first { it !in q.right }].replace("`", ""), q.id).performClick()
+            scrollTo("Ответить", q.id).performClick()
+            wait("Пока неверно")
+            assertFalse(s.app.store.value.quiz[q.id]!!.v)
+            save("quiz-wrong")
+            tap("Ещё раз")
+            scrollTo(q.options[q.right.first()].replace("`", ""), q.id).performClick()
+            scrollTo("Ответить", q.id).performClick()
+            wait("Верно")
+            assertTrue(s.app.store.value.quiz[q.id]!!.v)
+            save("quiz-right")
+        }
+    }
+
+    @Test fun задание_проверяет_настоящий_компилятор() {
+        assumeTrue("нужен rustc", LocalRunner.find() != null)
+        val s = Stand(false)
+        on(s) {
+            s.app.nav.open(Route.Solve("ch03-01-a"), Tab.PRACTICE)
+            tap("Проверить")
+            wait("Не компилируется", 40)
+            save("task-compile-error")
+            assertFalse(s.app.store.value.isDone("ch03-01-a"))
+            onNodeWithContentDescription("Редактор кода").performTextReplacement(Stand.practice.task("ch03-01-a")!!.solution.replace("+= 2", "+= 5"))
+            tap("Проверить")
+            wait("Пройдено тестов: 0 из 1", 40)
+            save("task-test-failed")
+            onNodeWithContentDescription("Редактор кода").performTextReplacement(Stand.practice.task("ch03-01-a")!!.solution)
+            tap("Проверить")
+            wait("Всё верно!", 40)
+            save("task-solved")
+            assertTrue(s.app.store.value.isDone("ch03-01-a"))
+            assertTrue("mut visitors" in s.app.store.value.code["ch03-01-a"]!!.v!!)
+        }
+    }
+
+    @Test fun подсказки_и_решение_открываются_по_просьбе() {
+        val s = Stand(true, people)
+        val task = Stand.practice.tasks.first { it.hints.size > 1 }
+        on(s, 1280, 820, 1f) {
+            s.app.nav.open(Route.Solve(task.id), Tab.PRACTICE)
+            onAllNodesWithText("Подсказка").onFirst().performClick()
+            wait(task.hints[0].substringBefore('`').take(20))
+            onNodeWithText("Показать решение").performClick()
+            if (!s.app.store.value.isDone(task.id)) {
+                wait("Показать решение?")
+                save("ask")
+                tap("Показать")
+            }
+            wait("Одно из решений")
+            save("task-help")
+        }
+    }
+
+    @Test fun диаграмма_показывает_цифры_дня() {
+        for (theme in listOf(Settings.Theme.LIGHT, Settings.Theme.DARK)) {
+            val s = Stand(true, people, theme = theme)
+            on(s, 1100, 900, 1f) {
+                s.app.nav.select(Tab.PROGRESS)
+                val chart = onNode(hasContentDescription("Время занятий по дням", substring = true))
+                chart.performTouchInput { click(Offset(width * 0.5f, height * 0.6f)) }
+                wait("RustRover")
+                save("chart-week-${theme.name.lowercase()}")
+                onNodeWithText("Месяц").performClick()
+                waitForIdle()
+                save("chart-month-${theme.name.lowercase()}")
+                onNodeWithText("Таблица").performClick()
+                wait("Минуты")
+                save("chart-table-${theme.name.lowercase()}")
+            }
+        }
+    }
+
+    @Test fun страница_читается_отмечается_и_ведёт_дальше() {
+        val s = Stand(false)
+        val page = "ch03-02-data-types"
+        on(s) {
+            s.app.nav.open(Route.Read(page), Tab.BOOK)
+            waitUntil(timeoutMillis = 5_000) { Library.loaded(s.app.toc.page(page)!!, Lang.RU) != null }
+            onNodeWithContentDescription("Поставить закладку").performClick()
+            assertTrue(s.app.store.value.isMarked(page))
+            save("read-toast")
+            scrollTo("Моя заметка", "note")
+            onNodeWithContentDescription("Что важно запомнить", substring = true).performTextInput("Целые по умолчанию i32")
+            assertEquals("Целые по умолчанию i32", s.app.store.value.note(page))
+            save("read-end")
+            scrollTo("Прочитано, дальше", "next").performClick()
+            waitForIdle()
+            assertTrue(s.app.store.value.isRead(page))
+            assertEquals(s.app.toc.next(page)!!.id, (s.app.nav.top!!.route as Route.Read).page)
+            onNodeWithContentDescription("Вид страницы").performClick()
+            wait("Размер текста")
+            save("read-options")
+            onNodeWithContentDescription("Крупнее").performClick()
+            onNodeWithText("English").performClick()
+            assertEquals(Lang.EN, s.app.settings.value.lang)
+            assertTrue(s.app.settings.value.textScale > 1f)
+            s.app.overlay.closeSheet()
+            s.app.nav.open(Route.Saved, Tab.BOOK)
+            waitForIdle()
+            onNodeWithText("Целые по умолчанию i32").assertIsDisplayed()
+            save("saved")
+        }
+    }
+
+    @Test fun код_со_страницы_запускается() {
+        assumeTrue("нужен rustc", LocalRunner.find() != null)
+        val s = Stand(true)
+        val page = "ch01-02-hello-world"
+        on(s, 1280, 820, 1f) {
+            s.app.nav.open(Route.Read(page), Tab.BOOK)
+            waitUntil(timeoutMillis = 5_000) { Library.loaded(s.app.toc.page(page)!!, Lang.RU) != null }
+            onAllNodes(hasScrollToNodeAction())[1].performScrollToNode(hasContentDescription("Запустить"))
+            onAllNodes(hasContentDescription("Запустить")).onFirst().performClick()
+            wait("Hello, world!", 40)
+            wait("Вывод")
+            save("run-output")
+        }
+    }
+
+    @Test fun без_проверяющего_приложение_честно_говорит_об_этом() {
+        val offline = object : CodeRunner {
+            override val where = "Rust Playground"
+            override suspend fun run(program: String, test: Boolean) = RunResult(RunResult.Kind.UNAVAILABLE, output = "Нет интернета. Проверьте сеть или подключите ПК.")
+        }
+        val s = Stand(false, runner = offline)
+        on(s) {
+            s.app.nav.open(Route.Solve("ch03-01-a"), Tab.PRACTICE)
+            tap("Проверить")
+            wait("Проверить не удалось")
+            save("task-offline")
+            assertNull(s.app.store.value.tries["ch03-01-a"])
+        }
+    }
+
+    @Test fun настройки_меняются_и_сохраняются() {
+        val s = Stand(false, people)
+        on(s) {
+            s.app.nav.select(Tab.SETTINGS)
+            scrollTo("Цель на день").performClick()
+            wait("минут в день")
+            save("goal")
+            tap("45")
+            waitForIdle()
+            assertEquals(45, s.app.store.value.goalMinutes)
+            s.app.overlay.closeSheet()
+            scrollTo("Тёмное").performClick()
+            assertEquals(Settings.Theme.DARK, s.app.settings.value.theme)
+            waitForIdle()
+            save("settings-dark")
+            s.app.nav.open(Route.About, Tab.SETTINGS)
+            waitForIdle()
+            save("about")
+        }
+    }
+
+    @Test fun телефон_предлагает_ввести_код_если_сканера_нет() {
+        val s = Stand(false)
+        on(s) {
+            s.app.nav.select(Tab.SETTINGS)
+            tap("Ввести код вручную")
+            wait("На ПК откройте")
+            save("pair-sheet")
+            onNodeWithContentDescription("Код: XXXX", substring = true).performTextInput("abcd-efgh-jkmn-pqrs")
+            waitForIdle()
+            onAllNodesWithText("Подключить").onFirst().assertIsEnabled()
+        }
+    }
+}

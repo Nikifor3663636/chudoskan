@@ -101,7 +101,8 @@ fun QuizCard(q: Question, number: Int, count: Int) {
         when {
             right -> Label(inlineCode(q.why), t.subhead, color = c.secondary)
             checked -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Label("Пока неверно. Загляните в текст выше и попробуйте ещё раз.", t.subhead, Modifier.weight(1f), c.red)
+                val short = many && picked.all { it in q.right }
+                Label(if (short) "Отмечены не все верные варианты." else "Пока неверно. Загляните в текст выше и попробуйте ещё раз.", t.subhead, Modifier.weight(1f), if (short) c.orange else c.red)
                 Btn("Ещё раз", { checked = false; picked = emptyList() }, kind = Fill.TINTED, small = true)
             }
             else -> Btn("Ответить", {

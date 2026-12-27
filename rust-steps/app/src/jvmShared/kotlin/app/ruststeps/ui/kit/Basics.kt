@@ -102,7 +102,7 @@ fun Modifier.tap(enabled: Boolean = true, about: String? = null, role: Role? = R
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val alpha by animateFloatAsState(if (!enabled) 0.35f else if (pressed) 0.45f else 1f, tween(if (pressed) 60 else 220))
-    alpha(alpha).clickable(source, null, enabled, about, role, onClick)
+    alpha(alpha).clickable(source, null, enabled, null, role, onClick).then(if (about != null) Modifier.semantics { contentDescription = about } else Modifier)
 }
 
 /** Нажатие на строку списка: подсвечивается фон, на ПК — и при наведении. */
