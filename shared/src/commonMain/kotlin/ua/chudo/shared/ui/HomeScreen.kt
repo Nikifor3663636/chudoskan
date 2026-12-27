@@ -107,13 +107,15 @@ fun homeQuery(raw: String): String? = raw.trim().takeIf { it.isNotEmpty() }
 /** Як часто касир перевіряє, чи не переслали йому кошик (поки відкрита головна чи «Сповіщення»). */
 const val HANDOFF_POLL_MS = 30_000L
 
-/** Касиру — кошики від продавців з сервера, одразу й далі раз на [HANDOFF_POLL_MS]. Іншим нічого не запитуємо. */
+/** Кошики для мене з сервера, одразу й далі раз на [HANDOFF_POLL_MS]: касиру — завжди, іншим — коли колеги можуть обрати отримувача. */
 @Composable
 fun PollHandoffs(employee: ua.chudo.shared.auth.Employee?) {
     val graph = LocalGraph.current
     val cashier = employee?.jobTitle == ua.chudo.shared.auth.JobTitle.CASHIER && graph.auth.isSupabase
     LaunchedEffect(employee?.uid, cashier) {
-        if (!cashier) { graph.handoffs.clear(); return@LaunchedEffect }
+        if (employee == null || !graph.auth.isSupabase) { graph.handoffs.clear(); return@LaunchedEffect }
+        val inbox = graph.handoffs.loadPick(employee.uid)?.inbox == true
+        if (!cashier && !inbox) return@LaunchedEffect
         while (true) {
             graph.handoffs.refresh()
             kotlinx.coroutines.delay(HANDOFF_POLL_MS)

@@ -139,7 +139,7 @@ fun ActivityScreen(employee: Employee, nav: Navigator, notifications: Boolean) {
         }
         if (shownHandoffs.isNotEmpty()) {
             item {
-                GroupLabel("Кошики для каси", Modifier.padding(start = 16.dp))
+                GroupLabel("Кошики для вас", Modifier.padding(start = 16.dp))
             }
             itemsIndexed(shownHandoffs, key = { _, it -> "h-" + it.id }) { i, h -> GroupItem(i, shownHandoffs.size) {
                 // Тап — кошик продавця відкривається в мене (замість поточного) і стає прочитаним.

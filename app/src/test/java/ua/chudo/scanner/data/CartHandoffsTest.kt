@@ -53,4 +53,43 @@ class CartHandoffsTest {
         assertTrue("після оновлення з сервера — теж прочитано", h.list.value.single().read)
         assertEquals(2, h.send(listOf(lego)))
     }
+
+    private val pickJson = """{"send":true,"inbox":true,"people":[{"uid":"c","name":"Яна","job":"cashier"},
+        {"uid":"s","name":" ","job":""},{"name":"без uid"}]}"""
+
+    @Test fun parsesColleagues() {
+        val p = parseCartPick(pickJson)!!
+        assertTrue(p.send && p.inbox)
+        assertEquals(listOf("Яна", "Без імені"), p.people.map { it.name })
+        assertEquals(listOf(JobTitle.CASHIER, null), p.people.map { it.job })
+        assertEquals(listOf("Каса", "Колеги"), ua.chudo.scanner.ui.cart.cartPeopleGroups(p.people).map { it.first })
+        assertEquals("не магазин / немає прав", null, parseCartPick("null"))
+    }
+
+    @Test fun sendsToOnePersonAndForgetsOnUserChange() = runBlocking {
+        val bodies = mutableListOf<Pair<String, kotlinx.serialization.json.JsonObject>>()
+        var fail = false
+        val h = CartHandoffs { fn, body ->
+            bodies += fn to body
+            if (fail) error("немає мережі")
+            when (fn) {
+                "cart_pick" -> pickJson
+                "my_cart_handoffs" -> """[{"id":1,"from_name":"Оля","created_at":"2026-12-04T10:00:00+00:00","lines":[],"total_kop":0,"read":false}]"""
+                else -> ""
+            }
+        }
+        assertTrue(h.loadPick("a")!!.send)
+        h.refresh()
+        h.sendTo("c", listOf(lego))
+        val (fn, body) = bodies.last()
+        assertEquals("send_cart_to", fn)
+        assertEquals("c", body["p_uid"]!!.jsonPrimitive.content)
+        assertEquals(517800L, body["p_total_kop"]!!.jsonPrimitive.long)
+        assertEquals(1, body["p_lines"]!!.jsonArray.size)
+        fail = true
+        assertTrue("збій мережі — лишаємо, що знали", h.loadPick("a")!!.send)
+        assertEquals(1, h.list.value.size)
+        assertEquals("інший співробітник — чужого не показуємо", null, h.loadPick("b"))
+        assertTrue(h.list.value.isEmpty())
+    }
 }

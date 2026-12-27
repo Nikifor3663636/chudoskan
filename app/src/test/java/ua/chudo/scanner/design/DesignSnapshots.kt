@@ -411,6 +411,32 @@ class DesignSnapshots {
         }
     }
 
+    private val cartPeople = listOf(
+        ua.chudo.scanner.data.CartColleague("1", "Олена Приклад", ua.chudo.scanner.data.JobTitle.CASHIER),
+        ua.chudo.scanner.data.CartColleague("2", "Ірина Зразок", ua.chudo.scanner.data.JobTitle.SENIOR),
+        ua.chudo.scanner.data.CartColleague("3", "Андрій Дуже-Довгопрізвищенко-Тестовий", ua.chudo.scanner.data.JobTitle.SELLER),
+        ua.chudo.scanner.data.CartColleague("4", "Марко", null),
+    )
+
+    /** «Кому переслати кошик?»: каса зверху, вибрано касира. */
+    @Test fun cartSendPick() = paparazzi.snapshot {
+        ChudoTheme(dark = false) {
+            Surface(color = Mine.colors.sheet) { ua.chudo.scanner.ui.cart.SendCartContent(ua.chudo.scanner.ui.cart.SendCartUi(cartPeople, "3 товари · 2 589 грн", selected = "1")) }
+        }
+    }
+
+    @Test fun cartSendError() = paparazzi.snapshot {
+        ChudoTheme(dark = true) {
+            Surface(color = Mine.colors.sheet) { ua.chudo.scanner.ui.cart.SendCartContent(ua.chudo.scanner.ui.cart.SendCartUi(cartPeople, "3 товари · 2 589 грн", selected = "3", error = "Не вдалося переслати. Перевірте інтернет і спробуйте ще раз.")) }
+        }
+    }
+
+    @Test fun cartSendDone() = paparazzi.snapshot {
+        ChudoTheme(dark = false) {
+            Surface(color = Mine.colors.sheet) { ua.chudo.scanner.ui.cart.SendCartContent(ua.chudo.scanner.ui.cart.SendCartUi(cartPeople, "3 товари · 2 589 грн", sentTo = cartPeople[0])) }
+        }
+    }
+
     @Test fun cartRedesignEmpty() = paparazzi.snapshot {
         ChudoTheme(dark = false) {
             ua.chudo.scanner.ui.cart.CartContent(emptyList())

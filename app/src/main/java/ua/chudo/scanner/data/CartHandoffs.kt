@@ -42,6 +42,26 @@ data class CartHandoff(
     ).joinToString(" · ")
 }
 
+/** Колега, якому можна переслати кошик. */
+data class CartColleague(val uid: String, val name: String, val job: JobTitle?)
+
+/** Відповідь `cart_pick`: [send] — можна обрати людину, [inbox] — мені можуть надіслати кошик. */
+data class CartPick(val send: Boolean, val inbox: Boolean, val people: List<CartColleague>)
+
+/** Не розібрали або функції ще немає — `null` (працює «Переслати касиру»). */
+fun parseCartPick(body: String): CartPick? = runCatching {
+    val o = Json.parseToJsonElement(body).jsonObject
+    CartPick(
+        send = o["send"]?.jsonPrimitive?.booleanOrNull == true,
+        inbox = o["inbox"]?.jsonPrimitive?.booleanOrNull == true,
+        people = (o["people"] as? JsonArray).orEmpty().mapNotNull { e ->
+            val p = e.jsonObject
+            fun s(k: String) = p[k]?.jsonPrimitive?.contentOrNull.orEmpty()
+            CartColleague(s("uid").ifEmpty { return@mapNotNull null }, s("name").trim().ifEmpty { "Без імені" }, JobTitle.of(s("job")))
+        },
+    )
+}.getOrNull()
+
 /**
  * Пересилання кошика касиру: надіслати, і для касира — кошики для нього з позначкою «прочитано» (з сервера).
  * Рядки — у тому самому JSON, що й у вебі (поля CartLine), тож кошик з iPhone відкривається на Android і навпаки.
@@ -63,6 +83,28 @@ class CartHandoffs(private val rpc: suspend (String, JsonObject) -> String = ::s
     suspend fun send(lines: List<CartLine>): Int =
         rpc("send_cart_to_cashier", request(lines)).trim().toIntOrNull() ?: 0
 
+    private val _pick = MutableStateFlow<CartPick?>(null)
+    /** Кому я можу переслати кошик; `null` — ще не знаємо. */
+    val pick: StateFlow<CartPick?> = _pick.asStateFlow()
+    private var owner: String? = null
+
+    /** Оновити [pick] для співробітника [uid]. Увійшов інший — кошики попереднього прибираємо одразу. */
+    suspend fun loadPick(uid: String): CartPick? {
+        if (owner != uid) { clear(); owner = uid }
+        try {
+            _pick.value = parseCartPick(rpc("cart_pick", JsonObject(emptyMap())))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        }
+        return _pick.value
+    }
+
+    /** Надіслати кошик одній людині зі свого магазину. */
+    suspend fun sendTo(uid: String, lines: List<CartLine>) {
+        rpc("send_cart_to", JsonObject(request(lines) + ("p_uid" to JsonPrimitive(uid))))
+    }
+
     /** Позначити прочитаними — одразу на екрані, і на сервері (для всіх моїх пристроїв). */
     suspend fun markRead(ids: List<Long>) {
         if (ids.isEmpty()) return
@@ -75,7 +117,7 @@ class CartHandoffs(private val rpc: suspend (String, JsonObject) -> String = ::s
         }
     }
 
-    fun clear() { _list.value = emptyList() }
+    fun clear() { _list.value = emptyList(); _pick.value = null; owner = null }
 
     companion object {
         /** Як часто касир перевіряє, чи не переслали йому кошик (поки відкрита головна чи «Сповіщення»). */
