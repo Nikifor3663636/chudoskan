@@ -115,6 +115,10 @@ fun CatalogScreen(nav: Navigator) {
                 ErrorState(UiError("Каталог порожній", "Сайт не віддав жодної категорії. Спробуй пізніше."), null) { attempt++ }
             }
             else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 14.dp, bottom = 24.dp)) {
+                // Перед «Конструкторами» — ексклюзиви: у меню сайту такого розділу немає.
+                if (section == null) item(key = "exclusive") {
+                    Column(Modifier.padding(bottom = 12.dp)) { ExclusiveCatalogCard { nav.go(Screen.CatalogProducts(ua.chudo.shared.data.EXCLUSIVE_TITLE, ua.chudo.shared.data.EXCLUSIVE_PATH)) } }
+                }
                 page.all?.let { all ->
                     item(key = "all") {
                         GroupItem(0, 1, Modifier.padding(bottom = 12.dp)) {

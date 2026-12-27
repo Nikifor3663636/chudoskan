@@ -73,7 +73,7 @@ internal const val PROMO_FIRST = 20
 
 /** Запити «та сама категорія, лише позначені»: ексклюзиви й бренди з акцією. Фільтр, що вже є в пункту меню, не дублюємо. */
 internal fun markedFilters(badges: SiteBadges, filters: List<ResolvedFilter>): List<ResolvedFilter> = listOfNotNull(
-    ResolvedFilter("tip", listOf(EXCLUSIVE_OPTION)).takeIf { badges.exclusive.isNotEmpty() },
+    EXCLUSIVE_FILTER.takeIf { badges.exclusive.isNotEmpty() },
     PROMO_BRANDS.filter { (brand, _) -> badges.promos.any { it.brand == brand } }.map { it.second }
         .takeIf { it.isNotEmpty() }?.let { ResolvedFilter("torgovaya_marka", it) },
 ).filter { f -> filters.none { it.code == f.code } }
@@ -102,6 +102,11 @@ internal fun markedFirst(items: List<ProductSummary>, marked: List<ProductSummar
 internal val PROMO_BRANDS = listOf("lukky" to "9259", "trefl" to "9776", "carioca" to "9291")
 /** Значення характеристики «Тип» (`tip`) — «Ексклюзив». */
 private const val EXCLUSIVE_OPTION = "41486"
+internal val EXCLUSIVE_FILTER = ResolvedFilter("tip", listOf(EXCLUSIVE_OPTION))
+
+/** Розділ каталогу «Ексклюзиви»: у меню сайту його немає, збираємо за міткою. Адреса — для екрана списку товарів. */
+const val EXCLUSIVE_TITLE = "Ексклюзиви"
+const val EXCLUSIVE_PATH = "exclusive:"
 
 /** Що видно на сторінці бренду. [short] = null — мітки немає; [sure] — далі сторінки можна не дивитись. */
 internal data class BrandPage(val short: String?, val description: String, val fullPriceOnly: Boolean, val sure: Boolean)

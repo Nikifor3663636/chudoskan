@@ -1,5 +1,14 @@
 package ua.chudo.shared.ui
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.ui.semantics.Role
+import ua.chudo.shared.data.EXCLUSIVE_TITLE
+import ua.chudo.shared.res.ic_redesign_chevron_right
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -94,3 +103,20 @@ private fun DrawScope.brandBackground(brand: String) = when (brand) {
 
 private val PUZZLE by lazy { PathParser().parsePathString("M0 15h11a4 4 0 1 1 8 0h11M15 0v11a4 4 0 1 0 0 8v11").toPath() }
 private val RAINBOW = listOf(Color(0xFFE30613), Color(0xFFFFD400), Color(0xFF00A650), Color(0xFF0072BC), Color(0xFFE5007E))
+
+/** «Ексклюзиви» — перший розділ каталогу: кольором мітки сайту, щоб вирізнявся серед звичайних категорій. */
+@Composable
+internal fun ExclusiveCatalogCard(onClick: () -> Unit) = Row(
+    Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFF247DF1))
+        .clickable(role = Role.Button, onClick = onClick).heightIn(min = 76.dp).padding(horizontal = 14.dp, vertical = 12.dp),
+    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+) {
+    Box(Modifier.size(48.dp).background(Color.White, CircleShape), contentAlignment = Alignment.Center) {
+        Image(painterResource(Res.drawable.ic_site_exclusive), null, Modifier.size(38.dp))
+    }
+    Column(Modifier.weight(1f)) {
+        Text(EXCLUSIVE_TITLE, fontSize = 19.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, color = Color.White)
+        Text("Усі товари з міткою «Ексклюзив»", fontSize = 14.sp, lineHeight = 18.sp, color = Color.White)
+    }
+    Icon(painterResource(Res.drawable.ic_redesign_chevron_right), null, Modifier.size(22.dp), tint = Color.White)
+}
