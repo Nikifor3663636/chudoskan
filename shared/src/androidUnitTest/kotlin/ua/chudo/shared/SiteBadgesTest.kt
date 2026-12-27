@@ -99,4 +99,11 @@ class SiteBadgesTest {
         assertEquals(listOf("tip"), markedFilters(site, listOf(ua.chudo.shared.core.ResolvedFilter("torgovaya_marka", listOf("1")))).map { it.code })
         assertEquals(emptyList<ua.chudo.shared.core.ResolvedFilter>(), markedFilters(SiteBadges(), emptyList()))
     }
+
+    @Test fun exclusiveSectionIsNotPromoOrSiteCategory() {
+        assertEquals("шлях розділу не плутаємо з акцією мережі", null, ua.chudo.shared.data.PromoGoods.parse(ua.chudo.shared.data.EXCLUSIVE_PATH))
+        assertEquals("tip" to listOf("41486"), ua.chudo.shared.data.EXCLUSIVE_FILTER.let { it.code to it.values })
+        val out = item(7).copy(stock = ua.chudo.shared.core.StockStatus.OUT_OF_STOCK)
+        assertEquals("немає на сайті — у кінець", listOf(8L, 7L), markedFirst(listOf(out, item(8)), emptyList(), SiteBadges(setOf(7, 8))).map { it.id })
+    }
 }

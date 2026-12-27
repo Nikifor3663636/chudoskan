@@ -157,6 +157,11 @@ class ChudoRepository(
      */
     suspend fun menuProducts(path: String, title: String, pageSize: Int = 60): MenuProducts {
         PromoGoods.parse(path)?.let { return promoProducts(it) }
+        if (path == EXCLUSIVE_PATH) {
+            val json = client.graphql(buildFilteredProductsBody(PromoGoods.ALL_CATEGORY, listOf(EXCLUSIVE_FILTER), pageSize.toUInt()), lang)
+            // Чого немає на сайті — у кінець.
+            return MenuProducts(markedFirst(parseSearch(json, ""), emptyList(), badges()), parseTotalCount(json)?.toInt())
+        }
         val target = menuTarget(path)
         val category = target.category?.let { parseRouteCategory(client.graphql(buildRouteBody(it), lang)) }
             ?: return MenuProducts(search(title, pageSize), null)

@@ -48,7 +48,7 @@ data class PromoGoods(val brands: List<String>, val saleOnly: Boolean, val perce
 
         /** Категорії сайту «Акційний» і «Іграшки» (весь асортимент). */
         private const val SALE_CATEGORY = "NTQ5"
-        private const val ALL_CATEGORY = "MzA="
+        internal const val ALL_CATEGORY = "MzA="
         const val BRANDS_BODY =
             """{"query":"{products(filter:{category_uid:{eq:\"MzA=\"}},pageSize:1){aggregations{attribute_code options{label value}}}}"}"""
 
