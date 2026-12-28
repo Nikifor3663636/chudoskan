@@ -2,6 +2,7 @@ package ua.chudo.scanner.data
 
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -95,5 +96,12 @@ class SiteBadgesTest {
         assertEquals("tip" to listOf("41486"), ua.chudo.scanner.data.EXCLUSIVE_FILTER.let { it.code to it.values })
         val out = item(7).copy(stock = uniffi.chudo_core.StockStatus.OUT_OF_STOCK)
         assertEquals("немає на сайті — у кінець", listOf(8L, 7L), markedFirst(listOf(out, item(8)), emptyList(), SiteBadges(setOf(7, 8))).map { it.id })
+    }
+
+    @Test fun preorderSectionIsOnePlainSitePage() {
+        assertEquals("шлях розділу не плутаємо з акцією мережі", null, ua.chudo.scanner.data.PromoGoods.parse(ua.chudo.scanner.data.PREORDER_PATH))
+        assertNotEquals(ua.chudo.scanner.data.EXCLUSIVE_PATH, ua.chudo.scanner.data.PREORDER_PATH)
+        assertEquals("сторінка сайту — категорія без фільтрів", false, "/f/" in ua.chudo.scanner.data.PREORDER_PAGE)
+        assertEquals(true, ua.chudo.scanner.data.PREORDER_PAGE.endsWith(".html") && !ua.chudo.scanner.data.PREORDER_PAGE.startsWith("/"))
     }
 }

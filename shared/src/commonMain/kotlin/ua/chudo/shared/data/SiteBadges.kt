@@ -108,6 +108,13 @@ internal val EXCLUSIVE_FILTER = ResolvedFilter("tip", listOf(EXCLUSIVE_OPTION))
 const val EXCLUSIVE_TITLE = "Ексклюзиви"
 const val EXCLUSIVE_PATH = "exclusive:"
 
+/** Розділ каталогу «Передзамовлення»: товари сторінки акції сайту, де все — під передзамовлення. Чого немає на тій сторінці — не показуємо. */
+const val PREORDER_TITLE = "Передзамовлення"
+const val PREORDER_PATH = "preorder:"
+internal const val PREORDER_PAGE = "national-promo/novinki-f-brend-lego.html"
+/** Сторінка сайту — по 24; беремо всі одразу, а не «перші 60». */
+internal const val PREORDER_LIMIT = 200
+
 /** Що видно на сторінці бренду. [short] = null — мітки немає; [sure] — далі сторінки можна не дивитись. */
 internal data class BrandPage(val short: String?, val description: String, val fullPriceOnly: Boolean, val sure: Boolean)
 

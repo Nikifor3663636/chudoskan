@@ -8,7 +8,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.ui.semantics.Role
 import ua.chudo.shared.data.EXCLUSIVE_TITLE
+import ua.chudo.shared.data.PREORDER_TITLE
 import ua.chudo.shared.res.ic_redesign_chevron_right
+import ua.chudo.shared.res.ic_redesign_clock
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -104,7 +106,26 @@ private fun DrawScope.brandBackground(brand: String) = when (brand) {
 private val PUZZLE by lazy { PathParser().parsePathString("M0 15h11a4 4 0 1 1 8 0h11M15 0v11a4 4 0 1 0 0 8v11").toPath() }
 private val RAINBOW = listOf(Color(0xFFE30613), Color(0xFFFFD400), Color(0xFF00A650), Color(0xFF0072BC), Color(0xFFE5007E))
 
-/** «Ексклюзиви» — перший розділ каталогу: кольором мітки сайту, щоб вирізнявся серед звичайних категорій. */
+/** «Передзамовлення» — перший розділ каталогу, перед «Ексклюзивами». */
+@Composable
+internal fun PreorderCatalogCard(onClick: () -> Unit) = Row(
+    Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(PREORDER_COLOR)
+        .clickable(role = Role.Button, onClick = onClick).heightIn(min = 76.dp).padding(horizontal = 14.dp, vertical = 12.dp),
+    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+) {
+    Box(Modifier.size(48.dp).background(Color.White, CircleShape), contentAlignment = Alignment.Center) {
+        Icon(painterResource(Res.drawable.ic_redesign_clock), null, Modifier.size(26.dp), tint = PREORDER_COLOR)
+    }
+    Column(Modifier.weight(1f)) {
+        Text(PREORDER_TITLE, fontSize = 19.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, color = Color.White)
+        Text("Новинки LEGO, які можна передзамовити", fontSize = 14.sp, lineHeight = 18.sp, color = Color.White)
+    }
+    Icon(painterResource(Res.drawable.ic_redesign_chevron_right), null, Modifier.size(22.dp), tint = Color.White)
+}
+
+private val PREORDER_COLOR = Color(0xFF7A4FD8)
+
+/** «Ексклюзиви» — розділ каталогу одразу після «Передзамовлення»: кольором мітки сайту, щоб вирізнявся серед звичайних категорій. */
 @Composable
 internal fun ExclusiveCatalogCard(onClick: () -> Unit) = Row(
     Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFF247DF1))
