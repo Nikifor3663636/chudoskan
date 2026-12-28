@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
 
 const require = createRequire(import.meta.url);
 const { iosVersion, needsIosUpdate, fatal, explain, staleCopy, compatibilityUrl } = require("../../shared/src/wasmJsMain/resources/startup-guard.js");
@@ -65,6 +66,25 @@ test("збої мережі в перші секунди — не «не від�
   assert.equal(harmless("Load failed"), true);
   assert.equal(harmless("Script error."), true);
   assert.equal(harmless("TypeError: Cannot read properties of undefined"), false);
+});
+
+test("картинки й сторонні скрипти (вбудований браузер Telegram) — не «ЧудоСкан не запустився»", () => {
+  const { foreign } = require("../../shared/src/wasmJsMain/resources/startup-guard.js");
+  const origin = "https://chudoskan.pages.dev";
+  assert.equal(foreign("IMG", "", origin), true);
+  assert.equal(foreign("LINK", "", origin), true);
+  assert.equal(foreign(undefined, "user-script:3", origin), true);
+  assert.equal(foreign(undefined, "https://telegram.org/js/x.js", origin), true);
+  assert.equal(foreign(undefined, "https://chudoskan.pages.dev.evil.example/x.js", origin), true);
+  assert.equal(foreign(undefined, origin + "/originJsChudoscan.js", origin), false);
+  assert.equal(foreign(undefined, "", origin), false);
+});
+
+test("не смертельна помилка до старту — спершу чекаємо, чи застосунок стартує", () => {
+  const { START_GRACE_MS } = require("../../shared/src/wasmJsMain/resources/startup-guard.js");
+  assert.ok(START_GRACE_MS >= 5000 && START_GRACE_MS < 60000);
+  const src = readFileSync(new URL("../../shared/src/wasmJsMain/resources/startup-guard.js", import.meta.url), "utf8");
+  assert.match(src, /if \(!now && !started\(\)\)/);
 });
 
 test("полотно Compose шукаємо й у shadow root (інакше втрату WebGL не помітити)", () => {

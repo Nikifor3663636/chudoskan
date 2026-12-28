@@ -32,6 +32,20 @@ function harmless(message) {
     .test(String(message || "").trim());
 }
 
+/**
+ * Помилка не від коду ЧудоСкана: не завантажилась картинка чи інший не-скрипт ([tag]; Compose малює все на полотні,
+ * тож від них застосунок не залежить) або скрипт з іншого джерела ([filename]) — вбудований браузер Telegram / Viber
+ * додає свої скрипти на сторінку. Через такі помилки екран «не запустився» лягав поверх робочого застосунку.
+ */
+function foreign(tag, filename, origin) {
+  if (tag && tag !== "SCRIPT") return true;
+  const f = String(filename || "");
+  return f !== "" && f.indexOf(origin + "/") !== 0;
+}
+
+/** Не смертельна помилка до старту: скільки чекати, чи застосунок усе одно стартує, перш ніж лікувати чи пояснювати. */
+const START_GRACE_MS = 10000;
+
 /** Скільки секунд після старту помилка ще означає «застосунок не відкрився» (білий екран), а не збій у роботі. */
 /** Полотна застосунку: Compose кладе canvas у shadow root елемента #app. */
 function appCanvases(doc) {
@@ -94,7 +108,7 @@ function explain(ua, reason, standalone) {
 }
 
 if (typeof module === "object" && module.exports) {
-  module.exports = { iosVersion, needsIosUpdate, fatal, explain, staleCopy, compatibilityUrl, inAppBrowser, harmless, appCanvases, FAILED_BOOTS, EARLY_SECONDS };
+  module.exports = { iosVersion, needsIosUpdate, fatal, explain, staleCopy, compatibilityUrl, inAppBrowser, harmless, appCanvases, foreign, FAILED_BOOTS, EARLY_SECONDS, START_GRACE_MS };
 }
 
 if (typeof window === "object" && typeof document === "object") (function () {
@@ -164,13 +178,23 @@ if (typeof window === "object" && typeof document === "object") (function () {
   // після оновлення сайту); повторилось — показуємо екран з поясненням і кнопкою. Вбудований браузер
   // застосунку (Viber, Telegram…) очищення не лікує — одразу пояснюємо, що відкрити треба в Safari.
   let reloading = false;
-  function failed(reason) {
+  let waiting = false;
+  function failed(reason, now) {
     if (reloading || shown) return;
     const fallback = (!started() || startedAt === 0 || Date.now() - startedAt < EARLY_SECONDS * 1000)
       ? compatibilityUrl(location.href, window.chudoStartingWasm) : null;
     if (fallback) {
       reloading = true;
       location.replace(fallback);
+      return;
+    }
+    // Не смертельна помилка до старту (збій мережі, сторонній скрипт): застосунок часто все одно стартує.
+    // Чекаємо START_GRACE_MS — у вбудованому браузері екран помилки інакше одразу закривав робочий застосунок.
+    if (!now && !started()) {
+      if (!waiting) {
+        waiting = true;
+        setTimeout(() => { waiting = false; if (!started()) failed(reason, true); }, START_GRACE_MS);
+      }
       return;
     }
     // У режимі діагностики не перезапускаємо самі — інакше журнал зникне.
@@ -183,17 +207,21 @@ if (typeof window === "object" && typeof document === "object") (function () {
   }
 
   window.addEventListener("error", (e) => {
-    if (e.target && e.target.tagName === "SCRIPT") {
+    const tag = e.target && e.target.tagName;
+    if (tag === "SCRIPT") {
       if (/\/(?:chudoscan|originWasmChudoscan|originJsChudoscan)\.js$/.test(e.target.src)) {
-        failed("Не вдалося завантажити ЧудоСкан.");
+        failed("Не вдалося завантажити ЧудоСкан.", true);
       }
       return;
     }
-    if (early(e.message) || fatal(e.error, e.message)) failed("ЧудоСкан не запустився: " + (e.message || "помилка завантаження"));
+    const deadly = fatal(e.error, e.message);
+    if (!deadly && foreign(tag, e.filename, location.origin)) return;
+    if (early(e.message) || deadly) failed("ЧудоСкан не запустився: " + (e.message || "помилка завантаження"), deadly);
   }, true);
   window.addEventListener("unhandledrejection", (e) => {
     const r = e.reason;
-    if (early((r && r.message) || String(r)) || fatal(r)) failed("ЧудоСкан не запустився: " + ((r && r.message) || String(r)));
+    const deadly = fatal(r);
+    if (early((r && r.message) || String(r)) || deadly) failed("ЧудоСкан не запустився: " + ((r && r.message) || String(r)), deadly);
   });
   // Сторінка вже перезавантажувалась і жодного разу не стартувала — найчастіше Safari не вистачило пам'яті.
   // Стартував і перші секунди пропрацював — скидаємо лічильники.
@@ -214,7 +242,7 @@ if (typeof window === "object" && typeof document === "object") (function () {
     document.addEventListener("DOMContentLoaded", () => setTimeout(() => { if (!started()) show("ЧудоСкан кілька разів не зміг запуститися."); }, 8000));
   }
   // Завантаження надто довге (а не просто повільний Wi-Fi).
-  setTimeout(() => { if (!started()) failed("Завантаження триває надто довго."); }, 60000);
+  setTimeout(() => { if (!started()) failed("Завантаження триває надто довго.", true); }, 60000);
 
   // iPhone забирає в сторінки WebGL (мало пам'яті, вкладка довго у фоні) — полотно Compose лишається білим
   // назавжди. Помічаємо це й перезапускаємо сторінку (не частіше разу на хвилину, щоб не зациклитись).
