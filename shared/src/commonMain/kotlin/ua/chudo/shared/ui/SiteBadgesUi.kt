@@ -51,16 +51,35 @@ import ua.chudo.shared.res.ic_site_exclusive
 /** «Ексклюзив» і акції брендів із сайту — для всіх карток товару. */
 val LocalSiteBadges = compositionLocalOf { SiteBadges() }
 
-/** «Передзамовлення» — фіолетова мітка, як розділ каталогу. */
+/** «Передзамовлення» як на сайті: кремова мітка з помаранчевим годинником і чорним підписом. */
 @Composable
 internal fun PreorderBadge(small: Boolean) = Row(
-    Modifier.heightIn(min = if (small) 18.dp else 26.dp).background(PREORDER_COLOR, RoundedCornerShape(if (small) 12.dp else 20.dp))
-        .padding(horizontal = if (small) 6.dp else 10.dp).semantics { contentDescription = PREORDER_TITLE },
-    verticalAlignment = Alignment.CenterVertically,
+    Modifier.heightIn(min = if (small) 18.dp else 26.dp).background(Color(0xFFFBF2D7), RoundedCornerShape(if (small) 6.dp else 8.dp))
+        .padding(horizontal = if (small) 6.dp else 8.dp).semantics { contentDescription = PREORDER_TITLE },
+    horizontalArrangement = Arrangement.spacedBy(if (small) 4.dp else 6.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
+    PreorderClock(if (small) 10.dp else 14.dp)
     Text(
-        PREORDER_TITLE, fontSize = if (small) 9.sp else 12.sp, lineHeight = if (small) 12.sp else 16.sp,
-        fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1,
+        PREORDER_TITLE, fontSize = if (small) 9.sp else 12.sp, lineHeight = if (small) 12.sp else 16.sp, letterSpacing = 0.sp,
+        fontWeight = FontWeight.Bold, color = Color.Black, maxLines = 1, softWrap = false,
+    )
+}
+
+/** Годинник мітки «Передзамовлення»: коло й стрілки на третю годину. */
+@Composable
+private fun PreorderClock(size: androidx.compose.ui.unit.Dp) = androidx.compose.foundation.Canvas(Modifier.size(size)) {
+    val u = this.size.minDimension / 24f
+    val stroke = 3.2f * u
+    val orange = Color(0xFFFF7A00)
+    drawCircle(orange, radius = 12f * u - stroke / 2, style = Stroke(stroke))
+    val hands = androidx.compose.ui.graphics.Path().apply {
+        moveTo(12f * u, 6.5f * u)
+        lineTo(12f * u, 12f * u)
+        lineTo(16.5f * u, 12f * u)
+    }
+    drawPath(
+        hands, orange,
+        style = Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round),
     )
 }
 

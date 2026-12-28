@@ -842,6 +842,50 @@ class DesignSnapshots {
         }
     }
 
+    private fun preorderItem(id: Long, article: String, name: String, price: Double) = uniffi.chudo_core.ProductSummary(
+        id, article, name, "k$id", ".html", uniffi.chudo_core.StockStatus.IN_STOCK, uniffi.chudo_core.Price(price, price, 0.0, "UAH"), null, false, listOf("Новинка"),
+    )
+
+    private val preorders get() = listOf(
+        preorderItem(11, "75470", "Конструктор LEGO Star Wars Двобій на Мустафарі (75470)", 2059.0),
+        preorderItem(12, "67004", "Конструктор LEGO Super Heroes Легендарна битва: Людина-павук проти Гобліна", 1499.0),
+    )
+
+    private val preorderSite get() = ua.chudo.scanner.data.SiteBadges(preorder = setOf(11, 12))
+
+    /** «Передзамовлення» як на сайті: картка товару й схожі товари. */
+    @Test fun preorderBadge() = paparazzi.snapshot {
+        val lego = uniffi.chudo_core.ProductDetails(
+            11L, "75470", "Конструктор LEGO Star Wars Двобій на Мустафарі (75470)", "k11", ".html",
+            uniffi.chudo_core.StockStatus.IN_STOCK, null, uniffi.chudo_core.Price(2059.0, 2059.0, 0.0, "UAH"), emptyList(),
+            "", emptyList(), labels = listOf("Новинка"),
+        )
+        ChudoTheme(dark = false) {
+            androidx.compose.runtime.CompositionLocalProvider(ua.chudo.scanner.ui.product.LocalSiteBadges provides preorderSite) {
+                Column(Modifier.fillMaxSize().background(Mine.colors.bg)) {
+                    Box(Modifier.weight(1f)) {
+                        ua.chudo.scanner.ui.product.ProductPage(lego, ua.chudo.scanner.ui.product.ShopsState.Loaded(emptyList()), "", null, "Одеса", null)
+                    }
+                    ua.chudo.scanner.ui.product.SimilarSection(preorders, 16.dp) {}
+                }
+            }
+        }
+    }
+
+    /** «Передзамовлення» у списку каталогу й пошуку. */
+    @Test fun preorderList() = paparazzi.snapshot {
+        ChudoTheme(dark = false) {
+            androidx.compose.runtime.CompositionLocalProvider(ua.chudo.scanner.ui.product.LocalSiteBadges provides preorderSite) {
+                Box(Modifier.fillMaxSize().background(Mine.colors.bg)) {
+                    ua.chudo.scanner.ui.results.ManyList(
+                        ua.chudo.scanner.data.LookupResult.Many("lego", null, preorders, ua.chudo.scanner.data.Via.Direct),
+                        preorders, null, emptyMap(), filtered = false, categoryTotal = 144, onClick = {},
+                    )
+                }
+            }
+        }
+    }
+
     @Test fun productLikeSite() = productSnapshot(tablet = false)
 
     @Test fun tabletProductRedesign() {
