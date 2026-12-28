@@ -77,11 +77,13 @@ internal fun siteBadgeText(label: CardLabel, discount: Double, short: Boolean): 
 fun CardLabels(
     labels: List<CardLabel>, modifier: Modifier = Modifier, small: Boolean = false, discount: Double = 0.0,
     exclusive: Boolean = false, promo: BrandPromo? = null, inRow: Boolean = false, rowLines: Int = Int.MAX_VALUE,
+    preorder: Boolean = false,
 ) {
     val shown = CardLabel.entries.filter { it in labels || (it == CardLabel.PROMO && discount >= 1) }
-    if (shown.isEmpty() && !exclusive && promo == null) return
+    if (shown.isEmpty() && !exclusive && promo == null && !preorder) return
     val badges: @Composable () -> Unit = {
-        // Порядок сайту: ексклюзив, акція бренду, NEW, знижка, хіт.
+        // Порядок: передзамовлення, ексклюзив, акція бренду, NEW, знижка, хіт.
+        if (preorder) PreorderBadge(small)
         if (exclusive) ExclusiveBadge(small)
         if (promo != null) BrandPromoBadge(promo, small)
         shown.forEach { label ->
@@ -113,6 +115,7 @@ internal fun RowBadges(p: ProductSummary) {
     CardLabels(
         cardLabels(p.labels), small = true, discount = p.price?.discountPercent ?: 0.0,
         exclusive = site.isExclusive(p.id), promo = site.promo(p.id, p.discounted()), inRow = true,
+        preorder = site.isPreorder(p.id),
     )
 }
 
@@ -123,6 +126,7 @@ internal fun HistoryBadgesRow(h: ua.chudo.scanner.data.HistoryItem, modifier: Mo
     CardLabels(
         cardLabels(h.labels), modifier, small = true, discount = h.discount,
         exclusive = h.id != null && site.isExclusive(h.id), promo = h.id?.let { site.promo(it, h.discount > 0) }, inRow = true, rowLines = 1,
+        preorder = h.id != null && site.isPreorder(h.id),
     )
 }
 
@@ -141,6 +145,7 @@ internal fun StockBadges(code: String, article: String, barcode: String, price: 
     CardLabels(
         cardLabels(labels), small = true, discount = discount,
         exclusive = site.isExclusive(p.id), promo = site.promo(p.id, p.discounted()), inRow = true,
+        preorder = site.isPreorder(p.id),
     )
 }
 
@@ -216,6 +221,7 @@ private fun SimilarCard(p: ProductSummary, onClick: () -> Unit) {
             CardLabels(
                 cardLabels(p.labels), Modifier.align(Alignment.TopStart), small = true, discount = p.price?.discountPercent ?: 0.0,
                 exclusive = badges.isExclusive(p.id), promo = badges.promo(p.id, p.price?.let { it.finalPrice < it.regularPrice } ?: false),
+                preorder = badges.isPreorder(p.id),
             )
         }
         // Кожен рядок є завжди (порожній — пробіл), щоб усі картки в ряду були однієї висоти.

@@ -169,6 +169,7 @@ fun ProductScreen(urlKey: String, barcode: String?, nav: Navigator, scanned: Str
                             ProductGallery(
                                 p.images, p.price?.discountPercent ?: 0.0, ua.chudo.shared.data.cardLabels(p.labels, highlights.any { it.kind == "new" }),
                                 exclusive = badges.isExclusive(p.id), promo = badges.promo(p.id, p.price?.let { it.finalPrice < it.regularPrice } ?: false),
+                                preorder = badges.isPreorder(p.id),
                             )
                         }
                         item {

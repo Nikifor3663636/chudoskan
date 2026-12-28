@@ -29,14 +29,18 @@ class SiteBadgesTest {
     }
 
     @Test fun whoGetsBadge() {
-        val b = SiteBadges(setOf(7), listOf(BrandPromo("trefl", "1+1=3", "Третій у подарунок", true, setOf(1, 2))), at = 1_000)
+        val b = SiteBadges(setOf(7), listOf(BrandPromo("trefl", "1+1=3", "Третій у подарунок", true, setOf(1, 2))), at = 1_000, preorder = setOf(11, 12))
         assertEquals("trefl", b.promo(1, discounted = false)?.brand)
         assertNull(b.promo(1, discounted = true)); assertNull(b.promo(3, discounted = false))
+        assertEquals(true, b.isPreorder(11)); assertEquals(false, b.isPreorder(7))
         assertEquals(b, SiteBadges.decode(b.encode()))
         assertEquals(SiteBadges(), SiteBadges.decode(null)); assertEquals(SiteBadges(), SiteBadges.decode("зіпсовано"))
-        // Дві доби без перевірки — акцій не показуємо, ексклюзив лишається.
+        // Старий запис без рядка передзамовлення читається як раніше.
+        assertEquals(emptySet<Long>(), SiteBadges.decode("1000\n7\ntrefl\t1+1=3\tТретій у подарунок\t1\t1,2").preorder)
+        // Дві доби без перевірки — акцій і передзамовлень не показуємо, ексклюзив лишається.
         val old = b.fresh(1_000 + SiteBadges.PROMO_KEEP_MS + 1)
         assertEquals(emptyList<BrandPromo>(), old.promos); assertEquals(true, old.isExclusive(7))
+        assertEquals(emptySet<Long>(), old.preorder)
     }
 
     @Test fun idsFromAnswer() {
@@ -45,6 +49,8 @@ class SiteBadgesTest {
         // Справжній JSON із запитом, який приймає сайт (у 3.3.113 зайва риска давала 400).
         val query = kotlinx.serialization.json.Json.parseToJsonElement(badgeIdsBody("tip", "41486")).let { (it as kotlinx.serialization.json.JsonObject)["query"] as kotlinx.serialization.json.JsonPrimitive }
         assertEquals("""{products(filter:{tip:{eq:"41486"}},pageSize:300){items{id}}}""", query.content)
+        assertEquals("abc", parseRouteUid("""{"data":{"route":{"uid":"abc","product_count":2}}}"""))
+        assertNull(parseRouteUid("""{"data":{"route":null}}"""))
     }
 
     @Test fun refreshReadsSiteAndKeepsOldOnFailure() = runBlocking {
@@ -55,18 +61,27 @@ class SiteBadgesTest {
             calls++
             if (broken) error("немає мережі")
             page(if ("lukky" in url) promo else "")
-        }, { body -> """{"data":{"products":{"items":[{"id":${if ("tip" in body) 7 else 9}}]}}}""" }, now = 0)
+        }, { body ->
+            when {
+                "route" in body -> """{"data":{"route":{"uid":"pre","product_count":1}}}"""
+                "category_uid" in body -> """{"data":{"products":{"items":[{"id":11}]}}}"""
+                else -> """{"data":{"products":{"items":[{"id":${if ("tip" in body) 7 else 9}}]}}}"""
+            }
+        }, now = 0)
         val t = 100 * 3_600_000L
         store.refreshIfDue(t)
         assertEquals(true, store.state.value.isExclusive(7))
+        assertEquals(true, store.state.value.isPreorder(11))
         assertEquals(listOf("lukky"), store.state.value.promos.map { it.brand })
         assertEquals(3, calls)
         store.refreshIfDue(t + 1); assertEquals(3, calls)
         broken = true
         store.refreshIfDue(t + SiteBadges.REFRESH_MS)
         assertEquals("lukky", store.state.value.promo(9, true)?.brand)
+        assertEquals(true, store.state.value.isPreorder(11))
         store.refreshIfDue(t + SiteBadges.PROMO_KEEP_MS + 1)
         assertNull(store.state.value.promo(9, true))
+        assertEquals(false, store.state.value.isPreorder(11))
         assertEquals(true, store.state.value.isExclusive(7))
     }
 

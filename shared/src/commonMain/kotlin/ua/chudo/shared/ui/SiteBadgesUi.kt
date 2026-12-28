@@ -51,6 +51,19 @@ import ua.chudo.shared.res.ic_site_exclusive
 /** «Ексклюзив» і акції брендів із сайту — для всіх карток товару. */
 val LocalSiteBadges = compositionLocalOf { SiteBadges() }
 
+/** «Передзамовлення» — фіолетова мітка, як розділ каталогу. */
+@Composable
+internal fun PreorderBadge(small: Boolean) = Row(
+    Modifier.heightIn(min = if (small) 18.dp else 26.dp).background(PREORDER_COLOR, RoundedCornerShape(if (small) 12.dp else 20.dp))
+        .padding(horizontal = if (small) 6.dp else 10.dp).semantics { contentDescription = PREORDER_TITLE },
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Text(
+        PREORDER_TITLE, fontSize = if (small) 9.sp else 12.sp, lineHeight = if (small) 12.sp else 16.sp,
+        fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1,
+    )
+}
+
 /** «ЕКСКЛЮЗИВ» — синя мітка зі значком сайту, завжди з підписом. */
 @Composable
 internal fun ExclusiveBadge(small: Boolean) = Row(

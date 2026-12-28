@@ -11,9 +11,10 @@ import uniffi.chudo_core.ResolvedFilter
 import uniffi.chudo_core.StockStatus
 
 /**
- * Мітки сайту, яких GraphQL не віддає (`product_labels` завжди порожній): «ЕКСКЛЮЗИВ» і акції брендів
- * «1+1=3» / «2=3». «Ексклюзив» — товари з характеристикою «Тип: Ексклюзив». Акцію бренду беремо зі сторінки
- * бренду на сайті: є там мітка — показуємо, зняли (акція скінчилась) — зникає й у нас.
+ * Мітки сайту, яких GraphQL не віддає (`product_labels` завжди порожній): «ЕКСКЛЮЗИВ», «Передзамовлення»
+ * і акції брендів «1+1=3» / «2=3». «Ексклюзив» — товари з характеристикою «Тип: Ексклюзив».
+ * «Передзамовлення» — товари сторінки акції сайту. Акцію бренду беремо зі сторінки бренду:
+ * є там мітка — показуємо, зняли (акція скінчилась) — зникає й у нас.
  */
 data class BrandPromo(
     val brand: String,
@@ -31,19 +32,24 @@ data class SiteBadges(
     val promos: List<BrandPromo> = emptyList(),
     /** Коли востаннє все прочитано із сайту. */
     val at: Long = 0,
+    val preorder: Set<Long> = emptySet(),
 ) {
     fun isExclusive(id: Long) = id in exclusive
+
+    fun isPreorder(id: Long) = id in preorder
 
     fun promo(id: Long, discounted: Boolean): BrandPromo? =
         promos.firstOrNull { id in it.ids && !(it.fullPriceOnly && discounted) }
 
     /** Давно не перевіряли — акція могла скінчитись, тож краще без мітки. «Ексклюзив» не старіє. */
-    fun fresh(now: Long): SiteBadges = if (now - at in 0..PROMO_KEEP_MS) this else copy(promos = emptyList())
+    fun fresh(now: Long): SiteBadges =
+        if (now - at in 0..PROMO_KEEP_MS) this else copy(promos = emptyList(), preorder = emptySet())
 
     fun encode(): String = buildList {
         add("$at")
         add(exclusive.joinToString(","))
         promos.forEach { add(listOf(it.brand, it.short, it.description, if (it.fullPriceOnly) "1" else "0", it.ids.joinToString(",")).joinToString("\t")) }
+        add("preorder\t${preorder.joinToString(",")}")
     }.joinToString("\n")
 
     companion object {
@@ -55,12 +61,14 @@ data class SiteBadges(
         fun decode(s: String?): SiteBadges {
             val lines = s?.split('\n') ?: return SiteBadges()
             val at = lines[0].toLongOrNull() ?: return SiteBadges()
+            val preorder = lines.firstOrNull { it.startsWith("preorder\t") }?.substringAfter('\t').orEmpty()
             return SiteBadges(
                 ids(lines.getOrElse(1) { "" }),
                 lines.drop(2).mapNotNull { l ->
                     l.split('\t').takeIf { it.size == 5 }?.let { BrandPromo(it[0], it[1], it[2], it[3] == "1", ids(it[4])) }
                 },
                 at,
+                ids(preorder),
             )
         }
     }
@@ -138,10 +146,20 @@ internal fun parseBrandPage(html: String): BrandPage? {
 internal fun badgeIdsBody(attribute: String, option: String) =
     """{"query":"{products(filter:{$attribute:{eq:\"$option\"}},pageSize:300){items{id}}}"}"""
 
+internal fun preorderRouteBody() =
+    """{"query":"query(${'$'}u:String!){route(url:${'$'}u){__typename ... on CategoryTree{uid product_count}}}","variables":{"u":"$PREORDER_PAGE"}}"""
+
+internal fun preorderIdsBody(uid: String) =
+    """{"query":"query(${'$'}c:String!,${'$'}n:Int!){products(filter:{category_uid:{eq:${'$'}c}},pageSize:${'$'}n){items{id}}}","variables":{"c":"$uid","n":$PREORDER_LIMIT}}"""
+
 /** Номери товарів із відповіді; `null` — сайт не віддав список. */
 internal fun parseBadgeIds(json: String): Set<Long>? =
     if ("\"items\"" !in json) null
     else Regex("\"id\"\\s*:\\s*(\\d+)").findAll(json).mapNotNull { it.groupValues[1].toLongOrNull() }.toSet()
+
+/** uid категорії зі сторінки передзамовлення; `null` — сторінки немає. */
+internal fun parseRouteUid(json: String): String? =
+    Regex("\"uid\"\\s*:\\s*\"([^\"]+)\"").find(json)?.groupValues?.get(1)?.takeIf { it.isNotEmpty() }
 
 class SiteBadgesStore(
     private val load: () -> String?,
@@ -159,18 +177,28 @@ class SiteBadgesStore(
         _state.value = saved.fresh(now)
         if (now - saved.at in 0 until SiteBadges.REFRESH_MS) return
         val exclusive = attempt { parseBadgeIds(graphql(badgeIdsBody("tip", EXCLUSIVE_OPTION))) }
+        val preorder = attempt { preorderIds() }
         val promos = PROMO_BRANDS.map { (brand, option) -> attempt { Checked(brandPromo(brand, option)) } }
-        val all = exclusive != null && promos.all { it != null }
+        val all = exclusive != null && preorder != null && promos.all { it != null }
         saved = SiteBadges(
             exclusive ?: saved.exclusive,
             if (promos.all { it != null }) promos.mapNotNull { it?.promo } else saved.promos,
             if (all) now else saved.at,
+            preorder ?: saved.preorder,
         )
         _state.value = saved.fresh(now)
         runCatching { save(saved.encode()) }
     }
 
     private class Checked(val promo: BrandPromo?)
+
+    /** Товари сторінки акції; сторінки немає — порожній список, а не стара мітка. */
+    private suspend fun preorderIds(): Set<Long> {
+        val json = graphql(preorderRouteBody())
+        if ("\"route\"" !in json) error("Немає відповіді route")
+        val uid = parseRouteUid(json) ?: return emptySet()
+        return parseBadgeIds(graphql(preorderIdsBody(uid))) ?: error("Немає списку передзамовлень")
+    }
 
     private suspend fun brandPromo(brand: String, option: String): BrandPromo? {
         for (n in 1..2) {

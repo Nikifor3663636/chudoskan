@@ -119,7 +119,7 @@ fun shopsOrdered(shops: List<ShopAvailability>, myShop: String): Pair<List<ShopA
 @Composable
 internal fun ProductGallery(
     images: List<String>, discount: Double, labels: List<ua.chudo.shared.data.CardLabel>,
-    exclusive: Boolean = false, promo: ua.chudo.shared.data.BrandPromo? = null,
+    exclusive: Boolean = false, promo: ua.chudo.shared.data.BrandPromo? = null, preorder: Boolean = false,
 ) {
     val m = Mine.colors
     Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp).fillMaxWidth().height(260.dp).clip(RoundedCornerShape(20.dp)).background(Color.White)) {
@@ -141,7 +141,7 @@ internal fun ProductGallery(
         }
         // Мітки як на сайті («Новинка», «Хіт», «Акція») і відсоток знижки.
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            CardLabels(labels, discount = discount, exclusive = exclusive, promo = promo)
+            CardLabels(labels, discount = discount, exclusive = exclusive, promo = promo, preorder = preorder)
         }
     }
 }
