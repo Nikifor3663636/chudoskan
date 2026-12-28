@@ -41,6 +41,24 @@ test("кроки: «Поділитися» → «На екран „Додому
   assert.match(installSteps("browser", chrome)[0].text, /рядку адреси/);
 });
 
+test("Safari 26+ пише застиглу «OS 18_7» — версію iOS беремо з Version/", () => {
+  const frozen = (v) => `Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/${v} Mobile/15E148 Safari/604.1`;
+  assert.equal(iosMajor(frozen("27.0")), 27);
+  assert.equal(iosMajor(frozen("26.2")), 26);
+  assert.equal(iosMajor(frozen("18.7")), 18);
+  assert.match(installSteps("browser", frozen("27.0"))[0].text, /«⋯».*Поділитися/);
+  assert.match(installSteps("browser", frozen("18.7"))[0].text, /панелі внизу/);
+});
+
+test("вбудований браузер: ЧудоСкан працює й тут, Safari — лише щоб встановити", () => {
+  const src = readFileSync(new URL("../../shared/src/wasmJsMain/resources/install-hint.js", import.meta.url), "utf8");
+  assert.match(src, /ЧудоСкан працює й тут/);
+  assert.match(src, /Продовжити тут/);
+  assert.doesNotMatch(src, /звідси ЧудоСкан не встановити/);
+  const html = readFileSync(new URL("../../shared/src/wasmJsMain/resources/index.html", import.meta.url), "utf8");
+  assert.match(html, /#install \.sheet \{[^}]*max-height:[^}]*overflow-y: auto/);
+});
+
 test("меню показується один раз — позначка ставиться, щойно показано; файл у кеші й на сторінці", () => {
   const src = readFileSync(new URL("../../shared/src/wasmJsMain/resources/install-hint.js", import.meta.url), "utf8");
   assert.match(src, /localStorage\.getItem\("chudo_install_seen"\)/);

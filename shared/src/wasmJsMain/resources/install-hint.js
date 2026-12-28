@@ -23,10 +23,13 @@ function safariUrl(href, ua) {
   return "x-safari-" + href;
 }
 
-/** Версія iOS (лише головна): 26; невідома — 0. */
+/** Версія iOS (лише головна): 26; невідома — 0. Safari 26+ пише в userAgent застиглу «OS 18_7», а справжню
+ *  версію видає Version/26. */
 function iosMajor(ua) {
-  const m = / OS (\d+)_/.exec(ua || "");
-  return m ? Number(m[1]) : 0;
+  const os = / OS (\d+)_/.exec(ua || "");
+  const safari = /Version\/(\d+)/.exec(ua || "");
+  if (safari && Number(safari[1]) >= 26) return Number(safari[1]);
+  return os ? Number(os[1]) : 0;
 }
 
 const SHARE_ICON = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M7 10H5.5A1.5 1.5 0 0 0 4 11.5v8A1.5 1.5 0 0 0 5.5 21h13a1.5 1.5 0 0 0 1.5-1.5v-8a1.5 1.5 0 0 0-1.5-1.5H17"/></svg>';
@@ -70,9 +73,9 @@ if (typeof window === "object" && typeof document === "object") (function () {
     box.id = "install";
     box.setAttribute("role", "dialog");
     box.setAttribute("aria-modal", "true");
-    const title = mode === "inapp" ? "Відкрийте ЧудоСкан у Safari" : "Встановіть ЧудоСкан на iPhone";
+    const title = mode === "inapp" ? "ЧудоСкан працює й тут" : "Встановіть ЧудоСкан на iPhone";
     const lead = mode === "inapp"
-      ? "Це вбудований браузер месенджера — звідси ЧудоСкан не встановити."
+      ? "А щоб він відкривався з іконки на екрані «Додому», відкрийте посилання в Safari."
       : "Так він відкриватиметься як застосунок — на весь екран, з іконки, без рядка браузера.";
     const safari = mode === "inapp" && detected === "inapp" ? safariUrl(location.href, navigator.userAgent) : null;
     box.innerHTML =
@@ -82,7 +85,7 @@ if (typeof window === "object" && typeof document === "object") (function () {
         '<div class="actions">' +
           (mode === "inapp" && safari ? '<a class="safari" href="' + safari + '">Відкрити в Safari</a>' : '') +
           (mode === "inapp" ? '<button type="button" class="copy">Скопіювати посилання</button>' : '') +
-          '<button type="button" class="later">Зрозуміло</button>' +
+          '<button type="button" class="later">' + (mode === "inapp" ? "Продовжити тут" : "Зрозуміло") + '</button>' +
         '</div>' +
       '</div>';
     try { localStorage.setItem("chudo_install_seen", "1"); } catch (e) {}

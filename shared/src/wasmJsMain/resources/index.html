@@ -108,8 +108,11 @@
     #loading.error .bar { display: none; }
     /* Меню «Встановіть ЧудоСкан» (install-hint.js) — один раз, при першому відкритті посилання в браузері iPhone. */
     #install { position: fixed; inset: 0; z-index: 30; display: flex; align-items: flex-end; justify-content: center;
+      box-sizing: border-box; padding-top: calc(env(safe-area-inset-top) + 8px);
       background: rgba(0,0,0,.45); font: 15px/1.4 -apple-system, system-ui, sans-serif; }
+    /* Низьке вікно (iPhone SE, Telegram з панелями, поворот): меню прокручується, а не обрізається згори. */
     #install .sheet { box-sizing: border-box; width: 100%; max-width: 480px; margin: 0 8px calc(env(safe-area-inset-bottom) + 8px);
+      max-height: calc(100% - env(safe-area-inset-bottom) - 8px); overflow-y: auto; overscroll-behavior: contain;
       padding: 20px; border-radius: 24px; color: #15171C; background: #fff; box-shadow: 0 8px 32px rgba(0,0,0,.25); }
     #install .head { display: flex; gap: 14px; align-items: center; }
     #install .head img { width: 56px; height: 56px; border-radius: 13px; flex: none; }
