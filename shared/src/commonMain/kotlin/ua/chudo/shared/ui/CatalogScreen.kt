@@ -115,7 +115,10 @@ fun CatalogScreen(nav: Navigator) {
                 ErrorState(UiError("Каталог порожній", "Сайт не віддав жодної категорії. Спробуй пізніше."), null) { attempt++ }
             }
             else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 14.dp, bottom = 24.dp)) {
-                // Перед «Конструкторами» — ексклюзиви: у меню сайту такого розділу немає.
+                // Перед «Конструкторами» — передзамовлення й ексклюзиви: у меню сайту таких розділів немає.
+                if (section == null) item(key = "preorder") {
+                    Column(Modifier.padding(bottom = 12.dp)) { PreorderCatalogCard { nav.go(Screen.CatalogProducts(ua.chudo.shared.data.PREORDER_TITLE, ua.chudo.shared.data.PREORDER_PATH)) } }
+                }
                 if (section == null) item(key = "exclusive") {
                     Column(Modifier.padding(bottom = 12.dp)) { ExclusiveCatalogCard { nav.go(Screen.CatalogProducts(ua.chudo.shared.data.EXCLUSIVE_TITLE, ua.chudo.shared.data.EXCLUSIVE_PATH)) } }
                 }
@@ -188,7 +191,8 @@ fun CatalogProductsScreen(title: String, path: String, nav: Navigator) {
         }
     }
     val m = Mine.colors
-    val own = rememberShopStock(result?.first.orEmpty().map { it.article })
+    // У передзамовленнях залишків магазину не показуємо.
+    val own = rememberShopStock(if (path == ua.chudo.shared.data.PREORDER_PATH) emptyList() else result?.first.orEmpty().map { it.article })
     Column(Modifier.fillMaxSize().background(m.bg).safeDrawingPadding()) {
         ProtoTopBar(onBack = { nav.back() })
         val r = result
@@ -196,7 +200,11 @@ fun CatalogProductsScreen(title: String, path: String, nav: Navigator) {
         when {
             error != null -> Retry(error!!) { attempt++ }
             r == null -> LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp), color = m.accent)
-            r.first.isEmpty() -> Text(if (ua.chudo.shared.data.PromoGoods.parse(path) != null) "Товарів цієї акції на сайті немає." else "У цій категорії товарів немає.", Modifier.padding(16.dp), color = m.textSecondary)
+            r.first.isEmpty() -> Text(when {
+                ua.chudo.shared.data.PromoGoods.parse(path) != null -> "Товарів цієї акції на сайті немає."
+                path == ua.chudo.shared.data.PREORDER_PATH -> "Передзамовлень на сайті зараз немає."
+                else -> "У цій категорії товарів немає."
+            }, Modifier.padding(16.dp), color = m.textSecondary)
             else -> LazyColumn(contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp)) {
                 itemsIndexed(r.first, key = { _, it -> it.id }) { i, p ->
                     GroupItem(i, r.first.size) { ProductCard(p, own[ua.chudo.shared.data.stockArticleKey(p.article)]) { ProductBrowse.ofKeys(r.first.map { it.urlKey }); nav.go(Screen.Product(p.urlKey, null)) } }

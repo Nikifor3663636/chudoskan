@@ -198,7 +198,10 @@ fun CatalogContent(
                     ErrorState(UiError("Каталог порожній", "Сайт не віддав жодної категорії. Спробуй пізніше."), null, onRetry)
                 }
             } else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
-                // Перед «Конструкторами» — ексклюзиви: у меню сайту такого розділу немає.
+                // Перед «Конструкторами» — передзамовлення й ексклюзиви: у меню сайту таких розділів немає.
+                if (section == null) item(key = "preorder") {
+                    Column(Modifier.padding(bottom = 12.dp)) { ua.chudo.scanner.ui.product.PreorderCatalogCard { onOpen(MenuLink(ua.chudo.scanner.data.PREORDER_TITLE, ua.chudo.scanner.data.PREORDER_PATH)) } }
+                }
                 if (section == null) item(key = "exclusive") {
                     Column(Modifier.padding(bottom = 12.dp)) { ua.chudo.scanner.ui.product.ExclusiveCatalogCard { onOpen(MenuLink(ua.chudo.scanner.data.EXCLUSIVE_TITLE, ua.chudo.scanner.data.EXCLUSIVE_PATH)) } }
                 }

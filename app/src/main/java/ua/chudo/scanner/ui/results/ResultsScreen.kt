@@ -337,6 +337,8 @@ fun ResultsScreen(
     // Кількість у своєму магазині для рядків результатів — за артикулом (залишки 1С).
     val own = remember(vm.query) { androidx.compose.runtime.mutableStateMapOf<String, Double>() }
     LaunchedEffect(state) {
+        // У передзамовленнях залишків магазину не показуємо.
+        if (vm.menuPath == ua.chudo.scanner.data.PREORDER_PATH) return@LaunchedEffect
         val many = (state as? ResultsState.Done)?.result as? LookupResult.Many ?: return@LaunchedEffect
         // Один запит на весь список: кількість у своєму магазині за артикулом (залишки 1С).
         val articles = many.items.mapNotNull { it.article?.takeIf(String::isNotBlank) }

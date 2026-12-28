@@ -251,6 +251,11 @@ class ChudoRepository(
             // Чого немає на сайті — у кінець.
             return markedFirst(Core.parseSearch(body, ""), emptyList(), badges()) to Core.parseTotalCount(body)
         }
+        if (path == PREORDER_PATH) {
+            // Сторінки немає (акцію прибрали) — порожньо, а не пошук за назвою.
+            val page = Core.parseRouteCategory(client.graphql(Core.buildRouteBody(PREORDER_PAGE))) ?: return emptyList<ProductSummary>() to 0
+            return Core.parseSearch(client.graphql(Core.buildCategoryProductsBody(page.uid, maxOf(pageSize, PREORDER_LIMIT))), "") to page.count
+        }
         val target = Core.menuTarget(path)
         val category = target.category?.let { Core.parseRouteCategory(client.graphql(Core.buildRouteBody(it))) }
             ?: return search(title, pageSize) to null
