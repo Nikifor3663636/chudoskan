@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MAX_BODY, receive } from "./receive.ts";
+import { CASH_AND_CARRY, DEPARTMENTS } from "./departments.ts";
+import { MAX_BODY, receive, withStoreCode } from "./receive.ts";
 
 const KEY = "k".repeat(40);
 const req = (text: string, authorization: string | null = `Bearer ${KEY}`, method = "POST") => ({ method, authorization, text: async () => text });
@@ -36,4 +37,43 @@ test("помилка в даних — 400 з поясненням; збій б�
     assert.equal(r.status, 503);
     assert.doesNotMatch(JSON.stringify(r.body), /secret|html/);
   }
+});
+
+const upsert = (store_code: unknown) => ({ event_type: "order.upsert", order: { number: "1", store_code } });
+
+test("код підрозділу 1С замінюється кодом ЧО", async () => {
+  assert.equal(DEPARTMENTS.size, 47);
+  assert.equal(new Set(DEPARTMENTS.values()).size, 47, "кожен магазин один раз");
+  for (const [boc, store] of DEPARTMENTS) {
+    assert.match(boc, /^BOC\d{6}$/);
+    assert.match(store, /^\d{2}$/);
+    assert.deepEqual(withStoreCode(upsert(boc)), upsert(store));
+  }
+  assert.deepEqual(withStoreCode(upsert("BOC000112")), upsert("25"));
+  assert.deepEqual(withStoreCode(upsert("BOC000195")), upsert("84"));
+  let sent: unknown;
+  const r = await receive(req(JSON.stringify(upsert(" BOC000110 "))), KEY, async (p) => { sent = p; return ok(); });
+  assert.equal(r.status, 200);
+  assert.deepEqual(sent, upsert("22"));
+});
+
+test("двозначні й невідомі коди передаються в базу як є", () => {
+  for (const code of ["09", "22", "85", 22, "BOC000018", "constructor", null]) {
+    const p = upsert(code);
+    assert.equal(withStoreCode(p), p);
+  }
+  for (const p of [{}, { order: null }, { order: [] }, { order: "x" }]) assert.equal(withStoreCode(p), p);
+});
+
+test("Кеш&Керрі відхиляється без звернення до бази", async () => {
+  assert.deepEqual([...CASH_AND_CARRY].sort(), ["BOC000175", "BOC000176", "BOC000177"]);
+  let calls = 0;
+  for (const code of CASH_AND_CARRY) {
+    assert.equal(DEPARTMENTS.has(code), false);
+    const r = await receive(req(JSON.stringify(upsert(code))), KEY, async () => { calls++; return ok(); });
+    assert.equal(r.status, 400);
+  }
+  assert.equal(calls, 0);
+  const closed = { event_type: "order.closed", order: { store_code: "BOC000175" } };
+  assert.equal(withStoreCode(closed), closed, "закриття не залежить від магазину");
 });
