@@ -271,7 +271,7 @@ export function canOpenTeamReport(account) {
 
 export function canViewSection(key, account) {
   if (key === 'team') return canOpenTeamReport(account);
-  if (['audit', 'security', 'deviceAccess', 'online', 'settings', 'feed', 'notices'].includes(key)) return account.superAdmin;
+  if (['audit', 'security', 'deviceAccess', 'online', 'settings', 'feed', 'notices', 'orders'].includes(key)) return account.superAdmin;
   if (key === 'history' || ['stock', 'new', 'promo', 'nomenclature', 'prices'].includes(key)) return account.canImport;
   if (key === 'staff') return account.superAdmin || account.shopAdmin || defaultPerms(account.jobTitle).has('block_staff');
   if (['printers', 'devices', 'passwords', 'overview'].includes(key)) return account.superAdmin || account.shopAdmin;

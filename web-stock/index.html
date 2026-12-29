@@ -887,6 +887,15 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     @media (max-width: 600px) { .act-day small { display: none; } .act-cols { gap: 1px; } .act-total { justify-items: start; } }
     @media (prefers-reduced-motion: reduce) { .workspace, .act-bar { transition: none; } }
 
+    /* Замовлення з 1С. */
+    .orders-table td { padding-top: 6px; padding-bottom: 6px; }
+    .order-uid { font-family: "IBM Plex Mono", monospace; overflow-wrap: anywhere; }
+    .order-store { display: block; min-width: 180px; max-width: 280px; white-space: normal; }
+    .order-items { display: block; max-width: 220px; }
+    .orders-table .cell-2 .status-pill { display: inline-flex; }
+    .order-items small { overflow: hidden; text-overflow: ellipsis; }
+    .order-lines { max-height: none; }
+    .order-qty { white-space: nowrap; font-weight: 500; font-variant-numeric: tabular-nums; }
     @media (max-width: 740px) {
       .workspace.rail { display: block; }
       .workspace > section { margin: 0; min-height: 0; border-radius: 24px 24px 0 0; }
