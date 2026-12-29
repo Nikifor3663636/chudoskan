@@ -28,6 +28,7 @@ import { bindPager, pageCount, pageOf, pagerHtml } from './pager.js';
 import { deliveredText, NOTICE_BODY_MAX, NOTICE_JOBS, NOTICE_TITLE_MAX, noticeError, noticeJobsText, noticeQuestion } from './notices.js';
 import { MAINTENANCE_DEFAULT, MAINTENANCE_MAX, maintenanceOffQuestion, maintenanceState, maintenanceText } from './maintenance.js';
 import { activityChartHtml, activityDays, activitySince } from './activity.js';
+import { lineCodes, linesPreview, ORDER_FILTERS, orderLines, orderMoney, orderOpen, orderPaid, ordersArgs, orderStatus, orderStore, orderTime, orderUnits } from './orders.js';
 import { parseReportRust } from './rustReport.js';
 import { loadSnapshot, saveSnapshot, useSnapshot } from './snapshot.js';
 import { asError, backend, commitStock, ensureRole, signIn, signOutHere, staffUid, supabaseClient, uploadStock } from './supabase.js';
@@ -193,7 +194,7 @@ function loginView(message = '', phone = '', field = '') {
 }
 
 async function onUser(user) {
-  if (!user) { me = null; loginView(); return; }
+  if (!user) { me = null; Object.assign(ordersState, { shop: '', status: '', search: '', page: 1, shops: [] }); loginView(); return; }
   const uid = sb ? staffUid(user) : user.uid;
   render('<div class="card"><p class="muted">Перевіряю права…</p></div>');
   try {
@@ -265,7 +266,7 @@ const navIcons = {
   promo: 'sell', prices: 'payments', nomenclature: 'list_alt', history: 'history', search: 'search', out: 'logout', keyboard: 'keyboard',
   download: 'download', clock: 'schedule', overview: 'space_dashboard', online: 'sensors', passwords: 'password', close: 'close',
   settings: 'settings', notices: 'campaign', phone: 'smartphone', eye: 'visibility', lock: 'lock', copy: 'content_copy', menu: 'menu', menuOpen: 'menu_open',
-  team: 'groups',
+  team: 'groups', orders: 'shopping_bag', refresh: 'refresh',
   themeAuto: 'brightness_auto', themeLight: 'light_mode', themeDark: 'dark_mode', upload: 'upload_file',
 };
 const navIcon = key => `<span class="icon ms" aria-hidden="true">${navIcons[key] ?? 'circle'}</span>`;
@@ -311,7 +312,7 @@ function navItems() {
     [key, { key, label: item.title }]));
   const imports = Object.fromEntries(importKinds.map(item => [item.key, item]));
   return [
-    ['Робота', [{ key: 'overview', label: 'Огляд' }, sections.products, imports.stock, imports.new, imports.promo]],
+    ['Робота', [{ key: 'overview', label: 'Огляд' }, { key: 'orders', label: 'Замовлення' }, sections.products, imports.stock, imports.new, imports.promo]],
     ['Мережа', [sections.shops, sections.staff, sections.passwords, sections.printers, sections.devices]],
     ['Безпека', [{ key: 'feed', label: 'Стрічка дій' }, { key: 'online', label: 'Онлайн і прив’язка' }, sections.deviceAccess, sections.security, sections.audit]],
     ['Дані', [imports.prices, imports.nomenclature, imports.history]],
@@ -331,6 +332,7 @@ function navigateTo(kind) {
   if (kind === 'overview') overviewView();
   else if (kind === 'online') onlineView();
   else if (kind === 'feed') feedView();
+  else if (kind === 'orders') ordersView();
   else if (kind === 'settings') settingsView();
   else if (kind === 'notices') noticesView();
   else if (kind === 'stock') homeView();
@@ -1645,6 +1647,108 @@ async function onlineView() {
     try { await loadLive(); } catch (error) { liveState.error = error; }
     if ($('#live-card')) { renderPolicy(); renderLive(); }
   }, LIVE_REFRESH_MS);
+}
+
+// ---------- «Замовлення»: що надіслала 1С, лише перегляд ----------
+
+const ordersState = { shop: '', status: '', search: '', page: 1, shops: [] };
+const orderPill = order => `<span class="status-pill ${orderOpen(order) ? 'approved' : 'replaced'}">${orderStatus(order)}</span>`;
+
+async function ordersView(changes = {}) {
+  if (!me || !sb || !canViewSection('orders', me)) return;
+  Object.assign(ordersState, changes);
+  const state = { ...ordersState };
+  importWorkspace('orders', 'Замовлення', `<div class="card admin-panel">
+    <div class="admin-toolbar">
+      <form id="admin-search" class="row">
+        <label class="search-field">${navIcon('search')}
+          <input type="search" aria-label="Пошук" name="search" value="${esc(state.search)}" placeholder="Номер або UID замовлення" maxlength="100">
+          <kbd aria-hidden="true">/</kbd>
+        </label>
+      </form>
+      <div class="filters" role="group" aria-label="Стан замовлення">${ORDER_FILTERS.map(([value, label]) =>
+        `<button type="button" data-order-status="${value}" aria-pressed="${value === state.status}">${label}</button>`).join('')}</div>
+      <select class="shop-filter" id="orders-shop" aria-label="Магазин"></select>
+    </div>
+    <div id="orders-results" aria-live="polite"><p class="admin-message muted">Завантаження…</p></div>
+  </div>`, `<button type="button" class="head-action" id="orders-refresh">${navIcon('refresh')}Оновити</button>`,
+  'Замовлення з 1С · лише перегляд');
+  const result = $('#orders-results');
+  const picker = $('#orders-shop');
+  const drawShops = shops => {
+    const known = !state.shop || shops.some(item => item.shop_id === state.shop);
+    picker.innerHTML = `<option value="">Усі магазини</option>${known ? '' : `<option value="${esc(state.shop)}" selected>${esc(state.shop)}</option>`}`
+      + shops.map(item => `<option value="${esc(item.shop_id)}"${item.shop_id === state.shop ? ' selected' : ''}>${esc(orderStore(item))}</option>`).join('');
+  };
+  drawShops(ordersState.shops);
+  picker.onchange = () => ordersView({ shop: picker.value, page: 1 });
+  $('#admin-search').onsubmit = event => {
+    event.preventDefault();
+    ordersView({ search: new FormData(event.currentTarget).get('search').trim(), page: 1 });
+  };
+  app.querySelectorAll('[data-order-status]').forEach(button => {
+    button.onclick = () => ordersView({ status: button.dataset.orderStatus, page: 1 });
+  });
+  $('#orders-refresh').onclick = () => ordersView();
+  try {
+    const answer = must(await timed(sb.rpc('admin_store_orders', ordersArgs(state, PAGE_SIZE)), READ_TIMEOUT, 'замовлення')) ?? {};
+    if (!result.isConnected) return;
+    const total = Number(answer.total) || 0;
+    const rows = Array.isArray(answer.orders) ? answer.orders : [];
+    ordersState.shops = Array.isArray(answer.shops) ? answer.shops : [];
+    drawShops(ordersState.shops);
+    if (!rows.length && state.page > 1) { await ordersView({ page: pageCount(total, PAGE_SIZE) }); return; }
+    const filtered = state.shop || state.status || state.search;
+    result.innerHTML = rows.length ? `<div class="table-wrap" tabindex="0" role="region" aria-label="Замовлення"><table class="orders-table">
+      <thead><tr><th scope="col">Замовлення</th><th scope="col">Магазин</th><th scope="col">Стан</th><th scope="col">Створено</th>
+        <th scope="col">Товари</th><th scope="col" class="num">Сума</th></tr></thead>
+      <tbody>${rows.map((order, index) => `<tr>
+        <td><button type="button" class="row-link" data-order="${index}" title="Відкрити замовлення"><span class="cell-2"><span class="cell-strong">№ ${esc(order.number)}</span><small class="order-uid">UID ${esc(order.uid)}</small></span></button></td>
+        <td><span class="cell-2 order-store"><span>${esc(orderStore(order))}</span>${order.address ? `<small>${esc(order.address)}</small>` : ''}</span></td>
+        <td><span class="cell-2"><span>${orderPill(order)}</span>${order.closed_at ? `<small>${esc(orderTime(order.closed_at))}</small>` : ''}</span></td>
+        <td>${esc(orderTime(order.created_at))}</td>
+        <td><button type="button" class="row-link" data-order="${index}" title="Показати товари"><span class="cell-2 order-items"><span>${fmt(orderLines(order).length)} поз. · ${fmt(orderUnits(order))} шт</span><small>${esc(linesPreview(order))}</small></span></button></td>
+        <td class="num"><span class="cell-2"><span>${esc(orderMoney(order.total_kop) || '—')}</span>${orderPaid(order.paid) ? `<small>${orderPaid(order.paid)}</small>` : ''}</span></td>
+      </tr>`).join('')}</tbody></table></div>${pagerHtml(state.page, total, PAGE_SIZE)}`
+      : `<p class="admin-message muted">${filtered ? 'За цим фільтром замовлень немає.' : 'Замовлень ще немає. Щойно 1С надішле замовлення — воно з’явиться тут.'}</p>`;
+    result.querySelectorAll('[data-order]').forEach(button => {
+      button.onclick = () => openOrderCard(rows[Number(button.dataset.order)]);
+    });
+    bindPager(result, page => ordersView({ page }));
+  } catch (error) {
+    if (!result.isConnected) return;
+    const missing = ['PGRST202', '42883'].includes(error?.code);
+    result.innerHTML = `<p class="error" role="alert">${esc(errorText(error))}</p>
+      ${missing ? '<p class="muted">На сервері ще немає міграції admin_store_orders.</p>' : ''}
+      <button type="button" id="orders-retry">Повторити</button>`;
+    $('#orders-retry').onclick = () => ordersView();
+  }
+}
+
+function openOrderCard(order) {
+  if (!order || !me || !canViewSection('orders', me)) return;
+  const { body } = drawerShell(`Замовлення № ${order.number}`, orderStore(order),
+    `<span class="initials" aria-hidden="true">${navIcon('orders')}</span>`);
+  const lines = orderLines(order);
+  const fact = (label, value) => (value ? `<dt>${label}</dt><dd>${value}</dd>` : '');
+  body.innerHTML = `
+    <dl class="facts">
+      ${fact('Стан', orderPill(order))}
+      ${fact('Магазин', `${esc(orderStore(order))}${order.address ? `<small>${esc(order.address)}</small>` : ''}<small>Код складу 1С: ${esc(order.store_code || '—')}</small>`)}
+      ${fact('UID', `<span class="order-uid">${esc(order.uid)}</span>`)}
+      ${fact('Створено', esc(orderTime(order.created_at)))}
+      ${fact('Надіслала 1С', esc(orderTime(order.sent_at)))}
+      ${fact('Отримано', esc(orderTime(order.received_at)))}
+      ${order.closed_at ? fact('Закрито', esc(orderTime(order.closed_at))) : ''}
+      ${fact('Сума', esc(orderMoney(order.total_kop)))}
+      ${fact('Оплата', orderPaid(order.paid))}
+      ${fact('Коментар', esc(order.comment || ''))}
+    </dl>
+    <section class="card-section">
+      <div class="row between"><h3>Товари</h3><small>${fmt(lines.length)} поз. · ${fmt(orderUnits(order))} шт</small></div>
+      ${lines.length ? `<ul class="people order-lines">${lines.map(line => `<li><span><b>${esc(line.name || line.code || 'Товар')}</b><small>${esc(lineCodes(line))}</small></span>
+        <span class="order-qty">${fmt(Number(line.qty) || 0)} шт</span></li>`).join('')}</ul>` : '<p class="muted">Товарів немає.</p>'}
+    </section>`;
 }
 
 // ---------- «Стрічка дій»: усе, що роблять співробітники, у реальному часі ----------
