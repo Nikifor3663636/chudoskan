@@ -9,7 +9,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import ua.chudo.shared.core.ProductSummary
 
-/** Мітки для «Нещодавніх», збережених до появи міток: один запит на всі такі товари. */
+/** Свіжі ціни й мітки сайту для «Нещодавніх»: один запит на всі товари. */
 object HistoryBadges {
     /** Тіло пошуку з ядра → ті самі поля, але для товарів [keys] (`url_key`). */
     fun body(searchBody: String, keys: List<String>): String {
@@ -22,16 +22,20 @@ object HistoryBadges {
         }.toString()
     }
 
-    /** Записи без міток, яких ще не питали. */
+    /** Записи, яких у цьому запуску ще не оновлювали. */
     fun missing(history: List<HistoryItem>, asked: Set<String>): List<String> =
-        history.filter { it.id == null && it.urlKey !in asked }.map { it.urlKey }
+        history.filter { it.urlKey !in asked }.map { it.urlKey }
 
     /** Мітки й свіжа ціна з [found]; порядок і решта полів — як були. */
     fun merge(history: List<HistoryItem>, found: List<ProductSummary>): List<HistoryItem> {
         val byKey = found.associateBy { it.urlKey }
         return history.map { h ->
-            val p = byKey[h.urlKey]?.takeIf { h.id == null } ?: return@map h
-            h.copy(id = p.id, labels = p.labels, discount = p.price?.discountPercent ?: 0.0, priceKop = Cart.kop(p.price?.finalPrice) ?: h.priceKop)
+            val p = byKey[h.urlKey] ?: return@map h
+            val price = Cart.kop(p.price?.finalPrice)
+            h.copy(
+                id = p.id, labels = p.labels, discount = p.price?.discountPercent ?: 0.0, priceKop = price ?: h.priceKop,
+                regularKop = if (price != null) Cart.kop(p.price?.regularPrice) else h.regularKop,
+            )
         }
     }
 }

@@ -44,7 +44,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
-import ua.chudo.scanner.print.PriceFormat
 import ua.chudo.scanner.ui.theme.Mine
 import androidx.compose.ui.unit.sp
 import ua.chudo.scanner.ui.theme.OutOfStockGrey
@@ -101,7 +100,7 @@ fun DiscountBadge(percent: Double, modifier: Modifier = Modifier) {
     )
 }
 
-/** Цена строкой: Montserrat, как на ценнике; старая — зачёркнута рядом. */
+/** Ціна сайту: під час акції закреслена звичайна над червоною поточною. */
 @Composable
 fun PriceLine(price: Price?, compact: Boolean = false) {
     val m = Mine.colors
@@ -109,19 +108,17 @@ fun PriceLine(price: Price?, compact: Boolean = false) {
         Text("Ціна недоступна", fontSize = 15.sp, color = m.textSecondary)
         return
     }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            "${PriceFormat.tag(price.finalPrice).first} ₴",
-            fontFamily = PriceFont, fontWeight = FontWeight.ExtraBold, fontSize = if (compact) 19.sp else 28.sp,
-            color = if (price.regularPrice > price.finalPrice + 0.001) ua.chudo.scanner.ui.product.SiteColors.salePrice else m.text,
-        )
-        if (price.regularPrice > price.finalPrice + 0.001) {
-            Text(
-                "${PriceFormat.tag(price.regularPrice).first} ₴", fontSize = 14.sp, color = m.textSecondary,
-                textDecoration = TextDecoration.LineThrough,
-            )
+    val sale = price.regularPrice > price.finalPrice + 0.001
+    Column {
+        if (sale) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(sitePriceText(price.regularPrice), fontSize = 14.sp, color = m.textTertiary, textDecoration = TextDecoration.LineThrough)
             if (price.discountPercent >= 1) DiscountBadge(price.discountPercent)
         }
+        Text(
+            sitePriceText(price.finalPrice),
+            fontFamily = PriceFont, fontWeight = FontWeight.ExtraBold, fontSize = if (compact) 19.sp else 28.sp,
+            color = if (sale) ua.chudo.scanner.ui.product.SiteColors.salePrice else m.text,
+        )
     }
 }
 

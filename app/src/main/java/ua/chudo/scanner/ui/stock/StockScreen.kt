@@ -757,7 +757,7 @@ fun StockScreen(
                                 value = app.siteImages.image(row.barcode, row.item.article, row.item.name)
                             }
                             val price by androidx.compose.runtime.produceState<RowPrice?>(null, row.barcode) {
-                                value = rowPrice(app, row.item.code, row.item.article)
+                                value = rowPrice(app, row.item.code, row.item.article, row.barcode)
                             }
                             StoreItemRow(row, image, price, i, own.size,
                                 check = { StockCheck(row.barcode in pickedCodes, row.barcode in checking) { vm.toggleBarcode(row.barcode) } }) {
@@ -805,7 +805,7 @@ fun StockScreen(
                             }
                             // Ціна магазину, а немає у файлі цін — на сайті.
                             val price by androidx.compose.runtime.produceState<RowPrice?>(null, row.barcode) {
-                                value = rowPrice(app, row.item.code, row.item.article)
+                                value = rowPrice(app, row.item.code, row.item.article, row.barcode)
                             }
                             StoreItemRow(row, image, price, i, list.size,
                                 check = { StockCheck(row.barcode in pickedCodes, row.barcode in checking) { vm.toggleBarcode(row.barcode) } }) {

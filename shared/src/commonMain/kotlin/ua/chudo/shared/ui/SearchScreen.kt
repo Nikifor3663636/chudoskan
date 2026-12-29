@@ -66,7 +66,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -784,11 +783,7 @@ private fun ManyRow(item: ProductSummary, selected: Boolean, own: Map<String, Do
             ShopMark(own[stockArticleKey(item.article)])
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            val price = item.price
-            price?.let { Text(productPrice(it.finalPrice), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = if (it.regularPrice > it.finalPrice + 0.001) SiteColors.salePrice else m.text) }
-            if (price != null && price.regularPrice > price.finalPrice + 0.001) {
-                Text(productPrice(price.regularPrice), fontSize = 12.sp, color = m.textSecondary, textDecoration = TextDecoration.LineThrough)
-            }
+            item.price?.let { SitePrice(it.finalPrice, it.regularPrice) }
             // Про свій магазин — позначка під назвою; 1С товару не знає — наявність із сайту, сірим.
             if (stockArticleKey(item.article) !in own) {
                 Text(

@@ -62,6 +62,20 @@ internal object SiteColors {
     val salePrice = Color(0xFFFF3B30)
 }
 
+/** Ціна сайту в рядку списку: під час акції закреслена звичайна над червоною поточною, як на сайті. */
+@Composable
+internal fun SitePrice(
+    price: Double, old: Double?, size: Int = 16, weight: FontWeight = FontWeight.ExtraBold,
+    align: Alignment.Horizontal = Alignment.End,
+) {
+    val m = Mine.colors
+    val sale = old?.takeIf { it > price + 0.001 }
+    Column(horizontalAlignment = align) {
+        if (sale != null) Text(productPrice(sale), fontSize = 12.sp, lineHeight = 15.sp, color = m.textTertiary, textDecoration = TextDecoration.LineThrough, maxLines = 1)
+        Text(productPrice(price), fontSize = size.sp, lineHeight = (size + 4).sp, fontWeight = weight, color = if (sale != null) SiteColors.salePrice else m.text, maxLines = 1)
+    }
+}
+
 /** Текст мітки, як на сайті: у списку «NEW», «-25%», ★; у картці товару — «-25% Акція», «★ Хіт» (зірку малюємо). */
 internal fun siteBadgeText(label: CardLabel, discount: Double, short: Boolean): String {
     val percent = discount.toInt().takeIf { it >= 1 }?.let { "-$it%" }

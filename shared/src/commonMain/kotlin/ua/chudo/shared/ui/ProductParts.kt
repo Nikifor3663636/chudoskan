@@ -301,7 +301,7 @@ internal fun BothPrices(store: Double?, online: Double?, modifier: Modifier = Mo
         val right = productPrice(online)
         val size = pairPriceSize(left, right)
         Row(modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min), verticalAlignment = Alignment.Top) {
-            PriceCell("Ціна в магазині", left, size, FontWeight.ExtraBold, Modifier.weight(1f).padding(end = 12.dp))
+            PriceCell("Ціна в магазині", left, size, FontWeight.ExtraBold, Modifier.weight(1f).padding(end = 12.dp), gap = old != null)
             Box(Modifier.width(1.dp).fillMaxHeight().background(m.line))
             PriceCell("Інтернет-магазин", right, size, FontWeight.Bold, Modifier.weight(1f).padding(start = 16.dp), old)
         }
@@ -310,11 +310,13 @@ internal fun BothPrices(store: Double?, online: Double?, modifier: Modifier = Mo
 }
 
 @Composable
-private fun PriceCell(label: String, price: String, size: Int, weight: FontWeight, modifier: Modifier, old: String? = null) {
+private fun PriceCell(label: String, price: String, size: Int, weight: FontWeight, modifier: Modifier, old: String? = null, gap: Boolean = false) {
     Column(modifier) {
         Text(label, fontSize = 13.sp, color = Mine.colors.textSecondary)
-        Text(price, Modifier.padding(top = 2.dp), fontSize = size.sp, lineHeight = (size + 6).sp, fontWeight = weight, color = if (old != null) SiteColors.salePrice else Mine.colors.text)
-        if (old != null) Text(old, fontSize = 14.sp, lineHeight = 18.sp, color = Mine.colors.textTertiary, textDecoration = TextDecoration.LineThrough)
+        // Закреслена звичайна — над поточною, як на мобільному сайті; [gap] тримає сусідню ціну на тому ж рівні.
+        if (old != null) Text(old, Modifier.padding(top = 2.dp), fontSize = 14.sp, lineHeight = 18.sp, color = Mine.colors.textTertiary, textDecoration = TextDecoration.LineThrough, maxLines = 1)
+        else if (gap) androidx.compose.foundation.layout.Spacer(Modifier.height(with(androidx.compose.ui.platform.LocalDensity.current) { 18.sp.toDp() } + 2.dp))
+        Text(price, Modifier.padding(top = if (old != null || gap) 0.dp else 2.dp), fontSize = size.sp, lineHeight = (size + 6).sp, fontWeight = weight, color = if (old != null) SiteColors.salePrice else Mine.colors.text)
     }
 }
 

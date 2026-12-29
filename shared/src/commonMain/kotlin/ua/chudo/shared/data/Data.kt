@@ -90,6 +90,8 @@ class SiteClient(
     val urlKey: String, val name: String, val article: String? = null, val image: String? = null, val priceKop: Long? = null,
     /** Для міток сайту: номер товару (null — збережено до появи міток), мітки й знижка у відсотках. */
     val id: Long? = null, val labels: List<String> = emptyList(), val discount: Double = 0.0,
+    /** Звичайна ціна сайту — під час акції закреслена над [priceKop]. */
+    val regularKop: Long? = null,
 )
 
 enum class ThemePreference(val title: String) {
@@ -192,7 +194,7 @@ class ChudoRepository(
     private val listJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
     private fun now() = kotlin.time.Clock.System.now().toEpochMilliseconds()
 
-    /** «Нещодавні», збережені до появи міток: доповнюємо мітками й ціною. Не вдалось — спитаємо наступного запуску. */
+    /** «Нещодавні»: раз за запуск оновлюємо ціну й мітки з сайту. Не вдалось — спитаємо наступного запуску. */
     suspend fun fillHistoryBadges() {
         val keys = HistoryBadges.missing(prefs.history.value, historyAsked)
         if (keys.isEmpty()) return

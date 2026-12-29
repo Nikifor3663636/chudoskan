@@ -1,5 +1,6 @@
 package ua.chudo.shared.ui
 
+import ua.chudo.shared.data.internet
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -516,7 +517,7 @@ internal fun StockProductRow(
     // Пачка цін не прийшла за кілька секунд (немає мережі, помилка бази) — не лишаємо рядок без ціни.
     val waited by produceState(false, priceKey) { kotlinx.coroutines.delay(STORE_PRICE_WAIT_MS); value = true }
     val noStorePrice = needsSitePrice(price, priceKey in prices, online, graph.stock.available, waited)
-    val sitePrice by produceState<Double?>(null, code, article, barcode, noStorePrice) {
+    val sitePrice by produceState<ua.chudo.shared.data.InternetPrice?>(null, code, article, barcode, noStorePrice, online) {
         value = if (noStorePrice) sitePriceFor(graph, code, article, online, barcode) else null
     }
     Row(
@@ -532,13 +533,15 @@ internal fun StockProductRow(
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(name.ifBlank { barcode }, fontSize = 15.sp, lineHeight = 19.5.sp, fontWeight = FontWeight.Medium, color = m.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val sub = ids ?: cleanArticle(article).ifBlank { null }?.let { "арт. $it" }
-            StockBadges(code, article, barcode, price ?: sitePrice)
+            StockBadges(code, article, barcode, price ?: sitePrice?.price)
+            // Без коду 1С міток рядка немає — знижку сайту показуємо окремо.
+            if (code.isBlank()) sitePrice?.takeIf { it.old != null }?.let { CardLabels(listOf(ua.chudo.shared.data.CardLabel.PROMO), small = true, discount = it.discount) }
             if (sub != null) Text(sub, fontSize = 13.sp, color = m.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             price?.let { Text(productPrice(it), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = m.text, maxLines = 1) }
                 ?: sitePrice?.let {
-                    Text(productPrice(it), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = m.text, maxLines = 1)
+                    SitePrice(it.price, it.old)
                     Text("на сайті", fontSize = 11.sp, color = m.textTertiary, maxLines = 1)
                 }
             qty?.let { ShopQtyPill(it) }
@@ -551,36 +554,49 @@ internal fun StockProductRow(
 private val sitePriceGate = kotlinx.coroutines.sync.Semaphore(3)
 
 /**
- * Ціна на сайті для товару без ціни магазину: спершу копія сайту на пристрої (код 1С, назва фото з 1С, артикул);
- * не знайшли й є мережа — пошук на сайті за артикулом, далі за штрихкодом (лише точний збіг). `null` — на сайті товару немає.
+ * Ціна на сайті для товару без ціни магазину: свіжа ціна того самого товару (за кодом 1С у фото; без коду — за артикулом
+ * чи штрихкодом). Сайт товару не знає — ціна інтернет-магазину з 1С; сайт не відповів — копія сайту на пристрої.
  */
-internal suspend fun sitePriceFor(graph: AppGraph, code: String, article: String, online: Boolean, barcode: String = ""): Double? {
+internal suspend fun sitePriceFor(graph: AppGraph, code: String, article: String, online: Boolean, barcode: String = ""): ua.chudo.shared.data.InternetPrice? {
     val one = ua.chudo.shared.data.parseOneCArticle(article)
-    val copied = graph.siteCopy?.let { copy ->
+    val marks = ua.chudo.shared.data.StockMarks
+    var answered = false
+    if (online) {
+        if (code.isNotBlank()) {
+            answered = graph.stockMarks.load(code, article, barcode)
+            graph.stockMarks.found.value[marks.key(code)]?.price.internet()?.let { return it }
+        } else {
+            val live = sitePriceGate.withPermit {
+                val byArticle = one.article.takeIf(String::isNotEmpty)?.let { a -> optional { graph.repo.search(a, 10) } }
+                if (byArticle != null) answered = true
+                byArticle?.let { articleSitePrice(it, one.article) } ?: barcode.trim().takeIf(String::isNotEmpty)?.let { b ->
+                    val found = optional { graph.repo.search(b, 10) }
+                    if (found != null) answered = true
+                    exactSitePrice(found.orEmpty())
+                }
+            }
+            if (live != null) return live
+        }
+    }
+    if (!answered) graph.siteCopy?.let { copy ->
         optional {
             listOf(code, one.photo.orEmpty()).filter(String::isNotBlank).distinct().firstNotNullOfOrNull { copy.price(it, "") }
                 ?: one.article.takeIf(String::isNotEmpty)?.let { copy.price("", it) }
         }
-    }
-    if (copied != null || !online) return copied
-    return sitePriceGate.withPermit {
-        one.article.takeIf(String::isNotEmpty)?.let { a ->
-            articleSitePrice(optional { graph.repo.search(a, 10) }.orEmpty(), a)
-        } ?: barcode.trim().takeIf(String::isNotEmpty)?.let { b ->
-            exactSitePrice(optional { graph.repo.search(b, 10) }.orEmpty())
-        }
-    }
+    }?.let { return ua.chudo.shared.data.InternetPrice(it) }
+    if (code.isBlank() || !graph.stock.available) return null
+    return ua.chudo.shared.data.internetPrice(null, optional { graph.stock.onlinePrice(code) })
 }
 
 /** Ціна товару сайту з тим самим артикулом. */
-internal fun articleSitePrice(results: List<ua.chudo.shared.core.ProductSummary>, article: String): Double? {
+internal fun articleSitePrice(results: List<ua.chudo.shared.core.ProductSummary>, article: String): ua.chudo.shared.data.InternetPrice? {
     val key = ua.chudo.shared.data.OfflineGraphql.key(article)
-    return results.firstOrNull { ua.chudo.shared.data.OfflineGraphql.key(it.article.orEmpty()) == key }?.price?.finalPrice?.takeIf { it > 0 }
+    return results.firstOrNull { ua.chudo.shared.data.OfflineGraphql.key(it.article.orEmpty()) == key }?.price.internet()
 }
 
 /** Ціна єдиного точного збігу пошуку (штрихкод); кілька чи жодного — `null`. */
-internal fun exactSitePrice(results: List<ua.chudo.shared.core.ProductSummary>): Double? =
-    results.filter { it.exactMatch }.singleOrNull()?.price?.finalPrice?.takeIf { it > 0 }
+internal fun exactSitePrice(results: List<ua.chudo.shared.core.ProductSummary>): ua.chudo.shared.data.InternetPrice? =
+    results.filter { it.exactMatch }.singleOrNull()?.price.internet()
 
 /** Чекати ціну магазину не довше [STORE_PRICE_WAIT_MS]: пачка не прийшла (мережа, помилка) — показуємо ціну сайту. */
 internal const val STORE_PRICE_WAIT_MS = 2_500L

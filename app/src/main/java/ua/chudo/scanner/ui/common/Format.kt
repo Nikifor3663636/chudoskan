@@ -16,6 +16,10 @@ private val priceFormat = NumberFormat.getIntegerInstance(Locale.forLanguageTag(
 
 fun formatPrice(value: Double): String = "${priceFormat.format(value)} грн"
 
+/** Ціна як на сайті: «2 149 грн», з копійками — «2 149,50 грн». */
+fun sitePriceText(value: Double): String =
+    ua.chudo.scanner.print.PriceFormat.tag(value).let { (whole, kop) -> if (kop == "00") "$whole грн" else "$whole,$kop грн" }
+
 fun Context.openUrl(url: String) {
     runCatching { startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }
         .onFailure { Toast.makeText(this, "Немає застосунку, щоб відкрити посилання", Toast.LENGTH_SHORT).show() }

@@ -35,13 +35,13 @@ class StockPricesAllTest {
     }
 
     @Test fun articleMatchIgnoresCaseAndSpaces() {
-        assertEquals(129.0, articleSitePrice(listOf(p("HNW-47", 99.0), p("hnw46", 129.0)), " HNW46 ")!!, 0.0)
+        assertEquals(129.0, articleSitePrice(listOf(p("HNW-47", 99.0), p("hnw46", 129.0)), " HNW46 ")!!.price, 0.0)
         assertNull(articleSitePrice(listOf(p("HNW47", 99.0)), "HNW46"))
         assertNull(articleSitePrice(listOf(p("HNW46", 0.0)), "HNW46"))
     }
 
     @Test fun barcodeTakesOnlySingleExactMatch() {
-        assertEquals(339.0, exactSitePrice(listOf(p("a", 100.0), p("b", 339.0, exact = true)))!!, 0.0)
+        assertEquals(339.0, exactSitePrice(listOf(p("a", 100.0), p("b", 339.0, exact = true)))!!.price, 0.0)
         assertNull(exactSitePrice(listOf(p("a", 100.0, exact = true), p("b", 339.0, exact = true))))
         assertNull(exactSitePrice(listOf(p("a", 100.0))))
     }

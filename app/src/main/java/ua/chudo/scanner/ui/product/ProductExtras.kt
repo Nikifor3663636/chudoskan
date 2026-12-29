@@ -49,7 +49,7 @@ import ua.chudo.scanner.data.cardLabels
 import ua.chudo.scanner.data.discounted
 import ua.chudo.scanner.data.visibleSpecs
 import ua.chudo.scanner.ui.common.ProductImage
-import ua.chudo.scanner.ui.common.formatPrice
+import ua.chudo.scanner.ui.common.sitePriceText
 import ua.chudo.scanner.ui.theme.Mine
 import uniffi.chudo_core.ProductSummary
 import uniffi.chudo_core.Spec
@@ -60,6 +60,20 @@ internal object SiteColors {
     val promo = Color(0xFFFF3A30)
     val hit = Color(0xFFEF7E1A)
     val salePrice = Color(0xFFFF3B30)
+}
+
+/** Ціна сайту в рядку списку: під час акції закреслена звичайна над червоною поточною, як на сайті. */
+@Composable
+internal fun SitePrice(
+    price: Double, old: Double?, size: Int = 16, weight: FontWeight = FontWeight.ExtraBold,
+    align: Alignment.Horizontal = Alignment.End,
+) {
+    val m = Mine.colors
+    val sale = old?.takeIf { it > price + 0.001 }
+    Column(horizontalAlignment = align) {
+        if (sale != null) Text(ua.chudo.scanner.ui.common.sitePriceText(sale), fontSize = 12.sp, lineHeight = 15.sp, color = m.textTertiary, textDecoration = TextDecoration.LineThrough, maxLines = 1)
+        Text(ua.chudo.scanner.ui.common.sitePriceText(price), fontSize = size.sp, lineHeight = (size + 4).sp, fontWeight = weight, color = if (sale != null) SiteColors.salePrice else m.text, maxLines = 1)
+    }
 }
 
 /** Текст мітки, як на сайті: у списку «NEW», «-25%», ★; у картці товару — «-25% Акція», «★ Хіт» (зірку малюємо). */
@@ -229,7 +243,7 @@ private fun SimilarCard(p: ProductSummary, onClick: () -> Unit) {
         Text(p.name, Modifier.height(54.dp), fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, color = m.text, maxLines = 3, overflow = TextOverflow.Ellipsis)
         val price = p.price
         val sale = price != null && price.regularPrice > price.finalPrice
-        Text(if (sale) formatPrice(price!!.regularPrice) else " ", fontSize = 12.sp, color = m.textTertiary, textDecoration = TextDecoration.LineThrough)
-        Text(price?.let { formatPrice(it.finalPrice) } ?: " ", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = if (sale) SiteColors.salePrice else m.text)
+        Text(if (sale) sitePriceText(price!!.regularPrice) else " ", fontSize = 12.sp, color = m.textTertiary, textDecoration = TextDecoration.LineThrough)
+        Text(price?.let { sitePriceText(it.finalPrice) } ?: " ", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = if (sale) SiteColors.salePrice else m.text)
     }
 }

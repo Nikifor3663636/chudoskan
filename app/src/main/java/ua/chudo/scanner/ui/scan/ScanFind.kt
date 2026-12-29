@@ -162,9 +162,9 @@ private fun FoundRow(item: OfflineStockItem, divider: Boolean, onClick: () -> Un
     val image by produceState<String?>(null, item.barcode) { value = app?.let { a -> optionalFind { a.siteImages.image(item.barcode, item.article, item.name) } } }
     // Ціна магазину, а немає у файлі цін — на сайті («· на сайті»).
     val rowPrice by produceState<ua.chudo.scanner.ui.stock.RowPrice?>(null, item.barcode) {
-        value = app?.let { a -> ua.chudo.scanner.ui.stock.rowPrice(a, item.code, item.article) }
+        value = app?.let { a -> ua.chudo.scanner.ui.stock.rowPrice(a, item.code, item.article, item.barcode) }
     }
-    val price = rowPrice?.let { highlightPrice(it.value) + if (it.fromSite) " на сайті" else "" }
+    val price = rowPrice?.let { if (it.fromSite) ua.chudo.scanner.ui.common.sitePriceText(it.value) + " на сайті" else highlightPrice(it.value) }
     Row(
         Modifier.fillMaxWidth().background(m.card).clickable(onClick = onClick).heightIn(min = 76.dp).padding(horizontal = 16.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,

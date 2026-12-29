@@ -83,7 +83,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -117,13 +116,11 @@ import ua.chudo.scanner.ui.common.MineButton
 import ua.chudo.scanner.ui.common.MineTone
 import ua.chudo.scanner.R
 import ua.chudo.scanner.ui.stock.seesNetworkStock
-import ua.chudo.scanner.data.Cart
 import ua.chudo.scanner.ui.common.ProductImage
 import ua.chudo.scanner.ui.common.StatusDot
 import ua.chudo.scanner.ui.theme.PriceStyle
 import uniffi.chudo_core.ProductSummary
 import uniffi.chudo_core.StockStatus
-import kotlin.math.roundToLong
 import ua.chudo.scanner.ui.common.UiError
 import ua.chudo.scanner.ui.common.openUrl
 import ua.chudo.scanner.ui.common.toUiError
@@ -823,13 +820,7 @@ internal fun ManyList(
                     ua.chudo.scanner.ui.common.ShopMark(own[articleKey(item.article)])
                 }
                 Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    item.price?.let {
-                        Text(Cart.money((it.finalPrice * 100).roundToLong()), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = if (it.regularPrice > it.finalPrice + 0.001) ua.chudo.scanner.ui.product.SiteColors.salePrice else m.text)
-                    }
-                    val price = item.price
-                    if (price != null && price.regularPrice > price.finalPrice + 0.001) {
-                        Text(Cart.money((price.regularPrice * 100).roundToLong()), fontSize = 12.sp, color = m.textSecondary, textDecoration = TextDecoration.LineThrough)
-                    }
+                    item.price?.let { ua.chudo.scanner.ui.product.SitePrice(it.finalPrice, it.regularPrice) }
                     // Про свій магазин — позначка під назвою; 1С товару не знає — наявність із сайту, сірим.
                     if (articleKey(item.article) !in own) {
                             Text(

@@ -84,6 +84,21 @@ class StockMarksTest {
         assertEquals(4, calls)
     }
 
+    /** Мітки й ціна одного рядка питають той самий товар: один запит, і скасування одного не заважає другому. */
+    @Test fun twoAskersOfOneProduct() = runBlocking<Unit> {
+        var calls = 0
+        val marks = StockMarks { calls++; listOf(product(1, "boc1")) }
+        var second = false
+        coroutineScope {
+            val first = launch { marks.load("BOC1", "1", "") }
+            launch { second = marks.load("BOC1", "1", "") }
+            launch { kotlinx.coroutines.delay(50); first.cancel() }
+        }
+        assertEquals(true, second)
+        assertEquals(1, calls)
+        assertEquals(setOf("boc1"), marks.found.value.keys)
+    }
+
     /** «-30%» — лише коли й у магазині ціна знижена; відсоток — від ціни в рядку. */
     @Test fun discountOnlyWithSalePrice() {
         val p = product(1, "boc1", "Акція", "Хіт")

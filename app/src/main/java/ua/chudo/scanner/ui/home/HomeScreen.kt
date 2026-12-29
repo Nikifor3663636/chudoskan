@@ -590,10 +590,7 @@ private fun RecentProductRow(product: HistoryItem, onOpenProduct: (String) -> Un
             if (!compact) ua.chudo.scanner.ui.common.ShopMark(own)
         }
         product.priceKop?.let {
-            Text(
-                Cart.money(it), fontSize = if (compact) 15.sp else 16.sp,
-                fontWeight = FontWeight.Bold, letterSpacing = (-0.16).sp,
-            )
+            ua.chudo.scanner.ui.product.SitePrice(it / 100.0, product.regularKop?.let { r -> r / 100.0 }, if (compact) 15 else 16, FontWeight.Bold)
         }
     }
 }

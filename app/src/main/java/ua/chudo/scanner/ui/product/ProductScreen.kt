@@ -87,9 +87,7 @@ import ua.chudo.scanner.data.Backend
 import ua.chudo.scanner.data.HighlightKind
 import ua.chudo.scanner.data.ProductHighlight
 import ua.chudo.scanner.data.ProductHighlights
-import java.text.NumberFormat
-import java.util.Locale
-import kotlin.math.roundToLong
+import ua.chudo.scanner.data.internet
 import ua.chudo.scanner.data.Employee
 import ua.chudo.scanner.data.NetAvailability
 import ua.chudo.scanner.data.StockItem
@@ -183,8 +181,8 @@ fun ProductScreen(
             try { app.networkLookup.storePrice(c) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
         }
         tagLoading = false
-        // Ціна інтернет-магазину з 1С («Розничная И»); без інтернету — з копії на телефоні. Немає — ціна з сайту.
-        onlinePrice = net?.item?.code?.ifBlank { null }?.let { c ->
+        // Ціна інтернет-магазину — з сайту; сайт її не дав — з 1С («Розничная И»), без інтернету — з копії на телефоні.
+        if (p.price.internet() == null) onlinePrice = net?.item?.code?.ifBlank { null }?.let { c ->
             try { app.networkLookup.onlinePrice(c) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
         }
     }
@@ -307,7 +305,7 @@ fun ProductPage(
     highlights: List<ProductHighlight> = emptyList(),
     /** Ціна магазину (роздрібна 1С); `null` — немає, показуємо лише ціну сайту. */
     storePrice: Double? = null,
-    /** Ціна інтернет-магазину з 1С («Розничная И»); `null` — беремо ціну з сайту. */
+    /** Ціна інтернет-магазину з 1С («Розничная И») — лише коли сайт ціни не дав. */
     onlinePrice: Double? = null,
     onPreviousProduct: (() -> Unit)? = null,
     onNextProduct: (() -> Unit)? = null,
@@ -338,6 +336,7 @@ fun ProductPage(
     val exclusive = badges.isExclusive(p.id)
     val preorder = badges.isPreorder(p.id)
     val brandPromo = badges.promo(p.id, p.price?.let { it.finalPrice < it.regularPrice } ?: false)
+    val internet = ua.chudo.scanner.data.internetPrice(p.price, onlinePrice)
     val details: @Composable (Modifier) -> Unit = { modifier ->
         Column(modifier.padding(start = H, top = 14.dp, end = H, bottom = 4.dp)) {
             visibleCategory(p.categories)?.let {
@@ -347,11 +346,11 @@ fun ProductPage(
             ProductCodes(p.article)
             val promoLine = highlights.firstOrNull { it.kind == HighlightKind.PROMO.key }
             val hidden = pricesHidden(net?.own ?: own?.qty, p.stock)
-            val online = onlinePrice?.takeIf { it > 0 } ?: p.price?.finalPrice?.takeIf { it > 0 }
+            val online = internet?.price
             // Немає в наявності — ціни не пишемо (рішення власника 07.12); саме «немає» — один раз, у блоці наявності нижче.
             if (!hidden && (storePrice != null || online != null || promoLine != null)) GroupCard(Modifier.padding(top = 12.dp)) { Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                 // Ціна магазину (як на касі) і ціна інтернет-магазину (рішення власника 09.12; до того — лише магазину).
-                BothPrices(storePrice, online, regular = p.price?.regularPrice)
+                BothPrices(storePrice, online, regular = internet?.old)
                 promoLine?.let { promo ->
                     promo.endsOn?.let { end ->
                         Text("Акція діє до $end включно", Modifier.padding(top = 4.dp), fontSize = 13.sp, color = m.textSecondary)
@@ -365,7 +364,7 @@ fun ProductPage(
         }
     }
     val ownStock: @Composable (Double) -> Unit = { qty ->
-        OwnStock(qty, p.stock == StockStatus.IN_STOCK, onlinePrice?.takeIf { it > 0 } ?: p.price?.finalPrice?.takeIf { it > 0 }, p.price?.regularPrice)
+        OwnStock(qty, p.stock == StockStatus.IN_STOCK, internet?.price, internet?.old)
     }
     LazyColumn(
         Modifier.fillMaxSize().background(m.bg),
@@ -526,10 +525,7 @@ private fun Availability(stock: StockStatus) {
     }
 }
 
-private fun productPrice(price: Double): String =
-    NumberFormat.getCurrencyInstance(Locale.forLanguageTag("uk-UA")).apply {
-        minimumFractionDigits = if ((price * 100).roundToLong() % 100 == 0L) 0 else 2
-    }.format(price)
+private fun productPrice(price: Double): String = ua.chudo.scanner.ui.common.sitePriceText(price)
 
 @Composable
 private fun PriceBox(p: ProductDetails, siteLabel: Boolean = false) {
@@ -578,7 +574,7 @@ internal fun BothPrices(store: Double?, online: Double?, modifier: Modifier = Mo
         val right = productPrice(online)
         val size = pairPriceSize(left, right)
         Row(modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min), verticalAlignment = Alignment.Top) {
-            PriceCell("Ціна в магазині", left, size, FontWeight.ExtraBold, Modifier.weight(1f).padding(end = 12.dp))
+            PriceCell("Ціна в магазині", left, size, FontWeight.ExtraBold, Modifier.weight(1f).padding(end = 12.dp), gap = old != null)
             Box(Modifier.width(1.dp).fillMaxHeight().background(m.line))
             PriceCell("Інтернет-магазин", right, size, FontWeight.Bold, Modifier.weight(1f).padding(start = 16.dp), old)
         }
@@ -587,11 +583,13 @@ internal fun BothPrices(store: Double?, online: Double?, modifier: Modifier = Mo
 }
 
 @Composable
-private fun PriceCell(label: String, price: String, size: Int, weight: FontWeight, modifier: Modifier, old: String? = null) {
+private fun PriceCell(label: String, price: String, size: Int, weight: FontWeight, modifier: Modifier, old: String? = null, gap: Boolean = false) {
     Column(modifier) {
         Text(label, fontSize = 13.sp, color = Mine.colors.textSecondary)
-        Text(price, Modifier.padding(top = 2.dp), fontSize = size.sp, lineHeight = (size + 6).sp, fontWeight = weight, color = if (old != null) SiteColors.salePrice else Mine.colors.text)
-        if (old != null) Text(old, fontSize = 14.sp, lineHeight = 18.sp, color = Mine.colors.textTertiary, textDecoration = TextDecoration.LineThrough)
+        // Закреслена звичайна — над поточною, як на мобільному сайті; [gap] тримає сусідню ціну на тому ж рівні.
+        if (old != null) Text(old, Modifier.padding(top = 2.dp), fontSize = 14.sp, lineHeight = 18.sp, color = Mine.colors.textTertiary, textDecoration = TextDecoration.LineThrough, maxLines = 1)
+        else if (gap) androidx.compose.foundation.layout.Spacer(Modifier.height(with(androidx.compose.ui.platform.LocalDensity.current) { 18.sp.toDp() } + 2.dp))
+        Text(price, Modifier.padding(top = if (old != null || gap) 0.dp else 2.dp), fontSize = size.sp, lineHeight = (size + 6).sp, fontWeight = weight, color = if (old != null) SiteColors.salePrice else Mine.colors.text)
     }
 }
 
