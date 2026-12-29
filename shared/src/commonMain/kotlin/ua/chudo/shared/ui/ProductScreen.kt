@@ -1,5 +1,6 @@
 package ua.chudo.shared.ui
 
+import ua.chudo.shared.data.internet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -86,7 +87,7 @@ fun ProductScreen(urlKey: String, barcode: String?, nav: Navigator, scanned: Str
             val loaded = graph.repo.detailsLoaded(urlKey)
             product = loaded.value
             savedAt = loaded.savedAt
-            loaded.value.let { p -> graph.prefs.addToHistory(HistoryItem(p.urlKey, p.name, p.article, p.images.firstOrNull(), ua.chudo.shared.data.Cart.kop(p.price?.finalPrice), p.id, p.labels, p.price?.discountPercent ?: 0.0)) }
+            loaded.value.let { p -> graph.prefs.addToHistory(HistoryItem(p.urlKey, p.name, p.article, p.images.firstOrNull(), ua.chudo.shared.data.Cart.kop(p.price?.finalPrice), p.id, p.labels, p.price?.discountPercent ?: 0.0, ua.chudo.shared.data.Cart.kop(p.price?.regularPrice))) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -115,9 +116,10 @@ fun ProductScreen(urlKey: String, barcode: String?, nav: Navigator, scanned: Str
     var storePrice by remember(urlKey) { mutableStateOf<Double?>(null) }
     val code1C = net?.item?.code?.ifBlank { null }
     LaunchedEffect(code1C) { storePrice = code1C?.let { c -> optional { graph.stock.storePrice(c) } } }
-    // Ціна інтернет-магазину з 1С («Розничная И»); немає — ціна з сайту.
+    // Ціна інтернет-магазину — з сайту; сайт її не дав — з 1С («Розничная И»).
     var onlinePrice by remember(urlKey) { mutableStateOf<Double?>(null) }
-    LaunchedEffect(code1C) { onlinePrice = code1C?.let { c -> optional { graph.stock.onlinePrice(c) } } }
+    val noSitePrice = product?.let { it.price.internet() == null } == true
+    LaunchedEffect(code1C, noSitePrice) { onlinePrice = code1C?.takeIf { noSitePrice }?.let { c -> optional { graph.stock.onlinePrice(c) } } }
     // «Схожі товари» — з тієї ж категорії сайту; не вдалось — блоку просто немає.
     LaunchedEffect(product?.id) {
         val p = product ?: return@LaunchedEffect
@@ -178,11 +180,12 @@ fun ProductScreen(urlKey: String, barcode: String?, nav: Navigator, scanned: Str
                                 Text(p.name, fontSize = 21.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold, color = m.text)
                                 ProductCodes(p.article)
                             }
-                            val online = onlinePrice?.takeIf { it > 0 } ?: p.price?.finalPrice?.takeIf { it > 0 }
+                            val internet = ua.chudo.shared.data.internetPrice(p.price, onlinePrice)
+                            val online = internet?.price
                             // Немає в наявності — ціни не пишемо (рішення власника 07.12); саме «немає» — один раз, у блоці наявності нижче.
                             if (!pricesHidden(net?.own, p.stock) && (storePrice != null || online != null || highlights.any { it.kind == "promo" })) GroupCard(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) { Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 16.dp)) {
                                 // Ціна магазину (як на касі) і ціна інтернет-магазину (рішення власника 09.12; до того — лише магазину).
-                                BothPrices(storePrice, online, Modifier.padding(top = 10.dp), p.price?.regularPrice)
+                                BothPrices(storePrice, online, Modifier.padding(top = 10.dp), internet?.old)
                                 highlights.firstOrNull { it.kind == "promo" }?.let { promo ->
                                     promoLines(promo.endsOn, promo.promoPrice, p.price?.finalPrice).forEach { line ->
                                         Text(line, Modifier.padding(top = 4.dp), fontSize = 13.sp, color = if (line.startsWith("Акція ·")) SiteColors.salePrice else m.textSecondary)
@@ -191,7 +194,10 @@ fun ProductScreen(urlKey: String, barcode: String?, nav: Navigator, scanned: Str
                             }
                             }
                         }
-                        net?.own?.let { qty -> item { ProductOwnStock(qty, p.stock == ua.chudo.shared.core.StockStatus.IN_STOCK, onlinePrice?.takeIf { it > 0 } ?: p.price?.finalPrice?.takeIf { it > 0 }, p.price?.regularPrice) } } ?: item { SiteAvailability(p.stock) }
+                        net?.own?.let { qty -> item {
+                            val internet = ua.chudo.shared.data.internetPrice(p.price, onlinePrice)
+                            ProductOwnStock(qty, p.stock == ua.chudo.shared.core.StockStatus.IN_STOCK, internet?.price, internet?.old)
+                        } } ?: item { SiteAvailability(p.stock) }
                         if (seesNetwork) net?.let { av -> item { NetworkStores(av, employee!!.shop) } }
                         if (barcode != null && !remembered) item {
                             RememberCard(barcode, onYes = { graph.prefs.rememberBarcode(barcode, p.urlKey); remembered = true }, onNo = { remembered = true })

@@ -2,6 +2,7 @@ package ua.chudo.scanner.ui.stock
 
 import androidx.compose.foundation.shape.CircleShape
 import ua.chudo.scanner.ui.common.*
+import ua.chudo.scanner.data.internet
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
@@ -178,36 +179,47 @@ fun StoreItemRow(
     }
 }
 
-/** Ціна в рядку товару: магазину (1С) або, якщо її немає, — на сайті ([fromSite]). */
-data class RowPrice(val value: Double, val fromSite: Boolean)
+/** Ціна в рядку товару: магазину (1С) або, якщо її немає, — на сайті ([fromSite]); [old] — закреслена звичайна сайту. */
+data class RowPrice(val value: Double, val fromSite: Boolean, val old: Double? = null)
 
-/** «1 999 грн», для ціни з сайту — з підписом «на сайті». */
+/** «1 999 грн», для ціни з сайту — як на сайті й з підписом «на сайті». */
 @Composable
 fun RowPriceText(price: RowPrice) {
     val m = Mine.colors
     Column(horizontalAlignment = Alignment.End) {
-        Text(highlightPrice(price.value), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = m.text, maxLines = 1)
-        if (price.fromSite) Text("на сайті", fontSize = 11.sp, color = m.textTertiary, maxLines = 1)
+        if (price.fromSite) {
+            ua.chudo.scanner.ui.product.SitePrice(price.value, price.old)
+            Text("на сайті", fontSize = 11.sp, color = m.textTertiary, maxLines = 1)
+        } else Text(highlightPrice(price.value), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = m.text, maxLines = 1)
     }
 }
 
 /**
- * Ціна для рядка залишків: магазину (файл цін 1С); немає — на сайті: з копії сайту на телефоні
- * (артикул, код 1С, назва фото з 1С), далі ціна інтернет-магазину з 1С, далі пошуком на сайті за артикулом
- * (точний збіг). `null` — ніде немає.
+ * Ціна для рядка залишків: магазину (файл цін 1С); немає — свіжа ціна сайту того самого товару (за кодом 1С у фото).
+ * Сайт товару не знає — ціна інтернет-магазину з 1С; сайт не відповів — копія сайту на телефоні. `null` — ніде немає.
  */
-internal suspend fun rowPrice(app: ua.chudo.scanner.ChudoApp, code: String, article: String): RowPrice? {
+internal suspend fun rowPrice(app: ua.chudo.scanner.ChudoApp, code: String, article: String, barcode: String = ""): RowPrice? {
     suspend fun <T> opt(read: suspend () -> T): T? = try { read() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+    fun site(p: ua.chudo.scanner.data.InternetPrice) = RowPrice(p.price, fromSite = true, old = p.old)
     if (code.isNotBlank()) opt { app.networkLookup.storePrice(code) }?.let { return RowPrice(it, fromSite = false) }
     val one = ua.chudo.scanner.data.parseOneCArticle(article)
-    opt { app.siteCatalog.price(listOfNotNull(code, one.photo), one.article) }?.let { return RowPrice(it, fromSite = true) }
-    // Ціна інтернет-магазину з 1С: товару немає в копії сайту — без пошуку на сайті.
+    val marks = ua.chudo.scanner.data.StockMarks
+    var answered = false
+    if (app.hasInternet()) {
+        if (code.isNotBlank()) {
+            answered = app.stockMarks.load(code, article, barcode)
+            app.stockMarks.found.value[marks.key(code)]?.price.internet()?.let { return site(it) }
+        } else if (one.article.isNotEmpty()) {
+            val found = opt { app.repository.search(one.article, 10) }
+            answered = found != null
+            val key = ua.chudo.scanner.data.OfflineGraphql.key(one.article)
+            found.orEmpty().firstOrNull { ua.chudo.scanner.data.OfflineGraphql.key(it.article.orEmpty()) == key }?.price.internet()?.let { return site(it) }
+        }
+    }
+    if (!answered) opt { app.siteCatalog.price(listOfNotNull(code, one.photo), one.article) }?.let { return RowPrice(it, fromSite = true) }
+    // Товару немає на сайті — ціна інтернет-магазину з 1С.
     if (code.isNotBlank()) opt { app.networkLookup.onlinePrice(code) }?.takeIf { it > 0 }?.let { return RowPrice(it, fromSite = true) }
-    if (one.article.isEmpty() || !app.hasInternet()) return null
-    val key = ua.chudo.scanner.data.OfflineGraphql.key(one.article)
-    return opt { app.repository.search(one.article, 10) }.orEmpty()
-        .firstOrNull { ua.chudo.scanner.data.OfflineGraphql.key(it.article.orEmpty()) == key }
-        ?.price?.finalPrice?.takeIf { it > 0 }?.let { RowPrice(it, fromSite = true) }
+    return null
 }
 
 @Composable

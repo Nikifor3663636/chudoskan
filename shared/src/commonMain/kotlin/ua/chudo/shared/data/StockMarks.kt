@@ -29,6 +29,8 @@ class StockMarks(private val ask: suspend (List<String>) -> List<ProductSummary>
 
     private val known = HashSet<String>()
     private val waiting = LinkedHashMap<String, String>()
+    /** Скільки викликів чекають той самий товар (мітки й ціна одного рядка). */
+    private val askers = HashMap<String, Int>()
     private val lock = Mutex()
 
     /** `false` — сайт не відповів, варто спитати ще раз. */
@@ -37,6 +39,7 @@ class StockMarks(private val ask: suspend (List<String>) -> List<ProductSummary>
         val query = cleanArticle(article).ifBlank { barcode.trim() }
         if (k.isEmpty() || query.isEmpty() || k in known) return true
         waiting[k] = query
+        askers[k] = (askers[k] ?: 0) + 1
         try {
             delay(GATHER_MS) // збираємо сусідні рядки; прокручені повз — скасовуються й не питаються
             lock.withLock {
@@ -55,7 +58,8 @@ class StockMarks(private val ask: suspend (List<String>) -> List<ProductSummary>
                 return k in known
             }
         } finally {
-            waiting.remove(k)
+            val left = (askers[k] ?: 1) - 1
+            if (left > 0) askers[k] = left else { askers.remove(k); waiting.remove(k) }
         }
     }
 

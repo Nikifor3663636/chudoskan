@@ -82,7 +82,7 @@ class ChudoRepository(
     /** Застосунок лише українською — і дані сайту теж. */
     private val lang = Lang.UA
 
-    /** «Нещодавні», збережені до появи міток: доповнюємо мітками й ціною. Не вдалось — спитаємо наступного запуску. */
+    /** «Нещодавні»: раз за запуск оновлюємо ціну й мітки з сайту. Не вдалось — спитаємо наступного запуску. */
     suspend fun fillHistoryBadges() {
         val keys = HistoryBadges.missing(prefs.history.value, historyAsked)
         if (keys.isEmpty()) return

@@ -23,6 +23,8 @@ data class HistoryItem(
     val id: Long? = null,
     val labels: List<String> = emptyList(),
     val discount: Double = 0.0,
+    /** Звичайна ціна сайту — під час акції закреслена над [priceKop]. */
+    val regularKop: Long? = null,
 )
 
 data class ScannerOptions(val sound: Boolean = false, val vibrate: Boolean = true, val continuous: Boolean = true)
@@ -164,6 +166,7 @@ class AppPrefs(context: Context) {
                 id = o.optLong("id").takeIf { it > 0 },
                 labels = o.optJSONArray("l")?.let { l -> List(l.length()) { l.getString(it) } }.orEmpty(),
                 discount = o.optDouble("d", 0.0),
+                regularKop = o.optLong("r").takeIf { it > 0 },
             )
         }
     }.getOrDefault(emptyList())
@@ -172,7 +175,7 @@ class AppPrefs(context: Context) {
         val arr = JSONArray()
         list.forEach {
             arr.put(JSONObject().put("k", it.urlKey).put("n", it.name).put("a", it.article ?: "").put("i", it.image ?: "").put("p", it.priceKop)
-                .put("id", it.id).put("l", JSONArray(it.labels)).put("d", it.discount))
+                .put("id", it.id).put("l", JSONArray(it.labels)).put("d", it.discount).put("r", it.regularKop))
         }
         sp.edit { putString(KEY_HISTORY, arr.toString()) }
     }
