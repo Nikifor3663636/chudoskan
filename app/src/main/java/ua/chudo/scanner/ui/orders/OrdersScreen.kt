@@ -222,7 +222,7 @@ fun OrdersContent(ui: OrdersUi, onBack: () -> Unit = {}, onTab: (OrderStage) -> 
     LazyColumn(Modifier.fillMaxSize().background(m.bg).statusBarsPadding()) {
         item {
             ProtoTopBar(onBack = onBack)
-            LargeTitle("Замовлення", (if (ui.demo) "Самовивіз" else if (ui.historyTab) "Історія за 14 днів" else "Що зібрати") + " · ${ui.shop.substringBefore(" · ").ifBlank { "Мій магазин" }}" + if (ui.demo) ", сьогодні" else "")
+            LargeTitle("Замовлення", (if (ui.demo) "Самовивіз" else if (ui.historyTab) "Закриті за 14 днів" else "Що зібрати") + " · ${ui.shop.substringBefore(" · ").ifBlank { "Мій магазин" }}" + if (ui.demo) ", сьогодні" else "")
             Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) { if (ui.demo) Segments(ui, onTab) else HistorySwitch(ui, onHistory) }
         }
         if (list.isNotEmpty()) {
@@ -365,10 +365,10 @@ private fun TabletOrderTableRow(name: String, qty: String, stock: String, picked
     HorizontalDivider(color = m.line)
 }
 
-/** Справжні замовлення: «Що зібрати 12 · Історія». */
+/** Справжні замовлення: «Що зібрати 12 · Закриті». */
 @Composable
 private fun HistorySwitch(ui: OrdersUi, onHistory: (Boolean) -> Unit, modifier: Modifier = Modifier) =
-    Segmented(listOf("Що зібрати ${ui.orders.size}", "Історія"), if (ui.historyTab) 1 else 0, { onHistory(it == 1) }, modifier)
+    Segmented(listOf("Що зібрати ${ui.orders.size}", "Закриті"), if (ui.historyTab) 1 else 0, { onHistory(it == 1) }, modifier)
 
 /** Переключатель «Нові 3 · Збираю 1 · Готові 2». */
 @Composable
