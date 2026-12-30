@@ -25,6 +25,8 @@ import app.ruststeps.core.CodeRunner
 import app.ruststeps.core.Lang
 import app.ruststeps.core.RunResult
 import app.ruststeps.core.Settings
+import app.ruststeps.core.Stats
+import app.ruststeps.core.Step
 import app.ruststeps.desktop.LocalRunner
 import app.ruststeps.ui.Route
 import app.ruststeps.ui.Tab
@@ -54,37 +56,81 @@ class FlowsTest {
         return onAllNodesWithText(text, substring = true).onFirst()
     }
 
+    private fun DesktopComposeUiTest.loaded(s: Stand, page: String) = waitUntil("страница $page загружена", 5_000) { Library.loaded(s.app.toc.page(page)!!, Lang.RU) != null }
+
     @Test fun поиск_открывает_найденное_место() {
         val s = Stand(false, people)
         on(s) {
-            s.app.nav.select(Tab.BOOK)
-            onNodeWithContentDescription("Поиск по книге").performTextInput("заимствован")
-            wait("Найдено")
+            onNodeWithContentDescription("Поиск по книге").performClick()
+            onNodeWithContentDescription("Слово или фраза").performTextInput("заимствован")
+            wait("совпаден")
             save("search")
-            onAllNodesWithText("4.2 Ссылки и заимствование", substring = true).onFirst().performClick()
+            onAllNodesWithText("4.2. Ссылки и заимствование", substring = true).onFirst().performClick()
             waitUntil { s.app.nav.top?.route is Route.Read }
-            wait("раздел 2")
+            wait("Шаг 1 из")
             assertEquals("ch04-02-references-and-borrowing", (s.app.nav.top!!.route as Route.Read).page)
             onNodeWithContentDescription("Назад").performClick()
-            onNodeWithContentDescription("Поиск по книге").performTextReplacement("ъъъ")
-            wait("Ничего не нашлось")
+            onNodeWithContentDescription("Слово или фраза").performTextReplacement("ъъъ")
+            wait("Ничего не найдено")
+        }
+    }
+
+    @Test fun тема_проходится_от_теории_до_следующей_темы() {
+        val sure = object : CodeRunner {
+            override val where = "Стенд"
+            override suspend fun run(program: String, test: Boolean) = RunResult(RunResult.Kind.OK, where = where)
+        }
+        val s = Stand(false, runner = sure)
+        val page = "ch03-01-variables-and-mutability"
+        val steps = Stand.practice.steps(page)
+        on(s) {
+            s.app.store.open(page)
+            waitForIdle()
+            tap("Продолжить")
+            loaded(s, page)
+            assertEquals(Tab.PLAN, s.app.nav.tab)
+            scrollTo("Начать практику", "next").performClick()
+            for (step in steps.drop(1)) {
+                waitForIdle()
+                when (step) {
+                    is Step.Quiz -> {
+                        assertEquals(Route.Ask(step.question.id), s.app.nav.top!!.route)
+                        step.question.right.forEach { onAllNodesWithText(step.question.options[it].replace("`", "")).onFirst().performClick() }
+                        tap("Ответить")
+                    }
+                    is Step.Code -> {
+                        assertEquals(Route.Solve(step.task.id), s.app.nav.top!!.route)
+                        tap("Проверить")
+                    }
+                    is Step.Theory -> error("теория — всегда первый шаг")
+                }
+                wait("Верно")
+                tap(if (step == steps.last()) "Следующая тема" else "Продолжить")
+            }
+            waitForIdle()
+            assertTrue(steps.all { Stats.done(s.app.store.value, it) })
+            assertEquals(Route.Read(s.app.toc.next(page)!!.id), s.app.nav.top!!.route)
+            // Сколько бы шагов ни прошли, «Назад» сразу ведёт к плану.
+            onNodeWithContentDescription("Назад").performClick()
+            wait("Учебный план")
+            save("plan-after-topic")
         }
     }
 
     @Test fun вопрос_прощает_ошибку_и_помнит_верный_ответ() {
         val s = Stand(false)
-        val q = Stand.practice.quizOf("ch03-01-variables-and-mutability").first { it.right.size == 1 }
+        val q = Stand.practice.quiz.first { it.page == "ch03-01-variables-and-mutability" && it.right.size == 1 }
         on(s) {
-            s.app.nav.open(Route.Read(q.page), Tab.BOOK)
-            waitUntil(timeoutMillis = 5_000) { Library.loaded(s.app.toc.page(q.page)!!, Lang.RU) != null }
-            scrollTo(q.options[q.options.indices.first { it !in q.right }].replace("`", ""), q.id).performClick()
-            scrollTo("Ответить", q.id).performClick()
-            wait("Пока неверно")
+            s.app.nav.open(Route.Ask(q.id), Tab.PLAN)
+            waitForIdle()
+            tap(q.options[q.options.indices.first { it !in q.right }].replace("`", ""))
+            tap("Ответить")
+            wait("Неверно")
             assertFalse(s.app.store.value.quiz[q.id]!!.v)
             save("quiz-wrong")
-            tap("Ещё раз")
-            scrollTo(q.options[q.right.first()].replace("`", ""), q.id).performClick()
-            scrollTo("Ответить", q.id).performClick()
+            tap("Попробовать ещё раз")
+            tap(q.options[q.right.first()].replace("`", ""))
+            tap("Ответить")
             wait("Верно")
             assertTrue(s.app.store.value.quiz[q.id]!!.v)
             save("quiz-right")
@@ -106,7 +152,7 @@ class FlowsTest {
             save("task-test-failed")
             onNodeWithContentDescription("Редактор кода").performTextReplacement(Stand.practice.task("ch03-01-a")!!.solution)
             tap("Проверить")
-            wait("Всё верно!", 40)
+            wait("Верно", 40)
             save("task-solved")
             assertTrue(s.app.store.value.isDone("ch03-01-a"))
             assertTrue("mut visitors" in s.app.store.value.code["ch03-01-a"]!!.v!!)
@@ -118,7 +164,7 @@ class FlowsTest {
         val task = Stand.practice.tasks.first { it.hints.size > 1 }
         on(s, 1280, 820, 1f) {
             s.app.nav.open(Route.Solve(task.id), Tab.PRACTICE)
-            onAllNodesWithText("Подсказка").onFirst().performClick()
+            onNodeWithText("Подсказка 1 из ${task.hints.size}").performClick()
             wait(task.hints[0].substringBefore('`').take(20))
             onNodeWithText("Показать решение").performClick()
             if (!s.app.store.value.isDone(task.id)) {
@@ -143,19 +189,19 @@ class FlowsTest {
                 onNodeWithText("Месяц").performClick()
                 waitForIdle()
                 save("chart-month-${theme.name.lowercase()}")
-                onNodeWithText("Таблица").performClick()
+                onNodeWithContentDescription("Показать таблицей").performClick()
                 wait("Минуты")
                 save("chart-table-${theme.name.lowercase()}")
             }
         }
     }
 
-    @Test fun страница_читается_отмечается_и_ведёт_дальше() {
+    @Test fun страница_отмечается_и_настраивается() {
         val s = Stand(false)
         val page = "ch03-02-data-types"
         on(s) {
-            s.app.nav.open(Route.Read(page), Tab.BOOK)
-            waitUntil(timeoutMillis = 5_000) { Library.loaded(s.app.toc.page(page)!!, Lang.RU) != null }
+            s.app.nav.open(Route.Read(page), Tab.PLAN)
+            loaded(s, page)
             onNodeWithContentDescription("Поставить закладку").performClick()
             assertTrue(s.app.store.value.isMarked(page))
             save("read-toast")
@@ -163,10 +209,9 @@ class FlowsTest {
             onNodeWithContentDescription("Что важно запомнить", substring = true).performTextInput("Целые по умолчанию i32")
             assertEquals("Целые по умолчанию i32", s.app.store.value.note(page))
             save("read-end")
-            scrollTo("Прочитано, дальше", "next").performClick()
-            waitForIdle()
+            scrollTo("Отметить прочитанной", "next").performClick()
             assertTrue(s.app.store.value.isRead(page))
-            assertEquals(s.app.toc.next(page)!!.id, (s.app.nav.top!!.route as Route.Read).page)
+            wait("Снять отметку")
             onNodeWithContentDescription("Вид страницы").performClick()
             wait("Размер текста")
             save("read-options")
@@ -175,7 +220,7 @@ class FlowsTest {
             assertEquals(Lang.EN, s.app.settings.value.lang)
             assertTrue(s.app.settings.value.textScale > 1f)
             s.app.overlay.closeSheet()
-            s.app.nav.open(Route.Saved, Tab.BOOK)
+            s.app.nav.open(Route.Saved, Tab.PLAN)
             waitForIdle()
             onNodeWithText("Целые по умолчанию i32").assertIsDisplayed()
             save("saved")
@@ -187,8 +232,8 @@ class FlowsTest {
         val s = Stand(true)
         val page = "ch01-02-hello-world"
         on(s, 1280, 820, 1f) {
-            s.app.nav.open(Route.Read(page), Tab.BOOK)
-            waitUntil(timeoutMillis = 5_000) { Library.loaded(s.app.toc.page(page)!!, Lang.RU) != null }
+            s.app.nav.open(Route.Read(page), Tab.PLAN)
+            loaded(s, page)
             onAllNodes(hasScrollToNodeAction())[1].performScrollToNode(hasContentDescription("Запустить"))
             onAllNodes(hasContentDescription("Запустить")).onFirst().performClick()
             wait("Вывод · Этот компьютер", 20)
@@ -217,13 +262,13 @@ class FlowsTest {
         on(s) {
             s.app.nav.select(Tab.SETTINGS)
             scrollTo("Цель на день").performClick()
-            wait("минут в день")
+            wait("Сколько минут в день")
             save("goal")
             tap("45")
             waitForIdle()
             assertEquals(45, s.app.store.value.goalMinutes)
             s.app.overlay.closeSheet()
-            scrollTo("Тёмное").performClick()
+            scrollTo("Тёмная").performClick()
             assertEquals(Settings.Theme.DARK, s.app.settings.value.theme)
             waitForIdle()
             save("settings-dark")

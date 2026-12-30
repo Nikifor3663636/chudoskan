@@ -1,15 +1,10 @@
 package app.ruststeps
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -21,8 +16,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -35,7 +28,9 @@ import app.ruststeps.core.Secret
 import app.ruststeps.core.SyncClient
 import app.ruststeps.core.Task
 import app.ruststeps.core.Wire
+import app.ruststeps.ui.kit.Badge
 import app.ruststeps.ui.kit.Btn
+import app.ruststeps.ui.kit.Card
 import app.ruststeps.ui.kit.Cell
 import app.ruststeps.ui.kit.Field
 import app.ruststeps.ui.kit.Fill
@@ -45,10 +40,8 @@ import app.ruststeps.ui.kit.Icons
 import app.ruststeps.ui.kit.Label
 import app.ruststeps.ui.kit.LocalOverlay
 import app.ruststeps.ui.kit.Look
+import app.ruststeps.ui.kit.Notice
 import app.ruststeps.ui.kit.Spinner
-import app.ruststeps.ui.kit.Tag
-import app.ruststeps.ui.kit.cardShape
-import app.ruststeps.ui.kit.rowTap
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
@@ -76,19 +69,20 @@ abstract class Phone(val sync: SyncClient) : Device {
     override fun ConnectionCard(app: App) {
         val link by link.collectAsState()
         val c = Look.colors
-        Row(
-            Modifier.fillMaxWidth().rowTap(shape = cardShape()) { if (link.phase == Link.Phase.NONE) app.overlay.sheet("Подключить ПК") { PairSheet(app) } else if (!link.online) sync.retryNow() }
-                .background(c.card).padding(16.dp),
-            Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
-        ) {
-            LinkIcon(link)
-            Column(Modifier.weight(1f)) {
-                Label(title(link, app.settings.value.desktopName), Look.type.headline, maxLines = 1)
-                Label(about(link), Look.type.footnote, color = c.secondary)
+        Card(onClick = { if (link.phase == Link.Phase.NONE) app.overlay.sheet("Подключить ПК") { PairSheet(app) } else if (!link.online) sync.retryNow() }) {
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+                Icon(Icons.Desktop, 24.dp, tone(link).solid)
+                Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
+                    Label(title(link, app.settings.value.desktopName), Look.type.strong, maxLines = 1)
+                    Label(about(link), Look.type.small, color = c.secondary)
+                }
+                if (link.phase == Link.Phase.CONNECTING) Spinner(20.dp) else if (link.online) Badge("на связи", c.green) else Icon(Icons.Next, 14.dp, c.tertiary)
             }
-            if (link.phase == Link.Phase.CONNECTING) Spinner() else if (link.online) Tag("на связи", c.green) else Icon(Icons.Forward, 14.dp, c.tertiary)
         }
     }
+
+    @Composable
+    private fun tone(link: Link) = Look.colors.let { c -> when (link.phase) { Link.Phase.ONLINE -> c.green; Link.Phase.OFFLINE -> c.orange; else -> c.gray } }
 
     private fun title(link: Link, name: String?) = when (link.phase) {
         Link.Phase.NONE -> "Подключить ПК"
@@ -96,12 +90,12 @@ abstract class Phone(val sync: SyncClient) : Device {
     }
 
     private fun about(link: Link) = when (link.phase) {
-        Link.Phase.NONE -> "Прогресс станет общим, а задания можно будет решать в RustRover"
-        Link.Phase.CONNECTING -> "Ищу компьютер в вашей сети…"
+        Link.Phase.NONE -> "Общий прогресс и задания в RustRover"
+        Link.Phase.CONNECTING -> "Поиск компьютера в сети…"
         Link.Phase.ONLINE -> link.desktop?.let { d ->
             if (d.rustc != null && d.remoteRun) "Код с телефона проверяет компьютер" else "Прогресс общий, код проверяет Rust Playground"
         }.orEmpty()
-        Link.Phase.OFFLINE -> link.message ?: "Не на связи. Прогресс сохранится и передастся позже"
+        Link.Phase.OFFLINE -> link.message ?: "Не на связи. Прогресс передастся позже"
     }
 
     override fun connectionSettings(app: App, list: LazyListScope) {
@@ -111,17 +105,17 @@ abstract class Phone(val sync: SyncClient) : Device {
             val c = Look.colors
             Group("Компьютер", footer = if (link.phase == Link.Phase.NONE) "Установите «Rust по шагам» на ПК и откройте там «Настройки»: телефон подключится по QR-коду через домашний Wi-Fi." else "Телефон и ПК должны быть в одной сети. Всё, что они передают друг другу, зашифровано.") {
                 if (link.phase == Link.Phase.NONE) {
-                    Cell("Сканировать QR-код", icon = Icons.Qr, iconColor = c.blue, chevron = true) { scanAndPair(app) }
-                    Cell("Ввести код вручную", icon = Icons.Keyboard, iconColor = Color(0xFF8E8E93), chevron = true, line = false) { app.overlay.sheet("Подключить ПК") { PairSheet(app) } }
+                    Cell("Сканировать QR-код", icon = Icons.Qr, chevron = true) { scanAndPair(app) }
+                    Cell("Ввести код вручную", icon = Icons.Keyboard, chevron = true, line = false) { app.overlay.sheet("Подключить ПК") { PairSheet(app) } }
                 } else {
-                    Cell(title(link, settings.desktopName), subtitle = about(link), leading = { LinkIcon(link) }, trailing = { if (link.phase == Link.Phase.CONNECTING) Spinner() })
+                    Cell(title(link, settings.desktopName), subtitle = about(link), icon = Icons.Desktop, trailing = { if (link.phase == Link.Phase.CONNECTING) Spinner(20.dp) else if (link.online) Badge("на связи", c.green) })
                     link.desktop?.takeIf { link.online }?.let { d ->
-                        Cell("Компилятор", value = d.rustc?.substringBefore(" (") ?: "не найден", icon = Icons.CodeFill, iconColor = c.accent)
-                        Cell("RustRover", value = if (d.rustRover) "готов" else "не найден", icon = Icons.Desktop, iconColor = c.ide)
+                        Cell("Компилятор", value = d.rustc?.substringBefore(" (") ?: "не найден", icon = Icons.Practice)
+                        Cell("RustRover", value = if (d.rustRover) "готов" else "не найден", icon = Icons.Code)
                     }
-                    if (!link.online) Cell("Подключиться снова", icon = Icons.Sync, iconColor = c.blue) { sync.retryNow() }
-                    Cell("Отвязать компьютер", color = c.red, icon = Icons.Unlink, iconColor = c.red, line = false) {
-                        app.overlay.ask("Отвязать компьютер?", "Прогресс останется и на телефоне, и на ПК, но перестанет передаваться между ними.", "Отвязать", true) { sync.unpair() }
+                    if (!link.online) Cell("Подключиться снова", icon = Icons.Sync) { sync.retryNow() }
+                    Cell("Отвязать компьютер", color = c.red.ink, icon = Icons.Unlink, line = false) {
+                        app.overlay.ask("Отвязать компьютер?", "Прогресс останется на обоих устройствах, но перестанет передаваться между ними.", "Отвязать", true) { sync.unpair() }
                     }
                 }
             }
@@ -139,12 +133,12 @@ abstract class Phone(val sync: SyncClient) : Device {
     /** Ссылка из QR-кода: из сканера приложения или из обычной камеры. */
     fun pair(app: App, uri: String) = app.scope.launch {
         val p = Pairing.parse(uri)
-        if (p == null) app.overlay.toast("Это не код «Rust по шагам».", Icons.Warning, Color(0xFFFF9F0A))
+        if (p == null) app.overlay.toast("Это не код «Rust по шагам»")
         else {
-            app.overlay.toast("Подключаюсь к «${p.name.ifEmpty { "ПК" }}»…", Icons.Sync)
+            app.overlay.toast("Подключение к «${p.name.ifEmpty { "ПК" }}»…")
             val error = sync.pair(p)
             app.overlay.closeSheet()
-            app.overlay.toast(error ?: "Готово: прогресс теперь общий", if (error == null) Icons.CheckCircle else Icons.Warning, if (error == null) Color(0xFF30D158) else Color(0xFFFF9F0A))
+            app.overlay.toast(error ?: PAIRED)
         }
     }
 
@@ -160,24 +154,15 @@ abstract class Phone(val sync: SyncClient) : Device {
         var error by remember { mutableStateOf(message) }
         var busy by remember { mutableStateOf(false) }
         LaunchedEffect(code) { if (code.isNotEmpty()) error = null }
-        Label("На ПК откройте «Rust по шагам» → «Настройки». Там есть QR-код и такой же код буквами.", t.subhead, color = c.secondary)
-        Btn("Сканировать QR-код", { overlay.closeSheet(); scanAndPair(app) }, Modifier.fillMaxWidth(), Fill.TINTED, Icons.Qr)
+        Label("На ПК откройте «Rust по шагам» → «Настройки». Там есть QR-код и такой же код буквами.", t.small, color = c.secondary)
+        Btn("Сканировать QR-код", { overlay.closeSheet(); scanAndPair(app) }, Modifier.fillMaxWidth(), Fill.OUTLINE, Icons.Qr)
         Field(
-            code, { code = it.uppercase().take(24) }, "Код: XXXX-XXXX-XXXX-XXXX", Modifier.fillMaxWidth(), Icons.Keyboard,
-            style = t.body.copy(fontFamily = t.mono, fontWeight = FontWeight.Medium), shape = RoundedCornerShape(16.dp), back = c.card,
+            code, { code = it.uppercase().take(24) }, "Код: XXXX-XXXX-XXXX-XXXX", Modifier.fillMaxWidth(), style = t.text.copy(fontFamily = t.mono),
             options = KeyboardOptions(KeyboardCapitalization.Characters, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Next),
         )
-        Field(
-            address, { address = it.trim() }, "Адрес ПК, если не находится сам", Modifier.fillMaxWidth(), Icons.Desktop, shape = RoundedCornerShape(16.dp), back = c.card,
-            options = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
-        )
-        error?.let {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Warning, 17.dp, c.orange)
-                Label(it, t.subhead, Modifier.weight(1f), c.orange)
-            }
-        }
-        Btn(if (busy) "Подключаюсь…" else "Подключить", {
+        Field(address, { address = it.trim() }, "Адрес ПК, если не находится сам", Modifier.fillMaxWidth(), options = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done))
+        error?.let { Notice(c.orange, Icons.Info, null) { Label(it, t.small) } }
+        Btn(if (busy) "Подключение…" else "Подключить", {
             busy = true
             scope.launch {
                 val host = address.substringBefore(':')
@@ -186,20 +171,11 @@ abstract class Phone(val sync: SyncClient) : Device {
                 busy = false
                 if (error == null) {
                     overlay.closeSheet()
-                    overlay.toast("Готово: прогресс теперь общий", Icons.CheckCircle, Color(0xFF30D158))
+                    overlay.toast(PAIRED)
                 }
             }
         }, Modifier.fillMaxWidth(), enabled = Secret.isComplete(code), busy = busy)
     }
 }
 
-@Composable
-fun LinkIcon(link: Link) {
-    val c = Look.colors
-    val color = when (link.phase) {
-        Link.Phase.ONLINE -> c.green
-        Link.Phase.OFFLINE -> c.orange
-        else -> c.blue
-    }
-    Box(Modifier.size(42.dp).background(color.copy(alpha = 0.16f), RoundedCornerShape(13.dp)), Alignment.Center) { Icon(Icons.Desktop, 23.dp, color) }
-}
+private const val PAIRED = "Готово: прогресс теперь общий"

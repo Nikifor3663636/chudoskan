@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -22,7 +21,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -44,19 +42,19 @@ import app.ruststeps.desktop.SyncServer
 import app.ruststeps.desktop.Workspace
 import app.ruststeps.desktop.isWindows
 import app.ruststeps.ui.Tab
+import app.ruststeps.ui.kit.Badge
 import app.ruststeps.ui.kit.Btn
 import app.ruststeps.ui.kit.Cell
+import app.ruststeps.ui.kit.Corner
 import app.ruststeps.ui.kit.Fill
-import app.ruststeps.ui.kit.Gap
 import app.ruststeps.ui.kit.Group
 import app.ruststeps.ui.kit.Icon
 import app.ruststeps.ui.kit.Icons
 import app.ruststeps.ui.kit.Label
+import app.ruststeps.ui.kit.Line
 import app.ruststeps.ui.kit.Look
 import app.ruststeps.ui.kit.Switch
-import app.ruststeps.ui.kit.Tag
-import app.ruststeps.ui.kit.cardShape
-import app.ruststeps.ui.kit.rowTap
+import app.ruststeps.ui.kit.card
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
@@ -161,12 +159,12 @@ class Computer(private val scope: CoroutineScope) : Device {
     override fun fileResult(task: Task): RunResult? = workspace.collectAsState().value?.results?.collectAsState()?.value?.get(task.id)
 
     override fun openUrl(url: String) {
-        runCatching { Desktop.getDesktop().browse(URI(url)) }.onFailure { app.overlay.toast("Не удалось открыть браузер: $url", Icons.Warning) }
+        runCatching { Desktop.getDesktop().browse(URI(url)) }.onFailure { app.overlay.toast("Не удалось открыть браузер: $url") }
     }
 
     private fun openFolder(dir: File) {
         dir.mkdirs()
-        runCatching { Desktop.getDesktop().open(dir) }.onFailure { app.overlay.toast(dir.path, Icons.Folder) }
+        runCatching { Desktop.getDesktop().open(dir) }.onFailure { app.overlay.toast(dir.path) }
     }
 
     @Composable
@@ -174,28 +172,14 @@ class Computer(private val scope: CoroutineScope) : Device {
         val peers by server.peers.collectAsState()
         val ide by rustRover.collectAsState()
         val c = Look.colors
-        val t = Look.type
-        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            @Composable
-            fun tile(icon: ImageVector, color: Color, title: String, text: String, modifier: Modifier, onClick: () -> Unit) = Row(
-                modifier.rowTap(shape = cardShape(), onClick = onClick).background(c.card).padding(16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
-            ) {
-                Box(Modifier.size(38.dp).background(color.copy(alpha = 0.16f), RoundedCornerShape(12.dp)), Alignment.Center) { Icon(icon, 21.dp, color) }
-                Column(Modifier.weight(1f)) {
-                    Label(title, t.headline, maxLines = 1)
-                    Label(text, t.footnote, color = c.secondary, maxLines = 2)
-                }
-                Icon(Icons.Forward, 13.dp, c.tertiary)
-            }
-            tile(
-                Icons.Phone, if (peers.isEmpty()) c.blue else c.green, if (peers.isEmpty()) "Подключить телефон" else peers.values.joinToString { it.name },
-                if (peers.isEmpty()) "Прогресс станет общим" else "Прогресс общий", Modifier.weight(1f),
+        Column(Modifier.card()) {
+            Cell(
+                if (peers.isEmpty()) "Телефон" else peers.values.joinToString { it.name }, subtitle = if (peers.isEmpty()) "Подключить по QR-коду" else null, icon = Icons.Phone, chevron = peers.isEmpty(),
+                trailing = { if (peers.isNotEmpty()) Badge("на связи", c.green) },
             ) { app.nav.select(Tab.SETTINGS) }
-            tile(
-                Icons.Desktop, if (ide != null) c.ide else c.orange, "Задания в RustRover", if (ide != null) "Открыть проект с заданиями" else "RustRover не найден — укажите путь", Modifier.weight(1f),
-            ) {
+            Cell("RustRover", subtitle = if (ide != null) "Открыть проект с заданиями" else "Не найден, укажите путь в настройках", icon = Icons.Desktop, chevron = true, line = false) {
                 val task = app.upNext()
-                if (ide == null || task == null) app.nav.select(Tab.SETTINGS) else scope.launch { openInRustRover(task)?.let { app.overlay.toast(it, Icons.Warning) } }
+                if (ide == null || task == null) app.nav.select(Tab.SETTINGS) else scope.launch { openInRustRover(task)?.let(app.overlay::toast) }
             }
         }
     }
@@ -218,28 +202,29 @@ class Computer(private val scope: CoroutineScope) : Device {
         val hosts = remember(port) { Wire.localAddresses() }
         val code = settings.code.orEmpty()
         Group("Телефон", footer = "Телефон и ПК должны быть в одной сети. Данные зашифрованы этим кодом: без него подключиться нельзя." + if (isWindows) " Если Windows спросит про доступ к сети — разрешите." else "") {
-            Row(Modifier.fillMaxWidth().padding(18.dp), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
-                if (port == 0) Box(Modifier.size(150.dp).background(c.fill, RoundedCornerShape(14.dp)), Alignment.Center) { Icon(Icons.Warning, 30.dp, c.orange) }
+            Row(Modifier.fillMaxWidth().padding(16.dp), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
+                if (port == 0) Box(Modifier.size(150.dp).background(c.fill, Corner), Alignment.Center) { Icon(Icons.Warning, 30.dp, c.orange.solid) }
                 else QrCode(remember(code, hosts, port, settings.name) { Pairing(code, hosts, port, settings.name).toUri() }, 150.dp)
                 Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
-                    Label(if (port == 0) "Сеть занята" else "Сканируйте с телефона", t.headline)
+                    Label(if (port == 0) "Порт занят" else "Сканируйте с телефона", t.strong)
                     Label(
                         if (port == 0) "Не вышло открыть порт ${Wire.PORT}: его занимает другая программа. Закройте её и перезапустите приложение."
                         else "«Rust по шагам» на Android → «Настройки» → «Сканировать QR-код». Или введите код вручную:",
-                        t.footnote, color = c.secondary,
+                        t.small, color = c.secondary,
                     )
-                    SelectionContainer { Label(code, t.headline.copy(fontFamily = t.mono, fontWeight = FontWeight.Bold), Modifier.padding(top = 4.dp)) }
+                    SelectionContainer { Label(code, t.strong.copy(fontFamily = t.mono, fontWeight = FontWeight.Bold), Modifier.padding(top = 4.dp)) }
                     if (port != 0) Label("Адрес: " + (hosts.joinToString { "$it:$port" }.ifEmpty { "нет сети" }), t.caption, color = c.secondary)
                 }
             }
-            peers.values.forEach { Cell(it.name, icon = Icons.Phone, iconColor = c.green, trailing = { Tag("подключён", c.green) }) }
-            Cell("Проверять код с телефона", subtitle = "Программы с телефона запускаются на этом ПК", icon = Icons.Play, iconColor = c.accent, trailing = {
+            Line()
+            peers.values.forEach { Cell(it.name, icon = Icons.Phone, trailing = { Badge("на связи", c.green) }) }
+            Cell("Проверять код с телефона", subtitle = "Программы с телефона запускаются на этом ПК", trailing = {
                 Switch(settings.remoteRun, "Проверять код с телефона") { v -> app.settings.update { it.copy(remoteRun = v) } }
             })
-            Cell("Работать в фоне", subtitle = "Закрытое окно прячется в трей, телефон остаётся на связи", icon = Icons.Moon, iconColor = Color(0xFF5E5CE6), trailing = {
+            Cell("Работать в фоне", subtitle = "Закрытое окно прячется в трей, телефон остаётся на связи", trailing = {
                 Switch(settings.background, "Работать в фоне") { v -> app.settings.update { it.copy(background = v) } }
             })
-            Cell("Сменить код", icon = Icons.Sync, iconColor = Color(0xFF8E8E93), line = false) {
+            Cell("Сменить код", chevron = true, line = false) {
                 app.overlay.ask("Сменить код связи?", "Все привязанные телефоны отключатся, их придётся подключить заново.", "Сменить", true) {
                     val fresh = Secret.newCode()
                     app.settings.update { it.copy(code = fresh) }
@@ -251,33 +236,31 @@ class Computer(private val scope: CoroutineScope) : Device {
 
     @Composable
     private fun Rust() {
-        val c = Look.colors
         val local by rustc.collectAsState()
         val ide by rustRover.collectAsState()
         val known by ready.collectAsState()
         val w by workspace.collectAsState()
         Group("Rust и RustRover", footer = "Задания лежат в проекте Cargo. Сохраните файл в RustRover — решение проверится само и отметится здесь и на телефоне.") {
             Cell(
-                "Компилятор", icon = Icons.CodeFill, iconColor = c.accent, value = local?.version?.substringBefore(" (") ?: if (known) null else "ищу…",
+                "Компилятор", value = local?.version?.substringBefore(" (") ?: if (known) null else "ищу…",
                 subtitle = if (known && local == null) "Rust не установлен: пока код проверяет Rust Playground. Нажмите, чтобы открыть rustup.rs" else null,
                 onClick = if (known && local == null) ({ openUrl("https://rustup.rs") }) else null,
             )
-            Cell("RustRover", subtitle = ide?.path ?: if (known) "Не найден. Нажмите, чтобы указать программу" else "ищу…", icon = Icons.Desktop, iconColor = c.ide, chevron = true) { pickIde() }
-            Cell("Папка с заданиями", subtitle = w?.dir?.path ?: folder().path, icon = Icons.Folder, iconColor = c.blue, line = false, trailing = {
+            Cell("RustRover", subtitle = ide?.path ?: if (known) "Не найден. Нажмите, чтобы указать программу" else "ищу…", chevron = true) { pickIde() }
+            Cell("Папка с заданиями", subtitle = w?.dir?.path ?: folder().path, line = false, trailing = {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Btn("Открыть", { openFolder(folder()) }, kind = Fill.GRAY, small = true)
-                    Btn("Сменить", ::pickFolder, kind = Fill.GRAY, small = true)
+                    Btn("Открыть", { openFolder(folder()) }, kind = Fill.OUTLINE, small = true)
+                    Btn("Сменить", ::pickFolder, kind = Fill.OUTLINE, small = true)
                 }
             })
         }
-        Gap(0.dp)
     }
 
     private fun pickIde() {
         val f = FileDialog(null as Frame?, "Где находится RustRover", FileDialog.LOAD).apply { isVisible = true }
         val path = f.file?.let { File(f.directory, it).path } ?: return
         val found = RustRover.find(path)
-        if (found == null || found.path != path && !found.path.startsWith(path)) return app.overlay.toast("Это не похоже на RustRover.", Icons.Warning)
+        if (found == null || found.path != path && !found.path.startsWith(path)) return app.overlay.toast("Это не похоже на RustRover")
         app.settings.update { it.copy(rustRover = path) }
         rustRover.value = found
     }
@@ -292,7 +275,7 @@ class Computer(private val scope: CoroutineScope) : Device {
         val dir = chooser.selectedFile
         // Чужую папку файлами не засыпаем: заводим внутри свою.
         val target = if (Workspace.fits(dir)) dir else File(dir, "rust-steps")
-        if (!Workspace.fits(target)) return@invokeLater app.overlay.toast("Папка «${target.name}» уже занята другим проектом.", Icons.Warning)
+        if (!Workspace.fits(target)) return@invokeLater app.overlay.toast("Папка «${target.name}» уже занята другим проектом")
         app.settings.update { it.copy(workspace = target.path) }
         watch()
     }
@@ -302,7 +285,7 @@ class Computer(private val scope: CoroutineScope) : Device {
 @Composable
 fun QrCode(text: String, size: Dp) {
     val m = remember(text) { QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0, mapOf(EncodeHintType.MARGIN to 0)) }
-    Box(Modifier.size(size).clip(RoundedCornerShape(14.dp)).background(Color.White).padding(10.dp).semantics { contentDescription = "QR-код для подключения телефона" }) {
+    Box(Modifier.size(size).clip(Corner).background(Color.White).padding(10.dp).semantics { contentDescription = "QR-код для подключения телефона" }) {
         Canvas(Modifier.size(size - 20.dp)) {
             val k = this.size.width / m.width
             // Соседние точки рисуем одной полосой: между квадратами не должно быть щелей.

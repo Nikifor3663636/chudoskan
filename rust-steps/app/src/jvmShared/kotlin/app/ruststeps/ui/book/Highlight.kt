@@ -17,7 +17,8 @@ private val primitives = setOf(
 )
 
 private val stringStart = Regex("""(?:[bc]?r#*|[bc])"""")
-private val charLiteral = Regex("""'(?:\\(?:u\{[^}]*}|x..|.)|[^\\'])'""")
+// `\}` экранируем: без этого выражение понимает Java, но не Android.
+private val charLiteral = Regex("""'(?:\\(?:u\{[^}]*\}|x..|.)|[^\\'])'""")
 
 /** Раскраска кода: Rust, TOML и вывод терминала. */
 fun highlight(text: String, lang: String, c: Palette): AnnotatedString = when (lang) {
@@ -29,8 +30,7 @@ fun highlight(text: String, lang: String, c: Palette): AnnotatedString = when (l
 
 private fun rust(s: String, c: Syntax): AnnotatedString {
     val b = AnnotatedString.Builder(s)
-    fun paint(from: Int, to: Int, color: Color, bold: Boolean = false) =
-        b.addStyle(SpanStyle(color = color, fontWeight = if (bold) FontWeight.Bold else null), from, to.coerceAtMost(s.length))
+    fun paint(from: Int, to: Int, color: Color) = b.addStyle(SpanStyle(color = color), from, to.coerceAtMost(s.length))
 
     fun word(at: Int): Int {
         var i = at
@@ -96,7 +96,7 @@ private fun rust(s: String, c: Syntax): AnnotatedString {
                 val name = s.substring(from, i)
                 val next = s.getOrNull(i)
                 when {
-                    name in keywords -> paint(from, i, c.keyword, true)
+                    name in keywords -> paint(from, i, c.keyword)
                     next == '!' && s.getOrNull(i + 1) != '=' -> { i++; paint(from, i, c.macro) }
                     name in primitives || name[0].isUpperCase() -> paint(from, i, c.type)
                     next == '(' || (next == ':' && s.startsWith("::<", i)) -> paint(from, i, c.function)
@@ -124,12 +124,12 @@ fun console(s: String, c: Palette): AnnotatedString {
     fun paint(r: Regex, color: Color, bold: Boolean = false) =
         r.findAll(s).forEach { b.addStyle(SpanStyle(color = color, fontWeight = if (bold) FontWeight.Bold else null), it.range.first, it.range.last + 1) }
     paint(Regex("""(?m)^\$ .*$"""), c.label, true)
-    paint(Regex("""(?m)^\s*(?:-->|=|\|| *\d+ \|).*?(?=\s|$)"""), c.blue)
-    paint(Regex("""(?m)^(?:error(?:\[E\d+])?|thread .* panicked at).*$"""), c.red, true)
-    paint(Regex("""(?m)^warning.*$"""), c.orange, true)
-    paint(Regex("""(?m)\^+|(?<=\| ).*\b-{2,}"""), c.red)
+    paint(Regex("""(?m)^\s*(?:-->|=|\|| *\d+ \|).*?(?=\s|$)"""), c.blue.ink)
+    paint(Regex("""(?m)^(?:error(?:\[E\d+])?|thread .* panicked at).*$"""), c.red.ink, true)
+    paint(Regex("""(?m)^warning.*$"""), c.orange.ink, true)
+    paint(Regex("""(?m)\^+|(?<=\| ).*\b-{2,}"""), c.red.ink)
     paint(Regex("""(?m)^\s*(?:help|note):"""), c.syntax.function, true)
-    paint(Regex("""(?m)\bok$"""), c.green, true)
-    paint(Regex("""(?m)\bFAILED\b"""), c.red, true)
+    paint(Regex("""(?m)\bok$"""), c.green.ink, true)
+    paint(Regex("""(?m)\bFAILED\b"""), c.red.ink, true)
     return b.toAnnotatedString()
 }

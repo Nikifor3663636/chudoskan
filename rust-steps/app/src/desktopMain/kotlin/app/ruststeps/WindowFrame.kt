@@ -1,10 +1,9 @@
 package app.ruststeps
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ScrollbarStyle
 import androidx.compose.foundation.VerticalScrollbar
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -24,7 +23,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -35,24 +33,24 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.WindowState
 import app.ruststeps.desktop.isMac
 import app.ruststeps.desktop.isWindows
+import app.ruststeps.ui.kit.BAR
 import app.ruststeps.ui.kit.LocalScrollbar
 import app.ruststeps.ui.kit.LocalWindowButtons
 import app.ruststeps.ui.kit.Look
-import app.ruststeps.ui.kit.tap
 import com.jetbrains.JBR
 import com.jetbrains.WindowDecorations.CustomTitleBar
 import java.awt.Frame
 
-/** Верхняя полоса, за которую окно можно тащить, — как у приложений macOS. */
-private const val BAR = 48f
-
 /**
- * Окно без системного заголовка: три круглые кнопки лежат прямо на боковой панели. Это умеет JetBrains Runtime,
+ * Окно без системного заголовка: три круглые кнопки стоят прямо в шапке, за неё же окно перетаскивают. Это умеет JetBrains Runtime,
  * с которым собраны установщики; тень, прилипание к краям и двойной щелчок остаются системными.
  * На другой Java и в Linux рамка обычная.
  */
@@ -60,7 +58,7 @@ private fun customBar(window: Frame): CustomTitleBar? = runCatching {
     if (!isMac && !isWindows || !JBR.isWindowDecorationsSupported()) return null
     val service = JBR.getWindowDecorations()
     service.createCustomTitleBar().also {
-        it.height = BAR
+        it.height = BAR.value
         // На Mac кнопки рисует система, на Windows — мы: её кнопки стоят справа и выглядят иначе.
         if (isWindows) it.putProperty("controls.visible", false)
         service.setCustomTitleBar(window, it)
@@ -75,7 +73,7 @@ fun WindowFrame(window: Frame, state: WindowState, onClose: () -> Unit, content:
         isMac -> ({})
         else -> ({ WindowButtons(state, onClose) })
     }
-    CompositionLocalProvider(LocalWindowButtons provides buttons, LocalScrollbar provides { MacScrollbar(it) }) {
+    CompositionLocalProvider(LocalWindowButtons provides buttons, LocalScrollbar provides { Scrollbar(it) }) {
         Box(if (bar == null) Modifier.fillMaxSize() else Modifier.fillMaxSize().dragsWindow(bar)) { content() }
     }
 }
@@ -127,7 +125,7 @@ internal fun WindowButtons(state: WindowState, onClose: () -> Unit) {
 @Composable
 private fun WindowButton(color: Color, mark: Color, about: String, active: Boolean, hovered: Boolean, onClick: () -> Unit, draw: DrawScope.(Color, Stroke) -> Unit) {
     val dark = Look.colors.dark
-    Canvas(Modifier.tap(about = about, onClick = onClick).size(20.dp)) {
+    Canvas(Modifier.clickable(remember { MutableInteractionSource() }, null, role = Role.Button, onClick = onClick).semantics { contentDescription = about }.size(20.dp)) {
         val r = 6.dp.toPx()
         drawCircle(if (active) color else if (dark) Color(0xFF4A4A4D) else Color(0xFFD1D1D6), r)
         drawCircle(Color.Black.copy(alpha = 0.12f), r - 0.25.dp.toPx(), style = Stroke(0.5.dp.toPx()))
@@ -135,16 +133,12 @@ private fun WindowButton(color: Color, mark: Color, about: String, active: Boole
     }
 }
 
-/** Полоса прокрутки macOS: тонкая, появляется при прокрутке и под мышью. */
+/** Тонкая полоса прокрутки: темнеет под мышью. */
 @Composable
-fun BoxScope.MacScrollbar(state: LazyListState) {
+fun BoxScope.Scrollbar(state: LazyListState) {
     val c = Look.colors
-    val source = remember { MutableInteractionSource() }
-    val hovered by source.collectIsHoveredAsState()
-    val on = state.isScrollInProgress || hovered
-    val alpha by animateFloatAsState(if (on) 1f else 0f, tween(if (on) 90 else 500, if (on) 0 else 700))
     VerticalScrollbar(
-        rememberScrollbarAdapter(state), Modifier.align(Alignment.CenterEnd).fillMaxHeight().hoverable(source).padding(horizontal = 3.dp, vertical = 4.dp).alpha(alpha),
-        style = ScrollbarStyle(44.dp, 8.dp, CircleShape, 200, c.label.copy(alpha = 0.28f), c.label.copy(alpha = 0.5f)), interactionSource = source,
+        rememberScrollbarAdapter(state), Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(horizontal = 3.dp, vertical = 4.dp),
+        style = ScrollbarStyle(44.dp, 8.dp, CircleShape, 200, c.label.copy(alpha = 0.16f), c.label.copy(alpha = 0.4f)),
     )
 }

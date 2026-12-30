@@ -2,7 +2,7 @@ package app.ruststeps
 
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
-import app.ruststeps.ui.practice.CodeEdits
+import app.ruststeps.ui.topic.CodeEdits
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

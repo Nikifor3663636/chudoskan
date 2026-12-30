@@ -1,4 +1,4 @@
-package app.ruststeps.ui.practice
+package app.ruststeps.ui.topic
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf

@@ -1,11 +1,13 @@
 package app.ruststeps
 
 import app.ruststeps.core.AppJson
+import app.ruststeps.core.Lang
 import app.ruststeps.core.Place
 import app.ruststeps.core.Progress
 import app.ruststeps.core.Spent
 import app.ruststeps.core.Stamped
 import app.ruststeps.core.Stats
+import app.ruststeps.core.Step
 import app.ruststeps.core.Store
 import app.ruststeps.core.TimeTracker
 import app.ruststeps.core.merge
@@ -109,14 +111,38 @@ class ProgressTest {
     }
 
     @Test
-    fun `что читать и решать дальше`() {
+    fun `тема проходится по шагам и ведёт к следующей`() {
         val store = Store(File(tempDir(), "p.json"), "d")
-        assertEquals(toc.all.first(), Stats.continueReading(store.value, toc))
-        store.open("ch04-01-what-is-ownership")
-        assertEquals("ch04-01-what-is-ownership", Stats.continueReading(store.value, toc).id)
+        val page = toc.page("ch04-01-what-is-ownership")!!
+        val steps = practice.steps(page.id)
+        assertEquals(Step.Theory(page.id), steps.first())
+        assertTrue("сначала вопросы, потом код", steps.filterIsInstance<Step.Quiz>().size > 1 && steps.last() is Step.Code)
+
+        assertEquals(toc.all.first(), Stats.nextTopic(store.value, toc, practice))
+        store.open(page.id)
+        assertEquals(page, Stats.nextTopic(store.value, toc, practice))
+        val whole = Stats.minutesLeft(store.value, listOf(page), practice, Lang.RU)
+        for ((i, step) in steps.withIndex()) {
+            assertEquals(step, Stats.nextStep(store.value, page, practice))
+            assertEquals(i.toFloat() / steps.size, Stats.share(store.value, listOf(page), practice), 1e-4f)
+            when (step) {
+                is Step.Theory -> store.setRead(step.page, true)
+                is Step.Quiz -> { store.answer(step.question.id, false); assertFalse("ошибка не засчитывается", Stats.done(store.value, step)); store.answer(step.question.id, true) }
+                is Step.Code -> store.checked(step.task.id, true)
+            }
+        }
+        assertTrue(Stats.isComplete(store.value, page, practice))
+        assertTrue(whole > page.minutes(Lang.RU))
+        assertEquals(0, Stats.minutesLeft(store.value, listOf(page), practice, Lang.RU))
+        assertEquals("пройденную тему открываем с теории", steps.first(), Stats.nextStep(store.value, page, practice))
+        assertEquals("ch04-02-references-and-borrowing", Stats.nextTopic(store.value, toc, practice).id)
+    }
+
+    @Test
+    fun `какое задание решать дальше`() {
+        val store = Store(File(tempDir(), "p.json"), "d")
         store.setRead("ch04-01-what-is-ownership", true)
-        assertEquals("ch04-02-references-and-borrowing", Stats.continueReading(store.value, toc).id)
-        assertEquals("ch04-01-a", Stats.nextTask(store.value, practice)?.id)
+        assertEquals("из прочитанного раздела", "ch04-01-a", Stats.nextTask(store.value, practice)?.id)
         store.checked("ch05-03-b", false)
         assertEquals("сначала начатое", "ch05-03-b", Stats.nextTask(store.value, practice)?.id)
     }

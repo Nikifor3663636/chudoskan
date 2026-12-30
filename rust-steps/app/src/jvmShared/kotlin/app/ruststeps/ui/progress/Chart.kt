@@ -24,7 +24,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -44,10 +43,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.ruststeps.core.Spent
 import app.ruststeps.ui.duration
-import app.ruststeps.ui.kit.Hairline
+import app.ruststeps.ui.kit.Corner
 import app.ruststeps.ui.kit.Label
+import app.ruststeps.ui.kit.Line
 import app.ruststeps.ui.kit.Look
-import app.ruststeps.ui.today.RU
+import app.ruststeps.ui.home.RU
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
@@ -104,7 +104,7 @@ fun TimeChart(days: List<Pair<LocalDate, Spent>>, goal: Int, modifier: Modifier 
                 fun y(minutes: Float) = h - minutes / top * (h - 8.dp.toPx())
                 val small = t.caption.copy(color = c.secondary)
                 for (m in 0..top step step) {
-                    drawLine(c.separator, Offset(0f, y(m.toFloat())), Offset(w, y(m.toFloat())), hair)
+                    drawLine(c.border, Offset(0f, y(m.toFloat())), Offset(w, y(m.toFloat())), hair)
                     val label = text.measure("$m", small)
                     drawText(label, topLeft = Offset(w + 8.dp.toPx(), y(m.toFloat()) - label.size.height / 2f))
                 }
@@ -113,7 +113,7 @@ fun TimeChart(days: List<Pair<LocalDate, Spent>>, goal: Int, modifier: Modifier 
                 val gap = 2.dp.toPx()
                 days.forEachIndexed { i, (date, spent) ->
                     val x = each * i + (each - bar) / 2
-                    if (i == picked) drawRoundRect(c.fill, Offset(each * i, 0f), Size(each, h), CornerRadius(6.dp.toPx()))
+                    if (i == picked) drawRect(c.fill, Offset(each * i, 0f), Size(each, h))
                     var base = h
                     val shown = parts.filter { it.of(spent) > 0 }
                     shown.forEachIndexed { n, part ->
@@ -133,7 +133,7 @@ fun TimeChart(days: List<Pair<LocalDate, Spent>>, goal: Int, modifier: Modifier 
                         else -> null
                     }
                     if (name != null) {
-                        val label = text.measure(name, small.copy(color = if (i == days.lastIndex) c.label else c.secondary, fontWeight = if (i == days.lastIndex) FontWeight.SemiBold else FontWeight.Normal))
+                        val label = text.measure(name, small.copy(color = if (i == days.lastIndex) c.label else c.secondary, fontWeight = if (i == days.lastIndex) FontWeight.Medium else FontWeight.Normal))
                         drawText(label, topLeft = Offset((each * (i + 0.5f) - label.size.width / 2f).coerceIn(0f, w - label.size.width), h + 6.dp.toPx()))
                     }
                 }
@@ -148,18 +148,17 @@ fun TimeChart(days: List<Pair<LocalDate, Spent>>, goal: Int, modifier: Modifier 
                 val (date, spent) = days[picked]
                 val width = 176.dp
                 val x = (slot * picked + slot / 2 - width / 2).coerceIn(0.dp, (maxWidth - width).coerceAtLeast(0.dp))
-                val shape = RoundedCornerShape(14.dp)
                 Column(
-                    Modifier.offset(x = x, y = 0.dp).width(width).shadow(12.dp, shape).background(if (c.dark) Color(0xFF2C2C2E) else Color.White, shape).border(0.8.dp, c.separator, shape).padding(12.dp),
+                    Modifier.offset(x = x, y = 0.dp).width(width).background(c.raised, Corner).border(1.dp, c.outline, Corner).padding(12.dp),
                     Arrangement.spacedBy(5.dp),
                 ) {
                     Label(date.format(DateTimeFormatter.ofPattern("EE, d MMMM", RU)), t.caption, color = c.secondary)
-                    Label(duration(spent.total), t.headline)
+                    Label(duration(spent.total), t.strong)
                     parts.filter { it.of(spent) > 0 }.forEach { p ->
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(9.dp).background(p.color, RoundedCornerShape(3.dp)))
+                            Box(Modifier.size(9.dp).background(p.color, RoundedCornerShape(2.dp)))
                             Label(p.name, t.caption, Modifier.weight(1f), c.secondary, 1)
-                            Label(duration(p.of(spent)), t.caption.copy(fontWeight = FontWeight.SemiBold), maxLines = 1)
+                            Label(duration(p.of(spent)), t.caption.copy(fontWeight = FontWeight.Medium), maxLines = 1)
                         }
                     }
                 }
@@ -168,8 +167,8 @@ fun TimeChart(days: List<Pair<LocalDate, Spent>>, goal: Int, modifier: Modifier 
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             parts.forEach { p ->
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(10.dp).background(p.color, RoundedCornerShape(3.dp)))
-                    Label(p.name, t.footnote, color = c.secondary)
+                    Box(Modifier.size(10.dp).background(p.color, RoundedCornerShape(2.dp)))
+                    Label(p.name, t.small, color = c.secondary)
                 }
             }
         }
@@ -186,13 +185,13 @@ fun TimeTable(days: List<Pair<LocalDate, Spent>>) {
         @Composable
         fun line(cells: List<String>, bold: Boolean) = Row(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
             cells.forEachIndexed { i, s ->
-                Label(s, t.footnote.copy(fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal, fontFeatureSettings = "tnum"), Modifier.weight(if (i == 0) 1.3f else 1f), if (bold || i == 0) c.secondary else c.label, 1,
+                Label(s, t.small.copy(fontWeight = if (bold) FontWeight.Medium else FontWeight.Normal, fontFeatureSettings = "tnum"), Modifier.weight(if (i == 0) 1.3f else 1f), if (bold || i == 0) c.secondary else c.label, 1,
                     if (i == 0) TextAlign.Start else TextAlign.End)
             }
         }
         line(listOf("Минуты") + parts.map { it.name } + "Всего", true)
         days.reversed().forEach { (date, s) ->
-            Hairline()
+            Line()
             line(listOf(date.format(DateTimeFormatter.ofPattern("d MMM", RU))) + parts.map { (it.of(s) / 60).toString() } + (s.total / 60).toString(), false)
         }
     }

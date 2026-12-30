@@ -5,23 +5,15 @@ import sys
 from pathlib import Path
 
 ICONS = {  # имя в коде: (файл, насыщенность)
-    "Today": ("sun-horizon", "regular"), "TodayFill": ("sun-horizon", "fill"),
-    "Book": ("book-open", "regular"), "BookFill": ("book-open", "fill"),
-    "Code": ("code", "bold"), "CodeFill": ("terminal-window", "fill"), "Practice": ("terminal-window", "regular"),
-    "Chart": ("chart-bar", "regular"), "ChartFill": ("chart-bar", "fill"),
-    "Gear": ("gear-six", "regular"), "GearFill": ("gear-six", "fill"),
-    "Back": ("caret-left", "bold"), "Forward": ("caret-right", "bold"), "Down": ("caret-down", "bold"),
-    "Search": ("magnifying-glass", "bold"), "Clear": ("x-circle", "fill"), "Close": ("x", "bold"),
-    "Check": ("check", "bold"), "CheckCircle": ("check-circle", "fill"), "Circle": ("circle", "regular"), "Cross": ("x-circle", "fill"),
-    "Bookmark": ("bookmark-simple", "regular"), "BookmarkFill": ("bookmark-simple", "fill"),
-    "Note": ("note-pencil", "regular"), "TextSize": ("text-aa", "regular"), "Globe": ("globe-simple", "regular"), "Link": ("arrow-square-out", "regular"),
-    "Copy": ("copy", "regular"), "Play": ("play", "fill"), "Pause": ("pause", "fill"), "Timer": ("timer", "fill"),
-    "Flame": ("flame", "fill"), "Bulb": ("lightbulb", "fill"), "Eye": ("eye", "fill"), "Reset": ("arrow-counter-clockwise", "bold"),
-    "Desktop": ("desktop", "fill"), "Phone": ("device-mobile", "fill"), "Qr": ("qr-code", "regular"), "Keyboard": ("keyboard", "regular"),
-    "Sync": ("arrows-clockwise", "bold"), "Moon": ("moon", "fill"), "Target": ("target", "fill"), "Trophy": ("trophy", "fill"),
-    "Warning": ("warning", "fill"), "Question": ("question", "fill"), "Info": ("info", "fill"), "Folder": ("folder", "fill"),
-    "List": ("list-bullets", "bold"), "Quote": ("chat-centered-text", "fill"), "Power": ("power", "bold"), "Shield": ("shield-check", "fill"),
-    "Undo": ("arrow-u-up-left", "bold"), "Redo": ("arrow-u-up-right", "bold"), "Unlink": ("link-break", "bold"),
+    "Home": ("house", "regular"), "Plan": ("list-checks", "regular"), "Practice": ("terminal-window", "regular"), "Chart": ("chart-bar", "regular"), "Gear": ("gear-six", "regular"),
+    "Back": ("arrow-left", "regular"), "Next": ("caret-right", "bold"), "Down": ("caret-down", "bold"), "Close": ("x", "bold"), "More": ("dots-three-vertical", "bold"),
+    "Search": ("magnifying-glass", "regular"), "Clear": ("x-circle", "fill"), "Check": ("check", "bold"),
+    "Book": ("book-open", "regular"), "Topics": ("notebook", "regular"), "Clock": ("clock", "regular"), "Code": ("code", "bold"), "Question": ("question", "regular"),
+    "Bookmark": ("bookmark-simple", "regular"), "BookmarkFill": ("bookmark-simple", "fill"), "Note": ("note-pencil", "regular"), "TextSize": ("text-aa", "regular"),
+    "Globe": ("globe-simple", "regular"), "Copy": ("copy", "regular"), "Play": ("play", "fill"), "Pause": ("pause", "fill"), "Flame": ("flame", "fill"),
+    "Bulb": ("lightbulb", "regular"), "Retry": ("arrow-clockwise", "bold"), "Undo": ("arrow-u-up-left", "bold"), "Redo": ("arrow-u-up-right", "bold"),
+    "Desktop": ("desktop", "regular"), "Phone": ("device-mobile", "regular"), "Qr": ("qr-code", "regular"), "Keyboard": ("keyboard", "regular"), "Sync": ("arrows-clockwise", "regular"),
+    "Warning": ("warning", "fill"), "Info": ("info", "regular"), "List": ("list-bullets", "bold"), "Unlink": ("link-break", "regular"),
 }
 src = Path(sys.argv[1])
 out = ["package app.ruststeps.ui.kit", "", "import androidx.compose.ui.graphics.Color", "import androidx.compose.ui.graphics.SolidColor",

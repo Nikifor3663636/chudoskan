@@ -32,6 +32,7 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.isTraySupported
 import androidx.compose.ui.window.rememberTrayState
 import androidx.compose.ui.window.rememberWindowState
+import app.ruststeps.core.Stats
 import app.ruststeps.core.TimeTracker
 import app.ruststeps.desktop.isMac
 import app.ruststeps.desktop.isWindows
@@ -39,9 +40,8 @@ import app.ruststeps.res.Res
 import app.ruststeps.res.icon
 import app.ruststeps.res.tray
 import app.ruststeps.ui.Root
-import app.ruststeps.ui.Route
 import app.ruststeps.ui.Tab
-import app.ruststeps.ui.kit.Icons
+import app.ruststeps.ui.openTopic
 import java.awt.Dimension
 import java.io.File
 import java.io.RandomAccessFile
@@ -107,7 +107,7 @@ fun main() {
         LaunchedEffect(Unit) {
             launch {
                 computer.solved.collect { task ->
-                    app.overlay.toast("«${task.title}» решено в RustRover", Icons.CheckCircle)
+                    app.overlay.toast("«${task.title}» решено в RustRover")
                     tray.sendNotification(Notification("Задание решено", "«${task.title}» — все тесты прошли.", Notification.Type.Info))
                 }
             }
@@ -118,7 +118,7 @@ fun main() {
         }
         if (isTraySupported) Tray(painterResource(Res.drawable.tray), tray, "Rust по шагам", onAction = { shown = true }) {
             Item("Открыть") { shown = true }
-            Item("Продолжить чтение") { shown = true; app.nav.select(Tab.BOOK) }
+            Item("Продолжить обучение") { shown = true; app.openTopic(Stats.nextTopic(store.value, app.toc, app.practice)) }
             Separator()
             Item("Выйти") { quit() }
         }
@@ -142,9 +142,7 @@ fun main() {
 private fun keys(app: App, e: KeyEvent): Boolean {
     if (e.type != KeyEventType.KeyDown) return false
     if (e.key == Key.Escape) {
-        if (app.overlay.back()) return true
-        // В книге рядом с оглавлением последняя страница остаётся открытой.
-        return app.nav.stack.size > (if (app.nav.tab == Tab.BOOK && app.nav.top?.route is Route.Read) 1 else 0) && app.nav.back()
+        return app.overlay.back() || app.nav.stack.isNotEmpty() && app.nav.back()
     }
     if (!e.isCtrlPressed && !e.isMetaPressed) return false
     val n = listOf(Key.One, Key.Two, Key.Three, Key.Four, Key.Five).indexOf(e.key)

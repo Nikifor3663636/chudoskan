@@ -142,10 +142,32 @@ data class Question(
     val shuffled: List<Int> by lazy { options.indices.shuffled(kotlin.random.Random(id.hashCode())) }
 }
 
+/** Шаг темы. Тема — страница книги вместе с вопросами и заданиями к ней: сначала теория, потом вопросы, потом код. */
+sealed interface Step {
+    val page: String
+
+    data class Theory(override val page: String) : Step
+    data class Quiz(val question: Question) : Step {
+        override val page get() = question.page
+    }
+    data class Code(val task: Task) : Step {
+        override val page get() = task.page
+    }
+}
+
 @Serializable
 data class Practice(val mark: String, val tasks: List<Task>, val quiz: List<Question>) {
-    private val byId by lazy { tasks.associateBy { it.id } }
-    fun task(id: String) = byId[id]
-    fun tasksOf(page: String) = tasks.filter { it.page == page }
-    fun quizOf(page: String) = quiz.filter { it.page == page }
+    private val taskById by lazy { tasks.associateBy { it.id } }
+    private val quizById by lazy { quiz.associateBy { it.id } }
+    private val steps by lazy {
+        val questions = quiz.groupBy { it.page }
+        val code = tasks.groupBy { it.page }
+        (questions.keys + code.keys).associateWith { page ->
+            listOf(Step.Theory(page)) + questions[page].orEmpty().map(Step::Quiz) + code[page].orEmpty().map(Step::Code)
+        }
+    }
+
+    fun task(id: String) = taskById[id]
+    fun question(id: String) = quizById[id]
+    fun steps(page: String): List<Step> = steps[page] ?: listOf(Step.Theory(page))
 }

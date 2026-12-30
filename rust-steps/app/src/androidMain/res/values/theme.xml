@@ -1,12 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="background">#F2F2F7</color>
-    <color name="icon_start">#F58A4B</color>
-    <color name="icon_middle">#E05F27</color>
-    <color name="icon_end">#A9330B</color>
+    <color name="background">#F7F9FA</color>
+    <color name="brand">#566BE4</color>
 
     <style name="App" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/background</item>
-        <item name="android:colorAccent">@color/icon_middle</item>
+        <item name="android:colorAccent">@color/brand</item>
     </style>
 </resources>

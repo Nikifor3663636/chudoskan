@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-/** Таймер фокуса: 15, 25 или 45 минут без отвлечений. */
+/** Таймер занятия: 15, 25 или 45 минут. */
 class Focus(private val scope: CoroutineScope, private val nanos: () -> Long = System::nanoTime, private val done: (minutes: Int) -> Unit) {
     data class State(val minutes: Int, val leftMs: Long, val paused: Boolean) {
         val passed get() = 1f - leftMs / (minutes * 60_000f)

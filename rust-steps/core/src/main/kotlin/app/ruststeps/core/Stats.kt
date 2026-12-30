@@ -29,23 +29,40 @@ object Stats {
         return n
     }
 
-    fun readPages(p: Progress, toc: Toc) = toc.all.count { p.isRead(it.id) }
     fun solved(p: Progress, practice: Practice) = practice.tasks.count { p.isDone(it.id) }
 
-    /** Доля пройденного в главе: прочитанные страницы и решённые задания вместе. */
-    fun chapter(p: Progress, chapter: Page, practice: Practice): Float {
-        val pages = listOf(chapter) + chapter.pages
-        val tasks = pages.flatMap { practice.tasksOf(it.id) }
-        val done = pages.count { p.isRead(it.id) } + tasks.count { p.isDone(it.id) }
-        return done.toFloat() / (pages.size + tasks.size)
+    fun done(p: Progress, step: Step) = when (step) {
+        is Step.Theory -> p.isRead(step.page)
+        is Step.Quiz -> p.quiz[step.question.id]?.v == true
+        is Step.Code -> p.isDone(step.task.id)
     }
 
-    /** Первая непрочитанная страница после последней открытой — или сама открытая, если её не дочитали. */
-    fun continueReading(p: Progress, toc: Toc): Page {
-        val last = p.last?.v?.let(toc::page)
-        if (last != null && !p.isRead(last.id)) return last
-        val from = last?.let { toc.all.indexOf(it) } ?: 0
-        return (toc.all.drop(from) + toc.all.take(from)).firstOrNull { !p.isRead(it.id) } ?: toc.all.first()
+    fun isComplete(p: Progress, page: Page, practice: Practice) = practice.steps(page.id).all { done(p, it) }
+
+    /** Доля пройденных шагов в темах [pages]. */
+    fun share(p: Progress, pages: List<Page>, practice: Practice): Float {
+        val steps = pages.flatMap { practice.steps(it.id) }
+        return if (steps.isEmpty()) 0f else steps.count { done(p, it) }.toFloat() / steps.size
+    }
+
+    /** Сколько минут займут непройденные шаги: чтение — по числу слов, вопрос — минута, задание — по сложности. */
+    fun minutesLeft(p: Progress, pages: List<Page>, practice: Practice, lang: Lang): Int = pages.sumOf { page ->
+        practice.steps(page.id).filterNot { done(p, it) }.sumOf { minutes(it, page, lang) }
+    }
+
+    fun minutes(step: Step, page: Page, lang: Lang): Int = when (step) {
+        is Step.Theory -> page.minutes(lang)
+        is Step.Quiz -> 1
+        is Step.Code -> step.task.level * 5
+    }
+
+    /** С какого шага продолжить тему. Пройденная открывается с теории. */
+    fun nextStep(p: Progress, page: Page, practice: Practice): Step = practice.steps(page.id).let { all -> all.firstOrNull { !done(p, it) } ?: all.first() }
+
+    /** Тема, на которой остановились, а если она пройдена — ближайшая непройденная дальше по книге. */
+    fun nextTopic(p: Progress, toc: Toc, practice: Practice): Page {
+        val from = p.last?.v?.let(toc::page)?.let(toc.all::indexOf) ?: 0
+        return (toc.all.drop(from) + toc.all.take(from)).firstOrNull { !isComplete(p, it, practice) } ?: toc.all.first()
     }
 
     /** Нерешённое задание, ближайшее к месту чтения: сначала начатые, потом из прочитанных разделов, потом любые. */

@@ -31,9 +31,9 @@ class FrameTest {
         s.use {
             runDesktopComposeUiTest(w * 2, 1400) {
                 setContent {
-                    CompositionLocalProvider(LocalDensity provides Density(2f), LocalWindowButtons provides { WindowButtons(state) { closed = true } }, LocalScrollbar provides { MacScrollbar(it) }) { Root(s.app) }
+                    CompositionLocalProvider(LocalDensity provides Density(2f), LocalWindowButtons provides { WindowButtons(state) { closed = true } }, LocalScrollbar provides { Scrollbar(it) }) { Root(s.app) }
                 }
-                s.app.nav.open(Route.Read("ch04-01-what-is-ownership"), Tab.BOOK)
+                s.app.nav.open(Route.Read("ch04-01-what-is-ownership"), Tab.PLAN)
                 waitForIdle()
                 Thread.sleep(300)
                 onNodeWithContentDescription("Развернуть").performMouseInput { moveTo(center) }

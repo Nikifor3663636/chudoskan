@@ -57,7 +57,7 @@ interface Device {
     /** Короткий сигнал: задание решено, время вышло. */
     fun signal() {}
 
-    /** Карточка связи на экране «Сегодня». */
+    /** Карточка связи на главной. */
     @Composable fun ConnectionCard(app: App) {}
 
     /** Раздел связи в настройках. */
@@ -78,7 +78,7 @@ class App(
     val overlay = Overlay()
     val focus = Focus(scope) {
         device.signal()
-        overlay.toast("Фокус на $it мин завершён. Самое время передохнуть.", app.ruststeps.ui.kit.Icons.Timer)
+        overlay.toast("Таймер на $it мин закончился")
     }
 
     /** Проверяет программу: сначала лучшим способом, потом запасным. */

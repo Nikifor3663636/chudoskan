@@ -22,7 +22,6 @@ kotlin {
             implementation(compose.components.resources)
             implementation(libs.coroutines.core)
             implementation(libs.serialization.json)
-            implementation(libs.haze)
         }
         // Экраны общие. Обе платформы работают на JVM, поэтому им доступно и ядро :core.
         val jvmShared by creating { dependsOn(commonMain.get()) }
@@ -56,6 +55,8 @@ kotlin {
 }
 
 compose.resources { packageOfResClass = "app.ruststeps.res" }
+
+tasks.withType<Test>().configureEach { maxParallelForks = Runtime.getRuntime().availableProcessors().coerceIn(1, 4) }
 
 android {
     namespace = "app.ruststeps"
