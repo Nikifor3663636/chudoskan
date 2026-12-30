@@ -2,7 +2,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
-select plan(19);
+select plan(22);
 
 delete from app.device_required;
 delete from public.store_orders;
@@ -58,6 +58,17 @@ select is(admin_store_orders(null, 'closed') #>> '{orders,0,uid}', '00000000-000
 select is(admin_store_orders('t-ao', 'open') ->> 'total', '2', 'магазин і лише відкриті');
 select is(admin_store_orders(null, null, 'abc') ->> 'total', '1', 'пошук за номером');
 select is(admin_store_orders(null, null, null, 1, 1) #>> '{orders,0,uid}', '00000000-0000-4000-8000-0000000000a2', 'сторінки');
+
+reset role;
+update public.store_orders set hidden = true where number = 'ABC-3';
+select pg_temp.be('t-ao-sup');
+select is(admin_store_orders() ->> 'total', '2', 'приховане не рахується');
+select is(admin_store_orders(null, null, 'abc') -> 'orders', '[]'::jsonb, 'приховане не знаходиться пошуком');
+reset role;
+update public.store_orders set hidden = true where shop_id = 't-ao2';
+select pg_temp.be('t-ao-sup');
+select is(jsonb_array_length(admin_store_orders() -> 'shops'), 1, 'магазину лише з прихованими немає у фільтрі');
+reset role;
 
 select * from finish();
 rollback;
