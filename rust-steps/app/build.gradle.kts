@@ -64,6 +64,7 @@ android {
     defaultConfig {
         applicationId = "app.ruststeps"
         minSdk = 26
+        // С 37 для связи с ПК нужно спросить разрешение ACCESS_LOCAL_NETWORK: Android 17 закрывает от приложений домашнюю сеть.
         targetSdk = 36
         versionCode = 1
         versionName = appVersion
