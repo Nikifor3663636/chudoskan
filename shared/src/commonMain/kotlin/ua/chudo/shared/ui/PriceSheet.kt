@@ -26,6 +26,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ua.chudo.shared.auth.PriceRange
+import ua.chudo.shared.NativeCover
 
 /** Шторка «Ціна», як фільтр на сайті: поля «від» і «до» та повзунок. [all] — найменша й найбільша ціна. */
 @OptIn(ExperimentalMaterial3Api::class)
