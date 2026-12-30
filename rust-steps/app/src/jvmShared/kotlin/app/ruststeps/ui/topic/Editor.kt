@@ -43,7 +43,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -104,7 +104,8 @@ fun Editor(
                     OutputTransformation { highlight(toString(), "rust", c).spanStyles.forEach { addStyle(it.item, it.start, it.end) } }
                 },
                 textStyle = code.copy(color = c.syntax.plain), cursorBrush = SolidColor(c.blue.solid), interactionSource = source,
-                keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii),
+                // Клавиатура телефона открывается с латиницей, но русская раскладка доступна: в строках и комментариях она нужна.
+                keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, hintLocales = LocaleList("en")),
             )
         }
     }

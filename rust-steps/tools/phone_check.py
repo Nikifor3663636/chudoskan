@@ -180,6 +180,12 @@ def main():
         time.sleep(1.5)
         phone.find("Редактор кода")
         phone.shot("08-keyboard")
+        # Клавиатура знает, что нужна латиница, но не обязана ею ограничиться: в заданиях есть русские строки.
+        field = shell("dumpsys input_method", check=False)
+        flags = [int(x, 16) for x in re.findall(r"imeOptions=0x([0-9a-f]+)", field)]
+        if not flags or any(x & 0x80000000 for x in flags) or "hintLocales=[en]" not in field:
+            raise SystemExit(f"✗ клавиатуре предложено не то: {[hex(x) for x in flags]} {re.findall('hintLocales=.*', field)}")
+        print("✓ в коде доступна и русская раскладка", flush=True)
         # Стираем всё и печатаем заново быстрее человека: скобки, которые закрываются сами, не должны удвоиться.
         if sdk >= 31:
             shell("input keycombination 113 29")  # Ctrl+A
