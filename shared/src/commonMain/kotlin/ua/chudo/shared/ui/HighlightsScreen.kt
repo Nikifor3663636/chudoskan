@@ -136,7 +136,7 @@ private fun NewProductsList(nav: Navigator) {
     }
 
     if (priceOpen) prices?.let { all ->
-        PriceSheet(all, price, onApply = { priceFrom = it.from; priceTo = it.to; offset = 0; priceOpen = false }, onDismiss = { priceOpen = false })
+        PriceSheet(all, price, sort, onApply = { p, order -> priceFrom = p.from; priceTo = p.to; sort = order ?: sort.takeUnless { it.byPrice } ?: HighlightSort.POPULAR; offset = 0; priceOpen = false }, onDismiss = { priceOpen = false })
     }
 
     val own = rememberShopStock(rows.map { it.article })
@@ -152,8 +152,8 @@ private fun NewProductsList(nav: Navigator) {
                 Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
             ) {
-                items(HighlightSort.entries) { ProtoChip(it.title, it == sort, { sort = it; offset = 0 }) }
-                if (prices != null) item { ProtoChip(price.label, !price.any, { priceOpen = true }) }
+                items(HighlightSort.entries.filter { !it.byPrice }) { ProtoChip(it.title, it == sort, { sort = it; offset = 0 }) }
+                if (prices != null) item { ProtoChip(ua.chudo.shared.auth.priceChipLabel(price, sort), !price.any || sort.byPrice, { priceOpen = true }) }
             }
         }
         if (failure && rows.isEmpty()) item {

@@ -27,13 +27,15 @@ import androidx.compose.ui.unit.sp
 import ua.chudo.shared.auth.PriceRange
 import ua.chudo.shared.NativeCover
 
-/** Шторка «Ціна», як фільтр на сайті: поля «від» і «до» та повзунок. [all] — найменша й найбільша ціна. */
+/** Шторка «Ціна», як фільтр на сайті: поля «від» і «до» та повзунок. [all] — найменша й найбільша ціна.
+ * Порядок за ціною — тут же; повторне натискання його знімає (`null` — порядок не за ціною). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun PriceSheet(all: IntRange, price: PriceRange, onApply: (PriceRange) -> Unit, onDismiss: () -> Unit) {
+internal fun PriceSheet(all: IntRange, price: PriceRange, sort: ua.chudo.shared.auth.HighlightSort, onApply: (PriceRange, ua.chudo.shared.auth.HighlightSort?) -> Unit, onDismiss: () -> Unit) {
     val m = Mine.colors
     var from by remember { mutableStateOf((price.from ?: all.first).toString()) }
     var to by remember { mutableStateOf((price.to ?: all.last).toString()) }
+    var order by remember { mutableStateOf(sort.takeIf { it.byPrice }) }
     val a = (from.toIntOrNull() ?: all.first).coerceIn(all)
     val b = (to.toIntOrNull() ?: all.last).coerceIn(all)
     NativeCover { ModalBottomSheet(
@@ -43,7 +45,11 @@ internal fun PriceSheet(all: IntRange, price: PriceRange, onApply: (PriceRange) 
         Column(Modifier.fillMaxWidth().imePadding().padding(start = 20.dp, end = 20.dp, bottom = 30.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Ціна, ₴", Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                TextButton({ onApply(PriceRange()) }) { Text("Скинути", color = m.link) }
+                TextButton({ onApply(PriceRange(), null) }) { Text("Скинути", color = m.link) }
+            }
+            @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ua.chudo.shared.auth.HighlightSort.entries.filter { it.byPrice }.forEach { s -> ProtoChip(s.title, s == order, { order = s.takeIf { it != order } }) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 PriceField("Від", from, Modifier.weight(1f)) { from = it }
@@ -54,7 +60,7 @@ internal fun PriceSheet(all: IntRange, price: PriceRange, onApply: (PriceRange) 
                 onValueChange = { from = it.start.toInt().toString(); to = it.endInclusive.toInt().toString() },
                 valueRange = all.first.toFloat()..all.last.toFloat(),
             )
-            ProtoButton("Показати", { onApply(PriceRange.of(from, to, all)) })
+            ProtoButton("Показати", { onApply(PriceRange.of(from, to, all), order) })
         }
     } }
 }

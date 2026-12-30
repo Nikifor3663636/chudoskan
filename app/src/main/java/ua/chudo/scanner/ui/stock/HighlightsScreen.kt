@@ -222,8 +222,8 @@ fun HighlightsScreen(
                     Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
                 ) {
-                    items(ua.chudo.scanner.data.HighlightSort.entries) { ua.chudo.scanner.ui.common.ProtoChip(it.title, it == sort, { sort = it }) }
-                    if (prices != null) item { ua.chudo.scanner.ui.common.ProtoChip(price.label, !price.any, { priceOpen = true }) }
+                    items(ua.chudo.scanner.data.HighlightSort.entries.filter { !it.byPrice }) { ua.chudo.scanner.ui.common.ProtoChip(it.title, it == sort, { sort = it }) }
+                    if (prices != null) item { ua.chudo.scanner.ui.common.ProtoChip(ua.chudo.scanner.data.priceChipLabel(price, sort), !price.any || sort.byPrice, { priceOpen = true }) }
                 }
             }
             if (note.isNotEmpty()) item { Text(note, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
@@ -295,7 +295,7 @@ fun HighlightsScreen(
     }
 
     if (priceOpen) prices?.let { all ->
-        PriceSheet(all, price, onApply = { priceFrom = it.from; priceTo = it.to; priceOpen = false }, onDismiss = { priceOpen = false })
+        PriceSheet(all, price, sort, onApply = { p, order -> priceFrom = p.from; priceTo = p.to; sort = order ?: sort.takeUnless { it.byPrice } ?: ua.chudo.scanner.data.HighlightSort.POPULAR; priceOpen = false }, onDismiss = { priceOpen = false })
     }
 
     currentCampaign?.let { campaign ->

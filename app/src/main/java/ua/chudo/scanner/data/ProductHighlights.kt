@@ -24,7 +24,16 @@ enum class HighlightSort(val key: String, val title: String) {
     POPULAR("popular", "Популярні"),
     ADDED("added", "Нові"),
     NAME("name", "За алфавітом"),
+    CHEAP("cheap", "Спершу дешевші"),
+    EXPENSIVE("expensive", "Спершу дорожчі");
+
+    /** Ці два вибирають у шторці «Ціна», окремих чипів для них немає. */
+    val byPrice: Boolean get() = this == CHEAP || this == EXPENSIVE
 }
+
+/** Підпис чипа «Ціна» разом із порядком: «Спершу дешевші · до 500 ₴». */
+fun priceChipLabel(price: PriceRange, sort: HighlightSort): String =
+    if (!sort.byPrice) price.label else if (price.any) sort.title else "${sort.title} · ${price.label}"
 
 /** Найменша й найбільша ціна «Новинок» — межі повзунка. */
 @Serializable
