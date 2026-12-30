@@ -94,7 +94,7 @@ class App(
 
     /** Счётчик времени и сохранение на диск: запустить один раз. */
     fun start() {
-        store.autosave(scope)
+        store.autosave(scope) { overlay.toast("Прогресс не сохраняется: $it") }
         settings.autosave(scope)
         scope.launch {
             while (isActive) {
@@ -107,8 +107,10 @@ class App(
     /** Записать всё прямо сейчас: приложение уходит с экрана. */
     fun save() {
         tracker.flush()
-        store.save()
-        settings.save()
+        for (i in 1..3) {
+            if (store.save() == null && settings.save() == null) return
+            Thread.sleep(100)
+        }
     }
 
     companion object {

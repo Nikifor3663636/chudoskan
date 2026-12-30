@@ -21,7 +21,7 @@ sealed interface Request {
 
     /** Ответить, когда прогресс на ПК станет новее [rev] (или через [Wire.WAIT_MS]). */
     @Serializable @SerialName("wait")
-    data class Wait(val rev: Long) : Request
+    data class Wait(val rev: Long, val device: String = "") : Request
 
     @Serializable @SerialName("run")
     data class Run(val program: String, val test: Boolean) : Request

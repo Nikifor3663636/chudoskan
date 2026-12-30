@@ -125,7 +125,7 @@ class SyncClient(private val store: Store, private val settings: JsonFile<Settin
                 pause = 2.seconds
                 while (true) {
                     coroutineScope {
-                        val remote = async { call(Request.Wait(synced.rev), Wire.WAIT_MS + 15_000) }
+                        val remote = async { call(Request.Wait(synced.rev, settings.value.device), Wire.WAIT_MS + 15_000) }
                         val local = async {
                             store.state.first { it != synced.progress }
                             delay(400.milliseconds) // набранный код отправляем не по букве

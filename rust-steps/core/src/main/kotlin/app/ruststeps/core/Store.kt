@@ -1,6 +1,7 @@
 package app.ruststeps.core
 
 import java.io.File
+import java.io.IOException
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
@@ -14,7 +15,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
 
 /**
@@ -42,27 +42,42 @@ open class JsonFile<T : Any>(private val file: File, private val serializer: KSe
         next
     }
 
-    /** Сохраняет изменения с небольшой задержкой, чтобы не писать на диск при каждой букве. */
-    fun autosave(scope: CoroutineScope) = scope.launch {
+    /**
+     * Сохраняет изменения с небольшой задержкой, чтобы не писать на диск при каждой букве.
+     * Файл может на миг занять антивирус, поэтому пробует снова; если не выходит и так, один раз зовёт [onFail].
+     */
+    fun autosave(scope: CoroutineScope, onFail: (String) -> Unit = {}) = scope.launch(Dispatchers.IO) {
+        var failed = 0
         flow.drop(if (written == null) 0 else 1).collectLatest {
             delay(600)
-            withContext(Dispatchers.IO) { save() }
+            while (true) {
+                val error = save() ?: break
+                if (++failed == 3) onFail(error)
+                delay(1_500)
+            }
+            failed = 0
         }
     }
 
-    fun save() = synchronized(this) {
+    /** @return текст ошибки или `null` */
+    fun save(): String? = synchronized(this) {
         val value = flow.value
-        if (value == written) return@synchronized
-        file.parentFile?.mkdirs()
-        val tmp = File(file.path + ".tmp")
-        tmp.writeText(AppJson.encodeToString(serializer, value))
-        if (file.exists()) Files.copy(file.toPath(), backup().toPath(), REPLACE_EXISTING)
+        if (value == written) return null
         try {
-            Files.move(tmp.toPath(), file.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
-        } catch (_: AtomicMoveNotSupportedException) {
-            Files.move(tmp.toPath(), file.toPath(), REPLACE_EXISTING)
+            file.parentFile?.mkdirs()
+            val tmp = File(file.path + ".tmp")
+            tmp.writeText(AppJson.encodeToString(serializer, value))
+            if (file.exists()) Files.copy(file.toPath(), backup().toPath(), REPLACE_EXISTING)
+            try {
+                Files.move(tmp.toPath(), file.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+            } catch (_: AtomicMoveNotSupportedException) {
+                Files.move(tmp.toPath(), file.toPath(), REPLACE_EXISTING)
+            }
+            written = value
+            null
+        } catch (e: IOException) {
+            e.message ?: e.toString()
         }
-        written = value
     }
 
     private fun backup() = File(file.path + ".bak")

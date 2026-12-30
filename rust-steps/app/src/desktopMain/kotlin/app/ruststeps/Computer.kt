@@ -112,9 +112,10 @@ class Computer(private val scope: CoroutineScope) : Device {
     fun stop() = server.stop()
 
     /** Ищет rustc и RustRover: их могли поставить, пока приложение открыто. */
+    @Synchronized
     fun look() {
-        rustc.value = LocalRunner.find()
-        rustRover.value = RustRover.find(app.settings.value.rustRover)
+        if (rustc.value == null) rustc.value = LocalRunner.find()
+        if (rustRover.value == null) rustRover.value = RustRover.find(app.settings.value.rustRover)
         ready.value = true
     }
 

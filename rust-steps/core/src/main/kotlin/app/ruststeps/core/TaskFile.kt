@@ -9,16 +9,17 @@ package app.ruststeps.core
  *     // ───────── Проверка: ниже ничего менять не нужно ─────────
  *     #[cfg(test)] mod tests { … }
  *
- * Обратно читается только часть между метками. Проверка всегда идёт с исходными тестами,
- * поэтому случайная правка внизу файла ничего не сломает.
+ * Обратно читается только часть между метками, а если их стёрли, вставив решение поверх всего файла, — весь код
+ * до тестов. Проверка всегда идёт с исходными тестами, поэтому случайная правка внизу файла ничего не сломает.
  */
 object TaskFile {
     private const val CODE_MARK = "// ───────── Ваш код ─────────"
+    private const val TESTS = "#[cfg(test)]\nmod tests {"
     private const val WRAP = 96
 
     /** Программа целиком: код пользователя с первой строки, чтобы номера строк в ошибках совпадали с редактором. */
     fun program(mark: String, task: Task, code: String) = buildString {
-        append(code.trimEnd()).append("\n\n").append(mark).append("\n#[cfg(test)]\nmod tests {\n    use super::*;\n\n")
+        append(code.trimEnd()).append("\n\n").append(mark).append("\n$TESTS\n    use super::*;\n\n")
         task.tests.lines().forEach { append(if (it.isBlank()) "" else "    $it").append('\n') }
         append("}\n")
     }
@@ -35,12 +36,12 @@ object TaskFile {
         append(program(mark, task, code))
     }
 
-    /** Код пользователя из файла или `null`, если метки пропали. */
-    fun extract(mark: String, file: String): String? {
+    /** Код пользователя из файла. */
+    fun extract(mark: String, file: String): String {
         val text = file.replace("\r\n", "\n")
-        val from = text.indexOf(CODE_MARK).takeIf { it >= 0 } ?: return null
-        val to = text.indexOf(mark, from).takeIf { it >= 0 } ?: return null
-        return text.substring(from + CODE_MARK.length, to).trim('\n').trimEnd()
+        val from = text.indexOf(CODE_MARK).let { if (it < 0) 0 else it + CODE_MARK.length }
+        val to = listOf(mark, TESTS).map { text.indexOf(it, from) }.filter { it >= 0 }.minOrNull() ?: text.length
+        return text.substring(from, to).trim('\n').trimEnd()
     }
 
     /** Номер строки (с единицы), с которой начинается код: туда ставим курсор. */

@@ -73,10 +73,8 @@ class Phone:
                 continue
             out = []
             for n in root.iter("node"):
-                text = n.get("text") or n.get("content-desc") or ""
                 box = tuple(map(int, re.findall(r"-?\d+", n.get("bounds", ""))))
-                if text and len(box) == 4:
-                    out.append((text, box))
+                out += [(n.get(k), box) for k in ("text", "content-desc") if n.get(k) and len(box) == 4]
             return out
         return []
 
@@ -179,17 +177,25 @@ def main():
         time.sleep(1.5)
         phone.find("Редактор кода")
         phone.shot("08-keyboard")
-        # Ctrl+A и новый код поверх: скобки, которые закрываются сами, не должны удвоиться.
+        # Стираем всё и печатаем заново быстрее человека: скобки, которые закрываются сами, не должны удвоиться.
         if sdk >= 31:
-            shell("input keycombination 113 29")
-            type_text("fn count_visitors() -> u32 { let mut visitors = 0; visitors += 1; visitors += 2; visitors } fn main() {}")
-            time.sleep(1)
-            phone.shot("09-typed")
-            phone.tap("Проверить")
-            pc.wait("решённое на телефоне дошло до ПК", lambda: "ch03-01-a" in pc.read("progress.json").get("done", {}))
-            phone.find("Верно")
-            phone.shot("10-solved")
-            pc.wait("код с телефона записан в файл проекта", lambda: "let mut visitors" in pc.file("ch03-01-a").read_text("utf-8"))
+            shell("input keycombination 113 29")  # Ctrl+A
+        else:
+            start = next(t for t in PRACTICE["tasks"] if t["id"] == "ch03-01-a")["start"]
+            shell("input keyevent" + " 20" * (start.count("\n") + 1) + " 123" + " 67" * len(start))  # вниз, в конец строки, стереть
+        code = "fn count_visitors() -> u32 { let mut visitors = 0; visitors += 1; visitors += 2; visitors } fn main() {}"
+        type_text(code)
+        time.sleep(1)
+        phone.shot("09-typed")
+        typed = [t for t, _ in phone.nodes() if "fn " in t]
+        if code not in typed:
+            raise SystemExit(f"✗ Набрали:\n{code}\nа в редакторе:\n{typed}")
+        print("✓ код набран без искажений", flush=True)
+        phone.tap("Проверить")
+        pc.wait("решённое на телефоне дошло до ПК", lambda: "ch03-01-a" in pc.read("progress.json").get("done", {}))
+        phone.find("Верно")
+        phone.shot("10-solved")
+        pc.wait("код с телефона записан в файл проекта", lambda: "let mut visitors" in pc.file("ch03-01-a").read_text("utf-8"))
         phone.alive()
 
         # Тема целиком: теория, вопрос, ответ.
@@ -240,6 +246,9 @@ def main():
         phone.shot("22-restarted")
         phone.alive()
         print("Всё сходится.")
+    except SystemExit:
+        print("На экране телефона:", *(f"    {t!r}" for t, _ in phone.nodes()), sep="\n", flush=True)
+        raise
     finally:
         with open(pc.shots / "logcat.txt", "w", encoding="utf-8") as f:
             f.write(adb("logcat", "-d", check=False))

@@ -48,6 +48,8 @@ import app.ruststeps.ui.kit.Look
 import com.jetbrains.JBR
 import com.jetbrains.WindowDecorations.CustomTitleBar
 import java.awt.Frame
+import java.awt.event.MouseAdapter
+import java.awt.event.MouseEvent
 
 /**
  * Окно без системного заголовка: три круглые кнопки стоят прямо в шапке, за неё же окно перетаскивают. Это умеет JetBrains Runtime,
@@ -69,8 +71,9 @@ private fun customBar(window: Frame): CustomTitleBar? = runCatching {
  * Windows решает, тащить окно или отдать нажатие кнопке, ещё до нажатия — по последнему движению мыши.
  * Поэтому на каждое движение отвечаем, свободное ли место шапки под ней.
  */
-private class Drag(private val bar: CustomTitleBar) {
+internal class Drag(private val bar: CustomTitleBar) : MouseAdapter() {
     private var free = false
+    private var button = true
 
     /** Свободное место шапки: мышь доходит сюда, только если над ним нет ничего нажимаемого. */
     val area = Modifier.pointerInput(bar) {
@@ -81,22 +84,27 @@ private class Drag(private val bar: CustomTitleBar) {
     val window = Modifier.pointerInput(bar) {
         awaitPointerEventScope {
             while (true) {
-                if (awaitPointerEvent().type != PointerEventType.Exit) bar.forceHitTest(!free)
+                if (awaitPointerEvent().type != PointerEventType.Exit) {
+                    button = !free
+                    bar.forceHitTest(button)
+                }
                 free = false
             }
         }
     }
+
+    /** Щелчок до Compose не доходит, но среда и после него спрашивает заново: без ответа не сработает двойной щелчок по шапке. */
+    override fun mouseClicked(e: MouseEvent?) = bar.forceHitTest(button)
 }
 
 @Composable
 fun WindowFrame(window: Frame, state: WindowState, onClose: () -> Unit, content: @Composable () -> Unit) =
-    WindowFrame(remember(window) { customBar(window) }, state, onClose, content)
+    WindowFrame(remember(window) { customBar(window)?.let(::Drag)?.also(window::addMouseListener) }, state, onClose, content)
 
 @Composable
-internal fun WindowFrame(bar: CustomTitleBar?, state: WindowState, onClose: () -> Unit, content: @Composable () -> Unit) {
-    val drag = remember(bar) { bar?.let(::Drag) }
+internal fun WindowFrame(drag: Drag?, state: WindowState, onClose: () -> Unit, content: @Composable () -> Unit) {
     val buttons: (@Composable () -> Unit)? = when {
-        bar == null -> null
+        drag == null -> null
         isMac -> ({})
         else -> ({ WindowButtons(state, onClose) })
     }

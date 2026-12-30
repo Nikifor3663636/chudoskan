@@ -1,8 +1,9 @@
 package app.ruststeps.ui.topic
 
+import androidx.compose.foundation.text.input.TextFieldBuffer
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
@@ -14,8 +15,7 @@ private const val CLOSE = "})]"
 /** Мелкая помощь при наборе: отступ на новой строке, парные скобки, удаление отступа целиком. */
 object CodeEdits {
     fun typed(old: TextFieldValue, new: TextFieldValue): TextFieldValue {
-        // Клавиатура ещё собирает слово: вмешаемся, когда закончит.
-        if (new.composition != null || !new.selection.collapsed || !old.selection.collapsed) return new
+        if (!new.selection.collapsed || !old.selection.collapsed) return new
         val at = new.selection.start
         return when (new.text.length - old.text.length) {
             1 -> if (at > 0 && old.selection.start == at - 1 && old.text.startsWith(new.text.substring(0, at - 1))) inserted(old, new, at) else new
@@ -116,50 +116,70 @@ object CodeEdits {
 
 /** Текст редактора с отменой действий. */
 class EditorState(text: String, private val now: () -> Long = System::currentTimeMillis) {
-    var value by mutableStateOf(TextFieldValue(text))
-        private set
+    /** Поле ввода. Код в нём меняем только отсюда, иначе правка не попадёт в историю. */
+    val field = TextFieldState(text, TextRange.Zero)
     private val past = ArrayDeque<TextFieldValue>()
     private val future = ArrayDeque<TextFieldValue>()
     private var steps by mutableIntStateOf(0)
     private var lastEdit = 0L
 
-    val text get() = value.text
+    private val value get() = TextFieldValue(text, field.selection)
+    val text get() = field.text.toString()
     val canUndo get() = steps >= 0 && past.isNotEmpty()
     val canRedo get() = steps >= 0 && future.isNotEmpty()
 
-    fun type(new: TextFieldValue) = set(CodeEdits.typed(value, new), false)
-    fun insert(text: String) = set(CodeEdits.insert(value, text), true)
-    fun indent(back: Boolean) = set(CodeEdits.indent(value, back), true)
-    fun comment() = set(CodeEdits.comment(value), true)
+    /**
+     * Ввод с клавиатуры. Скобки и отступы добавляем прямо в поле, пока правка не принята: если ждать,
+     * когда экран перерисуется, следующая буква быстрого набора попадёт в ещё не исправленный текст.
+     */
+    fun typed(input: TextFieldBuffer) {
+        val old = TextFieldValue(input.originalText.toString(), input.originalSelection)
+        val raw = TextFieldValue(input.toString(), input.selection)
+        val new = CodeEdits.typed(old, raw)
+        if (new != raw) input.put(new)
+        note(old, new, false)
+    }
+
+    fun insert(text: String) = set(CodeEdits.insert(value, text))
+    fun indent(back: Boolean) = set(CodeEdits.indent(value, back))
+    fun comment() = set(CodeEdits.comment(value))
 
     /** Код пришёл извне: из RustRover, с другого устройства или после сброса. */
     fun replace(text: String) {
-        if (text != value.text) set(TextFieldValue(text, TextRange(value.selection.start.coerceAtMost(text.length))), true)
+        if (text != this.text) set(TextFieldValue(text, TextRange(field.selection.start.coerceAtMost(text.length))))
     }
 
     fun undo() = step(past, future)
     fun redo() = step(future, past)
 
-    private fun set(new: TextFieldValue, apart: Boolean) {
-        if (new.text != value.text) {
-            // Быстрый набор отменяется одним шагом, а не по букве.
-            val t = now()
-            if (apart || past.isEmpty() || t - lastEdit > 800 || kotlin.math.abs(new.text.length - value.text.length) > 1) {
-                past.addLast(value)
-                if (past.size > 200) past.removeFirst()
-            }
-            lastEdit = if (apart) 0 else t
-            future.clear()
-            steps++
+    private fun set(new: TextFieldValue) {
+        note(value, new, true)
+        field.edit { put(new) }
+    }
+
+    private fun note(old: TextFieldValue, new: TextFieldValue, apart: Boolean) {
+        if (new.text == old.text) return
+        // Быстрый набор отменяется одним шагом, а не по букве.
+        val t = now()
+        if (apart || past.isEmpty() || t - lastEdit > 800 || kotlin.math.abs(new.text.length - old.text.length) > 1) {
+            past.addLast(old)
+            if (past.size > 200) past.removeFirst()
         }
-        value = new
+        lastEdit = if (apart) 0 else t
+        future.clear()
+        steps++
     }
 
     private fun step(from: ArrayDeque<TextFieldValue>, to: ArrayDeque<TextFieldValue>) {
         val v = from.removeLastOrNull() ?: return
         to.addLast(value)
-        value = v.copy(composition = null)
+        field.edit { put(v) }
         lastEdit = 0
         steps++
+    }
+
+    private fun TextFieldBuffer.put(new: TextFieldValue) {
+        if (toString() != new.text) replace(0, length, new.text)
+        selection = new.selection
     }
 }

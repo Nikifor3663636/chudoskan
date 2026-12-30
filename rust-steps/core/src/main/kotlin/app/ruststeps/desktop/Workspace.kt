@@ -12,7 +12,6 @@ import java.io.File
 import java.io.IOException
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
-import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -32,8 +31,8 @@ import kotlinx.coroutines.launch
  *
  * Раз в секунду сверяем файлы с прогрессом в обе стороны:
  * - файл сохранили в RustRover → код попадает в прогресс (и на телефон), решение проверяется;
- * - код изменился на телефоне → файл обновляется, а RustRover сам перечитывает его.
- * Прежняя версия перед перезаписью уходит в `.history`, поэтому потерять код нельзя.
+ * - код изменился в приложении или на телефоне → файл обновляется, а RustRover сам перечитывает его.
+ * Написанное в RustRover перед перезаписью уходит в `.history`, поэтому потерять код нельзя.
  */
 class Workspace(
     val dir: File,
@@ -45,79 +44,70 @@ class Workspace(
     private val scope: CoroutineScope,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
-    private class Seen(val modified: Long, val size: Long, val code: String?)
+    /** Файл, каким мы его видели; [ours] — его записало приложение, а не RustRover. */
+    private class Seen(val modified: Long, val size: Long, val code: String, val ours: Boolean)
 
-    private val seen = ConcurrentHashMap<String, Seen>()
-    private val checks = ConcurrentHashMap<String, Job>()
+    private val seen = mutableMapOf<String, Seen>()
+    private val checks = mutableMapOf<String, Job>()
     private val resultsFlow = MutableStateFlow<Map<String, RunResult>>(emptyMap())
-    private val busyFlow = MutableStateFlow<Set<String>>(emptySet())
-    private val brokenFlow = MutableStateFlow<Set<String>>(emptySet())
     private val solvedFlow = MutableSharedFlow<Task>(extraBufferCapacity = 8)
     private var lastSave = 0L
     private var countedAtSave = 0L
 
     /** Последние результаты проверки файлов. */
     val results: StateFlow<Map<String, RunResult>> = resultsFlow.asStateFlow()
-    val busy: StateFlow<Set<String>> = busyFlow.asStateFlow()
-
-    /** Задания, в файлах которых пропали метки: их можно восстановить через [restore]. */
-    val broken: StateFlow<Set<String>> = brokenFlow.asStateFlow()
 
     /** Задание решено прямо в RustRover. */
     val solved: SharedFlow<Task> = solvedFlow.asSharedFlow()
 
     fun file(task: Task) = File(dir, "src/${task.page.substringBefore('-')}/${task.fileName}.rs")
-    fun codeOf(task: Task) = store.value.code[task.id]?.v ?: task.start
+    private fun codeOf(task: Task) = (store.value.code[task.id]?.v ?: task.start).trimEnd()
 
     fun start(): Job = scope.launch(Dispatchers.IO) {
         while (isActive) {
             try {
                 if (!File(dir, "Cargo.toml").exists()) createProject()
-                poll()
             } catch (_: IOException) {
-                // диск занят или папку удалили — попробуем через секунду
+                // папка недоступна — попробуем через секунду
             }
+            poll()
             delay(1_000)
         }
     }
 
-    /** Одна сверка всех файлов. */
-    fun poll() {
-        val broken = mutableSetOf<String>()
-        for (task in practice.tasks) if (!sync(task)) broken += task.id
-        brokenFlow.value = broken
+    /** Одна сверка всех файлов. Занятый файл не мешает остальным: до него дойдёт очередь через секунду. */
+    fun poll() = practice.tasks.forEach {
+        try {
+            sync(it)
+        } catch (_: IOException) {
+        }
     }
 
-    private fun sync(task: Task): Boolean {
+    @Synchronized
+    private fun sync(task: Task) {
         val file = file(task)
         val before = seen[task.id]
         val wanted = codeOf(task)
-        if (!file.exists()) {
-            write(task, wanted)
-            return true
-        }
-        val changed = before == null || before.modified != file.lastModified() || before.size != file.length()
-        if (!changed) {
-            // Файл тот же; если на другом устройстве появился новый код — записываем.
-            if (before.code != null && before.code != wanted) write(task, wanted, keep = true)
-            return before.code != null
-        }
+        if (!file.exists()) return write(task, wanted)
         val modified = file.lastModified()
         val size = file.length()
-        val code = TaskFile.extract(practice.mark, file.readText())
-        seen[task.id] = Seen(modified, size, code)
-        if (code == null) return false
-        if (code == wanted.trimEnd()) return true
-        val known = store.value.code[task.id]
-        if (before == null && known != null && known.at >= modified) {
-            // Приложение было закрыто, а на телефоне код новее, чем в файле.
-            write(task, wanted, keep = true)
-            return true
+        if (before != null && before.modified == modified && before.size == size) {
+            // Файл тот же; если код изменили в приложении или на телефоне — записываем.
+            if (before.code != wanted) write(task, wanted, keep = !before.ours)
+            return
         }
+        val text = file.readText()
+        // Редактор ещё пишет файл: прочтём через секунду.
+        if (text.isBlank()) return
+        val code = TaskFile.extract(practice.mark, text)
+        seen[task.id] = Seen(modified, size, code, ours = false)
+        if (code == wanted) return
+        val known = store.value.code[task.id]
+        // Приложение было закрыто, а на телефоне код новее, чем в файле.
+        if (before == null && known != null && known.at >= modified) return write(task, wanted, keep = true)
         store.setCode(task.id, code)
         countIdeTime()
         check(task)
-        return true
     }
 
     /** Время в RustRover: промежутки между сохранениями, если они короче пяти минут. */
@@ -132,31 +122,17 @@ class Workspace(
     }
 
     /** Проверяет текущий код. Новая проверка того же задания отменяет предыдущую. */
-    fun check(task: Task): Job {
-        checks.remove(task.id)?.cancel()
-        val job = scope.launch(Dispatchers.IO) {
-            busyFlow.update { it + task.id }
-            try {
-                val result = runner().run(TaskFile.program(practice.mark, task, codeOf(task)), test = true)
-                resultsFlow.update { it + (task.id to result) }
-                if (result.kind != RunResult.Kind.UNAVAILABLE) {
-                    val first = !store.value.isDone(task.id)
-                    store.checked(task.id, result.ok)
-                    if (first && result.ok) solvedFlow.tryEmit(task)
-                }
-            } finally {
-                if (checks[task.id] == kotlinx.coroutines.currentCoroutineContext()[Job]) checks.remove(task.id)
-                if (!checks.containsKey(task.id)) busyFlow.update { it - task.id }
-            }
+    private fun check(task: Task) {
+        checks[task.id]?.cancel()
+        checks[task.id] = scope.launch(Dispatchers.IO) {
+            val result = runner().run(TaskFile.program(practice.mark, task, codeOf(task)), test = true)
+            resultsFlow.update { it + (task.id to result) }
+            if (result.kind == RunResult.Kind.UNAVAILABLE) return@launch
+            val first = !store.value.isDone(task.id)
+            store.checked(task.id, result.ok)
+            if (first && result.ok) solvedFlow.tryEmit(task)
         }
-        checks[task.id] = job
-        return job
     }
-
-    fun clearResult(task: String) = resultsFlow.update { it - task }
-
-    /** Пересоздаёт файл с метками, сохранив прежний в истории. */
-    fun restore(task: Task) = write(task, codeOf(task), keep = true)
 
     fun openIn(ide: RustRover, task: Task): String? {
         if (!File(dir, "Cargo.toml").exists()) createProject()
@@ -175,7 +151,7 @@ class Workspace(
         }
         file.parentFile.mkdirs()
         file.writeText(TaskFile.render(practice.mark, task, toc.page(task.page), code))
-        seen[task.id] = Seen(file.lastModified(), file.length(), code.trimEnd())
+        seen[task.id] = Seen(file.lastModified(), file.length(), code, ours = true)
     }
 
     private fun createProject() {
@@ -212,7 +188,7 @@ class Workspace(
             |2. Приложение само проверит его и отметит на телефоне.
             |3. Проверить прямо в RustRover: зелёный треугольник рядом с `mod tests`.
             |
-            |Прежние версии файлов лежат в папке `.history`.
+            |Если тот же код изменить в приложении или на телефоне, файл обновится, а написанное здесь останется в папке `.history`.
             |
             """.trimMargin(),
         )

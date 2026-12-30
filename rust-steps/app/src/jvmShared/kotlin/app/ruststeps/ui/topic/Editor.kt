@@ -19,11 +19,14 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
@@ -37,15 +40,11 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.OffsetMapping
-import androidx.compose.ui.text.input.TransformedText
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -56,12 +55,7 @@ import app.ruststeps.ui.kit.Icons
 import app.ruststeps.ui.kit.Label
 import app.ruststeps.ui.kit.Line
 import app.ruststeps.ui.kit.Look
-import app.ruststeps.ui.kit.Palette
 import app.ruststeps.ui.kit.tap
-
-private class Colored(private val c: Palette) : VisualTransformation {
-    override fun filter(text: AnnotatedString) = TransformedText(highlight(text.text, "rust", c), OffsetMapping.Identity)
-}
 
 /** Редактор кода: номера строк, подсветка, строки с ошибками отмечены. С [fill] занимает всю высоту и прокручивается сам. */
 @Composable
@@ -79,6 +73,7 @@ fun Editor(
         change()
         if (state.text != before) onChange(state.text)
     }
+    val changed by rememberUpdatedState(onChange)
     val lines = state.text.count { it == '\n' } + 1
     BoxWithConstraints(modifier.fillMaxWidth().background(c.card)) {
         val height = if (fill) maxHeight else 0.dp
@@ -95,7 +90,7 @@ fun Editor(
                 code.copy(textAlign = TextAlign.End), Modifier.background(c.gutter).fillMaxHeight().padding(horizontal = 10.dp, vertical = 12.dp).widthIn(min = 20.dp),
             )
             BasicTextField(
-                state.value, { new -> edit { state.type(new) } },
+                state.field,
                 Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(start = 12.dp, end = 24.dp, top = 12.dp, bottom = 12.dp).widthIn(min = 900.dp)
                     .semantics { contentDescription = "Редактор кода" }
                     .onPreviewKeyEvent { e ->
@@ -111,8 +106,16 @@ fun Editor(
                         }
                         true
                     },
+                inputTransformation = remember(state) {
+                    InputTransformation {
+                        state.typed(this)
+                        if (toString() != originalText.toString()) changed(toString())
+                    }
+                },
+                outputTransformation = remember(c) {
+                    OutputTransformation { highlight(toString(), "rust", c).spanStyles.forEach { addStyle(it.item, it.start, it.end) } }
+                },
                 textStyle = code.copy(color = c.syntax.plain), cursorBrush = SolidColor(c.blue.solid), interactionSource = source,
-                visualTransformation = remember(c) { Colored(c) },
                 keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii),
             )
         }

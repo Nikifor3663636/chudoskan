@@ -1,5 +1,6 @@
 package app.ruststeps
 
+import app.ruststeps.core.CodeRunner
 import app.ruststeps.core.DesktopInfo
 import app.ruststeps.core.JsonFile
 import app.ruststeps.core.Link
@@ -52,6 +53,7 @@ class SyncTest {
         open = { opened += it; if (it == "нет") "нет такого задания" else null },
         firstPort = 48100,
         discoveryPort = 48199,
+        silenceMs = 1_500,
     )
 
     private inner class Phone(name: String) {
@@ -113,6 +115,32 @@ class SyncTest {
         assertTrue("долго", System.nanoTime() - t < 2_000_000_000)
         assertEquals(phone.store.value, pc.value)
         assertTrue("обычная правка не должна выглядеть как обрыв связи", phone.sync.link.value.online)
+    }
+
+    @Test
+    fun `ПК знает, кто сейчас на связи`() = runBlocking {
+        server.setCode(code)
+        server.start()
+        val phone = Phone("Телефон")
+        assertNull(phone.sync.pair(phone.pairing()))
+        Thread.sleep(3_000)
+        assertEquals("молчит, но ждёт новостей", listOf("Телефон"), server.peers.value.values.map { it.name })
+        phone.sync.stop()
+        waitFor(5, "телефон ушёл") { server.peers.value.isEmpty() }
+    }
+
+    @Test
+    fun `сохранение ждёт, пока файл освободится`() {
+        // Вместо файла — непустая папка: записать поверх неё нельзя.
+        val file = File(dir, "busy.json").apply { mkdirs(); File(this, "x").createNewFile() }
+        val store = Store(file, "pc")
+        val said = mutableListOf<String>()
+        store.autosave(scope) { said += it }
+        store.setGoal(45)
+        waitFor(10, "предупреждение") { said.size == 1 }
+        file.deleteRecursively()
+        waitFor(5, "запись") { file.isFile && "45" in file.readText() }
+        assertEquals(1, said.size)
     }
 
     @Test
@@ -223,14 +251,7 @@ class SyncTest {
         val other = practice.task("ch03-02-a")!!
         pc.setCode(other.id, "fn split_time(s: u32) -> (u32, u32) { (s / 60, s % 60) }")
         waitFor(5, "обновление файла") { "s % 60" in ws.file(other).readText() }
-        assertTrue("прежняя версия сохранена", File(root, ".history").listFiles()!!.any { it.name.startsWith(other.fileName) })
         assertFalse("код с телефона не считается работой в RustRover", ws.results.value.containsKey(other.id))
-
-        // Метки удалили — файл не трогаем, но сообщаем.
-        ws.file(other).writeText("fn split_time() {}")
-        waitFor(5, "сообщение о пропавших метках") { other.id in ws.broken.value }
-        ws.restore(other)
-        waitFor(5, "восстановление") { ws.broken.value.isEmpty() && "s % 60" in ws.file(other).readText() }
         job.cancel()
         job.join()
 
@@ -240,6 +261,54 @@ class SyncTest {
         val again = Workspace(root, toc, practice, pc, { rustc!! }, tracker, scope)
         again.poll()
         waitFor(20, "правка без приложения замечена") { pc.value.isDone(third.id) }
+    }
+
+    @Test
+    fun `правки в файле и в приложении не теряются`() {
+        val root = File(dir, "edits")
+        val sure = object : CodeRunner {
+            override val where = "Стенд"
+            override suspend fun run(program: String, test: Boolean) = RunResult(RunResult.Kind.OK, where = where)
+        }
+        val ws = Workspace(root, toc, practice, pc, { sure }, TimeTracker(pc), scope)
+        val task = practice.task("ch03-02-a")!!
+        val file = ws.file(task)
+        fun history() = File(root, ".history").listFiles().orEmpty().map { it.readText() }
+        ws.poll()
+
+        // Печатают в приложении: файл обновляется, копии не копятся.
+        for (text in listOf("fn a() {}", "fn ab() {}\n\n")) {
+            pc.setCode(task.id, text)
+            ws.poll()
+            assertTrue(text.trim() in file.readText())
+        }
+        val written = file.lastModified()
+        Thread.sleep(20)
+        ws.poll()
+        assertEquals("пустая строка в конце — не повод переписывать файл", written, file.lastModified())
+        assertTrue(history().isEmpty())
+
+        // Дописали в RustRover, потом на телефоне: в истории остаётся версия из RustRover, и только она.
+        file.writeText(file.readText().replace("fn ab() {}", "fn ide() {}"))
+        ws.poll()
+        assertEquals("fn ide() {}", pc.value.code[task.id]?.v)
+        for (i in 1..3) {
+            pc.setCode(task.id, "fn phone$i() {}")
+            ws.poll()
+        }
+        assertTrue("fn phone3() {}" in file.readText())
+        assertTrue("fn ide() {}" in history().single())
+
+        // Решение вставили поверх всего файла.
+        file.writeText(task.solution + "\n")
+        ws.poll()
+        assertEquals(task.solution.trimEnd(), pc.value.code[task.id]?.v)
+        waitFor(5, "проверка") { pc.value.isDone(task.id) }
+
+        // Редактор на миг опустошил файл, чтобы записать его заново.
+        file.writeText("")
+        ws.poll()
+        assertEquals(task.solution.trimEnd(), pc.value.code[task.id]?.v)
     }
 
     @Test

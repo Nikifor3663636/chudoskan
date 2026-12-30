@@ -54,6 +54,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.painterResource
 
 /** Где лежат прогресс и настройки. */
@@ -131,6 +132,7 @@ fun main() {
             LaunchedEffect(shown) { if (shown) window.toFront() }
             val focused = LocalWindowInfo.current.isWindowFocused
             LaunchedEffect(focused, shown) { app.tracker.visible = focused && shown }
+            LaunchedEffect(focused) { if (focused) withContext(Dispatchers.IO) { computer.look() } }
             Box(
                 Modifier.fillMaxSize().onPointerEvent(PointerEventType.Press, PointerEventPass.Initial) {
                     if (it.button == PointerButton.Back && !app.overlay.back()) app.nav.back()

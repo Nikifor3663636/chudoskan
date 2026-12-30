@@ -35,14 +35,14 @@ class FrameTest {
         var closed = false
         // Что ответили системе: `true` — под мышью кнопка, `false` — за это место таскают окно.
         var button: Boolean? = null
-        val bar = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(CustomTitleBar::class.java)) { _, m, args ->
+        val drag = Drag(Proxy.newProxyInstance(javaClass.classLoader, arrayOf(CustomTitleBar::class.java)) { _, m, args ->
             if (m.name == "forceHitTest") button = args[0] as Boolean
             null
-        } as CustomTitleBar
+        } as CustomTitleBar)
         s.use {
             runDesktopComposeUiTest(w * 2, 1400) {
                 setContent {
-                    CompositionLocalProvider(LocalDensity provides Density(2f)) { WindowFrame(bar, state, { closed = true }) { Root(s.app) } }
+                    CompositionLocalProvider(LocalDensity provides Density(2f)) { WindowFrame(drag, state, { closed = true }) { Root(s.app) } }
                 }
                 s.app.nav.open(Route.Read("ch04-01-what-is-ownership"), Tab.PLAN)
                 waitForIdle()
@@ -69,6 +69,9 @@ class FrameTest {
                 onRoot().performMouseInput { press(); release(); exit() }
                 waitForIdle()
                 assertEquals("после нажатия на шапку", false, button)
+                button = null
+                drag.mouseClicked(null)
+                assertEquals("второй щелчок тоже достаётся шапке", false, button)
                 under("Развернуть")
                 save("frame-$name")
                 onNodeWithContentDescription("Развернуть").performClick()

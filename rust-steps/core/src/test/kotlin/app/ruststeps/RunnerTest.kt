@@ -11,7 +11,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeNotNull
 import org.junit.Test
@@ -28,7 +27,17 @@ class RunnerTest {
             assertEquals("Windows сохраняет с CRLF", t.solution.trimEnd(), TaskFile.extract(practice.mark, text.replace("\n", "\r\n")))
             assertEquals(t.solution.lines().first(), text.lines()[TaskFile.codeLine(text) - 1])
         }
-        assertNull(TaskFile.extract(practice.mark, "fn main() {}"))
+    }
+
+    @Test
+    fun `код находится и в файле без меток`() {
+        val t = task("ch03-01-a")
+        val solution = t.solution.trimEnd()
+        val text = TaskFile.render(practice.mark, t, toc.page(t.page), t.solution)
+        assertEquals("вставили поверх всего файла", solution, TaskFile.extract(practice.mark, "$solution\n"))
+        assertEquals("стёрли нижнюю метку", solution, TaskFile.extract(practice.mark, text.replace(practice.mark, "")))
+        val top = TaskFile.extract(practice.mark, text.lines().filterNot { "Ваш код" in it }.joinToString("\n"))
+        assertTrue("стёрли верхнюю: условие остаётся комментарием", top.endsWith(solution) && top.startsWith("// ") && "mod tests" !in top)
     }
 
     @Test
