@@ -78,6 +78,24 @@ class Phone:
             return out
         return []
 
+    def keys(self) -> dict[str, tuple[int, int]]:
+        """Клавиши экранной клавиатуры и где они. До Android 11 посмотреть на них нельзя."""
+        shell("rm -f /sdcard/keys.xml; uiautomator dump --windows /sdcard/keys.xml", check=False)
+        try:
+            root = ET.fromstring(shell("cat /sdcard/keys.xml", check=False))
+        except ET.ParseError:
+            return {}
+        out = {}
+        for n in root.iter("node"):
+            name, box = n.get("content-desc") or n.get("text"), [*map(int, re.findall(r"-?\d+", n.get("bounds", "")))]
+            if name and len(box) == 4 and "inputmethod" in n.get("package", ""):
+                out[name.lower()] = ((box[0] + box[2]) // 2, (box[1] + box[3]) // 2)
+        return out
+
+    def code(self) -> str:
+        """Что сейчас в редакторе."""
+        return next((t for t, _ in self.nodes() if "fn " in t), "")
+
     def find(self, text: str, seconds=30, scroll=False):
         end = time.time() + seconds
         while time.time() < end:
@@ -117,6 +135,38 @@ def type_text(text: str):
     for part in re.findall(r".{1,24}(?= |$)", text):
         quoted = part.replace(" ", "%s").replace("'", "'\\''")
         shell(f"input text '{quoted}'")
+
+
+def fingers(phone: Phone):
+    """Код пальцами: экранная клавиатура меняет текст не как внешняя, а целыми словами, скобки идут с панели символов."""
+    task = next(t for t in PRACTICE["tasks"] if t["id"] == "ch02-00-a")
+    phone.tap("Практика")
+    phone.tap(task["title"], scroll=True)
+    l, t, r, _ = phone.find("Редактор кода")
+    shell(f"input tap {(l + r) // 2} {t + 20}; sleep 2; input keyevent 122")  # курсор — в начало строки
+    keys = phone.keys()
+    enter, delete = (next((k for k in keys if re.fullmatch(name, k)), "") for name in ("enter|new ?line|return", "delete|backspace"))
+    if not all(k in keys for k in [*"let", enter, delete]):
+        print(f"⚠ клавиш на экране не видно: {sorted(keys)}", flush=True)
+        return
+
+    def press(*names: str):
+        shell("; ".join("input tap {} {}; sleep 0.3".format(*keys[k]) for k in names))
+        time.sleep(0.5)
+
+    def expect(code: str):
+        if phone.code() != code:
+            raise SystemExit(f"✗ Ждали:\n{code!r}\nа в редакторе:\n{phone.code()!r}")
+
+    expect(task["start"])
+    press(enter, *"let")
+    phone.tap("{}")
+    press("l")
+    phone.shot("23-fingers")
+    expect("\nlet{l}" + task["start"])
+    press(*[delete] * 6)
+    expect(task["start"])
+    print("✓ экранная клавиатура и панель символов работают вместе", flush=True)
 
 
 def main():
@@ -199,9 +249,8 @@ def main():
         type_text(code)
         time.sleep(1)
         phone.shot("09-typed")
-        typed = [t for t, _ in phone.nodes() if "fn " in t]
-        if code not in typed:
-            raise SystemExit(f"✗ Набрали:\n{code}\nа в редакторе:\n{typed}")
+        if phone.code() != code:
+            raise SystemExit(f"✗ Набрали:\n{code}\nа в редакторе:\n{phone.code()}")
         print("✓ код набран без искажений", flush=True)
         phone.tap("Проверить")
         pc.wait("решённое на телефоне дошло до ПК", lambda: "ch03-01-a" in pc.read("progress.json").get("done", {}))
@@ -256,6 +305,8 @@ def main():
         shell(f"am start -W -n {APP}/.MainActivity")
         pc.wait("после перезапуска связь восстановилась", lambda: {*done, "ch03-01-b"} <= {*phone.progress().get("done", {})})
         phone.shot("22-restarted")
+        phone.alive()
+        fingers(phone)
         phone.alive()
         print("Всё сходится.")
     except SystemExit:
