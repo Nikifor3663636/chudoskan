@@ -218,10 +218,10 @@ private fun OrdersList(
         item {
             // Кругла «Назад» на головну — як у відкритого замовлення (панелі вкладок тут немає).
             ProtoTopBar(onBack = onBack)
-            LargeTitle("Замовлення", (if (demo) "Самовивіз" else if (historyTab) "Закриті за 14 днів" else "Що зібрати") + " · ${shop.substringBefore(" · ").ifBlank { "Мій магазин" }}" + if (demo) ", сьогодні" else "", Modifier.padding(bottom = 12.dp))
+            LargeTitle("Замовлення", (if (demo) "Самовивіз" else if (historyTab) "Історія за 14 днів, разом зі скасованими" else "Що зібрати") + " · ${shop.substringBefore(" · ").ifBlank { "Мій магазин" }}" + if (demo) ", сьогодні" else "", Modifier.padding(bottom = 12.dp))
             Box(Modifier.padding(horizontal = 16.dp)) {
                 if (demo) Segments(orders, tab, onTab)
-                else Segmented(listOf("Що зібрати ${orders.size}", "Закриті"), if (historyTab) 1 else 0, { onHistory(it == 1) })
+                else Segmented(listOf("Що зібрати ${orders.size}", "Відвантажені"), if (historyTab) 1 else 0, { onHistory(it == 1) })
             }
         }
         if (list.isNotEmpty()) {
@@ -307,9 +307,9 @@ fun closedText(o: PickupOrder): String = when {
 
 /** Порожня історія: заголовок і пояснення. */
 fun emptyHistoryText(loaded: Boolean, failed: Boolean): Pair<String, String> = when {
-    loaded -> "Закритих замовлень немає" to "Тут з’являться замовлення, які вже закрито."
-    failed -> "Не вдалося завантажити закриті замовлення" to "Спробуємо ще раз самі."
-    else -> "Завантажуємо закриті замовлення…" to ""
+    loaded -> "Відвантажених ще немає" to "Тут з’являться замовлення, які вже закрито."
+    failed -> "Не вдалося завантажити історію" to "Спробуємо ще раз самі."
+    else -> "Завантажуємо історію…" to ""
 }
 
 /** Порожній список справжніх замовлень: заголовок і пояснення. */
