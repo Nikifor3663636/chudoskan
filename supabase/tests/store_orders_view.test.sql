@@ -2,7 +2,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
-select plan(39);
+select plan(43);
 
 delete from app.device_required;
 insert into public.shops (id, region, address, code1c) values
@@ -87,6 +87,21 @@ select pg_temp.be('t-so-a');
 select is(my_store_orders(), '[]'::jsonb, 'через 3 дні зникає саме');
 select is(jsonb_array_length(my_store_orders_history()), 2, 'зникле без закриття — теж в історії');
 select is((select x -> 'closed' from jsonb_array_elements(my_store_orders_history()) x where x ->> 'number' = '100002'), 'null'::jsonb, 'і видно, що його не закрито');
+
+reset role;
+update store_orders set hidden = true where number = '100002';
+select pg_temp.be('t-so-a');
+select is((select count(*) from jsonb_array_elements(my_store_orders_history()) x where x ->> 'number' = '100002'), 0::bigint, 'приховане — не в історії');
+reset role;
+select store_order_receive(pg_temp.msg(2, 2));
+select ok((select hidden from store_orders where number = '100002'), 'повторна відправка не показує приховане');
+select pg_temp.be('t-so-a');
+select is(my_store_orders(), '[]'::jsonb, 'приховане — не в списку магазину');
+reset role;
+update store_orders set hidden = true;
+select pg_temp.be('t-so-a');
+select is(my_store_orders(), null, 'лише приховані — як без замовлень');
+reset role;
 
 select * from finish();
 rollback;
