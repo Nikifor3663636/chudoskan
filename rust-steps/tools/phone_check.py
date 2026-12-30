@@ -111,9 +111,12 @@ class Phone:
 
 
 def type_text(text: str):
-    """`input text` понимает только ASCII, пробел передаётся как %s."""
-    quoted = text.replace(" ", "%s").replace("'", "'\\''")
-    shell(f"input text '{quoted}'")
+    """`input text` понимает только ASCII, пробел передаётся как %s.
+
+    Печатаем по частям: у всех клавиш одного вызова одно время, а нажатия старше 10 секунд Android выбрасывает."""
+    for part in re.findall(r".{1,24}(?= |$)", text):
+        quoted = part.replace(" ", "%s").replace("'", "'\\''")
+        shell(f"input text '{quoted}'")
 
 
 def main():
