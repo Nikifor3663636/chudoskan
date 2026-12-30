@@ -221,7 +221,7 @@ private fun OrdersList(
             LargeTitle("Замовлення", (if (demo) "Самовивіз" else if (historyTab) "Історія за 14 днів, разом зі скасованими" else "Що зібрати") + " · ${shop.substringBefore(" · ").ifBlank { "Мій магазин" }}" + if (demo) ", сьогодні" else "", Modifier.padding(bottom = 12.dp))
             Box(Modifier.padding(horizontal = 16.dp)) {
                 if (demo) Segments(orders, tab, onTab)
-                else Segmented(listOf("Що зібрати ${orders.size}", "Відвантажені"), if (historyTab) 1 else 0, { onHistory(it == 1) })
+                else Segmented(listOf("Нові ${orders.size}", "Відвантажені"), if (historyTab) 1 else 0, { onHistory(it == 1) })
             }
         }
         if (list.isNotEmpty()) {
