@@ -1,15 +1,14 @@
 package ua.chudo.shared.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -60,8 +59,8 @@ internal fun PriceSheet(all: IntRange, price: PriceRange, onApply: (PriceRange) 
     } }
 }
 
+/** Цифрове поле; AuthTextInput — справжнє поле на iPhone, інакше клавіатура не відкриється. */
 @Composable
-private fun PriceField(label: String, value: String, modifier: Modifier, onChange: (String) -> Unit) = OutlinedTextField(
-    value, { text -> onChange(text.filter { it in '0'..'9' }.take(6)) }, modifier, label = { Text(label) }, singleLine = true,
-    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-)
+private fun PriceField(label: String, value: String, modifier: Modifier, onChange: (String) -> Unit) = Box(modifier) {
+    AuthField(label) { AuthTextInput(value, { text -> onChange(text.filter { it in '0'..'9' }.take(6)) }, keyboard = KeyboardType.Number) }
+}
