@@ -53,7 +53,16 @@ data class ProductHighlight(
     @SerialName("starts_on") val startsOn: String? = null,
     @SerialName("ends_on") val endsOn: String? = null,
     @SerialName("promo_price") val promoPrice: Double? = null,
+    /** Ціна на сайті; стара — лише коли є знижка. */
+    @SerialName("site_price") val sitePrice: Double? = null,
+    @SerialName("site_old_price") val siteOldPrice: Double? = null,
 ) {
+    /** Стара ціна, якщо вона справді вища за теперішню. */
+    val oldPrice: Double? get() = siteOldPrice?.takeIf { old -> sitePrice != null && old > sitePrice + 0.001 }
+
+    /** Знижка у відсотках, як на сайті: дріб відкидаємо при показі. */
+    val discount: Double get() = oldPrice?.let { (it - (sitePrice ?: it)) / it * 100 } ?: 0.0
+
     val label: String
         get() = if (kind == "new") "Новинка" else promoPrice?.let { "Акція · $it грн" } ?: "Акція"
 }

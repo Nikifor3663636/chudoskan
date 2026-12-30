@@ -670,8 +670,8 @@ class DesignSnapshots {
                     )
                     // Новинки — великими плитками по дві в ряд.
                     androidx.compose.foundation.layout.Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth(), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
-                        ua.chudo.scanner.ui.stock.NewTile(ua.chudo.scanner.data.ProductHighlight(barcode = "5702016911114", article = "10954", name = "Конструктор LEGO DUPLO Потяг із цифрами"), null, Modifier.weight(1f), own = 2.0) {}
-                        ua.chudo.scanner.ui.stock.NewTile(ua.chudo.scanner.data.ProductHighlight(barcode = "6903317562084", article = "SK014D2", name = "Crackin Eggs динозавр"), null, Modifier.weight(1f), own = 0.0) {}
+                        ua.chudo.scanner.ui.stock.NewTile(ua.chudo.scanner.data.ProductHighlight(barcode = "5702016911114", article = "10954", name = "Конструктор LEGO DUPLO Потяг із цифрами", sitePrice = 1045.0), null, Modifier.weight(1f), own = 2.0) {}
+                        ua.chudo.scanner.ui.stock.NewTile(ua.chudo.scanner.data.ProductHighlight(barcode = "6903317562084", article = "SK014D2", name = "Crackin Eggs динозавр", sitePrice = 3199.0, siteOldPrice = 3895.0), null, Modifier.weight(1f), own = 0.0) {}
                     }
                 }
             }

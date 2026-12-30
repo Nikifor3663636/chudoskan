@@ -610,9 +610,10 @@ select is(tests.rows($q$select app.site_novelties_publish('{"data":{"products":{
 select is((select count(*)::int from product_highlights where kind = 'new'), 2, 'неповна відповідь новинки не стирає');
 select ok((select prosrc like '%category_id:{eq:"551"}%' from pg_proc where oid = 'app.site_novelties_request(text)'::regprocedure),
   'новинки — категорія сайту 551 («novinki»)');
+select ok((select prosrc like '%regular_price{value}%' from pg_proc where oid = 'app.site_novelties_request(text)'::regprocedure), 'питаємо в сайту й стару ціну');
 select app.site_novelties_publish('{"data":{"products":{"items":[
-  {"external_id":"S1","name":"Б","created_at":"2026-12-02 07:10:50","price_range":{"minimum_price":{"final_price":{"value":345.5}}}},
-  {"external_id":"S2","name":"В","created_at":"2026-12-24 07:08:12","price_range":{"minimum_price":{"final_price":{"value":1149}}}},
+  {"external_id":"S1","name":"Б","created_at":"2026-12-02 07:10:50","price_range":{"minimum_price":{"regular_price":{"value":499},"final_price":{"value":345.5}}}},
+  {"external_id":"S2","name":"В","created_at":"2026-12-24 07:08:12","price_range":{"minimum_price":{"regular_price":{"value":1149},"final_price":{"value":1149}}}},
   {"external_id":"S3","name":"А"}]}}}');
 select tests.login('emp22');
 select is((select string_agg(article, ',') from list_product_highlights('new')), 'S1,S2,S3', 'новинки: без вибору — порядок сайту');
@@ -620,6 +621,7 @@ select is((select string_agg(article, ',') from list_product_highlights('new', '
 select is((select string_agg(article, ',') from list_product_highlights('new', '', 0, 'cheap')), 'S1,S2,S3', 'спершу дешевші, без ціни — в кінці');
 select is((select string_agg(article, ',') from list_product_highlights('new', '', 0, 'expensive')), 'S2,S1,S3', 'спершу дорожчі, без ціни — в кінці');
 select is((select string_agg(article, ',') from list_product_highlights('new', p_price_from => 345.5, p_price_to => 1000)), 'S1', 'ціна від і до, межі входять');
+select is((select string_agg(article || ':' || coalesce(site_old_price::text, '-'), ',' order by article) from list_product_highlights('new')), 'S1:499,S2:-,S3:-', 'стара ціна — лише коли є знижка');
 select is((select string_agg(article, ',') from list_product_highlights('new', p_price_from => 346)), 'S2', 'лише від; без ціни — не показуємо');
 select is((select string_agg(article, ',') from list_product_highlights('new', p_price_to => 1149)), 'S1,S2', 'лише до');
 select is((select lo || '-' || hi from product_highlight_prices('new')), '345.5-1149', 'межі ціни новинок');
