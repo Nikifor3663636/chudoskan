@@ -23,6 +23,7 @@ enum class HighlightKind(val key: String, val title: String, val badge: String) 
 enum class HighlightSort(val key: String, val title: String) {
     POPULAR("popular", "Популярні"),
     ADDED("added", "Нові"),
+    NAME("name", "За алфавітом"),
 }
 
 /** Найменша й найбільша ціна «Новинок» — межі повзунка. */
