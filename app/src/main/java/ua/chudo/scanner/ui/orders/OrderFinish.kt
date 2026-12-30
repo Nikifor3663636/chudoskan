@@ -156,7 +156,3 @@ fun orderLineCode(line: OrderLine): String =
 /** Під номером: «Марія Д. · 3 460 ₴»; без покупця й суми — коли оформлено. */
 internal fun orderSubtitle(o: PickupOrder): String =
     listOf(o.customer, if (o.total > 0) "${ua.chudo.scanner.print.PriceFormat.tag(o.total).first} ₴" else "").filter(String::isNotBlank).joinToString(" · ").ifEmpty { orderedAt(o.createdAt) }
-
-/** Залишок у рядку: кількість бачать не всі. */
-internal fun orderStockText(stock: Int, qty: Int): String =
-    if (ua.chudo.scanner.data.StockCounts.visible) "$stock шт" else if (stock == 0) "немає" else if (stock < qty) "менше, ніж треба" else "є"

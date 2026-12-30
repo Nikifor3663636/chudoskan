@@ -77,7 +77,7 @@ import ua.chudo.scanner.ui.theme.Mine
 @Composable
 fun OrdersScreen(
     employee: Employee, onBack: () -> Unit, onScan: () -> Unit, scanned: String?, onScannedConsumed: () -> Unit,
-    tablet: Boolean = false,
+    onProduct: (urlKey: String, barcode: String?) -> Unit, onSearch: (String) -> Unit, tablet: Boolean = false,
 ) {
     val app = LocalContext.current.chudoApp
     val repo = app.orders
@@ -121,7 +121,16 @@ fun OrdersScreen(
     RefreshOrders(repo, employee.shopId)
     val mode by repo.mode.collectAsStateWithLifecycle()
     val ui = OrdersUi(shop = employee.shop, orders = orders, tab = tab, mode = mode, activeNumber = activeNumber)
-    val opened = orders.firstOrNull { it.number == openNumber }
+    val opened = remember(orders, openNumber) { openNumber?.let(repo::opened) }
+    // Натиснули товар у замовленні — шукаємо його на сайті й відкриваємо звичайну картку; не знайшли — пошук.
+    var openingLine by remember { mutableStateOf<OrderLine?>(null) }
+    LaunchedEffect(openingLine) {
+        val line = openingLine ?: return@LaunchedEffect
+        val key = findOrderProduct(line) { q, stock -> app.repository.lookup(q, stock) }
+        openingLine = null
+        if (key != null) onProduct(key, line.barcode.ifBlank { null }) else onSearch(orderLineQuery(line))
+    }
+    val back = { openNumber = null; openingLine = null }
     val openOrder: (PickupOrder) -> Unit = { order ->
         when (order.stage) {
             OrderStage.NEW, OrderStage.PICKING -> { repo.start(order.number); tab = OrderStage.PICKING }
@@ -129,12 +138,15 @@ fun OrdersScreen(
         }
     }
     Box(Modifier.fillMaxSize()) {
-        if (tablet) TabletOrders(ui, { tab = it }, openOrder, onScan, finish) { refuse = it }
-        else if (opened != null) {
-            androidx.activity.compose.BackHandler { openNumber = null }
+        if (tablet) TabletOrders(ui, { tab = it }, openOrder, onScan, finish, onRefuse = { refuse = it }, opened = opened, onOpen = { openNumber = it.number }, onLine = { openingLine = it }, openingLine = openingLine)
+        else if (opened != null && !ui.demo) {
+            androidx.activity.compose.BackHandler(onBack = back)
+            OrderView(opened, employee.shop, onBack = back, onLine = { openingLine = it }, opening = openingLine)
+        } else if (opened != null) {
+            androidx.activity.compose.BackHandler(onBack = back)
             OrderPickContent(
                 opened,
-                onBack = { openNumber = null },
+                onBack = back,
                 onStart = { repo.start(opened.number); tab = OrderStage.PICKING },
                 onScan = { repo.start(opened.number); onScan() },
                 onManual = { repo.start(opened.number); manual = true },
@@ -147,7 +159,6 @@ fun OrdersScreen(
                 onFinish = { finish(opened) },
                 onRefuse = { refuse = opened },
                 onReopen = { reopen(opened) },
-                viewOnly = !ui.demo,
             )
         } else OrdersContent(ui, onBack, { tab = it }, { openNumber = it.number }, onScan)
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 80.dp, start = 16.dp, end = 16.dp))
@@ -245,11 +256,13 @@ fun OrdersContent(ui: OrdersUi, onBack: () -> Unit = {}, onTab: (OrderStage) -> 
 internal fun TabletOrders(
     ui: OrdersUi, onTab: (OrderStage) -> Unit, onOrder: (PickupOrder) -> Unit, onScan: () -> Unit,
     onFinish: (PickupOrder) -> Unit = {}, onRefuse: (PickupOrder) -> Unit = {},
+    /** Справжні замовлення: яке відкрито (може бути вже закрите в 1С) і натискання на товар. */
+    opened: PickupOrder? = null, onOpen: (PickupOrder) -> Unit = {}, onLine: (OrderLine) -> Unit = {}, openingLine: OrderLine? = null,
 ) {
     val m = Mine.colors
     val rows = ui.shown
     var selection by rememberSaveable { mutableStateOf<String?>(null) }
-    val selected = rows.firstOrNull { it.number == selection } ?: rows.firstOrNull()
+    val selected = rows.firstOrNull { it.number == selection } ?: opened?.takeIf { it.number == selection } ?: rows.firstOrNull()
     TabletPanes(list = {
         LazyColumn(Modifier.fillMaxSize().statusBarsPadding()) {
             item {
@@ -265,7 +278,7 @@ internal fun TabletOrders(
                 val active = selected?.number == order.number
                 Row(
                     Modifier.fillMaxWidth().background(if (active) m.surface else m.card)
-                        .clickable { selection = order.number }
+                        .clickable { selection = order.number; onOpen(order) }
                         .then(if (active) Modifier.drawBehind {
                             drawRect(m.accent, size = Size(3.dp.toPx(), size.height))
                         } else Modifier)
@@ -290,7 +303,8 @@ internal fun TabletOrders(
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(if (ui.demo) "У цьому розділі немає замовлень" else emptyOrdersText(ui.mode).first, color = m.textSecondary)
             }
-        } else LazyColumn(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 24.dp)) {
+        } else if (!ui.demo) OrderView(selected, ui.shop, onBack = null, onLine = onLine, opening = openingLine)
+        else LazyColumn(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 24.dp)) {
             item {
                 Column(Modifier.padding(top = 24.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("№${selected.number}", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
@@ -301,7 +315,7 @@ internal fun TabletOrders(
                         selected.stage == OrderStage.DONE -> "Повернути до збирання"
                         else -> "Почати збирати"
                     }
-                    if (ui.demo) Surface(
+                    Surface(
                         onClick = { if (active) onScan() else onOrder(selected) },
                         shape = RoundedCornerShape(50), color = m.accent, contentColor = m.onAccent,
                     ) {
@@ -312,10 +326,10 @@ internal fun TabletOrders(
                     if (selected.stage == OrderStage.PICKING) FinishButtons(selected, onFinish = { onFinish(selected) }, onRefuse = { onRefuse(selected) })
                 }
                 UnpickedList(selected, Modifier.padding(bottom = 12.dp))
-                TabletOrderTableRow("Товар", "Потрібно", "У магазині", if (ui.demo) "Зібрано" else "", heading = true)
+                TabletOrderTableRow("Товар", "Потрібно", "У магазині", "Зібрано", heading = true)
             }
             items(selected.lines) { line ->
-                TabletOrderTableRow(if (ui.demo) line.name else "${line.name}\n${orderLineCode(line)}", line.qty.toString(), line.inStock?.let { if (ui.demo) "$it" else orderStockText(it, line.qty) } ?: "—", if (ui.demo) line.picked.toString() else "",
+                TabletOrderTableRow(line.name, line.qty.toString(), line.inStock?.toString() ?: "—", line.picked.toString(),
                     low = line.inStock?.let { it < line.qty } == true)
             }
             item { Spacer(Modifier.height(24.dp)) }

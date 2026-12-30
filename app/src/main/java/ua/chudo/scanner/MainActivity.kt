@@ -464,6 +464,8 @@ private fun AppNavHost(
                 onScan = { nav.navigate(Routes.SCAN_ORDERS) },
                 scanned = scanned,
                 onScannedConsumed = { entry.savedStateHandle[ORDERS_CODE] = null },
+                onProduct = { key, barcode -> nav.navigate(Routes.product(key, null, barcode)) },
+                onSearch = { nav.navigate(Routes.results(it)) },
                 tablet = wide,
             )
         }

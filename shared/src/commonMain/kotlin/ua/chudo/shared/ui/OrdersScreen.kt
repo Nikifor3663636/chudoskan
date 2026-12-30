@@ -127,7 +127,7 @@ fun OrdersScreen(employee: Employee, nav: Navigator) {
     val viewOnly = mode != OrdersMode.DEMO
     val orders by repo.orders.collectAsState()
     var tab by remember { mutableStateOf(OrderStage.NEW) }
-    var openNumber by remember { mutableStateOf<String?>(null) }
+    var openNumber by nav::openedOrder
     var partial by remember { mutableStateOf<PickupOrder?>(null) }
     var refuse by remember { mutableStateOf<PickupOrder?>(null) }
     var manual by remember { mutableStateOf(false) }
@@ -151,17 +151,27 @@ fun OrdersScreen(employee: Employee, nav: Navigator) {
         snackbar.showSnackbar(orderScanMessage(r))
     }
 
-    val opened = orders.firstOrNull { it.number == openNumber }
+    val opened = remember(orders, openNumber) { openNumber?.let(repo::opened) }
+    // Натиснули товар у замовленні — шукаємо його на сайті й відкриваємо звичайну картку; не знайшли — пошук.
+    var openingLine by remember { mutableStateOf<OrderLine?>(null) }
+    LaunchedEffect(openingLine) {
+        val line = openingLine ?: return@LaunchedEffect
+        val key = findOrderProduct(line) { q, articles, names -> graph.repo.lookup(q, articles = articles, names = names) }
+        openingLine = null
+        nav.go(if (key != null) Screen.Product(key, null, line.barcode.ifBlank { null }) else Screen.Results(orderLineQuery(line)))
+    }
+    val back = { openNumber = null; openingLine = null }
     // «Назад» браузера й жест від краю — зі збирання замовлення до списку, як стрілка в шапці.
     androidx.compose.runtime.DisposableEffect(nav) {
-        val level = Navigator.InnerBack(active = { openNumber != null }, onBack = { openNumber = null })
+        val level = Navigator.InnerBack(active = { nav.current == Screen.Orders && openNumber != null }, onBack = back)
         nav.inner.add(level)
         onDispose { nav.inner.remove(level) }
     }
     Box(Modifier.fillMaxSize()) {
-        if (opened != null) OrderPick(
-            opened, viewOnly,
-            onBack = { openNumber = null },
+        if (opened != null && viewOnly) OrderView(opened, employee.shop, onBack = back, onLine = { openingLine = it }, opening = openingLine)
+        else if (opened != null) OrderPick(
+            opened,
+            onBack = back,
             onStart = { repo.start(opened.number); tab = OrderStage.PICKING },
             onScan = { repo.start(opened.number); nav.go(Screen.ScanOrder) },
             onManual = { repo.start(opened.number); manual = true },
@@ -343,7 +353,7 @@ private fun OrderPhotos(lines: List<OrderLine>) {
 /** Збирання замовлення: позиції, прогрес і дія внизу залежно від етапу — як на Android. */
 @Composable
 private fun OrderPick(
-    order: PickupOrder, viewOnly: Boolean, onBack: () -> Unit, onStart: () -> Unit, onScan: () -> Unit, onManual: () -> Unit,
+    order: PickupOrder, onBack: () -> Unit, onStart: () -> Unit, onScan: () -> Unit, onManual: () -> Unit,
     onToggle: (Int) -> Unit, onFinish: () -> Unit, onRefuse: () -> Unit, onReopen: () -> Unit,
 ) {
     val c = MaterialTheme.colorScheme
@@ -359,9 +369,7 @@ private fun OrderPick(
         LargeTitle("№ ${order.number}", orderSubtitle(order), Modifier.padding(bottom = 12.dp))
         LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
             item {
-                if (viewOnly) {
-                    if (order.comment.isNotBlank()) Text(order.comment, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp).fillMaxWidth().background(c.tertiaryContainer, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 10.dp), fontSize = 15.sp, lineHeight = 20.sp, color = c.tertiary)
-                } else if (order.stage == OrderStage.NEW) {
+                if (order.stage == OrderStage.NEW) {
                     Row(
                         Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp).fillMaxWidth()
                             .background(c.tertiaryContainer, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 10.dp),
@@ -386,12 +394,12 @@ private fun OrderPick(
                     }
                 }
             }
-            itemsIndexed(order.lines) { index, line -> GroupItem(index, order.lines.size) { PickRow(line, enabled = order.stage == OrderStage.PICKING, viewOnly) { onToggle(index) } } }
+            itemsIndexed(order.lines) { index, line -> GroupItem(index, order.lines.size) { PickRow(line, enabled = order.stage == OrderStage.PICKING) { onToggle(index) } } }
             if (order.stage == OrderStage.PICKING) item {
                 Text(PICK_HINT, Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 14.dp, bottom = 16.dp), fontSize = 15.sp, lineHeight = 20.sp, color = c.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
         }
-        if (!viewOnly) Column(Modifier.fillMaxWidth().background(c.surface)) {
+        Column(Modifier.fillMaxWidth().background(c.surface)) {
             Box(Modifier.fillMaxWidth().height(0.5.dp).background(Mine.colors.outline))
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 when (order.stage) {
@@ -417,14 +425,14 @@ private fun PickButton(text: String, icon: DrawableResource?, modifier: Modifier
 }
 
 @Composable
-private fun PickRow(line: OrderLine, enabled: Boolean, viewOnly: Boolean, onToggle: () -> Unit) {
+private fun PickRow(line: OrderLine, enabled: Boolean, onToggle: () -> Unit) {
     val c = MaterialTheme.colorScheme
     val done = line.done
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (!viewOnly) Box(
+        Box(
             Modifier.size(28.dp).background(if (done) Mine.colors.accent else Color.Transparent, CircleShape)
                 .border(2.dp, if (done) Mine.colors.accent else c.outline, CircleShape)
                 .toggleable(done, enabled = enabled, role = Role.Checkbox, onValueChange = { onToggle() }),
@@ -437,15 +445,15 @@ private fun PickRow(line: OrderLine, enabled: Boolean, viewOnly: Boolean, onTogg
                 buildAnnotatedString {
                     append(orderLineCode(line))
                     line.inStock?.let { stock ->
-                        append(if (viewOnly) "\nу магазині " else " · у магазині ")
-                        val text = if (!viewOnly || ua.chudo.shared.data.StockCounts.visible) "$stock шт" else if (stock == 0) "немає" else if (stock < line.qty) "менше, ніж треба" else "є"
+                        append(" · у магазині ")
+                        val text = "$stock шт"
                         if (stock < line.qty) withStyle(SpanStyle(color = WarnText, fontWeight = FontWeight.SemiBold)) { append(text) } else append(text)
                     }
                 },
-                fontSize = 13.sp, color = c.onSurfaceVariant, maxLines = if (viewOnly) 3 else 1, overflow = TextOverflow.Ellipsis,
+                fontSize = 13.sp, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
-        Text(if (viewOnly) "${line.qty} шт" else "${minOf(line.picked, line.qty)}/${line.qty}", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Text("${minOf(line.picked, line.qty)}/${line.qty}", fontSize = 17.sp, fontWeight = FontWeight.Bold)
     }
 }
 

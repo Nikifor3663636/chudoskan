@@ -49,6 +49,9 @@ data class PickupOrder(
     /** Причина відмови. */
     val reason: String = "",
     val comment: String = "",
+    /** Склад у 1С «ЧО 62 Одеса (ТРЦ Острів)» і адреса; порожньо — сервер їх ще не надсилає. */
+    val store: String = "",
+    val address: String = "",
 ) {
     val items: Int get() = lines.sumOf { it.qty }
     val picked: Int get() = lines.sumOf { minOf(it.picked, it.qty) }
@@ -119,7 +122,7 @@ fun parseStoreOrders(body: String): List<PickupOrder>? {
         PickupOrder(
             number = if (n == 1) number else "$number ($n)", customer = "", createdAt = o.text("created"),
             total = (o["total_kop"]?.jsonPrimitive?.longOrNull ?: 0L) / 100.0, paid = o["paid"]?.jsonPrimitive?.booleanOrNull,
-            comment = o.text("comment"),
+            comment = o.text("comment"), store = o.text("store"), address = o.text("address"),
             lines = o["lines"]!!.jsonArray.map { it.jsonObject }.map { l ->
                 OrderLine(l.text("barcode"), l.text("name"), l["qty"]!!.jsonPrimitive.int, inStock = l["in_stock"]?.jsonPrimitive?.intOrNull, article = l.text("article"), code = l.text("code"))
             },
@@ -151,6 +154,8 @@ class OrdersRepository(
     private val _orders = MutableStateFlow<List<PickupOrder>>(emptyList())
     val orders: StateFlow<List<PickupOrder>> = _orders.asStateFlow()
     private var loadedFor: String? = null
+    /** Останнє відкрите замовлення: 1С закрила його, поки картку читають, — картка лишається. */
+    private var lastOpened: PickupOrder? = null
     private val _activeNumber = MutableStateFlow<String?>(null)
     val activeNumber = _activeNumber.asStateFlow()
 
@@ -158,6 +163,7 @@ class OrdersRepository(
         if (loadedFor == shopId) return
         val incoming = if (rpc == null) source.load(shopId) else emptyList()
         loadedFor = shopId
+        lastOpened = null
         _mode.value = if (rpc == null) OrdersMode.DEMO else OrdersMode.LOADING
         _orders.value = incoming
         _activeNumber.value = _orders.value.filter { it.stage == OrderStage.PICKING }.singleOrNull()?.number
@@ -186,6 +192,12 @@ class OrdersRepository(
         _orders.value = list ?: source.load(shop)
         _activeNumber.value = if (mode == OrdersMode.DEMO) _orders.value.filter { it.stage == OrderStage.PICKING }.singleOrNull()?.number else null
         _mode.value = mode
+    }
+
+    /** Замовлення для відкритої картки: свіже зі списку, а якщо його вже закрито — яким бачили востаннє. */
+    fun opened(number: String): PickupOrder? {
+        _orders.value.firstOrNull { it.number == number }?.let { lastOpened = it }
+        return lastOpened?.takeIf { it.number == number }
     }
 
     /** Заказ, который сейчас собирают (один за раз). */

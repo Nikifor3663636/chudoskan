@@ -2,12 +2,13 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
-select plan(30);
+select plan(32);
 
 delete from app.device_required;
 insert into public.shops (id, region, address, code1c) values
   ('t-so', 'Київ', 'вул. Тестова, 1', '9901'), ('t-so2', 'Київ', 'вул. Тестова, 2', '9902'),
   ('t-so3', 'Київ', 'вул. Тестова, 3', '9903'), ('t-so4', 'Київ', 'вул. Тестова, 4', '9903');
+insert into public.stores (code, name, shop_id) values ('9901', 'ЧО 9901 Київ', 't-so');
 insert into public.users (uid, name, approved, shop_id) values
   ('t-so-a', 'Оля', true, 't-so'), ('t-so-c', 'Інший магазин', true, 't-so2'), ('t-so-n', 'Не підтверджений', false, 't-so');
 insert into public.stock (barcode, name, code, article, q) values
@@ -58,6 +59,8 @@ select is(my_store_orders() #>> '{0,lines,1,barcode}', '4820', 'штрихкод
 select is(my_store_orders() #>> '{0,lines,0,in_stock}', '8', 'без права на кількість — лише «менше, ніж треба», не справжні 7');
 select is(my_store_orders() #>> '{0,lines,1,in_stock}', '0', 'у цьому магазині немає');
 select is(my_store_orders() #>> '{0,total_kop}', '76350', 'сума в копійках');
+select is(my_store_orders() #>> '{0,store}', 'ЧО 9901 Київ', 'назва складу — для картки');
+select is(my_store_orders() #>> '{0,address}', 'вул. Тестова, 1', 'адреса магазину');
 select throws_ok($$select store_order_receive('{}')$$, '42501', null, 'співробітник не надсилає замовлень');
 select throws_ok($$select * from store_orders$$, '42501', null, 'таблиця закрита');
 select pg_temp.be('t-so-c');
