@@ -2,8 +2,8 @@ package ua.chudo.shared
 
 import ua.chudo.shared.auth.PriceBounds
 import ua.chudo.shared.auth.PriceRange
-import kotlin.test.Test
-import kotlin.test.assertEquals
+import org.junit.Assert.assertEquals
+import org.junit.Test
 
 class PriceRangeTest {
     private val all = 105..18305
