@@ -18,6 +18,7 @@ import app.ruststeps.desktop.LocalRunner
 import app.ruststeps.desktop.RustRover
 import app.ruststeps.desktop.SyncServer
 import app.ruststeps.desktop.Workspace
+import app.ruststeps.desktop.isWindows
 import java.io.File
 import java.net.InetAddress
 import java.net.ServerSocket
@@ -349,11 +350,14 @@ class SyncTest {
 
     @Test
     fun `RustRover запускается на нужной строке`() {
-        if (System.getProperty("os.name").startsWith("Windows")) return
-        val log = File(dir, "args.txt")
-        val fake = File(dir, "rustrover").apply { writeText("#!/bin/sh\nprintf '%s\\n' \"$@\" > '${log.path}'\n"); setExecutable(true) }
+        // Пробел в пути — обычное дело: в Windows так часто называется домашняя папка.
+        val bin = File(dir, "my tools").apply { mkdirs() }
+        val log = File(bin, "args.txt")
+        val fake = if (isWindows) File(bin, "rustrover.cmd").apply {
+            writeText("@echo off\r\n:next\r\nif \"%~1\"==\"\" exit /b\r\n>>\"%~dp0args.txt\" echo %~1\r\nshift\r\ngoto next\r\n")
+        } else File(bin, "rustrover").apply { writeText("#!/bin/sh\nprintf '%s\\n' \"$@\" > '${log.path}'\n"); setExecutable(true) }
         val ide = RustRover.find(fake.path)!!
-        val ws = Workspace(File(dir, "ide"), toc, practice, pc, { error("не нужен") }, TimeTracker(pc), scope)
+        val ws = Workspace(File(dir, "my project"), toc, practice, pc, { error("не нужен") }, TimeTracker(pc), scope)
         val task = practice.task("ch03-01-a")!!
         assertNull(ws.openIn(ide, task))
         waitFor(5, "запуск") { log.exists() && log.readLines().size == 4 }

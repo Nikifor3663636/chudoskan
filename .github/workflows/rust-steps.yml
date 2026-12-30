@@ -121,6 +121,9 @@ jobs:
         with:
           name: check-${{ matrix.name }}
           path: shots
+      # Файлы, запуск программ и сеть в Windows устроены иначе: логику проверяем и там.
+      - if: matrix.name == 'Windows'
+        run: ./gradlew :core:test --console=plain
 
   phone:
     name: Телефон и ПК вместе · Android ${{ matrix.api }}

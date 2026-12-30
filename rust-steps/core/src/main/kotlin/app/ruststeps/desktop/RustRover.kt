@@ -9,11 +9,8 @@ class RustRover(private val program: File) {
     /** @return текст ошибки или `null` */
     fun open(project: File, file: File, line: Int): String? = runCatching {
         val args = listOf(project.path, "--line", line.toString(), file.path)
-        val command = when {
-            isMac && program.name.endsWith(".app") -> listOf("open", "-na", program.path, "--args") + args
-            isWindows && program.extension.lowercase() in setOf("cmd", "bat") -> listOf("cmd", "/c", program.path) + args
-            else -> listOf(program.path) + args
-        }
+        // Скрипты .cmd в Windows Java запускает сама; через `cmd /c` путь с пробелами разваливается.
+        val command = if (isMac && program.name.endsWith(".app")) listOf("open", "-na", program.path, "--args") + args else listOf(program.path) + args
         ProcessBuilder(command)
             .redirectOutput(ProcessBuilder.Redirect.DISCARD)
             .redirectError(ProcessBuilder.Redirect.DISCARD)
