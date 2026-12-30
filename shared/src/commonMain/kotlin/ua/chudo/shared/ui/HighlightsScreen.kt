@@ -49,7 +49,6 @@ import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import ua.chudo.shared.auth.HighlightSort
-import ua.chudo.shared.auth.PriceRange
 import ua.chudo.shared.auth.ProductHighlight
 import ua.chudo.shared.data.LookupResult
 import ua.chudo.shared.res.Res
@@ -80,10 +79,6 @@ private fun NewProductsList(nav: Navigator) {
     val graph = LocalGraph.current
     var query by rememberSaveable { mutableStateOf("") }
     var sort by rememberSaveable { mutableStateOf(HighlightSort.POPULAR) }
-    var priceFrom by rememberSaveable { mutableStateOf<Int?>(null) }
-    var priceTo by rememberSaveable { mutableStateOf<Int?>(null) }
-    val price = PriceRange(priceFrom, priceTo)
-    var priceOpen by remember { mutableStateOf(false) }
     var prices by remember { mutableStateOf<IntRange?>(null) }
     var rows by remember { mutableStateOf(emptyList<ProductHighlight>()) }
     var openProduct by remember { mutableStateOf<ProductHighlight?>(null) }
@@ -98,7 +93,7 @@ private fun NewProductsList(nav: Navigator) {
         try { prices = graph.auth.highlightPrices("new") } catch (e: CancellationException) { throw e } catch (_: Exception) {}
     }
 
-    LaunchedEffect(query, sort, price, offset, attempt) {
+    LaunchedEffect(query, sort, offset, attempt) {
         if (offset == 0) {
             rows = emptyList()
             more = false
@@ -107,7 +102,7 @@ private fun NewProductsList(nav: Navigator) {
         failure = false
         try {
             if (offset == 0 && query.isNotBlank()) delay(250)
-            val page = graph.auth.highlightPage("new", query.trim(), offset, sort, price)
+            val page = graph.auth.highlightPage("new", query.trim(), offset, sort)
             rows = (rows + page).distinct()
             more = page.size == PAGE_SIZE
         } catch (e: CancellationException) {
@@ -135,10 +130,6 @@ private fun NewProductsList(nav: Navigator) {
         else nav.go(Screen.Results(code))
     }
 
-    if (priceOpen) prices?.let { all ->
-        PriceSheet(all, price, sort, onApply = { p, order -> priceFrom = p.from; priceTo = p.to; sort = order ?: sort.takeUnless { it.byPrice } ?: HighlightSort.POPULAR; offset = 0; priceOpen = false }, onDismiss = { priceOpen = false })
-    }
-
     val own = rememberShopStock(rows.map { it.article })
     LazyColumn(Modifier.fillMaxSize()) {
         item {
@@ -153,7 +144,7 @@ private fun NewProductsList(nav: Navigator) {
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
             ) {
                 items(HighlightSort.entries.filter { !it.byPrice }) { ProtoChip(it.title, it == sort, { sort = it; offset = 0 }) }
-                if (prices != null) item { ProtoChip(ua.chudo.shared.auth.priceChipLabel(price, sort), !price.any || sort.byPrice, { priceOpen = true }) }
+                if (prices != null) item { ProtoChip(if (sort.byPrice) sort.title else "Ціна", sort.byPrice, { sort = sort.nextPrice(); offset = 0 }) }
             }
         }
         if (failure && rows.isEmpty()) item {
