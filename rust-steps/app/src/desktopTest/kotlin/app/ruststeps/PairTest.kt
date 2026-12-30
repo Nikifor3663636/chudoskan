@@ -104,6 +104,12 @@ class PairTest {
         until("прогресс с ПК на телефоне") { mobile.store.value.isRead("ch01-00-getting-started") }
         until("цель с телефона на ПК") { pc.store.value.goalMinutes == 45 }
 
+        // Ссылку на чужой ПК могла открыть веб-страница: без согласия всё остаётся как было.
+        phone.openLink(mobile, app.ruststeps.core.Pairing(app.ruststeps.core.Secret.newCode(), listOf("127.0.0.1"), 9, "Чужой").toUri())
+        assertTrue("Чужой" in mobile.overlay.question!!.title)
+        mobile.overlay.closeQuestion()
+        assertEquals(pc.settings.value.code, mobile.settings.value.code)
+
         // Проверка с телефона идёт на ПК.
         val task = Stand.practice.task("ch03-01-a")!!
         val wrong = mobile.run(TaskFile.program(Stand.practice.mark, task, task.start), true)

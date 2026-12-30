@@ -49,10 +49,11 @@ class MainActivity : ComponentActivity() {
         pair(intent)
     }
 
-    /** Ссылка `ruststeps://pair?…` из QR-кода. */
+    /** Ссылка `ruststeps://pair?…` из QR-кода. Из списка недавних приложений приходит уже сработавшая — её пропускаем. */
     private fun pair(intent: Intent?) {
-        val uri = intent?.dataString?.takeIf { intent.action == Intent.ACTION_VIEW } ?: return
-        withApp { app, phone -> phone.pair(app, uri) }
+        if (intent?.action != Intent.ACTION_VIEW || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        val uri = intent.dataString ?: return
+        withApp { app, phone -> phone.openLink(app, uri) }
     }
 
     override fun onStart() {

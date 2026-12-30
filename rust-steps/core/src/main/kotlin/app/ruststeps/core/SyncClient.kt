@@ -24,6 +24,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -43,6 +45,7 @@ class SyncClient(private val store: Store, private val settings: JsonFile<Settin
     @Volatile private var secret: Pair<String, Secret>? = null
     @Volatile private var address: InetSocketAddress? = null
     private val retry = MutableStateFlow(0)
+    private val pairing = Mutex()
 
     /** Другой код или другой ПК: повторять без толку, нужно привязать заново. */
     class WrongCode : IOException("Код не подошёл. Привяжите телефон заново.")
@@ -62,24 +65,28 @@ class SyncClient(private val store: Store, private val settings: JsonFile<Settin
         start()
     }
 
-    /** Проверяет код и адрес; при успехе запоминает ПК. @return текст ошибки или `null` */
-    suspend fun pair(p: Pairing): String? {
+    /** Проверяет код и адрес; при успехе запоминает ПК, а при ошибке и отмене остаётся прежний. @return текст ошибки или `null` */
+    suspend fun pair(p: Pairing): String? = pairing.withLock {
         stop()
         val before = settings.value
         settings.update { it.copy(code = p.code, hosts = p.hosts, port = p.port, desktopName = p.name) }
         address = null
         flow.value = Link(Link.Phase.CONNECTING)
-        return try {
+        var paired = false
+        try {
             val reply = syncOnce()
             settings.update { it.copy(desktopName = reply.desktop.name) }
-            start()
+            paired = true
             null
         } catch (e: IOException) {
-            settings.update { it.copy(code = before.code, hosts = before.hosts, port = before.port, desktopName = before.desktopName) }
-            address = null
-            flow.value = Link(if (before.code == null) Link.Phase.NONE else Link.Phase.CONNECTING)
-            if (before.code != null) start()
             explain(e)
+        } finally {
+            if (!paired) {
+                settings.update { it.copy(code = before.code, hosts = before.hosts, port = before.port, desktopName = before.desktopName) }
+                address = null
+                flow.value = Link(if (before.code == null) Link.Phase.NONE else Link.Phase.CONNECTING)
+            }
+            start()
         }
     }
 

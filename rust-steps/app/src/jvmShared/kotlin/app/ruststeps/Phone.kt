@@ -127,19 +127,24 @@ abstract class Phone(val sync: SyncClient) : Device {
             app.overlay.sheet("Подключить ПК") { PairSheet(app, "Сканер на этом телефоне недоступен. Введите код с экрана ПК.") }
             return@launch
         } ?: return@launch
-        pair(app, text)
+        parse(app, text)?.let { pair(app, it) }
     }
 
-    /** Ссылка из QR-кода: из сканера приложения или из обычной камеры. */
-    fun pair(app: App, uri: String) = app.scope.launch {
-        val p = Pairing.parse(uri)
-        if (p == null) app.overlay.toast("Это не код «Rust по шагам»")
-        else {
-            app.overlay.toast("Подключение к «${p.name.ifEmpty { "ПК" }}»…")
-            val error = sync.pair(p)
-            app.overlay.closeSheet()
-            app.overlay.toast(error ?: PAIRED)
+    /** Ссылка из QR-кода, считанного обычной камерой. Открыть её может и веб-страница, поэтому переспрашиваем. */
+    fun openLink(app: App, uri: String) {
+        val p = parse(app, uri) ?: return
+        app.overlay.ask("Подключить «${p.name}»?", "Телефон и этот компьютер обменяются прогрессом, заметками и решениями. Соглашайтесь, только если сами считали код с экрана своего ПК.", "Подключить") {
+            app.scope.launch { pair(app, p) }
         }
+    }
+
+    private fun parse(app: App, uri: String) = Pairing.parse(uri).also { if (it == null) app.overlay.toast("Это не код «Rust по шагам»") }
+
+    private suspend fun pair(app: App, p: Pairing) {
+        app.overlay.toast("Подключение к «${p.name}»…")
+        val error = sync.pair(p)
+        app.overlay.closeSheet()
+        app.overlay.toast(error ?: PAIRED)
     }
 
     /** Ручной ввод: код с экрана ПК, а адрес — только если компьютер не нашёлся сам. */

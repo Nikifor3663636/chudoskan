@@ -154,6 +154,9 @@ def main():
 
         # Ссылка из QR-кода: 10.0.2.2 — так эмулятор видит компьютер, на котором запущен.
         shell(f"am start -W -a android.intent.action.VIEW -d 'ruststeps://pair?c={CODE}&h=10.0.2.2&p=47878&n=PC'")
+        phone.find("Подключить «PC»[?]")
+        phone.shot("04-question")
+        phone.tap("Подключить")
         pc.wait("решённое на ПК дошло до телефона", lambda: "ch01-02-a" in phone.progress().get("done", {}))
         phone.shot("04-paired")
         phone.tap("Настройки")

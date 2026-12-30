@@ -20,12 +20,15 @@ import app.ruststeps.desktop.SyncServer
 import app.ruststeps.desktop.Workspace
 import java.io.File
 import java.net.InetAddress
+import java.net.ServerSocket
 import java.net.Socket
 import java.security.GeneralSecurityException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -175,6 +178,23 @@ class SyncTest {
         phone.store.setRead("ch02-00-guessing-game-tutorial", true)
         waitFor(10, "отключение") { phone.sync.link.value.phase == Link.Phase.OFFLINE }
         assertFalse(pc.value.isRead("ch02-00-guessing-game-tutorial"))
+    }
+
+    @Test
+    fun `прерванная привязка возвращает прежний ПК`() = runBlocking {
+        server.setCode(code)
+        server.start()
+        val phone = Phone("Телефон")
+        assertNull(phone.sync.pair(phone.pairing()))
+        // Другой ПК принял соединение и молчит, а человек закрыл окно привязки.
+        ServerSocket(0).use { silent ->
+            val attempt = launch(Dispatchers.Default) { phone.sync.pair(phone.pairing(Secret.newCode(), silent.localPort)) }
+            silent.accept()
+            attempt.cancelAndJoin()
+        }
+        assertEquals(code, phone.settings.value.code)
+        pc.setRead("ch01-01-installation", true)
+        waitFor(5, "связь с прежним ПК") { phone.sync.link.value.online && phone.store.value.isRead("ch01-01-installation") }
     }
 
     @Test
