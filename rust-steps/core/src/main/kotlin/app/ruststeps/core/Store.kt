@@ -13,7 +13,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.serialization.KSerializer
 
@@ -48,7 +47,7 @@ open class JsonFile<T : Any>(private val file: File, private val serializer: KSe
      */
     fun autosave(scope: CoroutineScope, onFail: (String) -> Unit = {}) = scope.launch(Dispatchers.IO) {
         var failed = 0
-        flow.drop(if (written == null) 0 else 1).collectLatest {
+        flow.collectLatest {
             delay(600)
             while (true) {
                 val error = save() ?: break

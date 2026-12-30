@@ -50,8 +50,10 @@ abstract class Phone(val sync: SyncClient) : Device {
     override val desktop = false
     override val link: StateFlow<Link> get() = sync.link
 
-    /** Сканер QR-кода; `null` — отменили, исключение — сканера нет. */
+    /** Сканер QR-кода; `null` — отменили, исключение — сканера нет или, если это [ScannerLoading], пока нет. */
     abstract suspend fun scan(): String?
+
+    class ScannerLoading : Exception()
 
     protected open fun playground(): CodeRunner = Playground()
 
@@ -123,8 +125,9 @@ abstract class Phone(val sync: SyncClient) : Device {
     }
 
     fun scanAndPair(app: App) = app.scope.launch {
-        val text = runCatching { scan() }.getOrElse {
-            app.overlay.sheet("Подключить ПК") { PairSheet(app, "Сканер на этом телефоне недоступен. Введите код с экрана ПК.") }
+        val text = runCatching { scan() }.getOrElse { e ->
+            val why = if (e is ScannerLoading) "Google Play ещё загружает сканер. Попробуйте через минуту или введите код с экрана ПК." else "Сканер на этом телефоне недоступен. Введите код с экрана ПК."
+            app.overlay.sheet("Подключить ПК") { PairSheet(app, why) }
             return@launch
         } ?: return@launch
         parse(app, text)?.let { pair(app, it) }

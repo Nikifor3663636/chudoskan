@@ -59,7 +59,10 @@ fun sample(toc: Toc, practice: Practice): Progress {
 }
 
 /** Приложение на стенде: без Android и без окна, но со всеми настоящими экранами. */
-class Stand(desktop: Boolean, progress: Progress? = null, link: Link = Link(Link.Phase.NONE), theme: Settings.Theme = Settings.Theme.LIGHT, runner: CodeRunner? = null) : AutoCloseable {
+class Stand(
+    desktop: Boolean, progress: Progress? = null, link: Link = Link(Link.Phase.NONE), theme: Settings.Theme = Settings.Theme.LIGHT, runner: CodeRunner? = null,
+    scanner: suspend () -> String? = { null },
+) : AutoCloseable {
     val dir: File = Files.createTempDirectory("stand").toFile()
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val opened = mutableListOf<String>()
@@ -72,7 +75,7 @@ class Stand(desktop: Boolean, progress: Progress? = null, link: Link = Link(Link
     }
     private val phone = object : Phone(SyncClient(store, settings, scope)) {
         override val link = fakeLink
-        override suspend fun scan(): String? = null
+        override suspend fun scan() = scanner()
         override fun runners() = listOf(local)
         override fun openUrl(url: String) { opened += url }
     }

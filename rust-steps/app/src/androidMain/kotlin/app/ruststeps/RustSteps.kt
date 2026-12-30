@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.PlatformTextInputInterceptor
 import androidx.compose.ui.platform.PlatformTextInputMethodRequest
 import app.ruststeps.core.SyncClient
 import app.ruststeps.core.TimeTracker
+import com.google.mlkit.common.MlKitException
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
@@ -56,7 +57,8 @@ class AndroidPhone(private val context: Application, sync: SyncClient) : Phone(s
         GmsBarcodeScanning.getClient(screen.get() ?: context, options).startScan()
             .addOnSuccessListener { wait.resume(it.rawValue) }
             .addOnCanceledListener { wait.resume(null) }
-            .addOnFailureListener { wait.resumeWithException(it) }
+            // Первый раз сканер сначала скачивается, и сразу открыться ему нечем.
+            .addOnFailureListener { e -> wait.resumeWithException(if (e is MlKitException && e.errorCode == MlKitException.CODE_SCANNER_UNAVAILABLE) ScannerLoading() else e) }
     }
 
     override fun openUrl(url: String) {

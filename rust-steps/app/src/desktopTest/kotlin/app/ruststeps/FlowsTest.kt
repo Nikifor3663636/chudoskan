@@ -13,6 +13,7 @@ import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -330,12 +331,17 @@ class FlowsTest {
     }
 
     @Test fun телефон_предлагает_ввести_код_если_сканера_нет() {
-        val s = Stand(false)
+        var trouble: Exception = Phone.ScannerLoading()
+        val s = Stand(false, scanner = { throw trouble })
         on(s) {
             s.app.nav.select(Tab.SETTINGS)
-            tap("Ввести код вручную")
-            wait("На ПК откройте")
+            tap("Сканировать QR-код")
+            wait("Google Play ещё загружает сканер")
             save("pair-sheet")
+            // Попробовать снова можно прямо отсюда.
+            trouble = IllegalStateException()
+            onAllNodesWithText("Сканировать QR-код").onLast().performClick()
+            wait("Сканер на этом телефоне недоступен")
             onNodeWithContentDescription("Код: XXXX", substring = true).performTextInput("abcd-efgh-jkmn-pqrs")
             waitForIdle()
             onAllNodesWithText("Подключить").onFirst().assertIsEnabled()

@@ -115,6 +115,10 @@ compose.desktop {
                 bundleID = "app.ruststeps"
                 dockName = "Rust по шагам"
                 iconFile.set(project.file("icons/app.icns"))
+                infoPlist {
+                    // macOS 15 и новее спрашивает про доступ к локальной сети и показывает этот текст.
+                    extraKeysRawXml = "<key>NSLocalNetworkUsageDescription</key><string>Чтобы телефон нашёл этот компьютер в домашней сети.</string>"
+                }
             }
             linux { iconFile.set(project.file("icons/app.png")) }
         }

@@ -145,6 +145,32 @@ def type_text(text: str):
         shell(f"input text '{quoted}'")
 
 
+def scanner(phone: Phone):
+    """Сканер QR-кодов приходит из сервисов Google, и на эмуляторе его может не быть. Тогда приложение предлагает ввести код."""
+    phone.tap("Настройки")
+    phone.tap("Сканировать QR-код")
+    window = lambda: next(iter(re.findall(r"mCurrentFocus=.*?(\S+)}", shell("dumpsys window", check=False))), "")
+    end = time.time() + 40
+    while time.time() < end:
+        seen, focus = [t for t, _ in phone.nodes()], window()
+        if note := next((t for t in seen if "Введите код с экрана ПК" in t or "введите код с экрана ПК" in t), None):
+            phone.shot("03-scanner")
+            print("✓ сканера нет, приложение предлагает ввести код:", note, flush=True)
+            break
+        if "com.google.android.gms/" in focus:
+            print("✓ открылся сканер Google:", focus, seen[:12], flush=True)
+            break
+        time.sleep(1)
+    else:
+        raise SystemExit(f"✗ «Сканировать QR-код» ничего не открыла: {window()}")
+    for _ in range(4):
+        if f"{APP}.MainActivity" in window() and "Сканировать QR-код" in (seen := [t for t, _ in phone.nodes()]) and "Закрыть" not in seen:
+            return
+        shell("input keyevent 4")
+        time.sleep(1.5)
+    raise SystemExit(f"✗ Из сканера не вернуться: {window()} {[t for t, _ in phone.nodes()]}")
+
+
 def fingers(phone: Phone):
     """Код пальцами: экранная клавиатура меняет текст не как внешняя, а целыми словами, скобки идут с панели символов."""
     task = next(t for t in PRACTICE["tasks"] if t["id"] == "ch02-00-a")
@@ -210,6 +236,7 @@ def main():
         ok = "Проверено: Rust Playground" in seen and "Пройдено тестов: 0 из 1" in seen
         print("✓ без ПК код проверил Rust Playground" if ok else f"⚠ Rust Playground не проверил код: {seen}", flush=True)
         back()
+        scanner(phone)
 
         # Ссылка из QR-кода: 10.0.2.2 — так эмулятор видит компьютер, на котором запущен.
         shell(f"am start -W -a android.intent.action.VIEW -d 'ruststeps://pair?c={CODE}&h=10.0.2.2&p=47878&n=PC'")

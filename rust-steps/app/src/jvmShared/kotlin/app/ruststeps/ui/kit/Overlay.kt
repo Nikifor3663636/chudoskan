@@ -33,6 +33,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,12 +50,11 @@ import kotlinx.coroutines.delay
 
 /** Всё, что показывается поверх экрана: лист, вопрос, короткое сообщение. */
 class Overlay {
+    class Sheet(val title: String, val content: @Composable ColumnScope.() -> Unit)
     class Question(val title: String, val text: String, val yes: String, val danger: Boolean, val run: () -> Unit)
     class Note(val text: String)
 
-    var sheet by mutableStateOf<(@Composable ColumnScope.() -> Unit)?>(null)
-        private set
-    var sheetTitle by mutableStateOf("")
+    var sheet by mutableStateOf<Sheet?>(null)
         private set
     var question by mutableStateOf<Question?>(null)
         private set
@@ -62,8 +62,7 @@ class Overlay {
         internal set
 
     fun sheet(title: String, content: @Composable ColumnScope.() -> Unit) {
-        sheetTitle = title
-        sheet = content
+        sheet = Sheet(title, content)
     }
 
     fun ask(title: String, text: String, yes: String, danger: Boolean = false, run: () -> Unit) {
@@ -93,7 +92,7 @@ fun OverlayHost(o: Overlay) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val wide = maxWidth > 700.dp
     val height = maxHeight
     // Пока лист уезжает, показываем прежнее содержимое.
-    var lastSheet by remember { mutableStateOf<(@Composable ColumnScope.() -> Unit)?>(null) }
+    var lastSheet by remember { mutableStateOf<Overlay.Sheet?>(null) }
     var lastQuestion by remember { mutableStateOf<Overlay.Question?>(null) }
     var lastNote by remember { mutableStateOf<Overlay.Note?>(null) }
     o.sheet?.let { lastSheet = it }
@@ -111,7 +110,9 @@ fun OverlayHost(o: Overlay) = BoxWithConstraints(Modifier.fillMaxSize()) {
         o.sheet != null, Modifier.align(if (wide) Alignment.Center else Alignment.BottomCenter),
         enter = if (wide) fadeIn(tween(120)) else slideInVertically(tween(220)) { it }, exit = if (wide) fadeOut(tween(120)) else slideOutVertically(tween(200)) { it },
     ) {
-        var drag by remember { mutableFloatStateOf(0f) }
+        val s = lastSheet ?: return@AnimatedVisibility
+        // С ключом новый лист начинается с чистого состояния, даже если прежний ещё уезжает.
+        var drag by key(s) { remember { mutableFloatStateOf(0f) } }
         val shape = if (wide) Corner else RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
         Column(
             Modifier.offset { IntOffset(0, drag.roundToInt()) }.widthIn(max = if (wide) 480.dp else 640.dp).fillMaxWidth().clip(shape).background(c.raised)
@@ -126,14 +127,14 @@ fun OverlayHost(o: Overlay) = BoxWithConstraints(Modifier.fillMaxSize()) {
                 ).padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Label(o.sheetTitle, Look.type.section, Modifier.weight(1f))
+                Label(s.title, Look.type.section, Modifier.weight(1f))
                 IconBtn(Icons.Close, "Закрыть", o::closeSheet, glyph = 18.dp)
             }
             Column(
                 Modifier.heightIn(max = height * 0.8f).verticalScroll(rememberScrollState()).imePadding().navigationBarsPadding()
                     .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 20.dp),
                 Arrangement.spacedBy(16.dp),
-            ) { lastSheet?.invoke(this) }
+            ) { key(s) { s.content(this) } }
         }
     }
     AnimatedVisibility(o.question != null, Modifier.align(Alignment.Center), enter = fadeIn(tween(120)), exit = fadeOut(tween(120))) {

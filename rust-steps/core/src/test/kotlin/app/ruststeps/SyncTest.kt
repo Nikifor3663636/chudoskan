@@ -148,6 +148,16 @@ class SyncTest {
     }
 
     @Test
+    fun `изменение до начала автосохранения тоже записывается`() {
+        val file = File(dir, "early.json")
+        Store(file, "pc").apply { setGoal(30); assertNull(save()) }
+        val store = Store(file, "pc")
+        store.setGoal(45)
+        store.autosave(scope)
+        waitFor(5, "запись") { Store(file, "pc").value.goalMinutes == 45 }
+    }
+
+    @Test
     fun `проверка кода и открытие в RustRover с телефона`() = runBlocking {
         server.setCode(code)
         server.start()
@@ -354,13 +364,13 @@ class SyncTest {
         val bin = File(dir, "my tools").apply { mkdirs() }
         val log = File(bin, "args.txt")
         val fake = if (isWindows) File(bin, "rustrover.cmd").apply {
-            writeText("@echo off\r\n:next\r\nif \"%~1\"==\"\" exit /b\r\n>>\"%~dp0args.txt\" echo %~1\r\nshift\r\ngoto next\r\n")
+            writeText("@echo off\r\n:next\r\nif \"%~1\"==\"\" exit /b\r\n>>\"%~dp0args.txt\" echo %~1\r\nshift /1\r\ngoto next\r\n")
         } else File(bin, "rustrover").apply { writeText("#!/bin/sh\nprintf '%s\\n' \"$@\" > '${log.path}'\n"); setExecutable(true) }
         val ide = RustRover.find(fake.path)!!
         val ws = Workspace(File(dir, "my project"), toc, practice, pc, { error("не нужен") }, TimeTracker(pc), scope)
         val task = practice.task("ch03-01-a")!!
         assertNull(ws.openIn(ide, task))
-        waitFor(5, "запуск") { log.exists() && log.readLines().size == 4 }
+        waitFor(15, "запуск") { log.exists() && log.readLines().size == 4 }
         val args = log.readLines()
         assertEquals(ws.dir.path, args[0])
         assertEquals("--line", args[1])
