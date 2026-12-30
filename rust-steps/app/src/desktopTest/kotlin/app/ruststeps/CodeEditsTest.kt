@@ -73,31 +73,30 @@ class CodeEditsTest {
 
     /** Настоящее поле ввода с курсором внутри. */
     @OptIn(ExperimentalTestApi::class)
-    private fun editor(state: EditorState, run: ComposeUiTest.(type: (String) -> Unit, seen: () -> String) -> Unit) = runDesktopComposeUiTest(800, 600) {
-        var seen = state.text
-        setContent { CompositionLocalProvider(LocalDensity provides Density(1f)) { Look(desktop = true, dark = false) { Editor(state, { seen = it }) } } }
+    private fun editor(state: EditorState, run: ComposeUiTest.(type: (String) -> Unit) -> Unit) = runDesktopComposeUiTest(800, 600) {
+        setContent { CompositionLocalProvider(LocalDensity provides Density(1f)) { Look(desktop = true, dark = false) { Editor(state) } } }
         val field = onNodeWithContentDescription("Редактор кода")
         field.performClick()
         val insert = field.fetchSemanticsNode().config[SemanticsActions.InsertTextAtCursor].action!!
-        run({ part -> runOnIdle { part.forEach { insert(AnnotatedString("$it")) } } }, { seen })
+        run { part -> runOnIdle { part.forEach { insert(AnnotatedString("$it")) } } }
     }
 
     /** Буквы приходят быстрее, чем рисуется экран: слабый телефон или быстрые пальцы. */
     @OptIn(ExperimentalTestApi::class)
     @Test fun быстрый_набор_даёт_тот_же_код() {
         val line = "fn count() -> u32 { let mut v = vec![(1, 2)]; if v.len() > 0 { v.clear(); } 3 } fn main() { println!(\"{}\", count()); }"
-        for (burst in listOf(1, 2, 3, 5, line.length)) editor(EditorState("")) { type, seen ->
+        for (burst in listOf(1, 2, 3, 5, line.length)) EditorState("").let { state -> editor(state) { type ->
             line.chunked(burst).forEach(type)
             waitForIdle()
-            assertEquals("по $burst за кадр", line, seen())
-        }
+            assertEquals("по $burst за кадр", line, state.text)
+        } }
     }
 
     @OptIn(ExperimentalTestApi::class)
     @Test fun правки_отменяются_и_возвращаются() {
         var time = 0L
         val state = EditorState("let a = 1;") { time }
-        editor(state) { type, seen ->
+        editor(state) { type ->
             val field = onNodeWithContentDescription("Редактор кода")
             fun keys(key: Key, with: List<Key> = emptyList()) { field.performKeyInput { withKeysDown(with) { pressKey(key) } }; waitForIdle() }
             val ctrl = listOf(Key.CtrlLeft)
@@ -105,28 +104,28 @@ class CodeEditsTest {
             type("\nlet b")
             time += 5_000
             type(" = 2")
-            assertEquals("let a = 1;\nlet b = 2", seen())
+            assertEquals("let a = 1;\nlet b = 2", state.text)
             keys(Key.Z, ctrl)
-            assertEquals("набранное подряд отменяется вместе", "let a = 1;\nlet b", seen())
+            assertEquals("набранное подряд отменяется вместе", "let a = 1;\nlet b", state.text)
             keys(Key.Z, ctrl)
-            assertEquals("let a = 1;", seen())
+            assertEquals("let a = 1;", state.text)
             assertFalse(state.canUndo)
             keys(Key.Z, ctrl + Key.ShiftLeft)
             keys(Key.Y, ctrl)
-            assertEquals("let a = 1;\nlet b = 2", seen())
+            assertEquals("let a = 1;\nlet b = 2", state.text)
             keys(Key.Slash, ctrl)
-            assertEquals("let a = 1;\n// let b = 2", seen())
+            assertEquals("let a = 1;\n// let b = 2", state.text)
             keys(Key.Tab)
             keys(Key.Tab, listOf(Key.ShiftLeft))
             keys(Key.A, ctrl)
-            runOnIdle { state.replace(seen()) } // так возвращается наш же код, сохранённый в прогресс
+            runOnIdle { state.replace(state.text) } // так возвращается наш же код, сохранённый в прогресс
             type("x")
-            assertEquals("x", seen())
+            assertEquals("x", state.text)
 
             // Пока код открыт здесь, его сохранили в RustRover.
             runOnIdle { state.replace("fn main() {}") }
             type("y")
-            assertEquals("курсор остаётся на месте", "fyn main() {}", seen())
+            assertEquals("курсор остаётся на месте", "fyn main() {}", state.text)
             runOnIdle { repeat(2) { state.undo() } }
             assertEquals("замену тоже можно отменить", "x", state.text)
         }

@@ -1,6 +1,7 @@
 package app.ruststeps
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -20,6 +21,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.AnnotatedString
 import app.ruststeps.Stand.Companion.save
 import app.ruststeps.core.CodeRunner
 import app.ruststeps.core.Lang
@@ -27,11 +29,13 @@ import app.ruststeps.core.RunResult
 import app.ruststeps.core.Settings
 import app.ruststeps.core.Stats
 import app.ruststeps.core.Step
+import app.ruststeps.core.Store
 import app.ruststeps.desktop.LocalRunner
 import app.ruststeps.ui.Route
 import app.ruststeps.ui.Tab
 import app.ruststeps.ui.book.Library
 import app.ruststeps.ui.topic.name
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -172,6 +176,37 @@ class FlowsTest {
             save("task-solved")
             assertTrue(s.app.store.value.isDone("ch03-01-a"))
             assertTrue("mut visitors" in s.app.store.value.code["ch03-01-a"]!!.v!!)
+        }
+    }
+
+    @Test fun набранный_код_сразу_в_прогрессе() {
+        val s = Stand(false)
+        val id = "ch03-01-a"
+        fun code() = s.app.store.value.code[id]?.v
+        on(s) {
+            s.app.nav.open(Route.Solve(id), Tab.PRACTICE)
+            waitForIdle()
+            assertNull("открыть — ещё не значит изменить", code())
+            val field = onNodeWithContentDescription("Редактор кода")
+            field.performTextReplacement("")
+            field.performClick()
+            val insert = field.fetchSemanticsNode().config[SemanticsActions.InsertTextAtCursor].action!!
+            val line = "fn main() { let word = \"да\"; println!(\"{word}\"); }"
+            for (letter in line) {
+                runOnIdle { insert(AnnotatedString("$letter")) }
+                mainClock.advanceTimeByFrame()
+            }
+            waitForIdle()
+            assertEquals(line, code())
+
+            // Пока экран открыт, то же задание дописали в RustRover, и код пришёл с ПК.
+            val pc = Store(File(s.dir, "pc.json"), "pc").apply { merge(s.app.store.value); setCode(id, "fn main() {}") }
+            runOnIdle { s.app.store.merge(pc.value) }
+            wait("fn main() {}")
+            // Последняя буква перед уходом с экрана не теряется.
+            runOnIdle { insert(AnnotatedString("!")); s.app.nav.back() }
+            waitForIdle()
+            assertEquals("fn main() {}!", code())
         }
     }
 

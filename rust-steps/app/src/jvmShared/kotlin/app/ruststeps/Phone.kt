@@ -166,7 +166,7 @@ abstract class Phone(val sync: SyncClient) : Device {
             busy = true
             scope.launch {
                 val host = address.substringBefore(':')
-                val port = address.substringAfter(':', "").toIntOrNull() ?: Wire.PORT
+                val port = address.substringAfter(':', "").toIntOrNull()?.takeIf { it in 1..65535 } ?: Wire.PORT
                 error = sync.pair(Pairing(code, listOfNotNull(host.ifEmpty { null }), port, ""))
                 busy = false
                 if (error == null) {

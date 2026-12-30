@@ -26,7 +26,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
@@ -60,7 +59,7 @@ import app.ruststeps.ui.kit.tap
 /** Редактор кода: номера строк, подсветка, строки с ошибками отмечены. С [fill] занимает всю высоту и прокручивается сам. */
 @Composable
 fun Editor(
-    state: EditorState, onChange: (String) -> Unit, modifier: Modifier = Modifier, errors: Set<Int> = emptySet(), fill: Boolean = false,
+    state: EditorState, modifier: Modifier = Modifier, errors: Set<Int> = emptySet(), fill: Boolean = false,
     onSubmit: () -> Unit = {}, onFocus: (Boolean) -> Unit = {},
 ) {
     val c = Look.colors
@@ -68,12 +67,6 @@ fun Editor(
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     LaunchedEffect(focused) { onFocus(focused) }
-    fun edit(change: () -> Unit) {
-        val before = state.text
-        change()
-        if (state.text != before) onChange(state.text)
-    }
-    val changed by rememberUpdatedState(onChange)
     val lines = state.text.count { it == '\n' } + 1
     BoxWithConstraints(modifier.fillMaxWidth().background(c.card)) {
         val height = if (fill) maxHeight else 0.dp
@@ -91,27 +84,22 @@ fun Editor(
             )
             BasicTextField(
                 state.field,
-                Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(start = 12.dp, end = 24.dp, top = 12.dp, bottom = 12.dp).widthIn(min = 900.dp)
+                Modifier.weight(1f).padding(start = 12.dp).horizontalScroll(rememberScrollState()).padding(end = 24.dp, top = 12.dp, bottom = 12.dp).widthIn(min = 900.dp)
                     .semantics { contentDescription = "Редактор кода" }
                     .onPreviewKeyEvent { e ->
                         if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                         val command = e.isCtrlPressed || e.isMetaPressed
                         when {
-                            e.key == Key.Tab && !command -> edit { state.indent(e.isShiftPressed) }
+                            e.key == Key.Tab && !command -> state.indent(e.isShiftPressed)
                             command && (e.key == Key.Enter || e.key == Key.NumPadEnter) -> onSubmit()
-                            command && e.key == Key.Slash -> edit { state.comment() }
-                            command && (e.key == Key.Y || e.key == Key.Z && e.isShiftPressed) -> edit { state.redo() }
-                            command && e.key == Key.Z -> edit { state.undo() }
+                            command && e.key == Key.Slash -> state.comment()
+                            command && (e.key == Key.Y || e.key == Key.Z && e.isShiftPressed) -> state.redo()
+                            command && e.key == Key.Z -> state.undo()
                             else -> return@onPreviewKeyEvent false
                         }
                         true
                     },
-                inputTransformation = remember(state) {
-                    InputTransformation {
-                        state.typed(this)
-                        if (toString() != originalText.toString()) changed(toString())
-                    }
-                },
+                inputTransformation = remember(state) { InputTransformation { state.typed(this) } },
                 outputTransformation = remember(c) {
                     OutputTransformation { highlight(toString(), "rust", c).spanStyles.forEach { addStyle(it.item, it.start, it.end) } }
                 },
@@ -124,7 +112,7 @@ fun Editor(
 
 /** Символы Rust, которых не найти на клавиатуре телефона с одного касания. */
 @Composable
-fun SymbolBar(state: EditorState, onChange: (String) -> Unit, onHide: () -> Unit, onRun: () -> Unit, modifier: Modifier = Modifier) {
+fun SymbolBar(state: EditorState, onHide: () -> Unit, onRun: () -> Unit, modifier: Modifier = Modifier) {
     val c = Look.colors
     Column(modifier.fillMaxWidth().background(c.card)) {
         Line()
@@ -132,11 +120,11 @@ fun SymbolBar(state: EditorState, onChange: (String) -> Unit, onHide: () -> Unit
             IconBtn(Icons.Down, "Скрыть клавиатуру", onHide, glyph = 18.dp)
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
                 for (s in listOf("Tab", "{}", "()", "[]", ";", ":", "&", "\"\"", "<>", "=", "!", "->", "=>", "||", "*", "_", "#", "?", "'", "/", ".", ",", "+", "-", "%")) Box(
-                    Modifier.tap(about = if (s == "Tab") "Отступ" else s) { if (s == "Tab") state.indent(false) else state.insert(s); onChange(state.text) }.height(48.dp).widthIn(min = 44.dp).padding(horizontal = 10.dp),
+                    Modifier.tap(about = if (s == "Tab") "Отступ" else s) { if (s == "Tab") state.indent(false) else state.insert(s) }.height(48.dp).widthIn(min = 44.dp).padding(horizontal = 10.dp),
                     Alignment.Center,
                 ) { Label(s, if (s == "Tab") Look.type.small else Look.type.code.copy(fontSize = 16.sp), maxLines = 1) }
             }
-            IconBtn(Icons.Undo, "Отменить", { state.undo(); onChange(state.text) }, enabled = state.canUndo, glyph = 18.dp)
+            IconBtn(Icons.Undo, "Отменить", state::undo, enabled = state.canUndo, glyph = 18.dp)
             Box(Modifier.width(1.dp).height(48.dp).background(c.border))
             IconBtn(Icons.Play, "Проверить", onRun, color = c.blue.ink, size = 48.dp, glyph = 18.dp)
         }

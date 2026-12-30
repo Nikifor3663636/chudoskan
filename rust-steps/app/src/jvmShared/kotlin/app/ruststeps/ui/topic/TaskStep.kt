@@ -27,6 +27,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -36,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -91,14 +93,31 @@ class Solving(val app: App, val task: Task, private val scope: CoroutineScope) {
         return Regex("""--> [^\s:]+(?::\\[^:]*)?:(\d+):\d+""").findAll(r.output).map { it.groupValues[1].toInt() }.filter { it <= count }.toSet()
     }
 
-    fun changed(text: String) {
+    /** Код, который уже лежит в прогрессе: по нему отличаем свои правки от чужих. */
+    private var saved = editor.text
+
+    /** Записывает набранное в прогресс. */
+    fun save() {
+        val text = editor.text
+        if (text == saved) return
+        saved = text
         app.tracker.touch()
         app.store.setCode(task.id, text)
+    }
+
+    /** Берёт из прогресса код, который изменили в RustRover или на другом устройстве. */
+    fun load() {
+        save()
+        val text = app.store.value.code[task.id]?.v ?: task.start
+        if (text == saved) return
+        saved = text
+        editor.replace(text)
     }
 
     fun check() {
         if (busy) return
         busy = true
+        save()
         scope.launch {
             val r = app.run(TaskFile.program(app.practice.mark, task, editor.text), true)
             if (r.kind != RunResult.Kind.UNAVAILABLE) app.store.checked(task.id, r.ok)
@@ -110,7 +129,6 @@ class Solving(val app: App, val task: Task, private val scope: CoroutineScope) {
 
     fun reset(overlay: Overlay) = overlay.ask("Начать заново?", "Код заменится начальным. Если задание уже решено, оно останется решённым.", "Начать заново", true) {
         editor.replace(task.start)
-        changed(task.start)
         result = null
     }
 
@@ -124,10 +142,9 @@ fun TaskStep(id: String, onBack: () -> Unit) {
     val task = app.practice.task(id) ?: return
     val scope = rememberCoroutineScope()
     val s = remember(id) { Solving(app, task, scope) }
-    // Код мог измениться в RustRover или на другом устройстве.
-    LaunchedEffect(s) {
-        app.store.state.map { it.code[id]?.v }.distinctUntilChanged().collect { s.editor.replace(app.store.value.code[id]?.v ?: task.start) }
-    }
+    LaunchedEffect(s) { snapshotFlow { s.editor.text }.collect { s.save() } }
+    LaunchedEffect(s) { app.store.state.map { it.code[id]?.v }.distinctUntilChanged().collect { s.load() } }
+    DisposableEffect(s) { onDispose(s::save) }
     val file = app.device.fileResult(task)
     LaunchedEffect(file) { if (file != null) s.result = file }
     val wide = LocalWide.current
@@ -152,7 +169,7 @@ private fun Narrow(s: Solving) {
             item("code") { Code(s, Modifier.padding(top = 20.dp)) { focused = it } }
             item("result") { s.result?.let { Box(Modifier.padding(start = Look.size.margin, end = Look.size.margin, top = 16.dp)) { Result(s, it) } } }
         }
-        if (focused && keyboard) SymbolBar(s.editor, s::changed, { focus.clearFocus() }, { focus.clearFocus(); s.check() })
+        if (focused && keyboard) SymbolBar(s.editor, { focus.clearFocus() }, { focus.clearFocus(); s.check() })
         else BottomBar { Buttons(s, Modifier.weight(1f)) }
     }
 }
@@ -211,12 +228,12 @@ private fun Code(s: Solving, modifier: Modifier, fill: Boolean = false, onFocus:
         if (!fill) Line()
         Row(Modifier.fillMaxWidth().padding(start = if (fill) 16.dp else Look.size.margin, end = 8.dp).height(44.dp), verticalAlignment = Alignment.CenterVertically) {
             Label("${s.task.fileName}.rs", Look.type.small, Modifier.weight(1f), c.secondary, 1)
-            IconBtn(Icons.Undo, "Отменить", { s.editor.undo(); s.changed(s.editor.text) }, enabled = s.editor.canUndo, size = 40.dp, glyph = 18.dp)
-            IconBtn(Icons.Redo, "Вернуть", { s.editor.redo(); s.changed(s.editor.text) }, enabled = s.editor.canRedo, size = 40.dp, glyph = 18.dp)
+            IconBtn(Icons.Undo, "Отменить", s.editor::undo, enabled = s.editor.canUndo, size = 40.dp, glyph = 18.dp)
+            IconBtn(Icons.Redo, "Вернуть", s.editor::redo, enabled = s.editor.canRedo, size = 40.dp, glyph = 18.dp)
             IconBtn(Icons.Retry, "Начать заново", { s.reset(s.app.overlay) }, enabled = s.editor.text != s.task.start, size = 40.dp, glyph = 18.dp)
         }
         Line()
-        Editor(s.editor, s::changed, if (fill) Modifier.weight(1f) else Modifier, s.errors, fill, s::check, onFocus)
+        Editor(s.editor, if (fill) Modifier.weight(1f) else Modifier, s.errors, fill, s::check, onFocus)
         if (!fill) Line()
     }
 }
