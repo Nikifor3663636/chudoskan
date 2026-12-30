@@ -126,6 +126,9 @@ fun OrdersScreen(employee: Employee, nav: Navigator) {
     // Справжні замовлення поки лише для перегляду: статуси в 1С не повертаємо.
     val viewOnly = mode != OrdersMode.DEMO
     val orders by repo.orders.collectAsState()
+    val history by repo.history.collectAsState()
+    val historyFailed by repo.historyFailed.collectAsState()
+    RefreshHistory(repo, employee.shopId, open = viewOnly && nav.ordersHistory)
     var tab by remember { mutableStateOf(OrderStage.NEW) }
     var openNumber by nav::openedOrder
     var partial by remember { mutableStateOf<PickupOrder?>(null) }
@@ -151,7 +154,7 @@ fun OrdersScreen(employee: Employee, nav: Navigator) {
         snackbar.showSnackbar(orderScanMessage(r))
     }
 
-    val opened = remember(orders, openNumber) { openNumber?.let(repo::opened) }
+    val opened = remember(orders, history, openNumber) { openNumber?.let(repo::opened) }
     // Натиснули товар у замовленні — шукаємо його на сайті й відкриваємо звичайну картку; не знайшли — пошук.
     var openingLine by remember { mutableStateOf<OrderLine?>(null) }
     LaunchedEffect(openingLine) {
@@ -184,7 +187,9 @@ fun OrdersScreen(employee: Employee, nav: Navigator) {
             onFinish = { if (opened.allPicked) closed(repo.finish(opened.number)) else partial = opened },
             onRefuse = { refuse = opened },
             onReopen = { repo.reopen(opened.number); tab = OrderStage.PICKING },
-        ) else OrdersList(employee.shop, orders, tab, mode, onBack = { nav.back() }, onTab = { tab = it }, onOrder = { openNumber = it.number })
+        ) else OrdersList(
+            employee.shop, orders, tab, mode, historyTab = viewOnly && nav.ordersHistory, history = history, historyFailed = historyFailed, onHistory = { nav.ordersHistory = it },
+            onBack = { nav.back() }, onTab = { tab = it }, onOrder = { openNumber = it.number })
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 80.dp, start = 16.dp, end = 16.dp))
     }
     if (manual) ManualCode(onDismiss = { manual = false }) { code ->
@@ -201,22 +206,27 @@ fun OrdersScreen(employee: Employee, nav: Navigator) {
 
 @Composable
 private fun OrdersList(
-    shop: String, orders: List<PickupOrder>, tab: OrderStage, mode: OrdersMode, onBack: () -> Unit,
+    shop: String, orders: List<PickupOrder>, tab: OrderStage, mode: OrdersMode,
+    historyTab: Boolean, history: List<PickupOrder>?, historyFailed: Boolean, onHistory: (Boolean) -> Unit, onBack: () -> Unit,
     onTab: (OrderStage) -> Unit, onOrder: (PickupOrder) -> Unit,
 ) {
     val c = MaterialTheme.colorScheme
     val demo = mode == OrdersMode.DEMO
-    val list = if (demo) orders.filter { it.stage == tab } else orders
+    val list = if (demo) orders.filter { it.stage == tab } else if (historyTab) history.orEmpty() else orders
+    val empty = if (historyTab) emptyHistoryText(history != null, historyFailed) else emptyOrdersText(mode)
     LazyColumn(Modifier.fillMaxSize().background(c.background).safeDrawingPadding()) {
         item {
             // Кругла «Назад» на головну — як у відкритого замовлення (панелі вкладок тут немає).
             ProtoTopBar(onBack = onBack)
-            LargeTitle("Замовлення", (if (demo) "Самовивіз" else "Що зібрати") + " · ${shop.substringBefore(" · ").ifBlank { "Мій магазин" }}" + if (demo) ", сьогодні" else "", Modifier.padding(bottom = 12.dp))
-            if (demo) Box(Modifier.padding(horizontal = 16.dp)) { Segments(orders, tab, onTab) }
+            LargeTitle("Замовлення", (if (demo) "Самовивіз" else if (historyTab) "Історія за 14 днів" else "Що зібрати") + " · ${shop.substringBefore(" · ").ifBlank { "Мій магазин" }}" + if (demo) ", сьогодні" else "", Modifier.padding(bottom = 12.dp))
+            Box(Modifier.padding(horizontal = 16.dp)) {
+                if (demo) Segments(orders, tab, onTab)
+                else Segmented(listOf("Що зібрати ${orders.size}", "Історія"), if (historyTab) 1 else 0, { onHistory(it == 1) })
+            }
         }
         if (list.isNotEmpty()) {
             item { Spacer(Modifier.height(12.dp)) }
-            itemsIndexed(list, key = { _, it -> it.number }) { _, o -> OrderCard(o, viewOnly = !demo) { onOrder(o) } }
+            itemsIndexed(list, key = { _, it -> it.number }) { _, o -> OrderCard(o, viewOnly = !demo, past = !demo && historyTab) { onOrder(o) } }
         } else item {
             Column(
                 Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 56.dp, bottom = 32.dp),
@@ -226,14 +236,14 @@ private fun OrdersList(
                     Icon(painterResource(Res.drawable.ic_redesign_inbox), null, Modifier.size(20.dp), tint = c.onSurfaceVariant)
                 }
                 Text(
-                    if (!demo) emptyOrdersText(mode).first else when (tab) {
+                    if (!demo) empty.first else when (tab) {
                         OrderStage.NEW -> "Нових замовлень немає"
                         OrderStage.PICKING -> "Нічого не збираєте"
                         OrderStage.DONE -> "Завершених ще немає"
                     },
                     fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
                 )
-                Text(emptyOrdersText(mode).second, Modifier.widthIn(max = 260.dp), fontSize = 14.sp, color = c.onSurfaceVariant, textAlign = TextAlign.Center)
+                Text(empty.second, Modifier.widthIn(max = 260.dp), fontSize = 14.sp, color = c.onSurfaceVariant, textAlign = TextAlign.Center)
             }
         }
         if (demo) item {
@@ -277,8 +287,30 @@ internal fun RefreshOrders(repo: OrdersRepository, shopId: String, everyMs: Long
     }
 }
 
+/** Поки відкрито «Історія» — оновлюємо її так само. */
+@Composable
+internal fun RefreshHistory(repo: OrdersRepository, shopId: String, open: Boolean, everyMs: Long = 30_000) {
+    LaunchedEffect(shopId, open) {
+        while (open) { repo.refreshHistory(); delay(everyMs) }
+    }
+}
+
 /** «оформлено о 18:05», «оформлено 23.12 о 18:05». */
 fun orderedAt(createdAt: String): String = if ('.' in createdAt) "оформлено $createdAt" else "оформлено о $createdAt"
+
+/** Рядок картки в історії: «закрито сьогодні о 11:25»; 1С так і не закрила — «зникло без закриття». */
+fun closedText(o: PickupOrder): String = when {
+    o.closedAt.isEmpty() -> "зникло зі списку без закриття"
+    '.' in o.closedAt -> "закрито ${o.closedAt}"
+    else -> "закрито сьогодні о ${o.closedAt}"
+}
+
+/** Порожня історія: заголовок і пояснення. */
+fun emptyHistoryText(loaded: Boolean, failed: Boolean): Pair<String, String> = when {
+    loaded -> "Історія порожня" to "Тут з’являться замовлення, які вже закрито."
+    failed -> "Не вдалося завантажити історію" to "Спробуємо ще раз самі."
+    else -> "Завантажуємо історію…" to ""
+}
 
 /** Порожній список справжніх замовлень: заголовок і пояснення. */
 fun emptyOrdersText(mode: OrdersMode): Pair<String, String> = when (mode) {
@@ -305,7 +337,7 @@ fun orderAction(stage: OrderStage): String = when (stage) {
 /** Замовлення — окрема картка, як у прототипі: номер і оплата, «оформлено о … · N товарів · ім’я», фото й сума, велика кнопка. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun OrderCard(o: PickupOrder, viewOnly: Boolean, onClick: () -> Unit) {
+private fun OrderCard(o: PickupOrder, viewOnly: Boolean, past: Boolean = false, onClick: () -> Unit) {
     val m = Mine.colors
     Column(
         Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(m.card)
@@ -317,6 +349,7 @@ private fun OrderCard(o: PickupOrder, viewOnly: Boolean, onClick: () -> Unit) {
             if (o.paid == true) OrderPill("Оплачено", PillTone.OK) else if (o.paid == false) OrderPill("Оплата при отриманні", PillTone.WARN)
         }
         Text(listOf(orderedAt(o.createdAt), goods(o.items), o.customer).filter(String::isNotBlank).joinToString(" · "), fontSize = 15.sp, lineHeight = 20.sp, color = m.textSecondary)
+        if (past) Text(closedText(o), fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = m.text)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) { OrderPhotos(o.lines) }
             if (o.total > 0) Text(money(o.total), fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = m.text, maxLines = 1)
@@ -327,7 +360,7 @@ private fun OrderCard(o: PickupOrder, viewOnly: Boolean, onClick: () -> Unit) {
             if (o.stage == OrderStage.PICKING) OrderPill("${o.picked} з ${o.items} зібрано")
         }
         UnpickedList(o)
-        ProtoButton(if (viewOnly) "Що зібрати" else orderAction(o.stage), onClick, Modifier.fillMaxWidth())
+        ProtoButton(if (past) "Переглянути" else if (viewOnly) "Що зібрати" else orderAction(o.stage), onClick, Modifier.fillMaxWidth())
     }
 }
 

@@ -52,6 +52,8 @@ data class PickupOrder(
     /** Склад у 1С «ЧО 62 Одеса (ТРЦ Острів)» і адреса; порожньо — сервер їх ще не надсилає. */
     val store: String = "",
     val address: String = "",
+    /** Лише в історії: коли 1С закрила замовлення; порожньо — зникло зі списку без закриття. */
+    val closedAt: String = "",
 ) {
     val items: Int get() = lines.sumOf { it.qty }
     val picked: Int get() = lines.sumOf { minOf(it.picked, it.qty) }
@@ -122,7 +124,7 @@ fun parseStoreOrders(body: String): List<PickupOrder>? {
         PickupOrder(
             number = if (n == 1) number else "$number ($n)", customer = "", createdAt = o.text("created"),
             total = (o["total_kop"]?.jsonPrimitive?.longOrNull ?: 0L) / 100.0, paid = o["paid"]?.jsonPrimitive?.booleanOrNull,
-            comment = o.text("comment"), store = o.text("store"), address = o.text("address"),
+            comment = o.text("comment"), store = o.text("store"), address = o.text("address"), closedAt = o.text("closed"),
             lines = o["lines"]!!.jsonArray.map { it.jsonObject }.map { l ->
                 OrderLine(l.text("barcode"), l.text("name"), l["qty"]!!.jsonPrimitive.int, inStock = l["in_stock"]?.jsonPrimitive?.intOrNull, article = l.text("article"), code = l.text("code"))
             },
@@ -153,6 +155,11 @@ class OrdersRepository(
     val demo: Boolean get() = _mode.value == OrdersMode.DEMO && source.demo
     private val _orders = MutableStateFlow<List<PickupOrder>>(emptyList())
     val orders: StateFlow<List<PickupOrder>> = _orders.asStateFlow()
+    private val _history = MutableStateFlow<List<PickupOrder>?>(null)
+    /** Замовлення, яких уже немає у списку, — від останніх; `null` — ще не завантажено. */
+    val history: StateFlow<List<PickupOrder>?> = _history.asStateFlow()
+    private val _historyFailed = MutableStateFlow(false)
+    val historyFailed: StateFlow<Boolean> = _historyFailed.asStateFlow()
     private var loadedFor: String? = null
     /** Останнє відкрите замовлення: 1С закрила його, поки картку читають, — картка лишається. */
     private var lastOpened: PickupOrder? = null
@@ -164,6 +171,8 @@ class OrdersRepository(
         val incoming = if (rpc == null) source.load(shopId) else emptyList()
         loadedFor = shopId
         lastOpened = null
+        _history.value = null
+        _historyFailed.value = false
         _mode.value = if (rpc == null) OrdersMode.DEMO else OrdersMode.LOADING
         _orders.value = incoming
         _activeNumber.value = _orders.value.filter { it.stage == OrderStage.PICKING }.singleOrNull()?.number
@@ -194,9 +203,23 @@ class OrdersRepository(
         _mode.value = mode
     }
 
+    /** Історія з сервера. Немає зв'язку — лишаємо, що було. */
+    suspend fun refreshHistory() {
+        val shop = loadedFor ?: return
+        val call = rpc ?: return
+        try {
+            val list = parseStoreOrders(call("my_store_orders_history", JsonObject(emptyMap()))).orEmpty()
+            if (loadedFor == shop) { _history.value = list; _historyFailed.value = false }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            if (loadedFor == shop) _historyFailed.value = true
+        }
+    }
+
     /** Замовлення для відкритої картки: свіже зі списку, а якщо його вже закрито — яким бачили востаннє. */
     fun opened(number: String): PickupOrder? {
-        _orders.value.firstOrNull { it.number == number }?.let { lastOpened = it }
+        (_orders.value.firstOrNull { it.number == number } ?: _history.value?.firstOrNull { it.number == number })?.let { lastOpened = it }
         return lastOpened?.takeIf { it.number == number }
     }
 

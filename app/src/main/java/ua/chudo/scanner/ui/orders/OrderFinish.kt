@@ -139,8 +139,30 @@ internal fun RefreshOrders(repo: OrdersRepository, shopId: String, everyMs: Long
     }
 }
 
+/** Поки відкрито «Історія» — оновлюємо її так само. */
+@Composable
+internal fun RefreshHistory(repo: OrdersRepository, shopId: String, open: Boolean, everyMs: Long = 30_000) {
+    LaunchedEffect(shopId, open) {
+        while (open) { repo.refreshHistory(); delay(everyMs) }
+    }
+}
+
 /** «оформлено о 18:05», «оформлено 23.12 о 18:05». */
 fun orderedAt(createdAt: String): String = if ('.' in createdAt) "оформлено $createdAt" else "оформлено о $createdAt"
+
+/** Рядок картки в історії: «закрито сьогодні о 11:25»; 1С так і не закрила — «зникло без закриття». */
+fun closedText(o: PickupOrder): String = when {
+    o.closedAt.isEmpty() -> "зникло зі списку без закриття"
+    '.' in o.closedAt -> "закрито ${o.closedAt}"
+    else -> "закрито сьогодні о ${o.closedAt}"
+}
+
+/** Порожня історія: заголовок і пояснення. */
+fun emptyHistoryText(loaded: Boolean, failed: Boolean): Pair<String, String> = when {
+    loaded -> "Історія порожня" to "Тут з’являться замовлення, які вже закрито."
+    failed -> "Не вдалося завантажити історію" to "Спробуємо ще раз самі."
+    else -> "Завантажуємо історію…" to ""
+}
 
 /** Порожній список справжніх замовлень: заголовок і пояснення. */
 fun emptyOrdersText(mode: OrdersMode): Pair<String, String> = when (mode) {

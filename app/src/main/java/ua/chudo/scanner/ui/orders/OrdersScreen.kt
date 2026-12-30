@@ -120,8 +120,15 @@ fun OrdersScreen(
     }
     RefreshOrders(repo, employee.shopId)
     val mode by repo.mode.collectAsStateWithLifecycle()
-    val ui = OrdersUi(shop = employee.shop, orders = orders, tab = tab, mode = mode, activeNumber = activeNumber)
-    val opened = remember(orders, openNumber) { openNumber?.let(repo::opened) }
+    var historyTab by rememberSaveable { mutableStateOf(false) }
+    val history by repo.history.collectAsStateWithLifecycle()
+    val historyFailed by repo.historyFailed.collectAsStateWithLifecycle()
+    RefreshHistory(repo, employee.shopId, open = historyTab && mode != OrdersMode.DEMO)
+    val opened = remember(orders, history, openNumber) { openNumber?.let(repo::opened) }
+    val ui = OrdersUi(
+        shop = employee.shop, orders = orders, tab = tab, mode = mode, activeNumber = activeNumber,
+        historyTab = historyTab && mode != OrdersMode.DEMO, history = history, historyFailed = historyFailed,
+    )
     // Натиснули товар у замовленні — шукаємо його на сайті й відкриваємо звичайну картку; не знайшли — пошук.
     var openingLine by remember { mutableStateOf<OrderLine?>(null) }
     LaunchedEffect(openingLine) {
@@ -138,7 +145,7 @@ fun OrdersScreen(
         }
     }
     Box(Modifier.fillMaxSize()) {
-        if (tablet) TabletOrders(ui, { tab = it }, openOrder, onScan, finish, onRefuse = { refuse = it }, opened = opened, onOpen = { openNumber = it.number }, onLine = { openingLine = it }, openingLine = openingLine)
+        if (tablet) TabletOrders(ui, { tab = it }, openOrder, onScan, finish, onRefuse = { refuse = it }, opened = opened, onOpen = { openNumber = it.number }, onLine = { openingLine = it }, openingLine = openingLine, onHistory = { historyTab = it })
         else if (opened != null && !ui.demo) {
             androidx.activity.compose.BackHandler(onBack = back)
             OrderView(opened, employee.shop, onBack = back, onLine = { openingLine = it }, opening = openingLine)
@@ -160,7 +167,7 @@ fun OrdersScreen(
                 onRefuse = { refuse = opened },
                 onReopen = { reopen(opened) },
             )
-        } else OrdersContent(ui, onBack, { tab = it }, { openNumber = it.number }, onScan)
+        } else OrdersContent(ui, onBack, { tab = it }, { openNumber = it.number }, onScan, onHistory = { historyTab = it })
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 80.dp, start = 16.dp, end = 16.dp))
     }
     if (manual) ua.chudo.scanner.ui.scan.ManualScanInput(onClose = { manual = false }) { code ->
@@ -182,12 +189,17 @@ data class OrdersUi(
     val tab: OrderStage,
     val mode: OrdersMode,
     val activeNumber: String? = orders.singleOrNull { it.stage == OrderStage.PICKING }?.number,
+    /** «Історія» — лише для справжніх замовлень; `null` — ще не завантажено. */
+    val historyTab: Boolean = false, val history: List<PickupOrder>? = null, val historyFailed: Boolean = false,
 ) {
     /** Справжні замовлення поки лише для перегляду: статуси в 1С не повертаємо. */
     val demo: Boolean get() = mode == OrdersMode.DEMO
 
     /** Що показати: у демо — вибрана вкладка, справжні — усі. */
-    val shown: List<PickupOrder> get() = if (demo) orders.filter { it.stage == tab } else orders
+    val shown: List<PickupOrder> get() = if (demo) orders.filter { it.stage == tab } else if (historyTab) history.orEmpty() else orders
+
+    /** Що написати, коли справжніх замовлень немає. */
+    val empty: Pair<String, String> get() = if (historyTab) emptyHistoryText(history != null, historyFailed) else emptyOrdersText(mode)
 }
 
 private fun money(v: Double) = "${PriceFormat.tag(v).first} ₴"
@@ -204,18 +216,18 @@ fun goods(n: Int): String {
 }
 
 @Composable
-fun OrdersContent(ui: OrdersUi, onBack: () -> Unit = {}, onTab: (OrderStage) -> Unit = {}, onOrder: (PickupOrder) -> Unit = {}, onScan: () -> Unit = {}) {
+fun OrdersContent(ui: OrdersUi, onBack: () -> Unit = {}, onTab: (OrderStage) -> Unit = {}, onOrder: (PickupOrder) -> Unit = {}, onScan: () -> Unit = {}, onHistory: (Boolean) -> Unit = {}) {
     val m = Mine.colors
     val list = ui.shown
     LazyColumn(Modifier.fillMaxSize().background(m.bg).statusBarsPadding()) {
         item {
             ProtoTopBar(onBack = onBack)
-            LargeTitle("Замовлення", (if (ui.demo) "Самовивіз" else "Що зібрати") + " · ${ui.shop.substringBefore(" · ").ifBlank { "Мій магазин" }}" + if (ui.demo) ", сьогодні" else "")
-            if (ui.demo) Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) { Segments(ui, onTab) }
+            LargeTitle("Замовлення", (if (ui.demo) "Самовивіз" else if (ui.historyTab) "Історія за 14 днів" else "Що зібрати") + " · ${ui.shop.substringBefore(" · ").ifBlank { "Мій магазин" }}" + if (ui.demo) ", сьогодні" else "")
+            Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) { if (ui.demo) Segments(ui, onTab) else HistorySwitch(ui, onHistory) }
         }
         if (list.isNotEmpty()) {
             item { Spacer(Modifier.height(16.dp)) }
-            items(list, key = { it.number }) { o -> OrderCard(o, viewOnly = !ui.demo, onClick = { onOrder(o) }) }
+            items(list, key = { it.number }) { o -> OrderCard(o, viewOnly = !ui.demo, past = ui.historyTab, onClick = { onOrder(o) }) }
         } else item {
             Column(
                 Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 56.dp, bottom = 32.dp),
@@ -229,7 +241,7 @@ fun OrdersContent(ui: OrdersUi, onBack: () -> Unit = {}, onTab: (OrderStage) -> 
                     Icon(painterResource(R.drawable.ic_redesign_inbox), null, Modifier.size(20.dp), tint = m.textSecondary)
                 }
                 Text(
-                    if (!ui.demo) emptyOrdersText(ui.mode).first else when (ui.tab) {
+                    if (!ui.demo) ui.empty.first else when (ui.tab) {
                         OrderStage.NEW -> "Нових замовлень немає"
                         OrderStage.PICKING -> "Нічого не збираєте"
                         OrderStage.DONE -> "Завершених ще немає"
@@ -237,7 +249,7 @@ fun OrdersContent(ui: OrdersUi, onBack: () -> Unit = {}, onTab: (OrderStage) -> 
                     fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = m.text,
                 )
                 Text(
-                    emptyOrdersText(ui.mode).second,
+                    ui.empty.second,
                     Modifier.widthIn(max = 260.dp), fontSize = 14.sp, color = m.textSecondary, textAlign = TextAlign.Center,
                 )
             }
@@ -257,7 +269,7 @@ internal fun TabletOrders(
     ui: OrdersUi, onTab: (OrderStage) -> Unit, onOrder: (PickupOrder) -> Unit, onScan: () -> Unit,
     onFinish: (PickupOrder) -> Unit = {}, onRefuse: (PickupOrder) -> Unit = {},
     /** Справжні замовлення: яке відкрито (може бути вже закрите в 1С) і натискання на товар. */
-    opened: PickupOrder? = null, onOpen: (PickupOrder) -> Unit = {}, onLine: (OrderLine) -> Unit = {}, openingLine: OrderLine? = null,
+    opened: PickupOrder? = null, onOpen: (PickupOrder) -> Unit = {}, onLine: (OrderLine) -> Unit = {}, openingLine: OrderLine? = null, onHistory: (Boolean) -> Unit = {},
 ) {
     val m = Mine.colors
     val rows = ui.shown
@@ -270,7 +282,7 @@ internal fun TabletOrders(
                     Text("Замовлення", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                     Text(listOf("Самовивіз", ui.shop).filter(String::isNotBlank).joinToString(" · "), fontSize = 13.sp, color = m.textTertiary)
                     if (ui.demo) Text("Демо-дані", fontSize = 13.sp, color = m.link)
-                    if (ui.demo) Segments(ui, onTab)
+                    if (ui.demo) Segments(ui, onTab) else HistorySwitch(ui, onHistory, Modifier.padding(top = 10.dp))
                 }
                 HorizontalDivider(color = m.line)
             }
@@ -289,7 +301,7 @@ internal fun TabletOrders(
                         Text("№${order.number}", fontSize = 15.sp, fontWeight = FontWeight.Medium)
                         Text(listOf(order.customer, order.createdAt).filter(String::isNotBlank).joinToString(" · "), fontSize = 13.sp, color = m.textTertiary)
                         Text(
-                            listOf(if (!ui.demo) goods(order.items) else if (order.stage == OrderStage.DONE) orderResultText(order) else order.stage.title, "Оплачено".takeIf { order.paid == true }).filterNotNull().joinToString(" · "),
+                            listOf(if (ui.historyTab) closedText(order) else if (!ui.demo) goods(order.items) else if (order.stage == OrderStage.DONE) orderResultText(order) else order.stage.title, "Оплачено".takeIf { order.paid == true }).filterNotNull().joinToString(" · "),
                             fontSize = 12.sp, color = if (order.result == OrderResult.FULL) m.success else if (order.stage == OrderStage.DONE) m.warningText else m.link,
                         )
                     }
@@ -301,7 +313,7 @@ internal fun TabletOrders(
     }, detail = {
         if (selected == null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(if (ui.demo) "У цьому розділі немає замовлень" else emptyOrdersText(ui.mode).first, color = m.textSecondary)
+                Text(if (ui.demo) "У цьому розділі немає замовлень" else ui.empty.first, color = m.textSecondary)
             }
         } else if (!ui.demo) OrderView(selected, ui.shop, onBack = null, onLine = onLine, opening = openingLine)
         else LazyColumn(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 24.dp)) {
@@ -353,6 +365,11 @@ private fun TabletOrderTableRow(name: String, qty: String, stock: String, picked
     HorizontalDivider(color = m.line)
 }
 
+/** Справжні замовлення: «Що зібрати 12 · Історія». */
+@Composable
+private fun HistorySwitch(ui: OrdersUi, onHistory: (Boolean) -> Unit, modifier: Modifier = Modifier) =
+    Segmented(listOf("Що зібрати ${ui.orders.size}", "Історія"), if (ui.historyTab) 1 else 0, { onHistory(it == 1) }, modifier)
+
 /** Переключатель «Нові 3 · Збираю 1 · Готові 2». */
 @Composable
 private fun Segments(ui: OrdersUi, onTab: (OrderStage) -> Unit) {
@@ -403,7 +420,7 @@ internal fun orderPhotoStrip(lines: List<OrderLine>, max: Int = 4): Pair<List<Or
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun OrderCard(o: PickupOrder, viewOnly: Boolean, onClick: () -> Unit) {
+private fun OrderCard(o: PickupOrder, viewOnly: Boolean, past: Boolean = false, onClick: () -> Unit) {
     val m = Mine.colors
     Column(
         Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(m.card)
@@ -415,6 +432,7 @@ private fun OrderCard(o: PickupOrder, viewOnly: Boolean, onClick: () -> Unit) {
             if (o.paid == true) OrderPill("Оплачено", PillTone.OK) else if (o.paid == false) OrderPill("Оплата при отриманні", PillTone.WARN)
         }
         Text(listOf(orderedAt(o.createdAt), goods(o.items), o.customer).filter(String::isNotBlank).joinToString(" · "), fontSize = 15.sp, lineHeight = 20.sp, color = m.textSecondary)
+        if (past) Text(closedText(o), fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = m.text)
         Row(verticalAlignment = Alignment.CenterVertically) {
             val (shown, more) = orderPhotoStrip(o.lines)
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -431,7 +449,7 @@ private fun OrderCard(o: PickupOrder, viewOnly: Boolean, onClick: () -> Unit) {
             if (o.stage == OrderStage.PICKING) OrderPill("${o.picked} з ${o.items} зібрано")
         }
         UnpickedList(o)
-        ProtoButton(if (viewOnly) "Що зібрати" else orderAction(o.stage), onClick, Modifier.fillMaxWidth())
+        ProtoButton(if (past) "Переглянути" else if (viewOnly) "Що зібрати" else orderAction(o.stage), onClick, Modifier.fillMaxWidth())
     }
 }
 
