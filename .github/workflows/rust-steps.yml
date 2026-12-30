@@ -82,10 +82,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: Windows, os: windows-latest, task: packageMsi, file: "msi/*.msi", app: RustSteps/RustSteps.exe }
-          - { name: macOS-Apple-Silicon, os: macos-15, task: packageDmg, file: "dmg/*.dmg", app: RustSteps.app/Contents/MacOS/RustSteps }
-          - { name: macOS-Intel, os: macos-15-intel, task: packageDmg, file: "dmg/*.dmg", app: RustSteps.app/Contents/MacOS/RustSteps }
-          - { name: Linux, os: ubuntu-24.04, task: packageDeb, file: "deb/*.deb", app: RustSteps/bin/RustSteps }
+          - { name: Windows, os: windows-latest, task: packageMsi, file: "msi/*.msi" }
+          - { name: macOS-Apple-Silicon, os: macos-15, task: packageDmg, file: "dmg/*.dmg" }
+          - { name: macOS-Intel, os: macos-15-intel, task: packageDmg, file: "dmg/*.dmg" }
+          - { name: Linux, os: ubuntu-24.04, task: packageDeb, file: "deb/*.deb" }
     steps:
       - uses: actions/checkout@v7
       # JetBrains Runtime умеет окно без системного заголовка (WindowFrame.kt); он же попадает в установщик.
@@ -100,16 +100,30 @@ jobs:
             ~/.gradle/wrapper
           key: rust-steps-${{ matrix.name }}-${{ hashFiles('rust-steps/gradle/**') }}
       - run: java -version && java --list-modules | grep -i -E "jetbrains|jcef" || true
-      - run: ./gradlew :app:createDistributable :app:${{ matrix.task }} --console=plain
-      # Собранная программа запускается, находит rustc и засчитывает задание, решённое в файле проекта.
-      - name: Проверка запуском
+      - run: ./gradlew :app:${{ matrix.task }} --console=plain
+      # Ставим из готового установщика, как это сделает человек. Установленная программа должна запуститься, найти rustc
+      # и засчитать задание, решённое в файле проекта.
+      - name: Установка и проверка запуском
         run: |
-          app="app/build/compose/binaries/main/app/${{ matrix.app }}"
-          if [ "$RUNNER_OS" = Linux ]; then
-            sudo apt-get update -q >/dev/null; sudo apt-get install -y -q xvfb imagemagick openbox >/dev/null
-            export DISPLAY=:9; Xvfb :9 -screen 0 1400x900x24 >/dev/null 2>&1 & sleep 2; openbox >/dev/null 2>&1 &
-          fi
-          python=python3; [ "$RUNNER_OS" = Windows ] && python=python
+          package=$(ls app/build/compose/binaries/main/${{ matrix.file }})
+          python=python3
+          case "$RUNNER_OS" in
+            Windows)
+              MSYS2_ARG_CONV_EXCL='*' msiexec /i "$(cygpath -w "$package")" /qn
+              app="$(cygpath "$LOCALAPPDATA")/RustSteps/RustSteps.exe"; python=python ;;
+            macOS)
+              hdiutil attach -nobrowse -quiet -mountpoint /tmp/steps "$package"
+              cp -R /tmp/steps/RustSteps.app /Applications/; hdiutil detach -quiet /tmp/steps
+              plutil -extract NSLocalNetworkUsageDescription raw /Applications/RustSteps.app/Contents/Info.plist
+              # С нарушенной подписью macOS назовёт программу повреждённой, и разрешить её запуск будет негде.
+              codesign --verify --deep --strict --verbose=2 /Applications/RustSteps.app
+              app=/Applications/RustSteps.app/Contents/MacOS/RustSteps ;;
+            Linux)
+              sudo apt-get update -q >/dev/null; sudo apt-get install -y -q xvfb imagemagick openbox "./$package" >/dev/null
+              export DISPLAY=:9; Xvfb :9 -screen 0 1400x900x24 >/dev/null 2>&1 & sleep 2; openbox >/dev/null 2>&1 &
+              app=/opt/ruststeps/bin/RustSteps ;;
+          esac
+          ls -l "$app"
           $python tools/desktop_check.py "$app" ../shots
       - uses: actions/upload-artifact@v7
         with:
