@@ -16,13 +16,15 @@ from pathlib import Path
 class Desktop:
     """ПК-версия со своими данными: обычные настройки пользователя не трогает."""
 
+    device = "c0ffee01"
+
     def __init__(self, launcher: str, shots: str, code: str | None = None):
         self.shots = Path(shots).resolve()
         self.shots.mkdir(parents=True, exist_ok=True)
         self.dir = Path(tempfile.mkdtemp(prefix="rust-steps-"))
         self.data, self.project = self.dir / "data", self.dir / "project"
         self.data.mkdir()
-        settings = {"device": "c0ffee01", "name": "Проверочный ПК", "workspace": str(self.project), **({"code": code} if code else {})}
+        settings = {"device": self.device, "name": "Проверочный ПК", "workspace": str(self.project), **({"code": code} if code else {})}
         (self.data / "settings.json").write_text(json.dumps(settings), "utf-8")
         self.log = open(self.shots / "desktop.log", "wb")
         self.process = subprocess.Popen([str(Path(launcher).resolve())], env={**os.environ, "RUST_STEPS_DATA": str(self.data)}, stdout=self.log, stderr=self.log)
@@ -77,7 +79,7 @@ class Desktop:
 
 
 def windows_frame(pc: Desktop):
-    """Окно без системного заголовка: круглые кнопки на месте и работают, окно таскается за верх."""
+    """Окно без системного заголовка: круглые кнопки стоят в шапке и работают, за шапку окно таскается."""
     import ctypes
     from ctypes import wintypes
 
@@ -87,22 +89,30 @@ def windows_frame(pc: Desktop):
     user.FindWindowW.restype = wintypes.HWND
     user.GetDC.restype = wintypes.HDC
     gdi.GetPixel.argtypes = [wintypes.HDC, ctypes.c_int, ctypes.c_int]
-    for name in ("GetWindowRect", "IsIconic", "IsZoomed", "IsWindowVisible", "ShowWindow", "SetForegroundWindow"):
-        getattr(user, name).argtypes = {"GetWindowRect": [wintypes.HWND, ctypes.POINTER(wintypes.RECT)], "ShowWindow": [wintypes.HWND, ctypes.c_int]}.get(name, [wintypes.HWND])
+    for name in ("GetWindowRect", "GetClientRect", "IsIconic", "IsZoomed", "IsWindowVisible", "ShowWindow", "SetForegroundWindow"):
+        getattr(user, name).argtypes = {"GetWindowRect": [wintypes.HWND, ctypes.POINTER(wintypes.RECT)], "GetClientRect": [wintypes.HWND, ctypes.POINTER(wintypes.RECT)], "ShowWindow": [wintypes.HWND, ctypes.c_int]}.get(name, [wintypes.HWND])
 
     window = pc.wait("окно открыто", lambda: user.FindWindowW(None, "Rust по шагам"))
     k = user.GetDpiForWindow(wintypes.HWND(window)) / 96
+    # Точки шапки в dp: кнопки окна, свободное место и два раздела.
+    row, red, yellow, green, empty, plan = 28, 24, 44, 64, 700, 404
 
     def rect():
         r = wintypes.RECT()
         user.GetWindowRect(window, ctypes.byref(r))
         return r.left, r.top, r.right, r.bottom
 
+    def width():
+        """Ширина содержимого в dp: у окна Windows есть невидимая рамка для изменения размера."""
+        r = wintypes.RECT()
+        user.GetClientRect(window, ctypes.byref(r))
+        return r.right / k
+
     class Point(ctypes.Structure):
         _fields_ = [("x", ctypes.c_long), ("y", ctypes.c_long)]
 
     def origin():
-        """Верхний левый угол содержимого: у окна Windows есть невидимая рамка для изменения размера."""
+        """Верхний левый угол содержимого."""
         p = Point(0, 0)
         user.ClientToScreen(wintypes.HWND(window), ctypes.byref(p))
         return p.x, p.y
@@ -138,60 +148,62 @@ def windows_frame(pc: Desktop):
             pc.shot("frame-failed")
             raise SystemExit(f"✗ {what} {extra}\n{pc.text()}")
 
-    user.SetForegroundWindow(window)
-    move(700, 500)
-    time.sleep(1)
     near = lambda a, b: all(abs(p - q) < 40 for p, q in zip(a, b))
-    lights = [pixel(x, 24) for x in (24, 44, 64)]
-    print("размер окна", rect(), "масштаб", k, "кнопки", lights, "верх справа", [pixel(x, 12) for x in (900, 1000, 1100, 1180)])
-    expect("красная, жёлтая и зелёная кнопки на боковой панели", near(lights[0], (255, 95, 87)) and near(lights[1], (254, 188, 46)) and near(lights[2], (40, 200, 64)), lights)
-    expect("системного заголовка нет", len({pixel(x, 12) for x in range(400, 1200, 20)}) == 1)
+    user.SetForegroundWindow(window)
+    move(empty, 500)
+    time.sleep(1)
+    print("окно", rect(), "содержимое", origin(), "ширина", width(), "масштаб", k)
+    lights = [pixel(x, row) for x in (red, yellow, green)]
+    expect("красная, жёлтая и зелёная кнопки в шапке", near(lights[0], (255, 95, 87)) and near(lights[1], (254, 188, 46)) and near(lights[2], (40, 200, 64)), lights)
+    strip = {pixel(x, 5) for x in range(100, 900, 20)}
+    expect("системного заголовка нет", origin()[1] - rect()[1] < 12 * k and len(strip) == 1, f"отступ сверху {origin()[1] - rect()[1]}, цвета {strip}")
 
     before = rect()
-    move(600, 12)
+    move(empty, row)
     mouse(2)
-    for d in range(10, 90, 10):
-        move(600 + 10, 12 + 10) if d == 10 else user.mouse_event(1, 10, 10, 0, 0)
+    for _ in range(8):
+        user.mouse_event(1, 5, 5, 0, 0)
         time.sleep(0.05)
     mouse(4)
     time.sleep(0.5)
     after = rect()
-    expect("окно таскается за верх", after[0] != before[0] and after[2] - after[0] == before[2] - before[0], f"{before} → {after}")
+    expect("окно таскается за шапку", after[0] != before[0] and after[2] - after[0] == before[2] - before[0], f"{before} → {after}")
 
-    click(64, 24)
+    click(green, row)
     expect("зелёная разворачивает", bool(user.IsZoomed(window)), rect())
     pc.shot("frame-maximized")
-    click(64, 24)
+    click(green, row)
     expect("и возвращает размер", not user.IsZoomed(window), rect())
-    move(600, 12)
+    move(empty, row)
     for _ in range(2):
         mouse(2)
         mouse(4)
     time.sleep(0.8)
-    expect("двойной щелчок по верху разворачивает", bool(user.IsZoomed(window)))
+    expect("двойной щелчок по шапке разворачивает", bool(user.IsZoomed(window)))
     user.ShowWindow(window, 9)
     time.sleep(0.8)
 
-    # Кнопка на той же высоте, что и полоса перетаскивания: нажатие должно достаться ей.
-    click(100, 108 + 3)  # «Книга»
-    time.sleep(1.5)
-    pc.shot("frame-book")
-    width = (rect()[2] - rect()[0]) / k
-    lang = lambda: pc.read("settings.json").get("lang", "ru")
+    # Кнопки и разделы стоят там же, где шапку таскают: нажатие должно достаться им.
+    blue = (86, 107, 228)
+    expect("открыта главная", not near(pixel(plan, 54), blue), pixel(plan, 54))
+    lang = lambda: pc.read("settings.json").get("lang", "RU")
     was = lang()
-    for x in (width - 128, width - 136, width - 120):
-        click(x, 25)
-        time.sleep(1)
-        if lang() != was:
-            break
-    expect("кнопки в верхней полосе нажимаются", lang() != was, f"язык книги {was} → {lang()}")
+    click(120, 282)  # «Начать»
+    time.sleep(1)
+    expect("кнопка на главной открыла тему из плана", near(pixel(plan, 54), blue), pixel(plan, 54))
+    pc.shot("frame-theory")
+    click(width() - 112, 84)
+    time.sleep(1)
+    expect("язык книги переключается", lang() != was, f"{was} → {lang()}")
     pc.shot("frame-english")
+    click(300, row)
+    expect("раздел в шапке нажимается", not near(pixel(plan, 54), blue), pixel(plan, 54))
 
-    click(44, 24)
+    click(yellow, row)
     expect("жёлтая сворачивает", bool(user.IsIconic(window)))
     user.ShowWindow(window, 9)
     time.sleep(1)
-    click(24, 24)
+    click(red, row)
     expect("красная прячет окно в трей", not user.IsWindowVisible(window) and pc.process.poll() is None)
 
 

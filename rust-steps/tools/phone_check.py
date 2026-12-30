@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Телефон и ПК вместе: phone_check.py <apk> <программа для ПК> <папка снимков>. Эмулятор уже запущен.
 
-Ставит APK, привязывает его к настоящей ПК-версии ссылкой из QR-кода и проверяет обе стороны:
+Ставит APK, проверяет код без ПК, привязывает телефон к настоящей ПК-версии ссылкой из QR-кода и проверяет обе стороны:
 решённое в файле на ПК появляется на телефоне, а решённое на телефоне — в файле на ПК."""
 import json
 import re
@@ -9,11 +9,13 @@ import subprocess
 import sys
 import time
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
 from desktop_check import Desktop
 
 APP = "app.ruststeps"
 CODE = "ABCDEFGHJKMNPQRS"  # буквы из алфавита кодов связи, без похожих I, L, O
+PRACTICE = json.loads((Path(__file__).parent / "../app/src/commonMain/composeResources/files/practice.json").read_text("utf-8"))
 
 
 def adb(*args: str, check=True) -> str:
@@ -60,11 +62,13 @@ class Phone:
         return height("(?:statusBars|ITYPE_STATUS_BAR)"), height("(?:navigationBars|ITYPE_NAVIGATION_BAR)")
 
     def nodes(self) -> list[tuple[str, tuple[int, int, int, int]]]:
-        for _ in range(5):
-            shell("uiautomator dump /sdcard/ui.xml", check=False)
+        for _ in range(6):
+            # Пока экран меняется каждую секунду, uiautomator может не дождаться покоя: повторяем.
+            said = shell("rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml 2>&1", check=False)
             try:
                 root = ET.fromstring(shell("cat /sdcard/ui.xml", check=False))
             except ET.ParseError:
+                print("    экран не прочитан:", said.strip()[:120], flush=True)
                 time.sleep(1)
                 continue
             out = []
@@ -79,12 +83,14 @@ class Phone:
     def find(self, text: str, seconds=30, scroll=False):
         end = time.time() + seconds
         while time.time() < end:
-            found = [b for t, b in self.nodes() if text == t] or [b for t, b in self.nodes() if text in t]
+            nodes = self.nodes()
+            found = [b for t, b in nodes if text == t] or [b for t, b in nodes if text in t]
             if found:
                 return found[-1]
             if scroll:
                 shell("input swipe 540 1500 540 900 300")
             time.sleep(1)
+        self.alive()
         self.shot("not-found")
         raise SystemExit(f"✗ На экране нет «{text}». Есть: {[t for t, _ in self.nodes()]}")
 
@@ -117,10 +123,13 @@ def main():
     adb("root", check=False)
     time.sleep(3)
     adb("wait-for-device")
-    shell("settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put secure show_ime_with_hard_keyboard 0")
+    # Клавиатура на экране нужна, даже если у эмулятора есть «настоящая».
+    shell("settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put secure show_ime_with_hard_keyboard 1")
+    sdk = int(shell("getprop ro.build.version.sdk").strip())
     print("Android", shell("getprop ro.build.version.release").strip(), shell("wm size").strip(), shell("wm density").strip())
     pc = Desktop(launcher, shots, CODE)
     phone = Phone(pc)
+    back = lambda: (shell("input keyevent 4"), time.sleep(1.2))
     try:
         pc.wait("проект с заданиями создан", lambda: pc.file("ch01-02-a").exists() and (pc.project / "Cargo.toml").exists())
         pc.solve("ch01-02-a", '"Привет, мир"', '"Привет, Rust!"')
@@ -128,66 +137,92 @@ def main():
         adb("install", "-r", apk)
         adb("logcat", "-c", check=False)
         shell(f"am start -W -n {APP}/.MainActivity")
-        phone.find("Сегодня")
-        phone.shot("01-today")
+        phone.find("Начать обучение")
+        phone.shot("01-home")
         phone.alive()
+
+        # Без ПК код проверяет настоящий Rust Playground. Сервер чужой: если он не ответил, остальное проверяем дальше.
+        phone.tap("Практика")
+        phone.shot("02-practice")
+        phone.tap("Первое приветствие")
+        phone.tap("Поставить счёт времени на паузу")
+        phone.tap("Проверить")
+        phone.find("Проверено: Rust Playground", seconds=90)
+        phone.shot("03-playground")
+        seen = [t for t, _ in phone.nodes()]
+        print("✓ без ПК код проверил Rust Playground" if "Пройдено тестов: 0 из 1" in seen else f"⚠ Rust Playground не проверил код: {seen}", flush=True)
+        back()
 
         # Ссылка из QR-кода: 10.0.2.2 — так эмулятор видит компьютер, на котором запущен.
         shell(f"am start -W -a android.intent.action.VIEW -d 'ruststeps://pair?c={CODE}&h=10.0.2.2&p=47878&n=PC'")
         pc.wait("решённое на ПК дошло до телефона", lambda: "ch01-02-a" in phone.progress().get("done", {}))
-        phone.shot("02-paired")
+        phone.shot("04-paired")
         phone.tap("Настройки")
         phone.find("Проверочный ПК")
-        phone.shot("03-settings")
-        pc.shot("pc-settings")
+        phone.find("на связи")
+        phone.shot("05-settings")
 
         phone.tap("Практика")
-        phone.shot("04-practice")
         phone.tap("Счётчик не считает", scroll=True)
-        phone.shot("05-task")
+        phone.shot("06-task")
         phone.tap("Проверить")
-        phone.find("mut", seconds=60)  # rustc на ПК объяснил, чего не хватает
-        phone.shot("06-compile-error")
+        phone.find("Не компилируется", seconds=60)
+        phone.find("Проверено: Проверочный ПК")
+        phone.shot("07-compile-error")
 
-        l, t, r, b = phone.find("count_visitors", seconds=10)
+        l, t, r, b = phone.find("count_visitors()", seconds=10)
         shell(f"input tap {(l + r) // 2} {t + 20}")
-        time.sleep(1)
-        phone.shot("07-keyboard")
+        time.sleep(1.5)
+        phone.shot("08-keyboard")
         # Ctrl+A и новый код поверх: скобки, которые закрываются сами, не должны удвоиться.
-        if int(shell("getprop ro.build.version.sdk").strip()) >= 31:
+        if sdk >= 31:
             shell("input keycombination 113 29")
             type_text("fn count_visitors() -> u32 { let mut visitors = 0; visitors += 1; visitors += 2; visitors } fn main() {}")
             time.sleep(1)
-            phone.shot("08-typed")
-            shell("input keyevent 4")
-            time.sleep(1)
-            phone.tap("Проверить", scroll=True)
+            phone.shot("09-typed")
+            phone.tap("Проверить")
             pc.wait("решённое на телефоне дошло до ПК", lambda: "ch03-01-a" in pc.read("progress.json").get("done", {}))
-            phone.shot("09-solved")
+            phone.find("Верно")
+            phone.shot("10-solved")
             pc.wait("код с телефона записан в файл проекта", lambda: "let mut visitors" in pc.file("ch03-01-a").read_text("utf-8"))
         phone.alive()
 
-        shell("input keyevent 4")
-        time.sleep(1)
-        phone.tap("Книга")
-        phone.shot("10-book")
-        phone.tap("С чего начать", scroll=True)
-        phone.shot("11-chapter")
+        # Тема целиком: теория, вопрос, ответ.
+        phone.tap("Назад")
+        phone.tap("План")
+        phone.shot("11-plan")
+        phone.tap("1. С чего начать", scroll=True)
+        phone.shot("12-section")
+        phone.tap("1.1. Установка", scroll=True)
+        phone.shot("13-theory")
+        phone.tap("Шаг 2: вопрос")
+        q = next(q for q in PRACTICE["quiz"] if q["id"] == "ch01-01-q1")
+        phone.find(q["q"].replace("`", ""))
+        phone.shot("14-quiz")
+        phone.tap(q["options"][q["right"][0]].replace("`", ""))
+        phone.tap("Ответить")
+        phone.find("Верно")
+        phone.shot("15-quiz-right")
+        pc.wait("ответ с телефона дошёл до ПК", lambda: pc.read("progress.json").get("quiz", {}).get(q["id"], {}).get("v"))
+        spent = pc.wait("время с телефона дошло до ПК", lambda: {d: t for d, t in pc.read("progress.json").get("time", {}).items() if d != pc.device})
+        print("   ", spent)
+        back()
+
         phone.tap("Прогресс")
-        phone.shot("12-progress")
+        phone.shot("16-progress")
         shell("cmd uimode night yes", check=False)
         time.sleep(1)
-        phone.shot("13-progress-dark")
-        phone.tap("Сегодня")
-        phone.shot("14-today-dark")
-        phone.tap("Продолжить", seconds=5) if any("Продолжить" in t for t, _ in phone.nodes()) else phone.tap("Начать")
-        phone.shot("15-read-dark")
+        phone.shot("17-progress-dark")
+        phone.tap("Главная")
+        phone.shot("18-home-dark")
+        phone.tap("Продолжить")
+        phone.shot("19-theory-dark")
         shell("cmd uimode night no; settings put system font_scale 1.3", check=False)
         time.sleep(1)
-        phone.shot("16-read-large")
+        phone.shot("20-theory-large")
         shell("settings put system font_scale 1.0; settings put system accelerometer_rotation 0; settings put system user_rotation 1", check=False)
         time.sleep(2)
-        phone.shot("17-landscape")
+        phone.shot("21-landscape")
         shell("settings put system user_rotation 0", check=False)
         phone.alive()
 
@@ -197,7 +232,7 @@ def main():
         pc.solve("ch03-01-b", "// затените spaces её длиной", "let spaces = spaces.len();")
         shell(f"am start -W -n {APP}/.MainActivity")
         pc.wait("после перезапуска связь восстановилась", lambda: {*done, "ch03-01-b"} <= {*phone.progress().get("done", {})})
-        phone.shot("18-restarted")
+        phone.shot("22-restarted")
         phone.alive()
         print("Всё сходится.")
     finally:

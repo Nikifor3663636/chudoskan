@@ -109,7 +109,8 @@ jobs:
             sudo apt-get update -q >/dev/null; sudo apt-get install -y -q xvfb imagemagick openbox >/dev/null
             export DISPLAY=:9; Xvfb :9 -screen 0 1400x900x24 >/dev/null 2>&1 & sleep 2; openbox >/dev/null 2>&1 &
           fi
-          python tools/desktop_check.py "$app" ../shots || python3 tools/desktop_check.py "$app" ../shots
+          python=python3; [ "$RUNNER_OS" = Windows ] && python=python
+          $python tools/desktop_check.py "$app" ../shots
       - uses: actions/upload-artifact@v7
         with:
           name: RustSteps-${{ matrix.name }}
