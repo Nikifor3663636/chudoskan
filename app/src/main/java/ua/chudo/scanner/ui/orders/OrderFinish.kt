@@ -159,7 +159,7 @@ fun closedText(o: PickupOrder): String = when {
 
 /** Порожня історія: заголовок і пояснення. */
 fun emptyHistoryText(loaded: Boolean, failed: Boolean): Pair<String, String> = when {
-    loaded -> "Історія порожня" to "Тут з’являться замовлення, які вже закрито."
+    loaded -> "Відвантажених ще немає" to "Тут з’являться замовлення, які вже закрито."
     failed -> "Не вдалося завантажити історію" to "Спробуємо ще раз самі."
     else -> "Завантажуємо історію…" to ""
 }
