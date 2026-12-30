@@ -359,6 +359,17 @@ class SyncTest {
     }
 
     @Test
+    fun `после перезапуска код из приложения не принимается за правку в RustRover`() {
+        val task = practice.task("ch03-01-a")!!
+        fun launch() = Workspace(File(dir, "again"), toc, practice, pc, { error("проверять нечего") }, TimeTracker(pc), scope).poll()
+        pc.setCode(task.id, "\r\n\n// Пробую так\r\n${task.start}\n\n")
+        launch()
+        val before = pc.value
+        launch()
+        assertEquals(before, pc.value)
+    }
+
+    @Test
     fun `RustRover запускается на нужной строке`() {
         // Пробел в пути — обычное дело: в Windows так часто называется домашняя папка.
         val bin = File(dir, "my tools").apply { mkdirs() }

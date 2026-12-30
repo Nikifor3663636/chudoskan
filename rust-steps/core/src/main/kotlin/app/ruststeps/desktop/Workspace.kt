@@ -61,7 +61,7 @@ class Workspace(
     val solved: SharedFlow<Task> = solvedFlow.asSharedFlow()
 
     fun file(task: Task) = File(dir, "src/${task.page.substringBefore('-')}/${task.fileName}.rs")
-    private fun codeOf(task: Task) = (store.value.code[task.id]?.v ?: task.start).trimEnd()
+    private fun codeOf(task: Task) = TaskFile.tidy(store.value.code[task.id]?.v ?: task.start)
 
     fun start(): Job = scope.launch(Dispatchers.IO) {
         while (isActive) {

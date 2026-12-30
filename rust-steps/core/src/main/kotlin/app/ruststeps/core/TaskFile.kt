@@ -41,8 +41,11 @@ object TaskFile {
         val text = file.replace("\r\n", "\n")
         val from = text.indexOf(CODE_MARK).let { if (it < 0) 0 else it + CODE_MARK.length }
         val to = listOf(mark, TESTS).map { text.indexOf(it, from) }.filter { it >= 0 }.minOrNull() ?: text.length
-        return text.substring(from, to).trim('\n').trimEnd()
+        return tidy(text.substring(from, to))
     }
+
+    /** Код таким, каким он вернётся из файла: без пустых строк по краям и с обычными переносами. */
+    fun tidy(code: String) = code.replace("\r\n", "\n").trim('\n').trimEnd()
 
     /** Номер строки (с единицы), с которой начинается код: туда ставим курсор. */
     fun codeLine(file: String) = file.lineSequence().indexOfFirst { it.trimEnd() == CODE_MARK } + 2
