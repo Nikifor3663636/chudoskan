@@ -143,8 +143,10 @@ private fun NewProductsList(nav: Navigator) {
                 Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
             ) {
-                items(HighlightSort.entries.filter { !it.byPrice }) { ProtoChip(it.title, it == sort, { sort = it; offset = 0 }) }
+                // «Ціна» — перед «За алфавітом»: так усі чипи видно без гортання.
+                items(listOf(HighlightSort.POPULAR, HighlightSort.ADDED)) { ProtoChip(it.title, it == sort, { sort = it; offset = 0 }) }
                 if (prices != null) item { ProtoChip(if (sort.byPrice) sort.title else "Ціна", sort.byPrice, { sort = sort.nextPrice(); offset = 0 }) }
+                items(listOf(HighlightSort.NAME)) { ProtoChip(it.title, it == sort, { sort = it; offset = 0 }) }
             }
         }
         if (failure && rows.isEmpty()) item {

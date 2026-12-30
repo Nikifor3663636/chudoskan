@@ -8,8 +8,8 @@ enum class HighlightSort(val key: String, val title: String) {
     POPULAR("popular", "Популярні"),
     ADDED("added", "Нові"),
     NAME("name", "За алфавітом"),
-    CHEAP("cheap", "Ціна: за зростанням"),
-    EXPENSIVE("expensive", "Ціна: за спаданням");
+    CHEAP("cheap", "Ціна ↑"),
+    EXPENSIVE("expensive", "Ціна ↓");
 
     /** Ці два перемикає один чип «Ціна». */
     val byPrice: Boolean get() = this == CHEAP || this == EXPENSIVE
