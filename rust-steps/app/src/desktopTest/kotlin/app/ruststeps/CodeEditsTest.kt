@@ -66,6 +66,14 @@ class CodeEditsTest {
         assertEquals("a|", type("ab|", "⌫"))
     }
 
+    @Test fun два_пробела_не_становятся_точкой() {
+        fun keyboard(from: String, to: String) = show(CodeEdits.typed(at(from), at(to)))
+        assertEquals("let mut  |{}", keyboard("let mut |{}", "let mut. |{}"))
+        assertEquals("пробел сначала стёрт", "let mut  |{}", keyboard("let mut|{}", "let mut. |{}"))
+        assertEquals("точка, набранная самим человеком, остаётся", "// Так. |", type("// Так|", ". "))
+        assertEquals("a.| b", type("a| b", "."))
+    }
+
     @Test fun программа_набирается_одной_строкой_без_лишних_скобок() {
         val line = "fn count() -> u32 { let mut v = 0; v += 1; if v > 0 { v += 2; } v } fn main() { println!(\"{}\", count()); }"
         assertEquals("$line|", type("|", line))

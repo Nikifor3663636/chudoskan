@@ -17,7 +17,12 @@ object CodeEdits {
     fun typed(old: TextFieldValue, new: TextFieldValue): TextFieldValue {
         if (!new.selection.collapsed || !old.selection.collapsed) return new
         val at = new.selection.start
-        return when (new.text.length - old.text.length) {
+        val grown = new.text.length - old.text.length
+        // Два пробела подряд клавиатура телефона заменяет на «. », одной правкой или двумя. В коде нужны именно пробелы.
+        if (grown in 1..2 && at >= 2 && new.text.startsWith(". ", at - 2) && new.text.removeRange(at - 2, at - 2 + grown) == old.text) {
+            return put(new.text.replaceRange(at - 2, at - 1, " "), at)
+        }
+        return when (grown) {
             1 -> if (at > 0 && old.selection.start == at - 1 && old.text.startsWith(new.text.substring(0, at - 1))) inserted(old, new, at) else new
             -1 -> if (old.selection.start == at + 1) erased(old, new, at) else new
             else -> new

@@ -81,7 +81,7 @@ class AndroidPhone(private val context: Application, sync: SyncClient) : Phone(s
 /**
  * Клавиатура без автозамены и подсказок. Одного `autoCorrectEnabled = false` мало: в многострочном поле слова всё равно
  * исправляются, и `mut` превращается в `must`. Вид поля «почтовый адрес» — для клавиатур, которые не слушают
- * NO_SUGGESTIONS, и чтобы два пробела отступа не стали точкой; раскладку при этом можно менять.
+ * NO_SUGGESTIONS; раскладку при этом можно менять.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 private val PlainKeyboard = PlatformTextInputInterceptor { request, next ->
