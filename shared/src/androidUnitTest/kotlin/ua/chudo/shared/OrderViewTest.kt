@@ -9,6 +9,7 @@ import ua.chudo.shared.data.OrdersRepository
 import ua.chudo.shared.data.PickupOrder
 import ua.chudo.shared.data.Via
 import ua.chudo.shared.ui.OrderFact
+import ua.chudo.shared.ui.closedText
 import ua.chudo.shared.ui.findOrderProduct
 import ua.chudo.shared.ui.orderCount
 import ua.chudo.shared.ui.orderFacts
@@ -52,5 +53,20 @@ class OrderViewTest {
         assertEquals(null, repo.opened("2"))
         repo.load("інший магазин")
         assertEquals("чужих замовлень не видно", null, repo.opened("1"))
+    }
+
+    @Test fun historyKeepsClosedOrders() = runBlocking {
+        val one = """{"number":"7","paid":true,"total_kop":100,"comment":"","created":"10:00","closed":"11:25","lines":[{"code":"B","name":"Гра","qty":1,"barcode":"","article":"","in_stock":null}]}"""
+        var fail = false
+        val repo = OrdersRepository(rpc = { name, _ -> if (name != "my_store_orders_history") "[]" else if (fail) error("network") else "[$one]" })
+        repo.load("shop"); repo.refresh(); repo.refreshHistory()
+        assertEquals("закрито сьогодні о 11:25", closedText(repo.history.value!!.single()))
+        assertEquals("7", repo.opened("7")?.number)
+        fail = true; repo.refreshHistory()
+        assertEquals("без зв'язку історія лишається", 1 to true, repo.history.value?.size to repo.historyFailed.value)
+        assertEquals("закрито 28.12 о 18:00", closedText(order.copy(closedAt = "28.12 о 18:00")))
+        assertEquals("зникло зі списку без закриття", closedText(order))
+        repo.load("інший магазин")
+        assertEquals(null, repo.history.value)
     }
 }

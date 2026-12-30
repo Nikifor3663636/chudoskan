@@ -146,11 +146,16 @@ sealed interface Screen {
 class Navigator(start: Screen) {
     val stack = mutableStateListOf(start)
     val current get() = stack.last()
-    fun go(s: Screen) { stack.add(s) }
+    fun go(s: Screen) {
+        if (s == Screen.Orders) { openedOrder = null; ordersHistory = false }
+        stack.add(s)
+    }
 
     var orderCode by mutableStateOf<String?>(null)
     /** Відкрите замовлення: переживає перехід у картку товару й назад. */
     var openedOrder by mutableStateOf<String?>(null)
+    /** У «Замовленнях» відкрито вкладку «Історія». */
+    var ordersHistory by mutableStateOf(false)
     /** Код зі сканера для вкладки «Залишки». */
     var stockCode by mutableStateOf<String?>(null)
     /** «Ви шукали»: останні запити цієї сесії, як на Android. */

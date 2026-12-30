@@ -2,7 +2,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
-select plan(32);
+select plan(39);
 
 delete from app.device_required;
 insert into public.shops (id, region, address, code1c) values
@@ -73,11 +73,20 @@ select is(store_order_receive(pg_temp.closed(7, 1)), 'unknown', 'закритт�
 select is(store_order_receive(pg_temp.closed(1, 6)), 'closed', 'закрито');
 select pg_temp.be('t-so-a');
 select is(my_store_orders(), '[]'::jsonb, 'закрите зникає; порожньо, але вже не демо');
+select is(my_store_orders_history() #>> '{0,number}', '100001', 'закрите — в історії');
+select matches(my_store_orders_history() #>> '{0,closed}', '^[0-9]{2}:[0-9]{2}$', 'видно, коли закрито');
+select is(my_store_orders_history() #>> '{0,lines,0,article}', '42233', 'товари — теж');
+select pg_temp.be('t-so-c');
+select is(my_store_orders_history(), '[]'::jsonb, 'чужої історії не видно');
+select pg_temp.be('t-so-n');
+select throws_ok($$select my_store_orders_history()$$, '42501', null, 'не підтверджений історії не бачить');
 reset role;
 select store_order_receive(pg_temp.msg(2, 1));
 update store_orders set received_at = now() - interval '4 days' where number = '100002';
 select pg_temp.be('t-so-a');
 select is(my_store_orders(), '[]'::jsonb, 'через 3 дні зникає саме');
+select is(jsonb_array_length(my_store_orders_history()), 2, 'зникле без закриття — теж в історії');
+select is((select x -> 'closed' from jsonb_array_elements(my_store_orders_history()) x where x ->> 'number' = '100002'), 'null'::jsonb, 'і видно, що його не закрито');
 
 select * from finish();
 rollback;
