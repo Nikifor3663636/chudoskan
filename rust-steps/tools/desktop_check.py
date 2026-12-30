@@ -76,6 +76,125 @@ class Desktop:
             self.process.kill()
 
 
+def windows_frame(pc: Desktop):
+    """Окно без системного заголовка: круглые кнопки на месте и работают, окно таскается за верх."""
+    import ctypes
+    from ctypes import wintypes
+
+    user = ctypes.WinDLL("user32", use_last_error=True)
+    gdi = ctypes.WinDLL("gdi32")
+    user.SetProcessDPIAware()
+    user.FindWindowW.restype = wintypes.HWND
+    user.GetDC.restype = wintypes.HDC
+    gdi.GetPixel.argtypes = [wintypes.HDC, ctypes.c_int, ctypes.c_int]
+    for name in ("GetWindowRect", "IsIconic", "IsZoomed", "IsWindowVisible", "ShowWindow", "SetForegroundWindow"):
+        getattr(user, name).argtypes = {"GetWindowRect": [wintypes.HWND, ctypes.POINTER(wintypes.RECT)], "ShowWindow": [wintypes.HWND, ctypes.c_int]}.get(name, [wintypes.HWND])
+
+    window = pc.wait("окно открыто", lambda: user.FindWindowW(None, "Rust по шагам"))
+    k = user.GetDpiForWindow(wintypes.HWND(window)) / 96
+
+    def rect():
+        r = wintypes.RECT()
+        user.GetWindowRect(window, ctypes.byref(r))
+        return r.left, r.top, r.right, r.bottom
+
+    class Point(ctypes.Structure):
+        _fields_ = [("x", ctypes.c_long), ("y", ctypes.c_long)]
+
+    def origin():
+        """Верхний левый угол содержимого: у окна Windows есть невидимая рамка для изменения размера."""
+        p = Point(0, 0)
+        user.ClientToScreen(wintypes.HWND(window), ctypes.byref(p))
+        return p.x, p.y
+
+    def at(x, y):
+        ox, oy = origin()
+        return int(ox + x * k), int(oy + y * k)
+
+    def pixel(x, y):
+        dc = user.GetDC(None)
+        c = gdi.GetPixel(dc, *at(x, y))
+        user.ReleaseDC(None, dc)
+        return c & 255, c >> 8 & 255, c >> 16 & 255
+
+    def mouse(flag):
+        user.mouse_event(flag, 0, 0, 0, 0)
+        time.sleep(0.12)
+
+    def move(x, y):
+        user.SetCursorPos(*at(x, y))
+        time.sleep(0.12)
+
+    def click(x, y):
+        move(x - 3, y)
+        move(x, y)
+        mouse(2)
+        mouse(4)
+        time.sleep(0.8)
+
+    def expect(what, ok, extra=""):
+        print("✓" if ok else "✗", what, extra, flush=True)
+        if not ok:
+            pc.shot("frame-failed")
+            raise SystemExit(f"✗ {what} {extra}\n{pc.text()}")
+
+    user.SetForegroundWindow(window)
+    move(700, 500)
+    time.sleep(1)
+    near = lambda a, b: all(abs(p - q) < 40 for p, q in zip(a, b))
+    lights = [pixel(x, 24) for x in (24, 44, 64)]
+    print("размер окна", rect(), "масштаб", k, "кнопки", lights, "верх справа", [pixel(x, 12) for x in (900, 1000, 1100, 1180)])
+    expect("красная, жёлтая и зелёная кнопки на боковой панели", near(lights[0], (255, 95, 87)) and near(lights[1], (254, 188, 46)) and near(lights[2], (40, 200, 64)), lights)
+    expect("системного заголовка нет", len({pixel(x, 12) for x in range(400, 1200, 20)}) == 1)
+
+    before = rect()
+    move(600, 12)
+    mouse(2)
+    for d in range(10, 90, 10):
+        move(600 + 10, 12 + 10) if d == 10 else user.mouse_event(1, 10, 10, 0, 0)
+        time.sleep(0.05)
+    mouse(4)
+    time.sleep(0.5)
+    after = rect()
+    expect("окно таскается за верх", after[0] != before[0] and after[2] - after[0] == before[2] - before[0], f"{before} → {after}")
+
+    click(64, 24)
+    expect("зелёная разворачивает", bool(user.IsZoomed(window)), rect())
+    pc.shot("frame-maximized")
+    click(64, 24)
+    expect("и возвращает размер", not user.IsZoomed(window), rect())
+    move(600, 12)
+    for _ in range(2):
+        mouse(2)
+        mouse(4)
+    time.sleep(0.8)
+    expect("двойной щелчок по верху разворачивает", bool(user.IsZoomed(window)))
+    user.ShowWindow(window, 9)
+    time.sleep(0.8)
+
+    # Кнопка на той же высоте, что и полоса перетаскивания: нажатие должно достаться ей.
+    click(100, 108 + 3)  # «Книга»
+    time.sleep(1.5)
+    pc.shot("frame-book")
+    width = (rect()[2] - rect()[0]) / k
+    lang = lambda: pc.read("settings.json").get("lang", "ru")
+    was = lang()
+    for x in (width - 128, width - 136, width - 120):
+        click(x, 25)
+        time.sleep(1)
+        if lang() != was:
+            break
+    expect("кнопки в верхней полосе нажимаются", lang() != was, f"язык книги {was} → {lang()}")
+    pc.shot("frame-english")
+
+    click(44, 24)
+    expect("жёлтая сворачивает", bool(user.IsIconic(window)))
+    user.ShowWindow(window, 9)
+    time.sleep(1)
+    click(24, 24)
+    expect("красная прячет окно в трей", not user.IsWindowVisible(window) and pc.process.poll() is None)
+
+
 if __name__ == "__main__":
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -88,5 +207,8 @@ if __name__ == "__main__":
         pc.solve("ch01-02-a", '"Привет, мир"', '"Привет, Rust!"')
         time.sleep(1)
         pc.shot("solved")
+        if platform.system() == "Windows":
+            windows_frame(pc)
+        print("Всё сходится.", pc.text())
     finally:
         pc.close()

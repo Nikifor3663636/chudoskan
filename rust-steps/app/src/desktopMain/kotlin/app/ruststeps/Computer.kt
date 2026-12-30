@@ -42,6 +42,7 @@ import app.ruststeps.desktop.LocalRunner
 import app.ruststeps.desktop.RustRover
 import app.ruststeps.desktop.SyncServer
 import app.ruststeps.desktop.Workspace
+import app.ruststeps.desktop.isWindows
 import app.ruststeps.ui.Tab
 import app.ruststeps.ui.kit.Btn
 import app.ruststeps.ui.kit.Cell
@@ -216,7 +217,7 @@ class Computer(private val scope: CoroutineScope) : Device {
         val port by server.port.collectAsState()
         val hosts = remember(port) { Wire.localAddresses() }
         val code = settings.code.orEmpty()
-        Group("Телефон", footer = "Телефон и ПК должны быть в одной сети. Данные зашифрованы этим кодом: без него подключиться нельзя.") {
+        Group("Телефон", footer = "Телефон и ПК должны быть в одной сети. Данные зашифрованы этим кодом: без него подключиться нельзя." + if (isWindows) " Если Windows спросит про доступ к сети — разрешите." else "") {
             Row(Modifier.fillMaxWidth().padding(18.dp), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
                 if (port == 0) Box(Modifier.size(150.dp).background(c.fill, RoundedCornerShape(14.dp)), Alignment.Center) { Icon(Icons.Warning, 30.dp, c.orange) }
                 else QrCode(remember(code, hosts, port, settings.name) { Pairing(code, hosts, port, settings.name).toUri() }, 150.dp)

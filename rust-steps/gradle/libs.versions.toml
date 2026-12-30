@@ -8,6 +8,7 @@ activity = "1.11.0"
 haze = "1.6.10"
 zxing = "3.5.3"
 codeScanner = "16.1.0"
+jbrApi = "1.12.0"
 junit = "4.13.2"
 
 
@@ -21,6 +22,7 @@ activity-compose = { module = "androidx.activity:activity-compose", version.ref 
 haze = { module = "dev.chrisbanes.haze:haze", version.ref = "haze" }
 zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
 code-scanner = { module = "com.google.android.gms:play-services-code-scanner", version.ref = "codeScanner" }
+jbr-api = { module = "org.jetbrains.runtime:jbr-api", version.ref = "jbrApi" }
 junit = { module = "junit:junit", version.ref = "junit" }
 
 

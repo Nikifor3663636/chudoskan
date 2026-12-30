@@ -65,6 +65,7 @@ import app.ruststeps.ui.kit.LocalBottomBar
 import app.ruststeps.ui.kit.LocalHaze
 import app.ruststeps.ui.kit.LocalOverlay
 import app.ruststeps.ui.kit.LocalTopInset
+import app.ruststeps.ui.kit.LocalWindowButtons
 import app.ruststeps.ui.kit.Look
 import app.ruststeps.ui.kit.OverlayHost
 import app.ruststeps.ui.kit.Ring
@@ -112,16 +113,19 @@ fun Root(app: App) {
                     .onPreviewKeyEvent { app.tracker.touch(); false }
                     .pointerInput(Unit) { awaitPointerEventScope { while (true) { awaitPointerEvent(PointerEventPass.Initial); app.tracker.touch() } } },
             ) {
+                val buttons = LocalWindowButtons.current
                 if (maxWidth >= 800.dp) Row(Modifier.fillMaxSize()) {
                     Sidebar(app)
                     Stage(app, true, Modifier.weight(1f))
-                } else {
+                } else CompositionLocalProvider(LocalTopInset provides if (buttons != null) 34.dp else 0.dp) {
                     val rooted = nav.stack.isEmpty()
                     val inset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                     CompositionLocalProvider(LocalBottomBar provides if (rooted) 78.dp + inset else inset) { Stage(app, false, Modifier) }
                     TabBar(app, rooted, Modifier.align(Alignment.BottomCenter))
                 }
                 OverlayHost(app.overlay)
+                // Поверх всего: окно можно закрыть и при открытом листе.
+                if (buttons != null) Box(Modifier.padding(start = 14.dp, top = 14.dp)) { buttons() }
             }
         }
     }
@@ -227,7 +231,7 @@ private fun Sidebar(app: App) {
     val shape = RoundedCornerShape(20.dp)
     Column(
         Modifier.width(224.dp).fillMaxHeight().padding(10.dp).background(c.sidebar, shape).border(0.8.dp, c.separator, shape)
-            .padding(start = 10.dp, end = 10.dp, bottom = 10.dp, top = 14.dp + LocalTopInset.current),
+            .padding(start = 10.dp, end = 10.dp, bottom = 10.dp, top = if (LocalWindowButtons.current != null) 42.dp else 14.dp),
         Arrangement.spacedBy(2.dp),
     ) {
         Label("Rust по шагам", t.headline.copy(fontWeight = FontWeight.Bold), Modifier.padding(start = 10.dp, bottom = 12.dp, top = 4.dp))

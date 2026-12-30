@@ -50,7 +50,6 @@ import app.ruststeps.ui.kit.Icon
 import app.ruststeps.ui.kit.Icons
 import app.ruststeps.ui.kit.Label
 import app.ruststeps.ui.kit.LocalOverlay
-import app.ruststeps.ui.kit.LocalTopInset
 import app.ruststeps.ui.kit.Look
 import app.ruststeps.ui.kit.RoundBtn
 import app.ruststeps.ui.kit.Screen
@@ -193,8 +192,8 @@ private fun Pages(app: App, page: Page, lang: Lang, settings: Settings, blocks: 
                 }
             }
         }
-        // Полоса прочитанного под шапкой.
-        Box(Modifier.align(Alignment.TopStart).padding(top = LocalTopInset.current).fillMaxWidth(done).height(2.dp).background(c.accent))
+        // Полоса прочитанного по верхнему краю.
+        Box(Modifier.align(Alignment.TopStart).fillMaxWidth(done).height(2.dp).background(c.accent))
         if (!app.device.desktop) TimerPill(Modifier.align(Alignment.BottomCenter))
     }
 }

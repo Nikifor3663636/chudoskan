@@ -88,8 +88,11 @@ jobs:
           - { name: Linux, os: ubuntu-24.04, task: packageDeb, file: "deb/*.deb", app: RustSteps/bin/RustSteps }
     steps:
       - uses: actions/checkout@v7
+      # JetBrains Runtime умеет окно без системного заголовка (WindowFrame.kt); он же попадает в установщик.
       - uses: actions/setup-java@v6
-        with: { distribution: temurin, java-version: "21" }
+        with: { distribution: jetbrains, java-version: "21" }
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
       - uses: actions/cache@v6
         with:
           path: |

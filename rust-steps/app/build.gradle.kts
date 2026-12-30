@@ -42,6 +42,7 @@ kotlin {
                 implementation(compose.desktop.currentOs)
                 implementation(libs.coroutines.swing)
                 implementation(libs.zxing.core)
+                implementation(libs.jbr.api)
             }
         }
         val desktopTest by getting {

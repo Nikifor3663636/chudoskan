@@ -191,7 +191,7 @@ class SyncClient(private val store: Store, private val settings: JsonFile<Settin
         throw wrong ?: ConnectFailed()
     }
 
-    private class ConnectFailed : IOException("ПК не отвечает. Проверьте, что приложение на ПК запущено и оба устройства в одной сети.")
+    private class ConnectFailed : IOException("ПК не отвечает. Проверьте, что приложение на ПК запущено, оба устройства в одной сети, а брандмауэр ПК не закрывает доступ.")
 
     private suspend fun exchange(to: InetSocketAddress, secret: Secret, request: Request, timeoutMs: Long): Reply = coroutineScope {
         val socket = Socket()

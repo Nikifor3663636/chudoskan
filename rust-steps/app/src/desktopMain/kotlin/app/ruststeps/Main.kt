@@ -122,20 +122,18 @@ fun main() {
             Separator()
             Item("Выйти") { quit() }
         }
-        val window = rememberWindowState(size = DpSize(1240.dp, 820.dp), position = WindowPosition.PlatformDefault)
-        Window(
-            onCloseRequest = { if (prefs.background && isTraySupported) { shown = false; app.save() } else quit() },
-            window, shown, "Rust по шагам", painterResource(Res.drawable.icon), onPreviewKeyEvent = { keys(app, it) },
-        ) {
-            LaunchedEffect(Unit) { this@Window.window.minimumSize = Dimension(420, 560) }
-            LaunchedEffect(shown) { if (shown) this@Window.window.toFront() }
+        val state = rememberWindowState(size = DpSize(1240.dp, 820.dp), position = WindowPosition.PlatformDefault)
+        val close = { if (prefs.background && isTraySupported) { shown = false; app.save() } else quit() }
+        Window(close, state, shown, "Rust по шагам", painterResource(Res.drawable.icon), onPreviewKeyEvent = { keys(app, it) }) {
+            LaunchedEffect(Unit) { window.minimumSize = Dimension(420, 560) }
+            LaunchedEffect(shown) { if (shown) window.toFront() }
             val focused = LocalWindowInfo.current.isWindowFocused
             LaunchedEffect(focused, shown) { app.tracker.visible = focused && shown }
             Box(
                 Modifier.fillMaxSize().onPointerEvent(PointerEventType.Press, PointerEventPass.Initial) {
                     if (it.button == PointerButton.Back && !app.overlay.back()) app.nav.back()
                 },
-            ) { Root(app) }
+            ) { WindowFrame(window, state, close) { Root(app) } }
         }
     }
 }

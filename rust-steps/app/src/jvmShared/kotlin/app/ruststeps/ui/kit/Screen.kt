@@ -45,8 +45,11 @@ val LocalScrollbar = compositionLocalOf<@Composable BoxScope.(LazyListState) -> 
 /** Сколько места внизу занимает панель вкладок. */
 val LocalBottomBar = compositionLocalOf { 0.dp }
 
-/** Сколько места сверху занимает рамка окна на ПК. */
+/** Сколько места сверху занимают кнопки окна на ПК. */
 val LocalTopInset = compositionLocalOf { 0.dp }
+
+/** Кнопки окна в левом верхнем углу вместо системной рамки; `null` — рамка обычная. Их центры — в 24 dp от верха. */
+val LocalWindowButtons = compositionLocalOf<(@Composable () -> Unit)?> { null }
 
 /**
  * Экран в стиле iOS: крупный заголовок прокручивается вместе с содержимым, а в шапке вместо него
