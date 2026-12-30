@@ -274,7 +274,7 @@ fun HomeScreen(nav: Navigator) {
             }
             // «Замовлення / Кошик», під ними «Новинки / Акції».
             val orders by graph.orders.orders.collectAsState()
-            employee?.shopId?.let { RefreshOrders(graph.orders, it, everyMs = 120_000) }
+            employee?.shopId?.let { RefreshOrders(graph.orders, it) }
             val newOrders = orders.count { it.stage == ua.chudo.shared.data.OrderStage.NEW }
             // Плитки забирають усе вільне місце до пошуку (висоту задає Layout нижче).
             Column(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
