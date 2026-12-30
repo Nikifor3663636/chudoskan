@@ -43,13 +43,15 @@ fun SearchScreen(onBack: () -> Unit) {
     val app = LocalApp.current
     val settings by app.settings.state.collectAsState()
     var query by rememberSaveable { mutableStateOf("") }
-    var found by remember { mutableStateOf<List<Library.Found>?>(null) }
+    var found by remember { mutableStateOf(Library.found(query, settings.lang)) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { if (query.isEmpty()) focus.requestFocus() }
     LaunchedEffect(query, settings.lang) {
         if (query.trim().length < 2) { found = null; return@LaunchedEffect }
-        delay(220)
-        found = Library.search(app.toc, query, settings.lang)
+        found = Library.found(query, settings.lang) ?: run {
+            delay(220)
+            Library.search(app.toc, query, settings.lang)
+        }
     }
     Screen("Поиск по книге", onBack = onBack) {
         item("field") { Field(query, { query = it }, "Слово или фраза", Modifier.fillMaxWidth().padding(bottom = 8.dp).focusRequester(focus), Icons.Search) }

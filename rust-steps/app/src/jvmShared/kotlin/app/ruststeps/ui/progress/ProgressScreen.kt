@@ -17,6 +17,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -50,9 +51,9 @@ import app.ruststeps.ui.kit.card
 import app.ruststeps.ui.kit.tap
 import app.ruststeps.ui.openTopic
 import app.ruststeps.ui.percent
+import app.ruststeps.ui.plan.sections
 import app.ruststeps.ui.plural
 import app.ruststeps.ui.today
-import app.ruststeps.ui.topic.name
 import java.time.LocalDate
 
 @Composable
@@ -147,20 +148,19 @@ private fun Chapters(app: App) = Block(Icons.Plan, "Главы") {
     val c = Look.colors
     val progress by app.progress()
     val settings by app.settings.state.collectAsState()
-    val chapters = app.toc.chapters
+    val sections = remember(app) { app.sections }
     Column(Modifier.card()) {
-        chapters.forEachIndexed { i, chapter ->
-            val pages = listOf(chapter) + chapter.pages
-            val value = Stats.share(progress, pages, app.practice)
-            val next = pages.firstOrNull { !Stats.isComplete(progress, it, app.practice) } ?: chapter
+        sections.forEachIndexed { i, section ->
+            val value = Stats.share(progress, section.pages, app.practice)
+            val next = section.pages.firstOrNull { !Stats.isComplete(progress, it, app.practice) } ?: section.pages.first()
             Column(Modifier.tap(shape = RectangleShape) { app.openTopic(next) }.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Label(chapter.name(settings.lang), modifier = Modifier.weight(1f))
+                    Label(section.title(settings.lang), modifier = Modifier.weight(1f))
                     Label("${percent(value)}%", Look.type.small.copy(fontFeatureSettings = "tnum"), color = if (value >= 1f) c.green.ink else c.secondary)
                 }
                 Meter(value, tone = if (value >= 1f) c.green else c.blue)
             }
-            if (i < chapters.lastIndex) Line()
+            if (i < sections.lastIndex) Line()
         }
     }
 }

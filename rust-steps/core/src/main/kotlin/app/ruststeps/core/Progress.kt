@@ -15,6 +15,15 @@ data class Place(val block: Int, val lang: String)
 data class Spent(val read: Int = 0, val practice: Int = 0, val ide: Int = 0) {
     val total get() = read + practice + ide
     operator fun plus(o: Spent) = Spent(read + o.read, practice + o.practice, ide + o.ide)
+
+    /** То же время в целых минутах: части округлены так, что в сумме дают общее время. */
+    fun minutes(): Spent {
+        val parts = listOf(read, practice, ide)
+        val lost = total / 60 - parts.sumOf { it / 60 }
+        val up = parts.indices.sortedByDescending { parts[it] % 60 }.take(lost)
+        val (r, p, i) = parts.mapIndexed { n, s -> s / 60 + if (n in up) 1 else 0 }
+        return Spent(r, p, i)
+    }
 }
 
 /**

@@ -31,6 +31,7 @@ import app.ruststeps.desktop.LocalRunner
 import app.ruststeps.ui.Route
 import app.ruststeps.ui.Tab
 import app.ruststeps.ui.book.Library
+import app.ruststeps.ui.topic.name
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -70,6 +71,21 @@ class FlowsTest {
             wait("Шаг 1 из")
             assertEquals("ch04-02-references-and-borrowing", (s.app.nav.top!!.route as Route.Read).page)
             onNodeWithContentDescription("Назад").performClick()
+            // Возврат из конца списка — туда же, а не к началу.
+            val far = Library.found("заимствован", Lang.RU)!!.last().page
+            scrollTo(far.name(Lang.RU)).performClick()
+            waitUntil { (s.app.nav.top?.route as? Route.Read)?.page == far.id }
+            wait("Шаг 1 из")
+            onNodeWithContentDescription("Назад").performClick()
+            waitForIdle()
+            onAllNodesWithText(far.name(Lang.RU), substring = true).onFirst().assertIsDisplayed()
+            onNodeWithContentDescription("Назад").performClick()
+            onNodeWithContentDescription("Поиск по книге").performClick()
+            onNodeWithContentDescription("Слово или фраза").performTextInput("ещё раз")
+            wait("совпаден")
+            val yo = Library.found("ещё раз", Lang.RU)!!.size
+            onNodeWithContentDescription("Слово или фраза").performTextReplacement("еще раз")
+            waitUntil { Library.found("еще раз", Lang.RU)?.size == yo }
             onNodeWithContentDescription("Слово или фраза").performTextReplacement("ъъъ")
             wait("Ничего не найдено")
         }

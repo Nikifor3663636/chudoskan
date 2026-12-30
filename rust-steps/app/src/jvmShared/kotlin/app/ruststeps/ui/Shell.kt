@@ -75,6 +75,7 @@ import app.ruststeps.ui.kit.LocalWindowButtons
 import app.ruststeps.ui.kit.Look
 import app.ruststeps.ui.kit.OverlayHost
 import app.ruststeps.ui.kit.Push
+import app.ruststeps.ui.kit.TopBar
 import app.ruststeps.ui.kit.tap
 import app.ruststeps.ui.plan.PlanScreen
 import app.ruststeps.ui.plan.SavedScreen
@@ -151,27 +152,29 @@ private fun Header(app: App, modifier: Modifier) {
     val c = Look.colors
     val t = Look.type
     val nav = app.nav
-    Column(Modifier.fillMaxWidth().background(c.card).statusBarsPadding()) {
-        Row(modifier.fillMaxWidth().height(BAR - 1.dp).padding(start = 20.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Image(painterResource(Res.drawable.icon), null, Modifier.size(28.dp))
-            Label("Rust по шагам", t.strong, Modifier.padding(start = 10.dp, end = 20.dp), maxLines = 1)
-            for (tab in Tab.entries - Tab.SETTINGS) {
-                val on = nav.tab == tab
-                Box(
-                    Modifier.tap(role = Role.Tab, shape = RectangleShape) { nav.select(tab) }.semantics { selected = on }.fillMaxHeight()
-                        .drawBehind { if (on) drawRect(c.blue.solid, Offset(0f, size.height - 2.dp.toPx()), Size(size.width, 2.dp.toPx())) }.padding(horizontal = 12.dp),
-                    Alignment.Center,
-                ) { Label(tab.title, t.text, color = if (on) c.blue.ink else c.secondary, maxLines = 1) }
+    TopBar(c.card) {
+        Column(Modifier.statusBarsPadding()) {
+            Row(modifier.fillMaxWidth().height(BAR - 1.dp).padding(start = 20.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Image(painterResource(Res.drawable.icon), null, Modifier.size(28.dp))
+                Label("Rust по шагам", t.strong, Modifier.padding(start = 10.dp, end = 20.dp), maxLines = 1)
+                for (tab in Tab.entries - Tab.SETTINGS) {
+                    val on = nav.tab == tab
+                    Box(
+                        Modifier.tap(role = Role.Tab, shape = RectangleShape) { nav.select(tab) }.semantics { selected = on }.fillMaxHeight()
+                            .drawBehind { if (on) drawRect(c.blue.solid, Offset(0f, size.height - 2.dp.toPx()), Size(size.width, 2.dp.toPx())) }.padding(horizontal = 12.dp),
+                        Alignment.Center,
+                    ) { Label(tab.title, t.text, color = if (on) c.blue.ink else c.secondary, maxLines = 1) }
+                }
+                Push()
+                TimeChip()
+                Gap(8.dp)
+                StreakChip()
+                Gap(8.dp)
+                val on = nav.tab == Tab.SETTINGS
+                IconBtn(Tab.SETTINGS.icon, Tab.SETTINGS.title, { nav.select(Tab.SETTINGS) }, color = if (on) c.blue.ink else c.secondary)
             }
-            Push()
-            TimeChip()
-            Gap(8.dp)
-            StreakChip()
-            Gap(8.dp)
-            val on = nav.tab == Tab.SETTINGS
-            IconBtn(Tab.SETTINGS.icon, Tab.SETTINGS.title, { nav.select(Tab.SETTINGS) }, color = if (on) c.blue.ink else c.secondary)
+            Line()
         }
-        Line()
     }
 }
 

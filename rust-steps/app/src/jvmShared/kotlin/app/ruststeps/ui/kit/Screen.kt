@@ -44,11 +44,21 @@ val LocalWindowButtons = compositionLocalOf<(@Composable () -> Unit)?> { null }
 /** Сколько места слева в верхней полосе занимают кнопки окна. */
 val LocalButtonsInset = compositionLocalOf { 0.dp }
 
+/** За свободное место верхней полосы перетаскивают окно ПК. */
+val LocalDragArea = compositionLocalOf<Modifier> { Modifier }
+
+/** Верхняя полоса. Место для перетаскивания лежит под содержимым: всё, что нажимается, его закрывает. */
+@Composable
+fun TopBar(back: Color, content: @Composable () -> Unit) = Box(Modifier.fillMaxWidth().background(back)) {
+    Box(Modifier.matchParentSize().then(LocalDragArea.current))
+    content()
+}
+
 /** Панель сверху узкого экрана. */
 @Composable
-fun Toolbar(modifier: Modifier = Modifier, back: Color = Look.colors.background, content: @Composable RowScope.() -> Unit) = Row(
-    modifier.fillMaxWidth().background(back).statusBarsPadding().height(BAR).padding(start = LocalButtonsInset.current), verticalAlignment = Alignment.CenterVertically, content = content,
-)
+fun Toolbar(back: Color = Look.colors.background, content: @Composable RowScope.() -> Unit) = TopBar(back) {
+    Row(Modifier.fillMaxWidth().statusBarsPadding().height(BAR).padding(start = LocalButtonsInset.current), verticalAlignment = Alignment.CenterVertically, content = content)
+}
 
 /** Экран со списком: на телефоне заголовок в панели, на широком экране — первой строкой страницы. */
 @Composable

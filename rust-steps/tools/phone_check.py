@@ -84,7 +84,7 @@ class Phone:
         end = time.time() + seconds
         while time.time() < end:
             nodes = self.nodes()
-            found = [b for t, b in nodes if text == t] or [b for t, b in nodes if text in t]
+            found = [b for t, b in nodes if text == t] or [b for t, b in nodes if text in t or re.fullmatch(text, t)]
             if found:
                 return found[-1]
             if scroll:
@@ -147,10 +147,11 @@ def main():
         phone.tap("Первое приветствие")
         phone.tap("Поставить счёт времени на паузу")
         phone.tap("Проверить")
-        phone.find("Проверено: Rust Playground", seconds=90)
+        phone.find("Прове(рено: Rust Playground|рить не удалось)", seconds=90)
         phone.shot("03-playground")
         seen = [t for t, _ in phone.nodes()]
-        print("✓ без ПК код проверил Rust Playground" if "Пройдено тестов: 0 из 1" in seen else f"⚠ Rust Playground не проверил код: {seen}", flush=True)
+        ok = "Проверено: Rust Playground" in seen and "Пройдено тестов: 0 из 1" in seen
+        print("✓ без ПК код проверил Rust Playground" if ok else f"⚠ Rust Playground не проверил код: {seen}", flush=True)
         back()
 
         # Ссылка из QR-кода: 10.0.2.2 — так эмулятор видит компьютер, на котором запущен.
@@ -170,9 +171,13 @@ def main():
         phone.find("Проверено: Проверочный ПК")
         phone.shot("07-compile-error")
 
+        # Экран сам прокрутился к ответу: возвращаемся к коду, как сделал бы человек.
+        shell("input swipe 540 800 540 2000 300")
+        time.sleep(1)
         l, t, r, b = phone.find("count_visitors()", seconds=10)
         shell(f"input tap {(l + r) // 2} {t + 20}")
         time.sleep(1.5)
+        phone.find("Редактор кода")
         phone.shot("08-keyboard")
         # Ctrl+A и новый код поверх: скобки, которые закрываются сами, не должны удвоиться.
         if sdk >= 31:

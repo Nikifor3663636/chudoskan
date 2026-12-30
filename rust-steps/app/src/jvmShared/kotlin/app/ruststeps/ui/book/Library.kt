@@ -43,19 +43,26 @@ object Library {
 
     class Found(val page: Page, val block: Int?, val text: String, val at: IntRange)
 
-    /** Ищет слова по всей книге на выбранном языке. */
+    @Volatile private var last: Pair<String, List<Found>>? = null
+
+    /** Итог прошлого такого же поиска: после возврата со страницы список показывается сразу и на том же месте. */
+    fun found(query: String, wanted: Lang) = last?.takeIf { it.first == "$wanted/${query.trim()}" }?.second
+
+    private fun String.fold() = replace('ё', 'е').replace('Ё', 'Е')
+
+    /** Ищет слова по всей книге на выбранном языке; «е» и «ё» не различает. */
     suspend fun search(toc: Toc, query: String, wanted: Lang): List<Found> = withContext(Dispatchers.Default) {
-        val q = query.trim()
+        val q = query.trim().fold()
         if (q.length < 2) return@withContext emptyList()
-        val titles = toc.all.filter { it.title(wanted).contains(q, true) || it.en.contains(q, true) }
-            .map { page -> page.title(wanted).let { t -> Found(page, null, t, t.indexOf(q, ignoreCase = true).let { if (it < 0) IntRange.EMPTY else it until it + q.length }) } }
+        val titles = toc.all.filter { it.title(wanted).fold().contains(q, true) || it.en.contains(q, true) }
+            .map { page -> page.title(wanted).let { t -> Found(page, null, t, t.fold().indexOf(q, ignoreCase = true).let { if (it < 0) IntRange.EMPTY else it until it + q.length }) } }
         val texts = mutableListOf<Found>()
         for (page in toc.all) {
             var here = 0
             blocks(page, langOf(page, wanted)).forEachIndexed { i, b ->
                 if (here >= 3 || texts.size >= 80) return@forEachIndexed
                 val text = b.plain()
-                val at = text.indexOf(q, ignoreCase = true)
+                val at = text.fold().indexOf(q, ignoreCase = true)
                 if (at >= 0) {
                     here++
                     val from = (at - 50).coerceAtLeast(0)
@@ -65,6 +72,6 @@ object Library {
                 }
             }
         }
-        titles + texts
+        (titles + texts).also { last = "$wanted/${query.trim()}" to it }
     }
 }

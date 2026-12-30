@@ -29,7 +29,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -42,6 +41,7 @@ import androidx.compose.ui.window.WindowState
 import app.ruststeps.desktop.isMac
 import app.ruststeps.desktop.isWindows
 import app.ruststeps.ui.kit.BAR
+import app.ruststeps.ui.kit.LocalDragArea
 import app.ruststeps.ui.kit.LocalScrollbar
 import app.ruststeps.ui.kit.LocalWindowButtons
 import app.ruststeps.ui.kit.Look
@@ -65,36 +65,49 @@ private fun customBar(window: Frame): CustomTitleBar? = runCatching {
     }
 }.onFailure { System.err.println("Своя рамка окна недоступна: $it") }.getOrNull()
 
+/**
+ * Windows решает, тащить окно или отдать нажатие кнопке, ещё до нажатия — по последнему движению мыши.
+ * Поэтому на каждое движение отвечаем, свободное ли место шапки под ней.
+ */
+private class Drag(private val bar: CustomTitleBar) {
+    private var free = false
+
+    /** Свободное место шапки: мышь доходит сюда, только если над ним нет ничего нажимаемого. */
+    val area = Modifier.pointerInput(bar) {
+        awaitPointerEventScope { while (true) if (awaitPointerEvent().type != PointerEventType.Exit) free = true }
+    }
+
+    /** Всё окно: то же событие приходит сюда после [area]. */
+    val window = Modifier.pointerInput(bar) {
+        awaitPointerEventScope {
+            while (true) {
+                if (awaitPointerEvent().type != PointerEventType.Exit) bar.forceHitTest(!free)
+                free = false
+            }
+        }
+    }
+}
+
 @Composable
-fun WindowFrame(window: Frame, state: WindowState, onClose: () -> Unit, content: @Composable () -> Unit) {
-    val bar = remember(window) { customBar(window) }
+fun WindowFrame(window: Frame, state: WindowState, onClose: () -> Unit, content: @Composable () -> Unit) =
+    WindowFrame(remember(window) { customBar(window) }, state, onClose, content)
+
+@Composable
+internal fun WindowFrame(bar: CustomTitleBar?, state: WindowState, onClose: () -> Unit, content: @Composable () -> Unit) {
+    val drag = remember(bar) { bar?.let(::Drag) }
     val buttons: (@Composable () -> Unit)? = when {
         bar == null -> null
         isMac -> ({})
         else -> ({ WindowButtons(state, onClose) })
     }
-    CompositionLocalProvider(LocalWindowButtons provides buttons, LocalScrollbar provides { Scrollbar(it) }) {
-        Box(if (bar == null) Modifier.fillMaxSize() else Modifier.fillMaxSize().dragsWindow(bar)) { content() }
-    }
-}
-
-/** Пустое место полосы двигает окно, а нажатия на кнопки достаются кнопкам. */
-private fun Modifier.dragsWindow(bar: CustomTitleBar) = pointerInput(bar) {
-    awaitPointerEventScope {
-        var held = false
-        while (true) {
-            val e = awaitPointerEvent(PointerEventPass.Main)
-            val ours = held || e.changes.any { it.isConsumed }
-            if (e.type == PointerEventType.Press && ours) held = true
-            if (e.type == PointerEventType.Release) held = false
-            bar.forceHitTest(ours)
-        }
+    CompositionLocalProvider(LocalWindowButtons provides buttons, LocalDragArea provides (drag?.area ?: Modifier), LocalScrollbar provides { Scrollbar(it) }) {
+        Box(Modifier.fillMaxSize().then(drag?.window ?: Modifier)) { content() }
     }
 }
 
 /** Красная, жёлтая и зелёная кнопки. Значки видны под мышью, у неактивного окна кнопки серые. */
 @Composable
-internal fun WindowButtons(state: WindowState, onClose: () -> Unit) {
+private fun WindowButtons(state: WindowState, onClose: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
     val active = LocalWindowInfo.current.isWindowFocused || hovered

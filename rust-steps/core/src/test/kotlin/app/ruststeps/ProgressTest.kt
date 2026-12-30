@@ -100,6 +100,17 @@ class ProgressTest {
     }
 
     @Test
+    fun `минуты по частям сходятся с общим временем`() {
+        assertEquals(Spent(9, 1, 0), Spent(8 * 60 + 50, 60 + 25, 0).minutes())
+        assertEquals(Spent(0, 0, 0), Spent(20, 20, 10).minutes())
+        repeat(300) { seed ->
+            val r = Random(seed)
+            val s = Spent(r.nextInt(5000), r.nextInt(5000), r.nextInt(5000))
+            assertEquals("$s", s.total / 60, s.minutes().total)
+        }
+    }
+
+    @Test
     fun `серия дней`() {
         val today = LocalDate.of(2026, 12, 27)
         fun days(vararg back: Int) = Progress(time = mapOf("d" to back.associate { today.minusDays(it.toLong()).toString() to Spent(read = 400) }))

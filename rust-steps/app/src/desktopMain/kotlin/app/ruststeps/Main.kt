@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
@@ -43,6 +44,7 @@ import app.ruststeps.ui.Root
 import app.ruststeps.ui.Tab
 import app.ruststeps.ui.openTopic
 import java.awt.Dimension
+import java.awt.GraphicsEnvironment
 import java.io.File
 import java.io.RandomAccessFile
 import java.nio.channels.FileLock
@@ -122,7 +124,7 @@ fun main() {
             Separator()
             Item("Выйти") { quit() }
         }
-        val state = rememberWindowState(size = DpSize(1240.dp, 820.dp), position = WindowPosition.PlatformDefault)
+        val state = rememberWindowState(size = remember { startSize() }, position = WindowPosition.Aligned(Alignment.Center))
         val close = { if (prefs.background && isTraySupported) { shown = false; app.save() } else quit() }
         Window(close, state, shown, "Rust по шагам", painterResource(Res.drawable.icon), onPreviewKeyEvent = { keys(app, it) }) {
             LaunchedEffect(Unit) { window.minimumSize = Dimension(420, 560) }
@@ -136,6 +138,12 @@ fun main() {
             ) { WindowFrame(window, state, close) { Root(app) } }
         }
     }
+}
+
+/** Окно целиком помещается и на экране маленького ноутбука, под панелью задач ничего не прячется. */
+private fun startSize(): DpSize {
+    val free = GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
+    return DpSize(minOf(1240, free.width - 40).dp, minOf(820, free.height - 40).dp)
 }
 
 /** Esc — назад, Ctrl+1…5 — разделы. */

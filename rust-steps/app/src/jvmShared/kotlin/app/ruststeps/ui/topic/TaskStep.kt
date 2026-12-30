@@ -245,7 +245,7 @@ private fun Result(s: Solving, r: RunResult) {
                 }
             }
             if (r.kind == RunResult.Kind.UNAVAILABLE) Label(r.output, t.small)
-            if (r.where.isNotEmpty()) Label("Проверено: ${r.where}", t.caption, Modifier.padding(top = 4.dp), c.secondary)
+            else if (r.where.isNotEmpty()) Label("Проверено: ${r.where}", t.caption, Modifier.padding(top = 4.dp), c.secondary)
         }
         if (r.kind != RunResult.Kind.UNAVAILABLE && r.output.isNotBlank()) SelectionContainer {
             Label(remember(r, c) { console(r.output, c) }, t.code.copy(fontSize = t.code.fontSize * 0.9f, lineHeight = t.code.lineHeight * 0.9f),

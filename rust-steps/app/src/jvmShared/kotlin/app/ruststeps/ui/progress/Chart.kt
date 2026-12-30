@@ -154,11 +154,12 @@ fun TimeChart(days: List<Pair<LocalDate, Spent>>, goal: Int, modifier: Modifier 
                 ) {
                     Label(date.format(DateTimeFormatter.ofPattern("EE, d MMMM", RU)), t.caption, color = c.secondary)
                     Label(duration(spent.total), t.strong)
+                    val minutes = spent.minutes()
                     parts.filter { it.of(spent) > 0 }.forEach { p ->
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(9.dp).background(p.color, RoundedCornerShape(2.dp)))
                             Label(p.name, t.caption, Modifier.weight(1f), c.secondary, 1)
-                            Label(duration(p.of(spent)), t.caption.copy(fontWeight = FontWeight.Medium), maxLines = 1)
+                            Label(if (p.of(minutes) == 0) "<1 мин" else duration(p.of(minutes) * 60), t.caption.copy(fontWeight = FontWeight.Medium), maxLines = 1)
                         }
                     }
                 }
@@ -192,7 +193,8 @@ fun TimeTable(days: List<Pair<LocalDate, Spent>>) {
         line(listOf("Минуты") + parts.map { it.name } + "Всего", true)
         days.reversed().forEach { (date, s) ->
             Line()
-            line(listOf(date.format(DateTimeFormatter.ofPattern("d MMM", RU))) + parts.map { (it.of(s) / 60).toString() } + (s.total / 60).toString(), false)
+            val minutes = s.minutes()
+            line(listOf(date.format(DateTimeFormatter.ofPattern("d MMM", RU))) + parts.map { it.of(minutes).toString() } + minutes.total.toString(), false)
         }
     }
 }
