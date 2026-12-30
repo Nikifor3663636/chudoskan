@@ -63,7 +63,6 @@ fun OrderPickContent(
     onFinish: () -> Unit,
     onRefuse: () -> Unit,
     onReopen: () -> Unit,
-    viewOnly: Boolean = false,
 ) {
     val m = Mine.colors
     Column(Modifier.fillMaxSize().background(m.bg).statusBarsPadding()) {
@@ -82,9 +81,7 @@ fun OrderPickContent(
         Spacer(Modifier.height(12.dp))
         LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
             item {
-                if (viewOnly) {
-                    if (order.comment.isNotBlank()) Text(order.comment, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp).fillMaxWidth().background(m.infoTint, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 10.dp), fontSize = 15.sp, lineHeight = 20.sp, color = m.info)
-                } else if (order.stage == OrderStage.NEW) {
+                if (order.stage == OrderStage.NEW) {
                     Row(
                         Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp).fillMaxWidth()
                             .background(m.infoTint, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 10.dp),
@@ -113,7 +110,7 @@ fun OrderPickContent(
                 }
             }
             itemsIndexed(order.lines) { index, line ->
-                GroupItem(index, order.lines.size) { PickRow(line, enabled = order.stage == OrderStage.PICKING, viewOnly) { onToggle(index) } }
+                GroupItem(index, order.lines.size) { PickRow(line, enabled = order.stage == OrderStage.PICKING) { onToggle(index) } }
             }
             if (order.stage == OrderStage.PICKING) item {
                 Text(
@@ -123,7 +120,7 @@ fun OrderPickContent(
             }
             item { Spacer(Modifier.height(16.dp)) }
         }
-        if (!viewOnly) Column(Modifier.fillMaxWidth().background(m.card).navigationBarsPadding()) {
+        Column(Modifier.fillMaxWidth().background(m.card).navigationBarsPadding()) {
             Box(Modifier.fillMaxWidth().height(0.5.dp).background(m.outline))
             Row(
                 Modifier.fillMaxWidth().padding(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 12.dp),
@@ -157,14 +154,14 @@ private fun PickButton(text: String, @DrawableRes icon: Int?, modifier: Modifier
 }
 
 @Composable
-private fun PickRow(line: OrderLine, enabled: Boolean, viewOnly: Boolean, onToggle: () -> Unit) {
+private fun PickRow(line: OrderLine, enabled: Boolean, onToggle: () -> Unit) {
     val m = Mine.colors
     val done = line.done
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (!viewOnly) Box(
+        Box(
             Modifier.size(28.dp).background(if (done) m.accent else Color.Transparent, CircleShape)
                 .border(2.dp, if (done) m.accent else m.outline, CircleShape)
                 .toggleable(done, enabled = enabled, role = Role.Checkbox, onValueChange = { onToggle() }),
@@ -179,16 +176,16 @@ private fun PickRow(line: OrderLine, enabled: Boolean, viewOnly: Boolean, onTogg
                 buildAnnotatedString {
                     append(orderLineCode(line))
                     line.inStock?.let { stock ->
-                        append(if (viewOnly) "\nу магазині " else " · у магазині ")
-                        val text = orderStockText(stock, line.qty)
+                        append(" · у магазині ")
+                        val text = "$stock шт"
                         if (stock < line.qty) withStyle(SpanStyle(color = m.warningText, fontWeight = FontWeight.SemiBold)) { append(text) }
                         else append(text)
                     }
                 },
-                fontSize = 13.sp, color = m.textTertiary, maxLines = if (viewOnly) 3 else 1, overflow = TextOverflow.Ellipsis,
+                fontSize = 13.sp, color = m.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
-        Text(if (viewOnly) "${line.qty} шт" else "${minOf(line.picked, line.qty)}/${line.qty}", fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = m.text)
+        Text("${minOf(line.picked, line.qty)}/${line.qty}", fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = m.text)
     }
 }
 

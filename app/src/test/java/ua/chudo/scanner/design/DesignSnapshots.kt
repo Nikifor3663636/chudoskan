@@ -295,6 +295,34 @@ class DesignSnapshots {
         ChudoTheme(dark = false) { ua.chudo.scanner.ui.orders.OrderPickContent(order, {}, {}, {}, {}, {}, {}, {}, {}) }
     }
 
+    private val realOrder = ua.chudo.scanner.data.PickupOrder(
+        "000299184", "", "29.12 о 18:31", 1247.0, paid = false, store = "ЧО 62 Одеса (ТРЦ Острів)", address = "вул. Новощіпний ряд, 2",
+        lines = listOf(
+            ua.chudo.scanner.data.OrderLine("4823102812345", "Будівельний набір для творчості з міні-цеглинок BLOCKY Вартова Брама Strateg", 1, article = "31007"),
+            ua.chudo.scanner.data.OrderLine("", "Штамп з наліпками «Cutie pet»", 1, article = "SSP002"),
+            ua.chudo.scanner.data.OrderLine("0035051542605", "Ігровий набір з лялькою L.O.L. Surprise! серії «Eye Spy» — Загадкові сестрички", 2, article = "542605"),
+        ),
+    )
+
+    private fun orderView(dark: Boolean) = paparazzi.snapshot {
+        ChudoTheme(dark = dark) { ua.chudo.scanner.ui.orders.OrderView(realOrder, "", {}, {}) }
+    }
+
+    @Test fun orderViewLight() = orderView(false)
+    @Test fun orderViewDark() = orderView(true)
+
+    @Test fun tabletOrderView() {
+        paparazzi.unsafeUpdateConfig(deviceConfig = tabletDevice())
+        paparazzi.snapshot {
+            ChudoTheme(dark = false) {
+                ua.chudo.scanner.ui.orders.TabletOrders(
+                    OrdersUi(shop = "ЧО 62 Одеса", orders = listOf(realOrder), tab = OrderStage.NEW, mode = ua.chudo.scanner.data.OrdersMode.REAL),
+                    onTab = {}, onOrder = {}, onScan = {},
+                )
+            }
+        }
+    }
+
     @Test fun networkAvailabilityRedesign() = paparazzi.snapshot {
         val item = ua.chudo.scanner.data.NetItem(
             "LEGO DUPLO Потяг із цифрами", "BOC022446", "10954", mapOf("22" to 3.0, "62" to 5.0, "77" to 2.0, "69" to 1.0, "5" to 6.0),

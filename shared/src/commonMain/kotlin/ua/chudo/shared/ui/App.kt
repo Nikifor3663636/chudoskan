@@ -149,6 +149,8 @@ class Navigator(start: Screen) {
     fun go(s: Screen) { stack.add(s) }
 
     var orderCode by mutableStateOf<String?>(null)
+    /** Відкрите замовлення: переживає перехід у картку товару й назад. */
+    var openedOrder by mutableStateOf<String?>(null)
     /** Код зі сканера для вкладки «Залишки». */
     var stockCode by mutableStateOf<String?>(null)
     /** «Ви шукали»: останні запити цієї сесії, як на Android. */
@@ -168,10 +170,10 @@ class Navigator(start: Screen) {
         val level = inner.lastOrNull { it.active() }
         if (level != null) level.onBack() else back()
     }
-    fun home() { while (stack.size > 1) stack.removeAt(stack.lastIndex) }
+    fun home() { openedOrder = null; while (stack.size > 1) stack.removeAt(stack.lastIndex) }
 
     /** Вкладка нижньої панелі: стек починається з неї (як на Android). */
-    fun tab(t: MainTab) { stack.clear(); stack.add(t.screen) }
+    fun tab(t: MainTab) { openedOrder = null; stack.clear(); stack.add(t.screen) }
 }
 
 /** Точка входа общего UI: iOS — MainViewController, Android — setContent { App() }. */
