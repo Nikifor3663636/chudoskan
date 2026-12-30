@@ -48,6 +48,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
+import ua.chudo.shared.auth.HighlightSort
 import ua.chudo.shared.auth.ProductHighlight
 import ua.chudo.shared.data.LookupResult
 import ua.chudo.shared.res.Res
@@ -77,6 +78,7 @@ internal fun HighlightsScreen(nav: Navigator, kind: String = "new") {
 private fun NewProductsList(nav: Navigator) {
     val graph = LocalGraph.current
     var query by rememberSaveable { mutableStateOf("") }
+    var sort by rememberSaveable { mutableStateOf(HighlightSort.ADDED) }
     var rows by remember { mutableStateOf(emptyList<ProductHighlight>()) }
     var openProduct by remember { mutableStateOf<ProductHighlight?>(null) }
     var loading by remember { mutableStateOf(true) }
@@ -85,7 +87,7 @@ private fun NewProductsList(nav: Navigator) {
     var offset by remember { mutableIntStateOf(0) }
     var attempt by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(query, offset, attempt) {
+    LaunchedEffect(query, sort, offset, attempt) {
         if (offset == 0) {
             rows = emptyList()
             more = false
@@ -94,7 +96,7 @@ private fun NewProductsList(nav: Navigator) {
         failure = false
         try {
             if (offset == 0 && query.isNotBlank()) delay(250)
-            val page = graph.auth.highlightPage("new", query.trim(), offset)
+            val page = graph.auth.highlightPage("new", query.trim(), offset, sort)
             rows = (rows + page).distinct()
             more = page.size == PAGE_SIZE
         } catch (e: CancellationException) {
@@ -128,6 +130,12 @@ private fun NewProductsList(nav: Navigator) {
             Box(Modifier.padding(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 12.dp)) {
                 MineSearchField(query, { query = it; offset = 0 }, "Назва, штрихкод або артикул", onSubmit = {})
             }
+        }
+        item {
+            Segmented(
+                HighlightSort.entries.map { it.title }, sort.ordinal, { sort = HighlightSort.entries[it]; offset = 0 },
+                Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+            )
         }
         if (failure && rows.isEmpty()) item {
             HighlightState("Не вдалося завантажити список.") { TextButton({ attempt++ }) { Text("Повторити") } }

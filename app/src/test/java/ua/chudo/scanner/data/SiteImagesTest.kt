@@ -125,4 +125,15 @@ class SiteImagesTest {
         assertEquals("loader.jpg", images.image("", "5320285", "Автоконструктор 3в1 Otamanko Навантажувач"))
         assertEquals("crane.jpg", images.cached("", "5320284", "Автоконструктор 3в1 Otamanko Кран"))
     }
+
+    /** Артикул 9903 на сайті — і в біговела, і в 3D-ручки: фото за назвою; незрозуміло — значок. */
+    @Test fun sameArticlePicksByName() {
+        val list = listOf(
+            ProductSummary(1, "9903", "Біговел SEVEN POLSKA (9903)", "p", ".html", StockStatus.IN_STOCK, null, "bike.jpg", true),
+            ProductSummary(2, "9903", "3D-ручка 3D Pen (9903)", "p", ".html", StockStatus.IN_STOCK, null, "pen.jpg", true),
+            ProductSummary(3, "9903A", "3D-ручка 3D Pen (9903A)", "p", ".html", StockStatus.IN_STOCK, null, "penA.jpg", false),
+        )
+        assertEquals("pen.jpg", sameArticleImage(list, "3D-ручка 3D Pen (9903)"))
+        assertEquals(null, sameArticleImage(list, "Лялька Барбі"))
+    }
 }

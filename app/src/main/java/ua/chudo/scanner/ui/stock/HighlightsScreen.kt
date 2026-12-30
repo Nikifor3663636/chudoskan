@@ -118,6 +118,7 @@ fun HighlightsScreen(
         }
     }
     var productQuery by rememberSaveable { mutableStateOf("") }
+    var sort by rememberSaveable { mutableStateOf(ua.chudo.scanner.data.HighlightSort.ADDED) }
     var campaignQuery by rememberSaveable { mutableStateOf("") }
     val query = if (showProducts) productQuery else campaignQuery
     var rows by remember { mutableStateOf(emptyList<ProductHighlight>()) }
@@ -154,7 +155,7 @@ fun HighlightsScreen(
         }
     }
 
-    LaunchedEffect(kind, showProducts, productQuery, refresh) {
+    LaunchedEffect(kind, showProducts, productQuery, sort, refresh) {
         if (!showProducts) return@LaunchedEffect
         rows = emptyList()
         more = false
@@ -162,7 +163,7 @@ fun HighlightsScreen(
         loading = true
         try {
             if (query.isNotBlank()) delay(250)
-            val page = ProductHighlights.page(kind, query.trim(), 0)
+            val page = ProductHighlights.page(kind, query.trim(), 0, sort)
             rows = page
             more = page.size == ProductHighlights.PAGE_SIZE
         } catch (e: CancellationException) {
@@ -204,6 +205,12 @@ fun HighlightsScreen(
             }
         }
         if (showProducts) {
+            if (kind == HighlightKind.NEW) item {
+                val sorts = ua.chudo.scanner.data.HighlightSort.entries
+                ua.chudo.scanner.ui.common.Segmented(
+                    sorts.map { it.title }, sort.ordinal, { sort = sorts[it] }, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                )
+            }
             if (note.isNotEmpty()) item { Text(note, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
             if (listError) item {
                 HighlightState("Не вдалося завантажити список.") {
@@ -244,11 +251,12 @@ fun HighlightsScreen(
                     val search = query
                     val offset = rows.size
                     val revision = refresh
+                    val order = sort
                     loading = true
                     scope.launch {
                         try {
-                            val page = ProductHighlights.page(category, search.trim(), offset)
-                            if (category == kind && search == productQuery && revision == refresh) {
+                            val page = ProductHighlights.page(category, search.trim(), offset, order)
+                            if (category == kind && search == productQuery && order == sort && revision == refresh) {
                                 rows = (rows + page).distinct()
                                 more = page.size == ProductHighlights.PAGE_SIZE
                             }
@@ -257,7 +265,7 @@ fun HighlightsScreen(
                         } catch (_: Exception) {
                             if (category == kind && search == productQuery) note = "Не вдалося завантажити наступні товари."
                         } finally {
-                            if (category == kind && search == productQuery && revision == refresh) loading = false
+                            if (category == kind && search == productQuery && order == sort && revision == refresh) loading = false
                         }
                     }
                 }, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Показати ще") }

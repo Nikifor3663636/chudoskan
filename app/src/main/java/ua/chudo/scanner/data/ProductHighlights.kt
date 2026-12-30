@@ -19,6 +19,13 @@ enum class HighlightKind(val key: String, val title: String, val badge: String) 
     PROMO("promo", "Акції", "Акція"),
 }
 
+/** Порядок «Новинок». [ADDED] сервер ставить сам, тому окремо його не передаємо. */
+enum class HighlightSort(val key: String, val title: String) {
+    ADDED("added", "Спершу нові"),
+    OLDEST("oldest", "Спершу старі"),
+    NAME("name", "За назвою"),
+}
+
 @Serializable
 data class ProductHighlight(
     val barcode: String = "",
@@ -65,11 +72,12 @@ object ProductHighlights {
 
     const val PAGE_SIZE = 50
 
-    suspend fun page(kind: HighlightKind, query: String, offset: Int): List<ProductHighlight> = cachedList("page", kind.key, query, offset.toString()) {
+    suspend fun page(kind: HighlightKind, query: String, offset: Int, sort: HighlightSort = HighlightSort.ADDED): List<ProductHighlight> = cachedList("page", kind.key, sort.key, query, offset.toString()) {
         db.postgrest.rpc("list_product_highlights", buildJsonObject {
             put("p_kind", kind.key)
             put("p_query", query)
             put("p_offset", offset)
+            if (sort != HighlightSort.ADDED) put("p_sort", sort.key)
         }).decodeList()
     }
 
