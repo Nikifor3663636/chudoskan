@@ -78,7 +78,7 @@ internal fun HighlightsScreen(nav: Navigator, kind: String = "new") {
 private fun NewProductsList(nav: Navigator) {
     val graph = LocalGraph.current
     var query by rememberSaveable { mutableStateOf("") }
-    var sort by rememberSaveable { mutableStateOf(HighlightSort.ADDED) }
+    var sort by rememberSaveable { mutableStateOf(HighlightSort.POPULAR) }
     var rows by remember { mutableStateOf(emptyList<ProductHighlight>()) }
     var openProduct by remember { mutableStateOf<ProductHighlight?>(null) }
     var loading by remember { mutableStateOf(true) }
@@ -132,10 +132,13 @@ private fun NewProductsList(nav: Navigator) {
             }
         }
         item {
-            Segmented(
-                HighlightSort.entries.map { it.title }, sort.ordinal, { sort = HighlightSort.entries[it]; offset = 0 },
-                Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
-            )
+            // Чипи гортаються вбік: на вузькому екрані й з великим шрифтом назви не обрізаються.
+            androidx.compose.foundation.lazy.LazyRow(
+                Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
+            ) {
+                items(HighlightSort.entries) { ProtoChip(it.title, it == sort, { sort = it; offset = 0 }) }
+            }
         }
         if (failure && rows.isEmpty()) item {
             HighlightState("Не вдалося завантажити список.") { TextButton({ attempt++ }) { Text("Повторити") } }

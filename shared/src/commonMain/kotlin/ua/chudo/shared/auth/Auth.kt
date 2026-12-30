@@ -524,12 +524,12 @@ class AuthRepository(private val http: HttpClient, private val kv: KeyValueStore
             put("p_article", article.orEmpty())
         })
 
-    suspend fun highlightPage(kind: String, query: String, offset: Int, sort: HighlightSort = HighlightSort.ADDED): List<ProductHighlight> =
+    suspend fun highlightPage(kind: String, query: String, offset: Int, sort: HighlightSort = HighlightSort.POPULAR): List<ProductHighlight> =
         readHighlights("list_product_highlights", buildJsonObject {
             put("p_kind", kind)
             put("p_query", query)
             put("p_offset", offset)
-            if (sort != HighlightSort.ADDED) put("p_sort", sort.key)
+            if (sort != HighlightSort.POPULAR) put("p_sort", sort.key)
         })
 
     /** Скільки товарів у «Новинках» / «Акціях» ([kind] — `new` або `promo`), для плиток головної. */

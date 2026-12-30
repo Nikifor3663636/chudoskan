@@ -118,7 +118,7 @@ fun HighlightsScreen(
         }
     }
     var productQuery by rememberSaveable { mutableStateOf("") }
-    var sort by rememberSaveable { mutableStateOf(ua.chudo.scanner.data.HighlightSort.ADDED) }
+    var sort by rememberSaveable { mutableStateOf(ua.chudo.scanner.data.HighlightSort.POPULAR) }
     var campaignQuery by rememberSaveable { mutableStateOf("") }
     val query = if (showProducts) productQuery else campaignQuery
     var rows by remember { mutableStateOf(emptyList<ProductHighlight>()) }
@@ -206,10 +206,13 @@ fun HighlightsScreen(
         }
         if (showProducts) {
             if (kind == HighlightKind.NEW) item {
-                val sorts = ua.chudo.scanner.data.HighlightSort.entries
-                ua.chudo.scanner.ui.common.Segmented(
-                    sorts.map { it.title }, sort.ordinal, { sort = sorts[it] }, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
-                )
+                // Чипи гортаються вбік: на вузькому екрані й з великим шрифтом назви не обрізаються.
+                androidx.compose.foundation.lazy.LazyRow(
+                    Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
+                ) {
+                    items(ua.chudo.scanner.data.HighlightSort.entries) { ua.chudo.scanner.ui.common.ProtoChip(it.title, it == sort, { sort = it }) }
+                }
             }
             if (note.isNotEmpty()) item { Text(note, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
             if (listError) item {
