@@ -368,7 +368,7 @@ private fun TabletOrderTableRow(name: String, qty: String, stock: String, picked
 /** Справжні замовлення: «Що зібрати 12 · Відвантажені». */
 @Composable
 private fun HistorySwitch(ui: OrdersUi, onHistory: (Boolean) -> Unit, modifier: Modifier = Modifier) =
-    Segmented(listOf("Що зібрати ${ui.orders.size}", "Відвантажені"), if (ui.historyTab) 1 else 0, { onHistory(it == 1) }, modifier)
+    Segmented(listOf("Нові ${ui.orders.size}", "Відвантажені"), if (ui.historyTab) 1 else 0, { onHistory(it == 1) }, modifier)
 
 /** Переключатель «Нові 3 · Збираю 1 · Готові 2». */
 @Composable
