@@ -32,6 +32,14 @@ def shell(command: str, check=True) -> str:
 class Phone:
     def __init__(self, pc: Desktop):
         self.pc = pc
+        self.wrong: list[str] = []
+
+    def mismatch(self, want: str):
+        """Код в редакторе не тот. Проверка не пройдена, но идём дальше: за один запуск видно все ошибки, а не первую."""
+        self.wrong.append(f"✗ Ждали:\n{want!r}\nа в редакторе:\n{self.code()!r}")
+        print(self.wrong[-1], flush=True)
+        about = re.compile(r"InputMethod|InputDispatcher|InputConnection|InputEvent|ImeTracker|latin|" + re.escape(APP), re.I)
+        print(*[l for l in adb("logcat", "-d", "-v", "time", "-t", "600", check=False).splitlines() if about.search(l)][-60:], sep="\n    ", flush=True)
 
     def shot(self, name: str):
         """Снимок и сразу проверка: экран не пустой, текст не залезает под системные панели и за края."""
@@ -145,8 +153,8 @@ def fingers(phone: Phone):
     l, t, r, _ = phone.find("Редактор кода")
     shell(f"input tap {(l + r) // 2} {t + 20}; sleep 2; input keyevent 122")  # курсор — в начало строки
     keys = phone.keys()
-    enter, delete = (next((k for k in keys if re.fullmatch(name, k)), "") for name in ("enter|new ?line|return", "delete|backspace"))
-    if not all(k in keys for k in [*"let", enter, delete]):
+    enter, delete, space = (next((k for k in keys if re.match(name, k)), "") for name in ("enter|new ?line|return", "delete|backspace", "space"))
+    if not all(k in keys for k in [*"letmu", enter, delete, space]):
         print(f"⚠ клавиш на экране не видно: {sorted(keys)}", flush=True)
         return
 
@@ -154,18 +162,16 @@ def fingers(phone: Phone):
         shell("; ".join("input tap {} {}; sleep 0.3".format(*keys[k]) for k in names))
         time.sleep(0.5)
 
-    def expect(code: str):
-        if phone.code() != code:
-            raise SystemExit(f"✗ Ждали:\n{code!r}\nа в редакторе:\n{phone.code()!r}")
-
-    expect(task["start"])
-    press(enter, *"let")
+    # Два пробела подряд клавиатуры любят превращать в точку, а в коде это отступ.
+    press(enter, *"let", space, *"mut", space, space)
     phone.tap("{}")
     press("l")
     phone.shot("23-fingers")
-    expect("\nlet{l}" + task["start"])
-    press(*[delete] * 6)
-    expect(task["start"])
+    if phone.code() != "\nlet mut  {l}" + task["start"]:
+        return phone.mismatch("\nlet mut  {l}" + task["start"])
+    press(*[delete] * 12)
+    if phone.code() != task["start"]:
+        return phone.mismatch(task["start"])
     print("✓ экранная клавиатура и панель символов работают вместе", flush=True)
 
 
@@ -233,25 +239,28 @@ def main():
         time.sleep(1.5)
         phone.find("Редактор кода")
         phone.shot("08-keyboard")
-        # Клавиатура знает, что нужна латиница, но не обязана ею ограничиться: в заданиях есть русские строки.
+        # Клавиатуре предложена латиница, но не одна она: в заданиях есть русские строки. И никаких исправлений: mut — не must.
         field = shell("dumpsys input_method", check=False)
-        flags = [int(x, 16) for x in re.findall(r"imeOptions=0x([0-9a-f]+)", field)]
-        if not flags or any(x & 0x80000000 for x in flags) or "hintLocales=[en]" not in field:
-            raise SystemExit(f"✗ клавиатуре предложено не то: {[hex(x) for x in flags]} {re.findall('hintLocales=.*', field)}")
-        print("✓ в коде доступна и русская раскладка", flush=True)
+        kinds, flags = ([int(x, 16) for x in re.findall(name + r"=0x([0-9a-f]+)", field)] for name in ("inputType", "imeOptions"))
+        if not any(x & 0x80000 for x in kinds) or any(x & 0x80000000 for x in flags) or "hintLocales=[en]" not in field:
+            raise SystemExit(f"✗ клавиатуре предложено не то: {[*map(hex, kinds)]} {[*map(hex, flags)]} {re.findall('hintLocales=.*', field)}")
+        print("✓ в коде нет автозамены и доступна русская раскладка", flush=True)
         # Стираем всё и печатаем заново быстрее человека: скобки, которые закрываются сами, не должны удвоиться.
-        if sdk >= 31:
-            shell("input keycombination 113 29")  # Ctrl+A
-        else:
-            start = next(t for t in PRACTICE["tasks"] if t["id"] == "ch03-01-a")["start"]
-            shell("input keyevent" + " 20" * (start.count("\n") + 1) + " 123" + " 67" * len(start))  # вниз, в конец строки, стереть
         code = "fn count_visitors() -> u32 { let mut visitors = 0; visitors += 1; visitors += 2; visitors } fn main() {}"
-        type_text(code)
-        time.sleep(1)
-        phone.shot("09-typed")
-        if phone.code() != code:
-            raise SystemExit(f"✗ Набрали:\n{code}\nа в редакторе:\n{phone.code()}")
-        print("✓ код набран без искажений", flush=True)
+        for attempt in range(3):
+            if sdk >= 31:
+                shell("input keycombination 113 29")  # Ctrl+A
+            else:
+                now = phone.code()
+                shell("input keyevent" + " 20" * (now.count("\n") + 1) + " 123" + " 67" * len(now))  # вниз, в конец строки, стереть
+            type_text(code)
+            time.sleep(1)
+            if attempt == 0:
+                phone.shot("09-typed")
+            if phone.code() == code:
+                print("✓ код набран без искажений", flush=True)
+                break
+            phone.mismatch(code)
         phone.tap("Проверить")
         pc.wait("решённое на телефоне дошло до ПК", lambda: "ch03-01-a" in pc.read("progress.json").get("done", {}))
         phone.find("Верно")
@@ -308,6 +317,8 @@ def main():
         phone.alive()
         fingers(phone)
         phone.alive()
+        if phone.wrong:
+            raise SystemExit("\n".join(phone.wrong))
         print("Всё сходится.")
     except SystemExit:
         print("На экране телефона:", *(f"    {t!r}" for t, _ in phone.nodes()), sep="\n", flush=True)

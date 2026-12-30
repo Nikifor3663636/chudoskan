@@ -233,7 +233,7 @@ private fun Code(s: Solving, modifier: Modifier, fill: Boolean = false, onFocus:
             IconBtn(Icons.Retry, "Начать заново", { s.reset(s.app.overlay) }, enabled = s.editor.text != s.task.start, size = 40.dp, glyph = 18.dp)
         }
         Line()
-        Editor(s.editor, if (fill) Modifier.weight(1f) else Modifier, s.errors, fill, s::check, onFocus)
+        s.app.device.CodeInput { Editor(s.editor, if (fill) Modifier.weight(1f) else Modifier, s.errors, fill, s::check, onFocus) }
         if (!fill) Line()
     }
 }

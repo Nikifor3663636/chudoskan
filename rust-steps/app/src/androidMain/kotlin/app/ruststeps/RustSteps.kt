@@ -6,9 +6,14 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.text.InputType
 import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.platform.InterceptPlatformTextInput
+import androidx.compose.ui.platform.PlatformTextInputInterceptor
+import androidx.compose.ui.platform.PlatformTextInputMethodRequest
 import app.ruststeps.core.SyncClient
 import app.ruststeps.core.TimeTracker
 import com.google.mlkit.vision.barcode.common.Barcode
@@ -65,4 +70,25 @@ class AndroidPhone(private val context: Application, sync: SyncClient) : Phone(s
 
     @Composable
     override fun OnBack(enabled: Boolean, run: () -> Unit) = BackHandler(enabled, run)
+
+    @OptIn(ExperimentalComposeUiApi::class)
+    @Composable
+    override fun CodeInput(field: @Composable () -> Unit) = InterceptPlatformTextInput(PlainKeyboard, field)
+}
+
+/**
+ * Клавиатура без автозамены и подсказок. Одного `autoCorrectEnabled = false` мало: в многострочном поле слова всё равно
+ * исправляются, и `mut` превращается в `must`. Вид поля «почтовый адрес» — для клавиатур, которые не слушают
+ * NO_SUGGESTIONS, и чтобы два пробела отступа не стали точкой; раскладку при этом можно менять.
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+private val PlainKeyboard = PlatformTextInputInterceptor { request, next ->
+    next.startInputMethod(
+        PlatformTextInputMethodRequest { info ->
+            request.createInputConnection(info).also {
+                info.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS or
+                    InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            }
+        },
+    )
 }

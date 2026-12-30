@@ -54,6 +54,9 @@ interface Device {
     /** Системная кнопка «Назад». */
     @Composable fun OnBack(enabled: Boolean, run: () -> Unit) {}
 
+    /** Место для поля с кодом: клавиатура телефона не должна исправлять в нём слова. */
+    @Composable fun CodeInput(field: @Composable () -> Unit) = field()
+
     /** Короткий сигнал: задание решено, время вышло. */
     fun signal() {}
 
