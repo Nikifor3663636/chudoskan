@@ -7,8 +7,40 @@ import kotlinx.serialization.Serializable
 enum class HighlightSort(val key: String, val title: String) {
     POPULAR("popular", "Популярні"),
     ADDED("added", "Нові"),
-    CHEAP("cheap", "Дешевші"),
-    EXPENSIVE("expensive", "Дорожчі"),
+}
+
+/** Найменша й найбільша ціна «Новинок» — межі повзунка. */
+@Serializable
+data class PriceBounds(val lo: Double? = null, val hi: Double? = null) {
+    /** Цілі гривні, щоб крайні товари теж входили; `null` — цін немає або вона одна. */
+    fun whole(): IntRange? {
+        val from = kotlin.math.floor(lo ?: return null).toInt()
+        val to = kotlin.math.ceil(hi ?: return null).toInt()
+        return if (from < to) from..to else null
+    }
+}
+
+/** Вибрана ціна «від — до»; `null` — без межі. */
+data class PriceRange(val from: Int? = null, val to: Int? = null) {
+    val any: Boolean get() = from == null && to == null
+
+    /** Підпис чипа. */
+    val label: String
+        get() = when {
+            from != null && to != null -> "$from–$to ₴"
+            from != null -> "від $from ₴"
+            to != null -> "до $to ₴"
+            else -> "Ціна"
+        }
+
+    companion object {
+        /** З полів «від» і «до»: переплутані міняємо місцями, край діапазону — без межі. */
+        fun of(from: String, to: String, all: IntRange): PriceRange {
+            val a = (from.toIntOrNull() ?: all.first).coerceIn(all)
+            val b = (to.toIntOrNull() ?: all.last).coerceIn(all)
+            return PriceRange(minOf(a, b).takeIf { it > all.first }, maxOf(a, b).takeIf { it < all.last })
+        }
+    }
 }
 
 @Serializable

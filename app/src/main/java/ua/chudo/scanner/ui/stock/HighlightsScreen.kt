@@ -119,6 +119,11 @@ fun HighlightsScreen(
     }
     var productQuery by rememberSaveable { mutableStateOf("") }
     var sort by rememberSaveable { mutableStateOf(ua.chudo.scanner.data.HighlightSort.POPULAR) }
+    var priceFrom by rememberSaveable { mutableStateOf<Int?>(null) }
+    var priceTo by rememberSaveable { mutableStateOf<Int?>(null) }
+    val price = ua.chudo.scanner.data.PriceRange(priceFrom, priceTo)
+    var priceOpen by remember { mutableStateOf(false) }
+    var prices by remember { mutableStateOf<IntRange?>(null) }
     var campaignQuery by rememberSaveable { mutableStateOf("") }
     val query = if (showProducts) productQuery else campaignQuery
     var rows by remember { mutableStateOf(emptyList<ProductHighlight>()) }
@@ -155,7 +160,13 @@ fun HighlightsScreen(
         }
     }
 
-    LaunchedEffect(kind, showProducts, productQuery, sort, refresh) {
+    LaunchedEffect(kind, refresh) {
+        if (kind != HighlightKind.NEW) return@LaunchedEffect
+        // Немає зв'язку або сервер ще без цін — чипа «Ціна» просто не буде.
+        try { prices = ProductHighlights.prices(kind) } catch (e: CancellationException) { throw e } catch (_: Exception) {}
+    }
+
+    LaunchedEffect(kind, showProducts, productQuery, sort, price, refresh) {
         if (!showProducts) return@LaunchedEffect
         rows = emptyList()
         more = false
@@ -163,7 +174,7 @@ fun HighlightsScreen(
         loading = true
         try {
             if (query.isNotBlank()) delay(250)
-            val page = ProductHighlights.page(kind, query.trim(), 0, sort)
+            val page = ProductHighlights.page(kind, query.trim(), 0, sort, price)
             rows = page
             more = page.size == ProductHighlights.PAGE_SIZE
         } catch (e: CancellationException) {
@@ -212,6 +223,7 @@ fun HighlightsScreen(
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
                 ) {
                     items(ua.chudo.scanner.data.HighlightSort.entries) { ua.chudo.scanner.ui.common.ProtoChip(it.title, it == sort, { sort = it }) }
+                    if (prices != null) item { ua.chudo.scanner.ui.common.ProtoChip(price.label, !price.any, { priceOpen = true }) }
                 }
             }
             if (note.isNotEmpty()) item { Text(note, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
@@ -255,11 +267,12 @@ fun HighlightsScreen(
                     val offset = rows.size
                     val revision = refresh
                     val order = sort
+                    val range = price
                     loading = true
                     scope.launch {
                         try {
-                            val page = ProductHighlights.page(category, search.trim(), offset, order)
-                            if (category == kind && search == productQuery && order == sort && revision == refresh) {
+                            val page = ProductHighlights.page(category, search.trim(), offset, order, range)
+                            if (category == kind && search == productQuery && order == sort && range == ua.chudo.scanner.data.PriceRange(priceFrom, priceTo) && revision == refresh) {
                                 rows = (rows + page).distinct()
                                 more = page.size == ProductHighlights.PAGE_SIZE
                             }
@@ -268,7 +281,7 @@ fun HighlightsScreen(
                         } catch (_: Exception) {
                             if (category == kind && search == productQuery) note = "Не вдалося завантажити наступні товари."
                         } finally {
-                            if (category == kind && search == productQuery && order == sort && revision == refresh) loading = false
+                            if (category == kind && search == productQuery && order == sort && range == ua.chudo.scanner.data.PriceRange(priceFrom, priceTo) && revision == refresh) loading = false
                         }
                     }
                 }, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Показати ще") }
@@ -279,6 +292,10 @@ fun HighlightsScreen(
                 })
             }
         }
+    }
+
+    if (priceOpen) prices?.let { all ->
+        PriceSheet(all, price, onApply = { priceFrom = it.from; priceTo = it.to; priceOpen = false }, onDismiss = { priceOpen = false })
     }
 
     currentCampaign?.let { campaign ->

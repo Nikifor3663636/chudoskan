@@ -524,13 +524,19 @@ class AuthRepository(private val http: HttpClient, private val kv: KeyValueStore
             put("p_article", article.orEmpty())
         })
 
-    suspend fun highlightPage(kind: String, query: String, offset: Int, sort: HighlightSort = HighlightSort.POPULAR): List<ProductHighlight> =
+    suspend fun highlightPage(kind: String, query: String, offset: Int, sort: HighlightSort = HighlightSort.POPULAR, price: PriceRange = PriceRange()): List<ProductHighlight> =
         readHighlights("list_product_highlights", buildJsonObject {
             put("p_kind", kind)
             put("p_query", query)
             put("p_offset", offset)
             if (sort != HighlightSort.POPULAR) put("p_sort", sort.key)
+            price.from?.let { put("p_price_from", it) }
+            price.to?.let { put("p_price_to", it) }
         })
+
+    /** Межі ціни «Новинок» для повзунка; `null` — цін ще немає. */
+    suspend fun highlightPrices(kind: String): IntRange? =
+        json.decodeFromString<List<PriceBounds>>(supabaseRpc("product_highlight_prices", buildJsonObject { put("p_kind", kind) })).firstOrNull()?.whole()
 
     /** Скільки товарів у «Новинках» / «Акціях» ([kind] — `new` або `promo`), для плиток головної. */
     suspend fun highlightCount(kind: String): Int {

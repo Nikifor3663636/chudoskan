@@ -619,6 +619,11 @@ select is((select string_agg(article, ',') from list_product_highlights('new')),
 select is((select string_agg(article, ',') from list_product_highlights('new', '', 0, 'added')), 'S2,S1,S3', 'спершу найновіші, без дати — в кінці');
 select is((select string_agg(article, ',') from list_product_highlights('new', '', 0, 'cheap')), 'S1,S2,S3', 'спершу дешевші, без ціни — в кінці');
 select is((select string_agg(article, ',') from list_product_highlights('new', '', 0, 'expensive')), 'S2,S1,S3', 'спершу дорожчі, без ціни — в кінці');
+select is((select string_agg(article, ',') from list_product_highlights('new', p_price_from => 345.5, p_price_to => 1000)), 'S1', 'ціна від і до, межі входять');
+select is((select string_agg(article, ',') from list_product_highlights('new', p_price_from => 346)), 'S2', 'лише від; без ціни — не показуємо');
+select is((select string_agg(article, ',') from list_product_highlights('new', p_price_to => 1149)), 'S1,S2', 'лише до');
+select is((select lo || '-' || hi from product_highlight_prices('new')), '345.5-1149', 'межі ціни новинок');
+select ok(not has_function_privilege('anon', 'public.product_highlight_prices(text)', 'execute'), 'анонім меж ціни не бачить');
 select is((select string_agg(article, ',') from list_product_highlights('new', '', 0, 'oldest')), 'S1,S2,S3', 'спершу старі');
 select is((select string_agg(article, ',') from list_product_highlights('new', '', 0, 'name')), 'S3,S1,S2', 'за назвою');
 reset role;
