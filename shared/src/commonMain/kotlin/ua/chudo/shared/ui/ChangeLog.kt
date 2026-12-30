@@ -10,6 +10,7 @@ package ua.chudo.shared.ui
     Release(
         "3.3.136",
         listOf(
+            ChangeTag.NEW to "«Новинки»: на плитці видно ціну, а якщо є знижка — стару ціну й відсоток.",
             ChangeTag.NEW to "«Новинки»: товари можна показати за алфавітом.",
         ),
     ),

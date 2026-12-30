@@ -562,7 +562,7 @@ internal fun highlightPrice(price: Double): String =
 /** Новинки — по дві в ряд. */
 internal fun <T> newGridRows(rows: List<T>): List<List<T>> = rows.chunked(2)
 
-/** Велика плитка новинки: квадратне фото, назва до двох рядків, артикул, зелена мітка «Новинка». */
+/** Велика плитка новинки: квадратне фото, назва до двох рядків, артикул, ціна, мітки «NEW» і знижки. */
 @Composable
 internal fun NewTile(product: ProductHighlight, image: String?, modifier: Modifier = Modifier, own: Double? = null, onClick: () -> Unit) {
     val m = Mine.colors
@@ -576,7 +576,7 @@ internal fun NewTile(product: ProductHighlight, image: String?, modifier: Modifi
                 if (image != null) ua.chudo.scanner.ui.common.ProductImage(image, Modifier.fillMaxSize())
                 else Icon(painterResource(R.drawable.ic_redesign_package), null, Modifier.size(40.dp), tint = m.textTertiary)
                 Box(Modifier.align(Alignment.TopStart).padding(6.dp)) {
-                    ua.chudo.scanner.ui.product.CardLabels(listOf(ua.chudo.scanner.data.CardLabel.NEW))
+                    ua.chudo.scanner.ui.product.CardLabels(listOf(ua.chudo.scanner.data.CardLabel.NEW), discount = product.discount)
                 }
             }
             Text(
@@ -586,7 +586,25 @@ internal fun NewTile(product: ProductHighlight, image: String?, modifier: Modifi
             product.article.takeIf { it.isNotBlank() }?.let {
                 Text("арт. $it", fontSize = 14.sp, color = m.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            TilePrice(product)
             ua.chudo.scanner.ui.common.ShopMark(own)
         }
+    }
+}
+
+/** Ціна на плитці, як на сайті: стара закреслена над новою червоною. Місце під стару є завжди, щоб ціни в ряду стояли рівно. */
+@Composable
+private fun TilePrice(product: ProductHighlight) {
+    val now = product.sitePrice ?: return
+    val old = product.oldPrice
+    Column {
+        Text(
+            old?.let { "${ua.chudo.scanner.print.PriceFormat.tag(it).first} грн" }.orEmpty(), fontSize = 13.sp, lineHeight = 17.sp, color = Mine.colors.textSecondary,
+            textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough, maxLines = 1,
+        )
+        Text(
+            "${ua.chudo.scanner.print.PriceFormat.tag(now).first} грн", fontSize = 19.sp, lineHeight = 24.sp, fontWeight = FontWeight.ExtraBold,
+            color = if (old != null) ua.chudo.scanner.ui.product.SiteColors.salePrice else Mine.colors.text, maxLines = 1,
+        )
     }
 }
