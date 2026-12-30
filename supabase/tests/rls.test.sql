@@ -610,6 +610,14 @@ select is(tests.rows($q$select app.site_novelties_publish('{"data":{"products":{
 select is((select count(*)::int from product_highlights where kind = 'new'), 2, 'неповна відповідь новинки не стирає');
 select ok((select prosrc like '%category_id:{eq:"551"}%' from pg_proc where oid = 'app.site_novelties_request(text)'::regprocedure),
   'новинки — категорія сайту 551 («novinki»)');
+select app.site_novelties_publish('{"data":{"products":{"items":[
+  {"external_id":"S1","name":"Б","created_at":"2026-12-02 07:10:50"},{"external_id":"S2","name":"В","created_at":"2026-12-24 07:08:12"},
+  {"external_id":"S3","name":"А"}]}}}');
+select tests.login('emp22');
+select is((select string_agg(article, ',') from list_product_highlights('new')), 'S2,S1,S3', 'новинки: спершу найновіші, без дати — в кінці');
+select is((select string_agg(article, ',') from list_product_highlights('new', '', 0, 'oldest')), 'S1,S2,S3', 'спершу старі');
+select is((select string_agg(article, ',') from list_product_highlights('new', '', 0, 'name')), 'S3,S1,S2', 'за назвою');
+reset role;
 insert into app.site_novelties_sync (requested_by, request_id) values ('cron', -42);
 insert into net._http_response (id, status_code, content, timed_out, created)
 values (-42, 200, '{"data":{"products":{"items":[{"external_id":"ME 3","name":"Гойдалка"}]}}}', false, now());

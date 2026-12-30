@@ -49,7 +49,7 @@ class SiteImages(
                 (listOf(oneC.article, barcode.trim(), oneC.photo?.uppercase().orEmpty()) + nameCodes(name))
                     .filter(String::isNotEmpty).distinct().firstNotNullOfOrNull { q ->
                         val results = search(q)
-                        exactImage(results) ?: photoImage(results, oneC.photo)
+                        exactImage(results) ?: photoImage(results, oneC.photo) ?: sameArticleImage(results, name)
                     } ?: nameQueries(name).firstNotNullOfOrNull { q -> nameImage(search(q), name) }
             }
         } catch (e: CancellationException) {
@@ -90,6 +90,10 @@ internal fun photoImage(results: List<ProductSummary>, photo: String?): String? 
 /** Фото єдиного точного збігу; кілька або жодного — `null`. */
 internal fun exactImage(results: List<ProductSummary>): String? =
     results.filter { it.exactMatch }.singleOrNull()?.image?.takeIf(String::isNotBlank)
+
+/** Один артикул у кількох товарів сайту (9903 — і 3D-ручка, і біговел): беремо той, чия назва збігається. */
+internal fun sameArticleImage(results: List<ProductSummary>, name: String): String? =
+    nameImage(results.filter { it.exactMatch }.takeIf { it.size > 1 }.orEmpty(), name)
 
 /** Коди з назви 1С: «200471 Пазл…» → «200471» (від 5 символів, є цифра) — шукаємо їх як артикул. */
 fun nameCodes(name: String): List<String> =

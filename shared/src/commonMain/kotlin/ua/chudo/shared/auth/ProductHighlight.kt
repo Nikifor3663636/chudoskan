@@ -3,6 +3,13 @@ package ua.chudo.shared.auth
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
+/** Порядок «Новинок». [ADDED] сервер ставить сам, тому окремо його не передаємо. */
+enum class HighlightSort(val key: String, val title: String) {
+    ADDED("added", "Спершу нові"),
+    OLDEST("oldest", "Спершу старі"),
+    NAME("name", "За назвою"),
+}
+
 @Serializable
 data class ProductHighlight(
     val kind: String,
