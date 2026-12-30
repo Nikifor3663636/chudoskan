@@ -35,6 +35,7 @@ import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.contentDescription
@@ -98,7 +99,9 @@ fun Editor(
                             else -> return@onPreviewKeyEvent false
                         }
                         true
-                    },
+                    }
+                    // Стрелка у края текста на Android уводит на соседнюю кнопку и закрывает клавиатуру. В коде ей там делать нечего.
+                    .onKeyEvent { it.key in ARROWS },
                 inputTransformation = remember(state) { InputTransformation { state.typed(this) } },
                 outputTransformation = remember(c) {
                     OutputTransformation { highlight(toString(), "rust", c).spanStyles.forEach { addStyle(it.item, it.start, it.end) } }
@@ -110,6 +113,8 @@ fun Editor(
         }
     }
 }
+
+private val ARROWS = setOf(Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight)
 
 /** Символы Rust, которых не найти на клавиатуре телефона с одного касания. */
 @Composable
