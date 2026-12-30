@@ -218,8 +218,10 @@ fun HighlightsScreen(
                     Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
                 ) {
-                    items(ua.chudo.scanner.data.HighlightSort.entries.filter { !it.byPrice }) { ua.chudo.scanner.ui.common.ProtoChip(it.title, it == sort, { sort = it }) }
+                    // «Ціна» — перед «За алфавітом»: так усі чипи видно без гортання.
+                    items(listOf(ua.chudo.scanner.data.HighlightSort.POPULAR, ua.chudo.scanner.data.HighlightSort.ADDED)) { ua.chudo.scanner.ui.common.ProtoChip(it.title, it == sort, { sort = it }) }
                     if (prices != null) item { ua.chudo.scanner.ui.common.ProtoChip(if (sort.byPrice) sort.title else "Ціна", sort.byPrice, { sort = sort.nextPrice() }) }
+                    items(listOf(ua.chudo.scanner.data.HighlightSort.NAME)) { ua.chudo.scanner.ui.common.ProtoChip(it.title, it == sort, { sort = it }) }
                 }
             }
             if (note.isNotEmpty()) item { Text(note, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
