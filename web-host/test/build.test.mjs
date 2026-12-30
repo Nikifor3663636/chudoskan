@@ -13,6 +13,14 @@ test("збірка сайту стискає originJsChudoscan.js (esbuild) і �
   assert.ok(yml.indexOf("rm -f site/app/*.map") < yml.indexOf("esbuild@"));
 });
 
+test("хеші файлів рахуються останніми: після них файли збірки вже не змінюються", () => {
+  const yml = read(".github/workflows/pages.yml");
+  const at = yml.indexOf("node web-host/preload.mjs site/app");
+  assert.ok(at > yml.indexOf("esbuild@") && at > yml.indexOf("zxing-cpp-3.1.9.wasm"));
+  const after = yml.slice(at).split("\n").slice(1).filter((l) => /site\/app\//.test(l) && !/site\/app\/index\.html/.test(l));
+  assert.deepEqual(after.map((l) => l.trim()), ["cp -r site/app/. web-host/public/"]);
+});
+
 test("Kotlin/JS збирається в ES2015", () => {
   const gradle = read("shared/build.gradle.kts");
   const js = gradle.slice(gradle.indexOf("    js {"), gradle.indexOf("binaries.executable()", gradle.indexOf("    js {")));

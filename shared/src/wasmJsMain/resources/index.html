@@ -16,8 +16,10 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" href="apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
-  <!-- Завантажуємо одразу й паралельно: застосунок, його wasm і шрифти (а не по черзі). -->
-  <link rel="preload" href="chudoscan.js" as="script">
+  <!-- Завантажуємо одразу й паралельно: застосунок, його wasm, ядро і шрифти (а не по черзі). -->
+  <link rel="preload" href="core-loader.js" as="script">
+  <!-- База: з'єднання відкриваємо, поки застосунок ще завантажується, — перший запит не чекає на рукостискання. -->
+  <link rel="preconnect" href="https://wbboztsxzuxfocdqjyzk.supabase.co" crossorigin>
   <script>
     // <link rel="preload"> тут не годиться: Safari не впізнає попередньо завантажений файл у fetch() застосунку
     // і качає його вдруге (≈8 МБ зайвого на першому запуску), а ще тягнув wasm, якого обрана версія не використовує.
@@ -52,12 +54,43 @@
       window.chudoUseJs = compat === "js" || (stuck && compat !== "wasm") || (ios && !wantWasm && compat !== "wasm");
       window.chudoStartingWasm = gc && !window.chudoUseJs;
       if (window.chudoStartingWasm) try { localStorage.setItem("chudo_wasm_boot", String(Date.now())); } catch (e) {}
+      // Код обраної версії — теж одразу: інакше він починає вантажитись лише після core-loader.js, а на iPhone
+      // (JavaScript-версія) це найбільший файл запуску. Скрипти Safari з <link rel="preload"> бере нормально.
+      (window.chudoUseJs || !gc ? ["originJsChudoscan.js"] : ["originWasmChudoscan.js"]).concat(window.chudoUseJs ? [] : ["chudoscan.js"])
+        .forEach(function (f) {
+          var link = document.createElement("link");
+          link.rel = "preload"; link.as = "script"; link.href = f;
+          document.head.appendChild(link);
+        });
       var fonts = [400, 500, 600].map(function (w) { return "composeResources/ua.chudo.shared.res/font/ibm_plex_sans_" + w + ".ttf"; });
-      var list = fonts.concat(files.both, window.chudoStartingWasm ? files.wasm : []);
+      var list = fonts.concat("chudo_core.wasm", files.both, window.chudoStartingWasm ? files.wasm : []);
       var abs = function (u) { return new URL(u, location.href).href; };
       var original = window.fetch.bind(window);
       var early = new Map();
       list.forEach(function (f) { early.set(abs(f), original(f, { credentials: "same-origin" })); });
+      // skiko (8 МБ) компілюємо, щойно почав надходити, — у фоновому потоці браузера, поки основний розбирає код
+      // застосунку: раніше компіляція починалась аж після нього. Не вийшло — застосунок завантажить файл сам, як завжди.
+      var compiled = new WeakMap();
+      if (typeof WebAssembly.compileStreaming === "function" && typeof WebAssembly.instantiateStreaming === "function") {
+        files.both.forEach(function (f) {
+          early.set(abs(f), early.get(abs(f)).then(function (r) {
+            var module = WebAssembly.compileStreaming(r);
+            module.catch(function () {});
+            compiled.set(r, module);
+            return r;
+          }));
+        });
+        var instantiate = WebAssembly.instantiateStreaming;
+        WebAssembly.instantiateStreaming = function (source, imports, options) {
+          return Promise.resolve(source).then(function (r) {
+            var module = compiled.get(r);
+            if (!module) return instantiate.call(WebAssembly, r, imports, options);
+            return module.then(function (m) {
+              return WebAssembly.instantiate(m, imports).then(function (instance) { return { module: m, instance: instance }; });
+            });
+          });
+        };
+      }
       window.fetch = function (input, init) {
         var url = typeof input === "string" ? input : input instanceof URL ? input.href : input && input.url;
         var key = url ? abs(url) : null;
@@ -141,11 +174,49 @@
     globalThis.CHUDO_PROXY = location.hostname.endsWith(".pages.dev")
       ? location.origin + "/proxy"
       : "https://chudoskan-proxy.chudoskan.workers.dev";
+    if (globalThis.CHUDO_PROXY.indexOf(location.origin) !== 0) {
+      const link = document.createElement("link");
+      link.rel = "preconnect"; link.href = globalThis.CHUDO_PROXY; link.crossOrigin = "anonymous";
+      document.head.appendChild(link);
+    }
   </script>
-  <script src="zxing-0.21.3.js"
-          integrity="sha384-BzBxP10ZE72aitqj5UMmUsbKFliP/DZqA8Wq+BNNhlIJDGoEd1tpkMYXOg9+n6sB" defer></script>
-  <script src="zxing-cpp-3.1.9.js"
-          integrity="sha384-4bgR7L4gLLFj4JAqkIitb1UdvY6YljSWi2e40joYsNNWINRFTKQuWvMBMVIeFOgh" defer></script>
+  <script>
+    // Застосунок відкрився (main.kt прибрав заставку #loading) — тоді й беремося за те, що для запуску не потрібне:
+    // розпізнавачі штрихкодів, кеш для роботи без мережі, підготовка наступної збірки. Раніше вони забирали мережу
+    // в самого застосунку, і він відкривався пізніше.
+    window.chudoStarted = new Promise(function (resolve) {
+      document.addEventListener("DOMContentLoaded", function () {
+        var loading = document.getElementById("loading");
+        if (!loading) return resolve();
+        var watch = new MutationObserver(function () {
+          if (loading.isConnected) return;
+          watch.disconnect();
+          resolve();
+        });
+        watch.observe(loading.parentNode, { childList: true });
+      });
+    });
+    // Розпізнавачі штрихкодів (scanner.js кличе chudoLibraries(), якщо сканер відкрили раніше, ніж вони завантажились).
+    window.chudoLibraries = (function () {
+      var loading = null;
+      var add = function (src, integrity) {
+        return new Promise(function (resolve, reject) {
+          var s = document.createElement("script");
+          s.src = src; s.integrity = integrity; s.async = false;
+          s.onload = function () { resolve(); };
+          s.onerror = function () { s.remove(); reject(new Error(src)); };
+          document.head.appendChild(s);
+        });
+      };
+      return function () {
+        // zxing-cpp не завантажився — працює ZXing на JS; без ZXing — сканера немає, спробуємо ще раз наступного разу.
+        return loading = loading || Promise.all([
+          add("zxing-0.21.3.js", "sha384-BzBxP10ZE72aitqj5UMmUsbKFliP/DZqA8Wq+BNNhlIJDGoEd1tpkMYXOg9+n6sB"),
+          add("zxing-cpp-3.1.9.js", "sha384-4bgR7L4gLLFj4JAqkIitb1UdvY6YljSWi2e40joYsNNWINRFTKQuWvMBMVIeFOgh").catch(function () {}),
+        ]).catch(function (e) { loading = null; throw e; });
+      };
+    })();
+  </script>
   <script src="scanner.js" defer></script>
   <script src="startup-guard.js"></script>
   <script src="keyboard.js"></script>
@@ -162,12 +233,22 @@
     // Робота без мережі: service worker зберігає файли застосунку й фото товарів.
     // Файли, завантажені до його появи (wasm, шрифти), передаємо йому, щоб і вони були в кеші.
     if ("serviceWorker" in navigator) {
-      window.addEventListener("load", () => {
-        navigator.serviceWorker.register("sw.js").then(() => navigator.serviceWorker.ready).then((reg) => {
-          const urls = [location.href].concat(performance.getEntriesByType("resource").map((e) => e.name));
-          if (reg.active) reg.active.postMessage({ type: "cache", urls });
-        }).catch(() => {});
-      });
+      const FIRST_CHECK_MS = 60 * 1000, CHECK_MS = 30 * 60 * 1000;
+      window.chudoStarted.then(() => navigator.serviceWorker.register("sw.js")).then(() => navigator.serviceWorker.ready).then((reg) => {
+        const urls = [location.href].concat(performance.getEntriesByType("resource").map((e) => e.name));
+        if (reg.active) reg.active.postMessage({ type: "cache", urls });
+        // Нову збірку — завантажити заздалегідь, тихо (sw.js, prepareNext): після оновлення сайту застосунок
+        // відкривається одразу новим, а не чекає на завантаження. Економія трафіку ввімкнена — не чіпаємо.
+        let checked = Date.now() - CHECK_MS + FIRST_CHECK_MS;
+        const check = () => {
+          const link = navigator.connection;
+          if (document.hidden || !navigator.onLine || (link && link.saveData) || Date.now() - checked < CHECK_MS) return;
+          checked = Date.now();
+          if (reg.active) reg.active.postMessage({ type: "next" });
+        };
+        setInterval(check, FIRST_CHECK_MS);
+        document.addEventListener("visibilitychange", check);
+      }).catch(() => {});
     }
   </script>
   <script src="bridge.js"></script>
@@ -197,5 +278,7 @@
       }, 6000);
     }
   </script>
+  <!-- Хеші файлів збірки (підставляє web-host/preload.mjs): sw.js після оновлення сайту завантажує лише змінені. -->
+  <script type="application/json" id="chudo-files">{}</script>
 </body>
 </html>

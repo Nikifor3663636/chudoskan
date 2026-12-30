@@ -238,6 +238,9 @@ if (typeof window === "object" && typeof document === "object") (function () {
     setTimeout(watch, 1000);
   };
   setTimeout(watch, 1000);
+  // Застосунок просто закрили в перші секунди — це не зависання: у сторінки, що зависла, цей код уже не виконається.
+  // Раніше такий пристрій назавжди переходив на запасну, важчу JavaScript-версію.
+  window.addEventListener("pagehide", () => { try { localStorage.removeItem("chudo_wasm_boot"); } catch (e) {} });
   if (boots > FAILED_BOOTS) {
     document.addEventListener("DOMContentLoaded", () => setTimeout(() => { if (!started()) show("ЧудоСкан кілька разів не зміг запуститися."); }, 8000));
   }

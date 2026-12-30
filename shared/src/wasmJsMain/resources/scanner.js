@@ -15,10 +15,20 @@ function chudoGtinOk(code) {
 }
 globalThis.chudoGtinOk = chudoGtinOk;
 
+// Розпізнавачі завантажуються після відкриття застосунку (index.html, chudoLibraries). Сканер відкрили раніше — чекаємо
+// їх тут; уже є (чи сторінка їх не вантажить) — одразу далі, без паузи.
+function chudoLibrariesReady() {
+  if (globalThis.ZXing) return null;
+  const load = globalThis.chudoLibraries;
+  return typeof load === "function" ? load().catch(() => {}) : null;
+}
+
 globalThis.chudoScan = {
   photo() {
     return new Promise((resolve, reject) => {
-      if (!globalThis.ZXing) return reject(new Error("Розпізнавання фото недоступне."));
+      // Камеру відкриваємо одразу: Safari дозволяє це лише в мить натискання, чекати бібліотеку до неї не можна.
+      const loading = chudoLibrariesReady();
+      if (!globalThis.ZXing && !loading) return reject(new Error("Розпізнавання фото недоступне."));
       const input = document.createElement("input");
       input.type = "file";
       input.accept = "image/*";
@@ -27,6 +37,8 @@ globalThis.chudoScan = {
       input.onchange = async () => {
         const file = input.files && input.files[0];
         if (!file) return resolve(null);
+        await loading;
+        if (!globalThis.ZXing) return reject(new Error("Розпізнавання фото недоступне."));
         const url = URL.createObjectURL(file);
         try {
           const hints = new Map([[ZXing.DecodeHintType.TRY_HARDER, true]]);
@@ -212,7 +224,8 @@ globalThis.chudoScan.live = {
   // onAuto(json) — автоматика сама змінила зум чи ліхтарик: {"zoom":2,"torch":true}, щоб кнопки показали те саме.
   start(onCode, onError, onCaps, onAuto) {
     this.stop();
-    if (!globalThis.ZXing || !navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== "function") {
+    const loading = chudoLibrariesReady();
+    if ((!globalThis.ZXing && !loading) || !navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== "function") {
       onError("Камера або сканер недоступні. Спробуйте зробити фото чи ввести штрихкод вручну.");
       return;
     }
@@ -262,6 +275,12 @@ globalThis.chudoScan.live = {
   // дрібний код — автозум.
   startZxing(v, onCode, failed) {
     if (this.video !== v) return;
+    if (!globalThis.ZXing) {
+      const loading = chudoLibrariesReady();
+      if (!loading) return failed(null);
+      loading.then(() => (globalThis.ZXing ? this.startZxing(v, onCode, failed) : failed(null)));
+      return;
+    }
     // Без TRY_HARDER: він перебирає в ~24 рази більше рядків кадру й на старих iPhone гальмує застосунок
     // (є у «Сфотографувати» — там один кадр).
     const reader = new ZXing.MultiFormatReader();
@@ -667,5 +686,8 @@ if (typeof document !== "undefined") {
 
 // iPhone: розпізнавач (≈1 МБ) завантажуємо заздалегідь, коли застосунок уже відкрито, — сканер одразу читає ним.
 if (typeof window !== "undefined" && typeof window.addEventListener === "function" && (chudoApple() || typeof globalThis.BarcodeDetector !== "function")) {
-  window.addEventListener("load", () => setTimeout(() => CHUDO_CPP.load(), 3000));
+  (window.chudoStarted || Promise.resolve())
+    .then(() => new Promise((done) => setTimeout(done, 3000)))
+    .then(chudoLibrariesReady)
+    .then(() => CHUDO_CPP.load());
 }

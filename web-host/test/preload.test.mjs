@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { injectPreload, injectTouchIcon, preloadList } from '../preload.mjs';
+import { cacheHeaders, contentHash, fileHashes, injectFiles, injectPreload, injectTouchIcon, preloadList } from '../preload.mjs';
 
 const files = ['78671b24f3a978b3f01e.wasm', 'bccfa839aa4b38489c76.wasm', 'skiko.wasm', 'chudo_core.wasm'];
 const jsBundle = 'fetch("bccfa839aa4b38489c76.wasm") ... "skiko.wasm"';
@@ -22,6 +22,27 @@ test('список стає замість заглушки в index.html', () =
 
 test('без заглушки — помилка, а не тихо без попереднього завантаження', () => {
   assert.throws(() => injectPreload('<html></html>', { both: [], wasm: [] }), /PRELOAD/);
+});
+
+test('хеші — лише файлам, які можуть змінитися під тією самою назвою', () => {
+  const names = ['index.html', 'sw.js', '_headers', 'skiko.wasm', 'originJsChudoscan.js.map', '78671b24f3a978b3f01e.wasm', 'zxing-0.21.3.js',
+    'composeResources/ua.chudo.shared.res/drawable/ic_x.xml', 'chudo_core.wasm', 'originJsChudoscan.js'];
+  const list = fileHashes(names, (f) => f);
+  assert.deepEqual(Object.keys(list), ['chudo_core.wasm', 'composeResources/ua.chudo.shared.res/drawable/ic_x.xml', 'originJsChudoscan.js']);
+  assert.equal(list['chudo_core.wasm'], contentHash('chudo_core.wasm'));
+  assert.match(list['chudo_core.wasm'], /^[0-9a-f]{16}$/);
+});
+
+test('список хешів стає на своє місце в index.html; місця немає — помилка', () => {
+  const html = readFileSync(new URL('../../shared/src/wasmJsMain/resources/index.html', import.meta.url), 'utf8');
+  assert.match(injectFiles(html, { 'a.js': '0123456789abcdef' }), /<script type="application\/json" id="chudo-files">\{"a\.js":"0123456789abcdef"\}<\/script>/);
+  assert.throws(() => injectFiles('<html></html>', {}), /chudo-files/);
+});
+
+test('Cloudflare: рік у кеші — лише незмінним файлам', () => {
+  assert.equal(cacheHeaders(['index.html', 'zxing-0.21.3.js', 'originJsChudoscan.js', '78671b24f3a978b3f01e.wasm']),
+    '/78671b24f3a978b3f01e.wasm\n  Cache-Control: public, max-age=31536000, immutable\n' +
+    '/zxing-0.21.3.js\n  Cache-Control: public, max-age=31536000, immutable\n');
 });
 
 test('значок для «Додому» — у самій сторінці (data:), без окремого запиту', () => {

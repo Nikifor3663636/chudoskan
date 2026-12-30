@@ -435,3 +435,40 @@ test("iPhone: BarcodeDetector не беремо, а кадри йдуть і б�
   assert.equal(native, false);
   assert.equal(got[0], "4823115906120");
 });
+
+test("сканер відкрили раніше, ніж завантажились розпізнавачі, — чекає їх, а не відмовляє", async () => {
+  const { ctx, html } = liveCtx();
+  const lib = ctx.ZXing;
+  delete ctx.ZXing;
+  let loaded;
+  ctx.chudoLibraries = () => new Promise((done) => { loaded = () => { ctx.ZXing = lib; done(); }; });
+  let camera = 0, error = null;
+  ctx.navigator.mediaDevices.getUserMedia = () => { camera++; return new Promise(() => {}); };
+  vm.runInNewContext(src, ctx);
+  ctx.chudoScan.live.start(() => {}, (e) => { error = e; });
+  assert.equal(html.kids[0].tag, "video");
+  assert.equal(camera, 0);
+  loaded();
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(camera, 1);
+  assert.equal(error, null);
+  ctx.chudoScan.live.stop();
+});
+
+test("розпізнавачі не завантажились (немає мережі) — пояснення, а не порожня камера", async () => {
+  const { ctx } = liveCtx();
+  delete ctx.ZXing;
+  ctx.chudoLibraries = () => Promise.reject(new Error("zxing"));
+  vm.runInNewContext(src, ctx);
+  let error = null;
+  ctx.chudoScan.live.start(() => {}, (e) => { error = e; });
+  await new Promise((r) => setTimeout(r, 20));
+  assert.match(error, /вручну/);
+});
+
+test("розпізнавачі не заважають запуску: у сторінці їх немає окремими скриптами, лише після відкриття", () => {
+  const page = fs.readFileSync(new URL("../../shared/src/wasmJsMain/resources/index.html", import.meta.url), "utf8");
+  assert.doesNotMatch(page, /<script src="zxing/);
+  assert.match(page, /window\.chudoLibraries = /);
+  assert.match(src, /window\.chudoStarted \|\| Promise\.resolve\(\)/);
+});
