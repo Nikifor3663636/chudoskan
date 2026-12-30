@@ -50,6 +50,14 @@ jobs:
         run: |
           if [ -n "$GOOGLE_SERVICES_JSON" ]; then echo "$GOOGLE_SERVICES_JSON" > app/google-services.json; echo "Firebase: on"; else echo "Firebase: off"; fi
 
+      # Release-фреймворку для iPhone не хватает 3 ГБ из gradle.properties; на сервере 7 ГБ.
+      # Файл в домашней папке важнее файла проекта, поэтому Android и веб не меняются.
+      - name: Memory for Gradle
+        run: |
+          mkdir -p ~/.gradle
+          echo "org.gradle.jvmargs=-Xmx5g -Dfile.encoding=UTF-8" >> ~/.gradle/gradle.properties
+          sysctl hw.memsize
+
       - name: Rust core (iOS)
         run: bash scripts/build-ios-core.sh
 
@@ -87,10 +95,15 @@ jobs:
 
       - name: Build for iPhone (unsigned IPA)
         run: |
-          set -o pipefail
+          mkdir -p build
           xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp -configuration Release \
             -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build/dev \
-            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tail -n 40
+            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > build/iphone.log 2>&1 || {
+              grep -nE 'error:|OutOfMemory|GC overhead|Caused by|^e: |exception:' build/iphone.log | head -n 40
+              tail -n 40 build/iphone.log
+              exit 1
+            }
+          tail -n 40 build/iphone.log
           APP=$(find build/dev -name 'iosApp.app' -type d | head -1)
           mkdir -p ipa/Payload && cp -R "$APP" ipa/Payload/
           (cd ipa && zip -qry ../ChudoSkan-unsigned.ipa Payload)
