@@ -92,6 +92,7 @@ class PairTest {
         lateinit var phone: Phone
         val mobile = app("Телефон") { _, store, settings ->
             object : Phone(SyncClient(store, settings, scope)) {
+                override val version = "проверочная"
                 override suspend fun scan() = this@PairTest.scan(shown)
                 override fun openUrl(url: String) {}
             }.also { phone = it }

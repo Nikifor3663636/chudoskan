@@ -83,6 +83,7 @@ fun computerName(): String = System.getenv("COMPUTERNAME") ?: System.getenv("HOS
 /** ПК: проверяет код своим rustc, ведёт проект RustRover и принимает телефоны. */
 class Computer(private val scope: CoroutineScope) : Device {
     override val desktop = true
+    override val version: String = System.getProperty("jpackage.app-version") ?: "из исходников"
     override val link: StateFlow<Link> = MutableStateFlow(Link(Link.Phase.NONE))
 
     private lateinit var app: App

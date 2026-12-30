@@ -74,6 +74,7 @@ class Stand(
         override suspend fun run(program: String, test: Boolean) = RunResult(RunResult.Kind.UNAVAILABLE, output = "На стенде нет rustc")
     }
     private val phone = object : Phone(SyncClient(store, settings, scope)) {
+        override val version = "26.12.30110"
         override val link = fakeLink
         override suspend fun scan() = scanner()
         override fun runners() = listOf(local)

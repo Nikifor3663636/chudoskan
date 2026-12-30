@@ -1,3 +1,5 @@
+import java.time.Instant
+import java.time.ZoneOffset
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -8,7 +10,12 @@ plugins {
     alias(libs.plugins.compose.multiplatform)
 }
 
-val appVersion = "1.0.0"
+// Версия — время последнего коммита: 26.12.30110 — это 30 декабря 2026 года, 110-я десятиминутка суток. Она только растёт, поэтому
+// новая сборка ставится поверх старой, а по номеру в «Настройках» видно, одинаковы ли программы на телефоне и ПК.
+val committed: Instant = runCatching {
+    Instant.ofEpochSecond(providers.exec { commandLine("git", "log", "-1", "--format=%ct") }.standardOutput.asText.get().trim().toLong())
+}.getOrDefault(Instant.parse("2026-01-01T00:00:00Z"))
+val appVersion = committed.atOffset(ZoneOffset.UTC).run { "${year - 2000}.$monthValue.${dayOfMonth * 1000 + hour * 6 + minute / 10}" }
 
 kotlin {
     androidTarget { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
@@ -66,7 +73,7 @@ android {
         minSdk = 26
         // С 37 для связи с ПК нужно спросить разрешение ACCESS_LOCAL_NETWORK: Android 17 закрывает от приложений домашнюю сеть.
         targetSdk = 36
-        versionCode = 1
+        versionCode = (committed.epochSecond / 600).toInt()
         versionName = appVersion
     }
     signingConfigs {
@@ -121,7 +128,10 @@ compose.desktop {
                     extraKeysRawXml = "<key>NSLocalNetworkUsageDescription</key><string>Чтобы телефон нашёл этот компьютер в домашней сети.</string>"
                 }
             }
-            linux { iconFile.set(project.file("icons/app.png")) }
+            linux {
+                menuGroup = "Education;Development;"
+                iconFile.set(project.file("icons/app.png"))
+            }
         }
     }
 }

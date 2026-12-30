@@ -27,8 +27,6 @@ import app.ruststeps.ui.kit.Screen
 import app.ruststeps.ui.topic.TextSizeRow
 import app.ruststeps.ui.topic.ThemeChoice
 
-const val VERSION = "1.0.0"
-
 @Composable
 fun SettingsScreen() {
     val app = LocalApp.current
@@ -52,7 +50,7 @@ fun SettingsScreen() {
             Group("О приложении") {
                 Cell("Официальная книга", subtitle = "doc.rust-lang.org/book", chevron = true) { app.device.openUrl("https://doc.rust-lang.org/book/") }
                 Cell("Источники и лицензии", chevron = true) { app.nav.open(Route.About) }
-                Cell("Версия", value = VERSION, line = false)
+                Cell("Версия", value = app.device.version, line = false)
             }
         }
     }

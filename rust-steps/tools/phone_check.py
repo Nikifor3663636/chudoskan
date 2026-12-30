@@ -218,6 +218,10 @@ def main():
         pc.solve("ch01-02-a", '"Привет, мир"', '"Привет, Rust!"')
 
         adb("install", "-r", apk)
+        version = re.search(r"versionName=(\S+)", shell(f"dumpsys package {APP}"))[1]
+        if f"app-version={version}\n" not in next(Path(launcher).resolve().parents[1].rglob("RustSteps.cfg")).read_text("utf-8"):
+            raise SystemExit(f"✗ на телефоне версия {version}, а на ПК другая")
+        print("✓ версия на телефоне и ПК одинаковая:", version, flush=True)
         adb("logcat", "-c", check=False)
         shell(f"am start -W -n {APP}/.MainActivity")
         phone.find("Начать обучение")

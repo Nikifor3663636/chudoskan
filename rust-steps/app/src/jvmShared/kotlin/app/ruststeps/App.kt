@@ -34,6 +34,9 @@ import kotlinx.coroutines.withContext
 interface Device {
     val desktop: Boolean
 
+    /** Версия сборки: на телефоне и ПК лучше одинаковая. */
+    val version: String
+
     /** Связь с ПК. На самом ПК всегда `NONE`. */
     val link: StateFlow<Link>
 

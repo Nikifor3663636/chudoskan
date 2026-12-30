@@ -110,21 +110,24 @@ jobs:
           case "$RUNNER_OS" in
             Windows)
               MSYS2_ARG_CONV_EXCL='*' msiexec /i "$(cygpath -w "$package")" /qn
-              app="$(cygpath "$LOCALAPPDATA")/RustSteps/RustSteps.exe"; python=python ;;
+              home="$(cygpath "$LOCALAPPDATA")/RustSteps"; app=RustSteps.exe; python=python ;;
             macOS)
               hdiutil attach -nobrowse -quiet -mountpoint /tmp/steps "$package"
               cp -R /tmp/steps/RustSteps.app /Applications/; hdiutil detach -quiet /tmp/steps
               plutil -extract NSLocalNetworkUsageDescription raw /Applications/RustSteps.app/Contents/Info.plist
               # С нарушенной подписью macOS назовёт программу повреждённой, и разрешить её запуск будет негде.
               codesign --verify --deep --strict --verbose=2 /Applications/RustSteps.app
-              app=/Applications/RustSteps.app/Contents/MacOS/RustSteps ;;
+              home=/Applications/RustSteps.app; app=Contents/MacOS/RustSteps ;;
             Linux)
-              sudo apt-get update -q >/dev/null; sudo apt-get install -y -q xvfb imagemagick openbox "./$package" >/dev/null
+              # Эту папку меню создаёт рабочий стол. На сервере его нет, а без неё пакет не ставится.
+              sudo mkdir -p /usr/share/desktop-directories
+              sudo apt-get update -q >/dev/null
+              sudo apt-get install -y -q xvfb imagemagick openbox "./$package" >/tmp/apt.log 2>&1 || { tail -20 /tmp/apt.log; exit 1; }
               export DISPLAY=:9; Xvfb :9 -screen 0 1400x900x24 >/dev/null 2>&1 & sleep 2; openbox >/dev/null 2>&1 &
-              app=/opt/ruststeps/bin/RustSteps ;;
+              home=/opt/ruststeps; app=bin/RustSteps ;;
           esac
-          ls -l "$app"
-          $python tools/desktop_check.py "$app" ../shots
+          grep -rh --include=RustSteps.cfg app-version "$home"
+          $python tools/desktop_check.py "$home/$app" ../shots
       - uses: actions/upload-artifact@v7
         with:
           name: RustSteps-${{ matrix.name }}

@@ -48,6 +48,8 @@ class RustSteps : Application() {
 }
 
 class AndroidPhone(private val context: Application, sync: SyncClient) : Phone(sync) {
+    override val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
+
     /** Открытый экран: для сканера и вибрации. */
     var screen = WeakReference<Activity>(null)
 
