@@ -99,6 +99,7 @@ jobs:
             ~/.gradle/caches
             ~/.gradle/wrapper
           key: rust-steps-${{ matrix.name }}-${{ hashFiles('rust-steps/gradle/**') }}
+      - run: java -version && java --list-modules | grep -i -E "jetbrains|jcef" || true
       - run: ./gradlew :app:createDistributable :app:${{ matrix.task }} --console=plain
       # Собранная программа запускается, находит rustc и засчитывает задание, решённое в файле проекта.
       - name: Проверка запуском
@@ -145,15 +146,24 @@ jobs:
         with: { name: RustSteps-Android, path: apk }
       - run: ./gradlew :app:createDistributable --console=plain
       - name: Эмулятор
+        timeout-minutes: 15
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
           sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
           sudo apt-get update -q >/dev/null; sudo apt-get install -y -q xvfb imagemagick openbox >/dev/null
-          sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
+          # Без этого avdmanager кладёт телефон в ~/.config, а эмулятор ищет его в ~/.android.
+          export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin"; adb="$ANDROID_HOME/platform-tools/adb"
           (yes || true) | "$sdk/sdkmanager" emulator platform-tools "${{ matrix.image }}" >/dev/null
           echo no | "$sdk/avdmanager" create avd -n phone -k "${{ matrix.image }}" -d pixel_6 --force
           nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 > ../emulator.log 2>&1 &
-          "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 2; done'
+          emulator=$!
+          for _ in $(seq 100); do
+            kill -0 $emulator 2>/dev/null || break
+            if [ "$("$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; then echo "Загрузился за $SECONDS с"; exit 0; fi
+            sleep 4
+          done
+          "$adb" devices; tail -60 ../emulator.log; exit 1
       - name: Проверка
         run: |
           export DISPLAY=:9; Xvfb :9 -screen 0 1400x900x24 >/dev/null 2>&1 & sleep 2; openbox >/dev/null 2>&1 &
