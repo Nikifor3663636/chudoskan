@@ -49,6 +49,7 @@ import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import ua.chudo.shared.auth.HighlightSort
+import ua.chudo.shared.auth.PriceRange
 import ua.chudo.shared.auth.ProductHighlight
 import ua.chudo.shared.data.LookupResult
 import ua.chudo.shared.res.Res
@@ -79,6 +80,11 @@ private fun NewProductsList(nav: Navigator) {
     val graph = LocalGraph.current
     var query by rememberSaveable { mutableStateOf("") }
     var sort by rememberSaveable { mutableStateOf(HighlightSort.POPULAR) }
+    var priceFrom by rememberSaveable { mutableStateOf<Int?>(null) }
+    var priceTo by rememberSaveable { mutableStateOf<Int?>(null) }
+    val price = PriceRange(priceFrom, priceTo)
+    var priceOpen by remember { mutableStateOf(false) }
+    var prices by remember { mutableStateOf<IntRange?>(null) }
     var rows by remember { mutableStateOf(emptyList<ProductHighlight>()) }
     var openProduct by remember { mutableStateOf<ProductHighlight?>(null) }
     var loading by remember { mutableStateOf(true) }
@@ -87,7 +93,12 @@ private fun NewProductsList(nav: Navigator) {
     var offset by remember { mutableIntStateOf(0) }
     var attempt by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(query, sort, offset, attempt) {
+    LaunchedEffect(attempt) {
+        // Немає зв'язку або сервер ще без цін — чипа «Ціна» просто не буде.
+        try { prices = graph.auth.highlightPrices("new") } catch (e: CancellationException) { throw e } catch (_: Exception) {}
+    }
+
+    LaunchedEffect(query, sort, price, offset, attempt) {
         if (offset == 0) {
             rows = emptyList()
             more = false
@@ -96,7 +107,7 @@ private fun NewProductsList(nav: Navigator) {
         failure = false
         try {
             if (offset == 0 && query.isNotBlank()) delay(250)
-            val page = graph.auth.highlightPage("new", query.trim(), offset, sort)
+            val page = graph.auth.highlightPage("new", query.trim(), offset, sort, price)
             rows = (rows + page).distinct()
             more = page.size == PAGE_SIZE
         } catch (e: CancellationException) {
@@ -124,6 +135,10 @@ private fun NewProductsList(nav: Navigator) {
         else nav.go(Screen.Results(code))
     }
 
+    if (priceOpen) prices?.let { all ->
+        PriceSheet(all, price, onApply = { priceFrom = it.from; priceTo = it.to; offset = 0; priceOpen = false }, onDismiss = { priceOpen = false })
+    }
+
     val own = rememberShopStock(rows.map { it.article })
     LazyColumn(Modifier.fillMaxSize()) {
         item {
@@ -138,6 +153,7 @@ private fun NewProductsList(nav: Navigator) {
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
             ) {
                 items(HighlightSort.entries) { ProtoChip(it.title, it == sort, { sort = it; offset = 0 }) }
+                if (prices != null) item { ProtoChip(price.label, !price.any, { priceOpen = true }) }
             }
         }
         if (failure && rows.isEmpty()) item {

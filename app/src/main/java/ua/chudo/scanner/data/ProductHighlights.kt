@@ -23,8 +23,40 @@ enum class HighlightKind(val key: String, val title: String, val badge: String) 
 enum class HighlightSort(val key: String, val title: String) {
     POPULAR("popular", "Популярні"),
     ADDED("added", "Нові"),
-    CHEAP("cheap", "Дешевші"),
-    EXPENSIVE("expensive", "Дорожчі"),
+}
+
+/** Найменша й найбільша ціна «Новинок» — межі повзунка. */
+@Serializable
+data class PriceBounds(val lo: Double? = null, val hi: Double? = null) {
+    /** Цілі гривні, щоб крайні товари теж входили; `null` — цін немає або вона одна. */
+    fun whole(): IntRange? {
+        val from = kotlin.math.floor(lo ?: return null).toInt()
+        val to = kotlin.math.ceil(hi ?: return null).toInt()
+        return if (from < to) from..to else null
+    }
+}
+
+/** Вибрана ціна «від — до»; `null` — без межі. */
+data class PriceRange(val from: Int? = null, val to: Int? = null) {
+    val any: Boolean get() = from == null && to == null
+
+    /** Підпис чипа. */
+    val label: String
+        get() = when {
+            from != null && to != null -> "$from–$to ₴"
+            from != null -> "від $from ₴"
+            to != null -> "до $to ₴"
+            else -> "Ціна"
+        }
+
+    companion object {
+        /** З полів «від» і «до»: переплутані міняємо місцями, край діапазону — без межі. */
+        fun of(from: String, to: String, all: IntRange): PriceRange {
+            val a = (from.toIntOrNull() ?: all.first).coerceIn(all)
+            val b = (to.toIntOrNull() ?: all.last).coerceIn(all)
+            return PriceRange(minOf(a, b).takeIf { it > all.first }, maxOf(a, b).takeIf { it < all.last })
+        }
+    }
 }
 
 @Serializable
@@ -73,14 +105,20 @@ object ProductHighlights {
 
     const val PAGE_SIZE = 50
 
-    suspend fun page(kind: HighlightKind, query: String, offset: Int, sort: HighlightSort = HighlightSort.POPULAR): List<ProductHighlight> = cachedList("page", kind.key, sort.key, query, offset.toString()) {
+    suspend fun page(kind: HighlightKind, query: String, offset: Int, sort: HighlightSort = HighlightSort.POPULAR, price: PriceRange = PriceRange()): List<ProductHighlight> = cachedList("page", kind.key, sort.key, price.label, query, offset.toString()) {
         db.postgrest.rpc("list_product_highlights", buildJsonObject {
             put("p_kind", kind.key)
             put("p_query", query)
             put("p_offset", offset)
             if (sort != HighlightSort.POPULAR) put("p_sort", sort.key)
+            price.from?.let { put("p_price_from", it) }
+            price.to?.let { put("p_price_to", it) }
         }).decodeList()
     }
+
+    /** Межі ціни для повзунка; `null` — цін ще немає. */
+    suspend fun prices(kind: HighlightKind): IntRange? =
+        db.postgrest.rpc("product_highlight_prices", buildJsonObject { put("p_kind", kind.key) }).decodeList<PriceBounds>().firstOrNull()?.whole()
 
     suspend fun publish(kind: HighlightKind, entries: List<ProductHighlight>): Int =
         db.postgrest.rpc("publish_product_highlights", buildJsonObject {
