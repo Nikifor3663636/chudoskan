@@ -116,6 +116,9 @@ class ResponseCache(private val store: TextStore, private val prefix: String, pr
         store.put(indexKey, json.encodeToString(ListSerializer(String.serializer()), keys.take(limit)))
     }
 
+    /** Збережене не давніше ніж [maxAgeMs] тому — його можна показати одразу, ще до відповіді сайту. */
+    suspend fun fresh(key: String, now: Long, maxAgeMs: Long): Saved? = get(key)?.takeIf { now - it.savedAt in 0..maxAgeMs }
+
     /** Усі збережені відповіді, найновіші першими — для пошуку без інтернету. */
     suspend fun all(): List<Saved> = index().mapNotNull { runCatching { get(it) }.getOrNull() }
 

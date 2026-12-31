@@ -27,7 +27,13 @@ class ResponseCache(
     suspend fun get(key: String): String? = withContext(Dispatchers.IO) {
         val f = file(key)
         if (!f.isFile) return@withContext null
-        runCatching { f.readText().also { f.setLastModified(System.currentTimeMillis()) } }.getOrNull()
+        runCatching { f.readText() }.getOrNull()
+    }
+
+    /** Збережене не давніше ніж [maxAgeMs] тому (час файлу — коли збережено) — його можна показати ще до відповіді сайту. */
+    suspend fun fresh(key: String, maxAgeMs: Long, now: Long = System.currentTimeMillis()): String? = withContext(Dispatchers.IO) {
+        val f = file(key)
+        if (!f.isFile || now - f.lastModified() !in 0..maxAgeMs) null else runCatching { f.readText() }.getOrNull()
     }
 
     suspend fun put(key: String, value: String) = withContext(Dispatchers.IO) {

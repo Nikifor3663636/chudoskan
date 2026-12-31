@@ -7,6 +7,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,11 +25,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -43,7 +49,9 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil.compose.SubcomposeAsyncImage
+import coil.compose.AsyncImage
+import coil.compose.AsyncImagePainter
+import coil.request.ImageRequest
 import ua.chudo.scanner.print.PriceFormat
 import ua.chudo.scanner.ui.theme.Mine
 import androidx.compose.ui.unit.sp
@@ -53,7 +61,11 @@ import uniffi.chudo_core.ProductSummary
 import uniffi.chudo_core.StockStatus
 
 @Composable
-fun ProductImage(url: String?, modifier: Modifier = Modifier, contentScale: ContentScale = ContentScale.Fit) {
+fun ProductImage(
+    url: String?, modifier: Modifier = Modifier, contentScale: ContentScale = ContentScale.Fit,
+    /** Мале фото, яке вже показували: видно, поки вантажиться [url]. */
+    preview: String? = null,
+) {
     Box(
         modifier
             .clip(MaterialTheme.shapes.medium)
@@ -63,14 +75,24 @@ fun ProductImage(url: String?, modifier: Modifier = Modifier, contentScale: Cont
         if (url == null) {
             Icon(Icons.Rounded.Image, null, tint = OutOfStockGrey)
         } else {
-            SubcomposeAsyncImage(
-                model = url,
+            // Без SubcomposeAsyncImage: у довгих списках він складав кожен рядок двічі, і прокручування смикалось.
+            val context = LocalContext.current
+            var status by remember(url) { mutableStateOf<AsyncImagePainter.State>(AsyncImagePainter.State.Empty) }
+            val request = remember(context, url, preview) {
+                ImageRequest.Builder(context).data(url).placeholderMemoryCacheKey(preview).build()
+            }
+            AsyncImage(
+                model = request,
                 contentDescription = null,
                 contentScale = contentScale,
                 modifier = Modifier.fillMaxSize().padding(6.dp),
-                loading = { Shimmer(Modifier.fillMaxSize()) },
-                error = { Icon(Icons.Rounded.Image, null, tint = OutOfStockGrey) },
+                onState = { status = it },
             )
+            when (val now = status) {
+                is AsyncImagePainter.State.Loading -> if (now.painter == null) Shimmer(Modifier.fillMaxSize().padding(6.dp))
+                is AsyncImagePainter.State.Error -> Icon(Icons.Rounded.Image, null, tint = OutOfStockGrey)
+                else -> Unit
+            }
         }
     }
 }
@@ -161,6 +183,27 @@ fun Shimmer(modifier: Modifier = Modifier, shapeRadius: Dp = 12.dp) {
             .alpha(a)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
     )
+}
+
+/** Тонка смужка вгорі: на екрані вже збережене, а сайт іще відповідає. Швидка відповідь — смужки не видно взагалі. */
+@Composable
+fun RefreshLine(active: Boolean, modifier: Modifier = Modifier) {
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(active) {
+        visible = false
+        if (active) { kotlinx.coroutines.delay(400); visible = true }
+    }
+    if (visible) LinearProgressIndicator(modifier.fillMaxWidth().height(2.dp), color = Mine.colors.accent)
+}
+
+/** Показано збережене, а оновити з сайту не вдалося. */
+@Composable
+fun StaleNote(text: String, onRetry: () -> Unit) {
+    val m = Mine.colors
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, Modifier.weight(1f), fontSize = 13.sp, color = m.textSecondary)
+        Text("Повторити", Modifier.clickable(onClick = onRetry).padding(8.dp), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = m.link)
+    }
 }
 
 /** Пустой экран или ошибка: что случилось и что сделать — кнопками. */

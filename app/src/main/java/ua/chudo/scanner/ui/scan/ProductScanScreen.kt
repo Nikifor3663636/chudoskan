@@ -273,6 +273,16 @@ fun ProductScanScreen(
             val live = liveJob.await()
             val offline = cached != null && live == null
             val net = if (offline) cached else live
+            // Товар знайшли — ціна й фото з відповіді пошуку вже є, повна картка доповнить їх.
+            lookupJob.await()?.let { l -> optional { app.repository.savedDetails(l.urlKey) } }?.let { found ->
+                val shown = summary?.takeIf { it.loading }
+                summary = ScanSummary(
+                    title = found.name, urlKey = found.urlKey, price = found.price?.finalPrice, oldPrice = found.price?.regularPrice,
+                    storePrice = shown?.storePrice, article = found.article ?: net?.item?.article?.let { ua.chudo.scanner.data.cleanArticle(it) },
+                    image = found.images.firstOrNull() ?: recentItem?.image, own = net?.own ?: shown?.own, otherStore = shown?.otherStore,
+                    stockTime = shown?.stockTime, flags = shown?.flags.orEmpty(), loading = true,
+                )
+            }
             val product = lookupJob.await()?.let { l -> optional { app.repository.details(l.urlKey) }?.let { l to it } }
             val lookup = product?.first ?: lookupJob.await()
             val details = product?.second

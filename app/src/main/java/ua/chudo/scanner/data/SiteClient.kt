@@ -1,6 +1,7 @@
 package ua.chudo.scanner.data
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -31,7 +32,13 @@ class SiteClient(
 ) {
     @Volatile private var preferWebView = false
 
-    suspend fun graphql(body: String, lang: Lang): String {
+    private val recent = RecentAnswers()
+
+    /** [refresh] — потягнули вниз, щоб оновити: повз пам'ять останніх хвилин. */
+    suspend fun graphql(body: String, lang: Lang, refresh: Boolean = false): String {
+        saved { it.key("g", lang.name, body) }?.let { return it }
+        val recentKey = "${lang.name} $body"
+        if (!refresh) recent.get(recentKey, System.currentTimeMillis())?.let { return it }
         val headers = mapOf(
             "Content-Type" to "application/json",
             "Accept" to "application/json",
@@ -40,7 +47,9 @@ class SiteClient(
         // Без мережі — одразу копія сайту (вона свіжіша за збережені відповіді); не вміє — як було.
         if (catalog != null && !catalog.online()) catalog.answer(body)?.let { return it }
         return try {
-            cached(cache?.key("g", lang.name, body)) { site("POST", graphqlUrl(), headers, body) }
+            cached(cache?.key("g", lang.name, body)) {
+                site("POST", graphqlUrl(), headers, body).also { recent.put(recentKey, it, System.currentTimeMillis()) }
+            }
         } catch (e: IOException) {
             // Мережа «є», але запит не дійшов (слабкий сигнал, сайт не відповів) — теж копія.
             if (e is HttpException || e is BlockedException) throw e
@@ -48,15 +57,21 @@ class SiteClient(
         }
     }
 
+    /** Усередині [SavedOnly] — лише збережена відповідь: немає її — [NotSavedException], у мережу не йдемо. */
+    private suspend fun saved(key: (ResponseCache) -> String): String? {
+        val only = currentCoroutineContext()[SavedOnly] ?: return null
+        return cache?.let { it.fresh(key(it), only.maxAgeMs) } ?: throw NotSavedException()
+    }
+
     private suspend fun cached(key: String?, fetch: suspend () -> String): String =
         if (cache == null || key == null) fetch() else cache.remember(key, fetch)
 
     /** HTML сторінки сайту (головна — заради меню каталогу). */
     suspend fun getHtml(url: String): String =
-        cached(cache?.key("h", url)) { site("GET", url, mapOf("Accept" to "text/html"), null) }
+        saved { it.key("h", url) } ?: cached(cache?.key("h", url)) { site("GET", url, mapOf("Accept" to "text/html"), null) }
 
     suspend fun getJson(url: String): String =
-        cached(cache?.key("j", url)) { site("GET", url, mapOf("Accept" to "application/json", "X-Requested-With" to "XMLHttpRequest"), null) }
+        saved { it.key("j", url) } ?: cached(cache?.key("j", url)) { site("GET", url, mapOf("Accept" to "application/json", "X-Requested-With" to "XMLHttpRequest"), null) }
 
     /** Сторонние API (UPCitemdb) — без WebView-обхода. */
     suspend fun getExternal(url: String): String = withContext(Dispatchers.IO) {

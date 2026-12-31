@@ -28,7 +28,8 @@ class ChudoApp : Application(), coil.ImageLoaderFactory {
         // «Новинки»/«Акції» без інтернету — зі збережених списків.
         ua.chudo.scanner.data.ProductHighlights.cache = responseCache
         // Повідомлення адміна мережі — системним сповіщенням, перевірка раз на 15 хв.
-        ua.chudo.scanner.data.Notices.schedule(this)
+        // Не в головному потоці: база WorkManager відкривається з диска, а перший екран на неї не чекає.
+        kotlin.concurrent.thread(name = "startup") { runCatching { ua.chudo.scanner.data.Notices.schedule(this) } }
     }
 
     val prefs by lazy {

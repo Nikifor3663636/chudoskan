@@ -261,22 +261,21 @@ internal class ResultsViewModel(
         }
     }
 
-    private suspend fun loadCategory(uid: String): ResultsState = try {
-        categoryResult(query, app.repository.categoryProducts(uid))
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        ResultsState.Failed(e.toUiError())
-    }
+    private suspend fun loadCategory(uid: String): ResultsState = listed({ categoryProducts(uid) }) { it }
 
-    private suspend fun loadMenu(path: String): ResultsState = try {
-        val found = app.repository.menuProducts(path, query)
-        categoryTotal = found.total
-        categoryResult(query, found.items)
+    private suspend fun loadMenu(path: String): ResultsState = listed({ menuProducts(path, query) }) { categoryTotal = it.total; it.items }
+
+    /** Список із минулого разу — одразу, далі свіжий із сайту; сайт не відповів — лишаємо показаний. */
+    private suspend fun <T> listed(load: suspend ua.chudo.scanner.data.ChudoRepository.() -> T, items: (T) -> List<ProductSummary>): ResultsState = try {
+        val fresh = ua.chudo.scanner.data.instantThenFresh(
+            saved = { app.repository.saved(load = load) },
+            show = { old -> items(old).takeIf { it.isNotEmpty() }?.let { _state.value = categoryResult(query, it) } },
+        ) { app.repository.load() }
+        categoryResult(query, items(fresh))
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        ResultsState.Failed(e.toUiError())
+        _state.value.takeIf { it is ResultsState.Done } ?: ResultsState.Failed(e.toUiError())
     }
 
     private suspend fun lookupOnline(): ResultsState {

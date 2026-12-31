@@ -81,6 +81,20 @@ class ChudoRepository(
 ) {
     /** Застосунок лише українською — і дані сайту теж. */
     private val lang = Lang.UA
+    private val seen = SeenProducts()
+
+    /** Те саме [load], але лише зі збережених відповідей сайту, не старших за [maxAgeMs]; чогось бракує — null. */
+    suspend fun <T> saved(maxAgeMs: Long = INSTANT_MS, load: suspend ChudoRepository.() -> T): T? = try {
+        kotlinx.coroutines.withContext(SavedOnly(maxAgeMs)) { load() }
+    } catch (_: NotSavedException) {
+        null
+    }
+
+    /** Картка одразу, поки сайт відповідає: зі збережених і зі списків, які щойно показували; товар бачимо вперше — null. */
+    suspend fun savedDetails(urlKey: String): ProductDetails? = instantCard(saved { details(urlKey) }, seen[urlKey])
+
+    /** Фото товару зі списку: воно вже завантажене — видно в картці, поки вантажиться велике. */
+    fun listedImage(urlKey: String): String? = seen[urlKey]?.image
 
     /** «Нещодавні», збережені до появи міток: доповнюємо мітками й ціною. Не вдалось — спитаємо наступного запуску. */
     suspend fun fillHistoryBadges() {
@@ -104,16 +118,16 @@ class ChudoRepository(
         parseSearch(StockMarks.merged(client.graphql(StockMarks.body(buildSearchBody("", 1u), queries), lang)), "")
 
     suspend fun search(query: String, pageSize: Int = 20): List<ProductSummary> =
-        parseSearch(client.graphql(buildSearchBody(query, pageSize.toUInt()), lang), query)
+        parseSearch(client.graphql(buildSearchBody(query, pageSize.toUInt()), lang), query).also(seen::add)
 
     /** Сторінка [page] (з 1) пошуку по [SearchPages.SIZE] і скільки всього знайшов сайт. */
     suspend fun searchPage(query: String, page: Int): Pair<List<ProductSummary>, Int?> {
         val response = client.graphql(SearchPages.body(buildSearchBody(query, SearchPages.SIZE.toUInt()), page), lang)
-        return parseSearch(response, query) to SearchPages.total(response)
+        return parseSearch(response, query).also(seen::add) to SearchPages.total(response)
     }
 
-    suspend fun details(urlKey: String): ProductDetails =
-        parseDetails(client.graphql(buildDetailsBody(urlKey), lang))
+    suspend fun details(urlKey: String, refresh: Boolean = false): ProductDetails =
+        parseDetails(client.graphql(buildDetailsBody(urlKey), lang, refresh))
 
     /** Категорії меню сайту з кількістю товарів (ядро прибирає приховані, тестові й повтори). */
     suspend fun categories(): List<Category> =
@@ -133,7 +147,7 @@ class ChudoRepository(
 
     /** Товари категорії у порядку сайту. */
     suspend fun categoryProducts(uid: String, pageSize: Int = 60): List<ProductSummary> =
-        parseSearch(client.graphql(buildCategoryProductsBody(uid, pageSize.toUInt()), lang), "")
+        parseSearch(client.graphql(buildCategoryProductsBody(uid, pageSize.toUInt()), lang), "").also(seen::add)
 
     /** «Схожі товари»: та сама категорія сайту ([ProductDetails.similarUid]), без самого товару. */
     suspend fun similar(p: ProductDetails): List<ProductSummary> =
@@ -147,6 +161,8 @@ class ChudoRepository(
         // Сторінка ~0,5 МБ — розбираємо не в головному потоці.
         val menu = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { parseSiteMenu(html) }
         if (menu.isEmpty()) throw IllegalStateException("Сайт не віддав меню каталогу")
+        // Збережене меню — лише показати, поки сайт віддає свіже: до кінця сесії тримаємо свіже.
+        if (kotlinx.coroutines.currentCoroutineContext()[SavedOnly] != null) return menu
         menu.also { menuCache = it }
     }
 
@@ -155,7 +171,10 @@ class ChudoRepository(
      * (`/f/seriya:lego-ninjago`: значення шукаємо за слагом у фільтрах категорії) або бренд.
      * Що не вдалось зіставити — шукаємо за назвою пункту.
      */
-    suspend fun menuProducts(path: String, title: String, pageSize: Int = 60): MenuProducts {
+    suspend fun menuProducts(path: String, title: String, pageSize: Int = 60): MenuProducts =
+        siteMenuProducts(path, title, pageSize).also { seen.add(it.items) }
+
+    private suspend fun siteMenuProducts(path: String, title: String, pageSize: Int): MenuProducts {
         PromoGoods.parse(path)?.let { return promoProducts(it) }
         if (path == EXCLUSIVE_PATH) {
             val json = client.graphql(buildFilteredProductsBody(PromoGoods.ALL_CATEGORY, listOf(EXCLUSIVE_FILTER), pageSize.toUInt()), lang)

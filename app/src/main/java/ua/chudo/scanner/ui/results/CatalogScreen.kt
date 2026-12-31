@@ -82,7 +82,11 @@ internal suspend fun loadCatalog(load: suspend () -> List<MenuSection>): Catalog
     CatalogState.Failed(e.toUiError())
 }
 
-internal class CatalogViewModel(private val load: suspend () -> List<MenuSection>) : ViewModel() {
+internal class CatalogViewModel(
+    /** Меню, збережене раніше, — показати, поки сайт віддає свіже (його головна сторінка — пів мегабайта). */
+    private val saved: suspend () -> List<MenuSection>? = { null },
+    private val load: suspend () -> List<MenuSection>,
+) : ViewModel() {
     private val _state = MutableStateFlow<CatalogState>(CatalogState.Loading)
     val state = _state.asStateFlow()
     private var job: Job? = null
@@ -93,12 +97,14 @@ internal class CatalogViewModel(private val load: suspend () -> List<MenuSection
         job?.cancel()
         job = viewModelScope.launch {
             _state.value = CatalogState.Loading
-            _state.value = loadCatalog(load)
+            val next = loadCatalog { ua.chudo.scanner.data.instantThenFresh(saved, { _state.value = CatalogState.Done(it) }, load) }
+            // Збережене меню вже на екрані — воно майже не змінюється, помилку поверх нього не показуємо.
+            if (next is CatalogState.Done || _state.value !is CatalogState.Done) _state.value = next
         }
     }
 
     companion object {
-        fun from(repository: ChudoRepository) = CatalogViewModel { repository.siteMenu() }
+        fun from(repository: ChudoRepository) = CatalogViewModel({ repository.saved(ua.chudo.scanner.data.INSTANT_MENU_MS) { siteMenu() } }) { repository.siteMenu() }
     }
 }
 

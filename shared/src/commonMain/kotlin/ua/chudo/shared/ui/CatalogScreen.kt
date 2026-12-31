@@ -75,7 +75,7 @@ fun CatalogScreen(nav: Navigator) {
     LaunchedEffect(attempt) {
         error = null
         try {
-            menu = graph.repo.siteMenu()
+            menu = ua.chudo.shared.data.instantThenFresh({ graph.repo.savedMenu() }, { menu = it }) { graph.repo.siteMenu() }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -105,7 +105,8 @@ fun CatalogScreen(nav: Navigator) {
         } else LargeTitle("Каталог", "Категорії сайту «Чудо Острів»", Modifier.padding(top = 12.dp))
         val failed = error
         when {
-            failed != null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            // Збережене меню вже на екрані — воно майже не змінюється, помилку поверх нього не показуємо.
+            failed != null && menu == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 ErrorState(UiError("Каталог не завантажився", failed), null) { attempt++ }
             }
             menu == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -180,15 +181,19 @@ fun CatalogProductsScreen(title: String, path: String, nav: Navigator) {
     var result by remember { mutableStateOf<Pair<List<ProductSummary>, Int?>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var attempt by remember { mutableStateOf(0) }
+    var refreshing by remember { mutableStateOf(true) }
     LaunchedEffect(path, attempt) {
         error = null
+        refreshing = true
         try {
-            result = graph.repo.menuProducts(path, title)
+            // Список із минулого разу — одразу; ціни й наявність сайт оновить за мить.
+            result = ua.chudo.shared.data.instantThenFresh({ graph.repo.savedMenuProducts(path) }, { result = it }) { graph.repo.menuProducts(path, title) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             error = e.uiMessage()
         }
+        refreshing = false
     }
     val m = Mine.colors
     // У передзамовленнях залишків магазину не показуємо.
@@ -197,8 +202,9 @@ fun CatalogProductsScreen(title: String, path: String, nav: Navigator) {
         ProtoTopBar(onBack = { nav.back() })
         val r = result
         LargeTitle(title, r?.let { Catalog.header(it.first.size, it.second) })
+        if (r != null) RefreshLine(refreshing)
         when {
-            error != null -> Retry(error!!) { attempt++ }
+            error != null && r?.first.isNullOrEmpty() -> Retry(error!!) { attempt++ }
             r == null -> LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp), color = m.accent)
             r.first.isEmpty() -> Text(when {
                 ua.chudo.shared.data.PromoGoods.parse(path) != null -> "Товарів цієї акції на сайті немає."
@@ -206,6 +212,7 @@ fun CatalogProductsScreen(title: String, path: String, nav: Navigator) {
                 else -> "У цій категорії товарів немає."
             }, Modifier.padding(16.dp), color = m.textSecondary)
             else -> LazyColumn(contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp)) {
+                if (error != null) item(key = "stale") { StaleNote("Список із минулого разу: сайт не відповів.") { attempt++ } }
                 itemsIndexed(r.first, key = { _, it -> it.id }) { i, p ->
                     GroupItem(i, r.first.size) { ProductCard(p, own[ua.chudo.shared.data.stockArticleKey(p.article)]) { ProductBrowse.ofKeys(r.first.map { it.urlKey }); nav.go(Screen.Product(p.urlKey, null)) } }
                 }

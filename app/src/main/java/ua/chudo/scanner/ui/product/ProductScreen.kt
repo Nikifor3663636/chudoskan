@@ -100,8 +100,10 @@ import ua.chudo.scanner.ui.common.ErrorState
 import ua.chudo.scanner.ui.common.MineButton
 import ua.chudo.scanner.ui.common.MineTone
 import ua.chudo.scanner.ui.common.ProductImage
+import ua.chudo.scanner.ui.common.RefreshLine
 import ua.chudo.scanner.ui.common.RegionPickerSheet
 import ua.chudo.scanner.ui.common.Shimmer
+import ua.chudo.scanner.ui.common.StaleNote
 import ua.chudo.scanner.ui.common.openMap
 import ua.chudo.scanner.ui.common.openUrl
 import ua.chudo.scanner.ui.common.shopsOfCity
@@ -158,7 +160,8 @@ fun ProductScreen(
     var net by remember { mutableStateOf<NetAvailability?>(null) }
     // «Схожі товари» — з тієї ж категорії сайту; не вдалось — блоку просто немає.
     var similar by remember(p?.id) { mutableStateOf<List<uniffi.chudo_core.ProductSummary>>(emptyList()) }
-    LaunchedEffect(p?.id, onOpenProduct != null) {
+    // Категорію знає лише повна картка — у показаній зі списку її ще немає.
+    LaunchedEffect(p?.id, p?.similarUid, onOpenProduct != null) {
         if (p != null && onOpenProduct != null) similar = runCatching { app.repository.similar(p) }.getOrDefault(emptyList())
     }
     /** Штрихкод, код 1С і артикул для цінника ще шукаємо — друк чекає, щоб цінник був повний. */
@@ -203,6 +206,7 @@ fun ProductScreen(
     Box(Modifier.fillMaxSize().background(Mine.colors.bg)) {
         Column(Modifier.fillMaxSize()) {
             TopBar(onBack, onShare = { ctx.openUrl(url) }, onScan = onScan)
+            if (p != null && s.error != null) StaleNote("Сайт не відповів — ціна й наявність на сайті могли змінитися.") { vm.load() }
             PullToRefreshBox(isRefreshing = s.refreshing, onRefresh = { vm.load(refresh = true) }, modifier = Modifier.weight(1f)) {
                 when {
                     s.loading -> ProductSkeleton()
@@ -216,7 +220,7 @@ fun ProductScreen(
                         onlinePrice = onlinePrice,
                         onPreviousProduct = onPreviousProduct, onNextProduct = onNextProduct, tablet = tabletModel != null,
                         showNetwork = employee.seesNetworkStock,
-                        similar = similar, onOpenProduct = onOpenProduct,
+                        similar = similar, onOpenProduct = onOpenProduct, preview = app.repository.listedImage(p.urlKey),
                         printBusy = inlinePrinting,
                         printPanel = if (tabletModel != null) ({
                             PrintSheet(
@@ -226,6 +230,7 @@ fun ProductScreen(
                         }) else null,
                     )
                 }
+                if (p != null) RefreshLine(s.updating, Modifier.align(Alignment.TopCenter))
             }
             if (p != null && !s.loading) {
                 val cartCode = vm.highlightBarcode ?: net?.barcode ?: own?.barcode
@@ -318,6 +323,8 @@ fun ProductPage(
     showNetwork: Boolean = true,
     similar: List<uniffi.chudo_core.ProductSummary> = emptyList(),
     onOpenProduct: ((String) -> Unit)? = null,
+    /** Мале фото зі списку, з якого відкрили картку: видно, поки вантажиться велике. */
+    preview: String? = null,
 ) {
     val swipe = if (onPreviousProduct != null || onNextProduct != null) {
         Modifier.pointerInput(onPreviousProduct, onNextProduct) {
@@ -378,19 +385,19 @@ fun ProductPage(
                 if (maxWidth >= 490.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.width(150.dp).background(m.surface)) {
-                            Gallery(p.images, p.price?.discountPercent ?: 0.0, labels, compact = true, exclusive = exclusive, promo = brandPromo, preorder = preorder)
+                            Gallery(p.images, p.price?.discountPercent ?: 0.0, labels, compact = true, exclusive = exclusive, promo = brandPromo, preorder = preorder, preview = preview)
                         }
                         details(Modifier.weight(1f))
                     }
                 } else {
                     Column {
-                        Gallery(p.images, p.price?.discountPercent ?: 0.0, labels, compact = true, exclusive = exclusive, promo = brandPromo, preorder = preorder)
+                        Gallery(p.images, p.price?.discountPercent ?: 0.0, labels, compact = true, exclusive = exclusive, promo = brandPromo, preorder = preorder, preview = preview)
                         details(Modifier.fillMaxWidth())
                     }
                 }
             }
         } else {
-            item { Gallery(p.images, p.price?.discountPercent ?: 0.0, labels, exclusive = exclusive, promo = brandPromo, preorder = preorder) }
+            item { Gallery(p.images, p.price?.discountPercent ?: 0.0, labels, exclusive = exclusive, promo = brandPromo, preorder = preorder, preview = preview) }
             item { details(Modifier.fillMaxWidth().then(swipe)) }
         }
         if (printPanel != null) {
@@ -465,6 +472,7 @@ private fun ProductIconButton(@DrawableRes icon: Int, label: String, onClick: ()
 private fun Gallery(
     images: List<String>, discount: Double, labels: List<ua.chudo.scanner.data.CardLabel>, compact: Boolean = false,
     exclusive: Boolean = false, promo: ua.chudo.scanner.data.BrandPromo? = null, preorder: Boolean = false,
+    preview: String? = null,
 ) {
     val m = Mine.colors
     Box(
@@ -481,7 +489,7 @@ private fun Gallery(
             }
             HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
                 Box(Modifier.fillMaxSize().clickable(onClickLabel = "Відкрити фото") { fullScreenPage = page }, contentAlignment = Alignment.Center) {
-                    ProductImage(images[page], Modifier.size(if (compact) 120.dp else 230.dp))
+                    ProductImage(images[page], Modifier.size(if (compact) 120.dp else 230.dp), preview = preview.takeIf { page == 0 })
                 }
             }
             if (images.size > 1) {

@@ -115,13 +115,37 @@ fun shopsOrdered(shops: List<ShopAvailability>, myShop: String): Pair<List<ShopA
     return (mine + shops.filterNot { it in mine }.sortedByDescending { it.available }) to mine.toSet()
 }
 
+/** Тонка смужка вгорі: на екрані вже збережене, а сайт іще відповідає. Швидка відповідь — смужки не видно взагалі. */
+@Composable
+internal fun RefreshLine(active: Boolean, modifier: Modifier = Modifier) {
+    var visible by androidx.compose.runtime.remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(active) {
+        visible = false
+        if (active) { kotlinx.coroutines.delay(400); visible = true }
+    }
+    if (visible) androidx.compose.material3.LinearProgressIndicator(modifier.fillMaxWidth().height(2.dp), color = Mine.colors.accent)
+}
+
+/** Показано збережене, а оновити з сайту не вдалося. */
+@Composable
+internal fun StaleNote(text: String, onRetry: () -> Unit) {
+    val m = Mine.colors
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, Modifier.weight(1f), fontSize = 13.sp, color = m.textSecondary)
+        Text("Повторити", Modifier.clickable(onClick = onRetry).padding(8.dp), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = m.link)
+    }
+}
+
 /** Галерея на всю ширину 250 dp, гортання, крапки, мітки сайту й «−N%»; тап — фото на весь екран. */
 @Composable
 internal fun ProductGallery(
     images: List<String>, discount: Double, labels: List<ua.chudo.shared.data.CardLabel>,
     exclusive: Boolean = false, promo: ua.chudo.shared.data.BrandPromo? = null, preorder: Boolean = false,
+    /** Мале фото зі списку, з якого відкрили картку: воно вже завантажене — видно, поки вантажиться велике. */
+    preview: String? = null,
 ) {
     val m = Mine.colors
+    val context = coil3.compose.LocalPlatformContext.current
     Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp).fillMaxWidth().height(260.dp).clip(RoundedCornerShape(20.dp)).background(Color.White)) {
         if (images.isEmpty()) {
             Icon(painterResource(Res.drawable.ic_redesign_image), null, Modifier.align(Alignment.Center).size(28.dp), tint = m.textTertiary)
@@ -132,7 +156,11 @@ internal fun ProductGallery(
             HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
                 Box(Modifier.fillMaxSize().clickable(onClickLabel = "Відкрити фото") { fullScreenPage = page }, contentAlignment = Alignment.Center) {
                     // Фото цілком на всю висоту блоку (раніше — квадрат 230 dp посередині).
-                    AsyncImage(images[page], null, Modifier.fillMaxSize().background(Color.White).padding(10.dp), contentScale = ContentScale.Fit)
+                    val photo = androidx.compose.runtime.remember(images[page], preview) {
+                        coil3.request.ImageRequest.Builder(context).data(images[page])
+                            .apply { if (page == 0) placeholderMemoryCacheKey(preview) }.build()
+                    }
+                    AsyncImage(photo, null, Modifier.fillMaxSize().background(Color.White).padding(10.dp), contentScale = ContentScale.Fit)
                 }
             }
             if (images.size > 1) Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {

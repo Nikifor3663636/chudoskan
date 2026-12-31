@@ -64,14 +64,19 @@ class PhotoPack(
      * Викликаємо щоразу, як застосунок відкривають: Wi-Fi міг з'явитися, поки він був згорнутий.
      */
     fun startIfDue(now: Long = System.currentTimeMillis()) {
-        if (wifi() == null) return
-        // Не докачали (обірвалося) — продовжуємо одразу, не чекаючи доби.
-        val unfinished = prefs.getInt(TOTAL, 0).let { total -> total == 0 || dir.list().orEmpty().size * 20 < total * 19 }
-        if (!unfinished && now - prefs.getLong(SYNCED_AT, 0) < REFRESH_MS) return
-        start(quiet = true)
+        // Тисячі файлів рахуємо не в головному потоці: інакше екран завмирав щоразу, як відкривали застосунок.
+        scope.launch(Dispatchers.IO) {
+            // Застосунок щойно відкрили — спершу мережа для екрана, на який дивляться.
+            kotlinx.coroutines.delay(6_000L)
+            if (wifi() == null) return@launch
+            // Не докачали (обірвалося) — продовжуємо одразу, не чекаючи доби.
+            val unfinished = prefs.getInt(TOTAL, 0).let { total -> total == 0 || dir.list().orEmpty().size * 20 < total * 19 }
+            if (unfinished || now - prefs.getLong(SYNCED_AT, 0) >= REFRESH_MS) start(quiet = true)
+        }
     }
 
     /** Кнопка «Завантажити фото зараз»: у фоні; вже йде — нічого. [quiet] — без повідомлення «немає Wi-Fi». */
+    @Synchronized
     fun start(quiet: Boolean = false) {
         if (job?.isActive == true) return
         job = scope.launch {

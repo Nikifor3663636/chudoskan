@@ -326,6 +326,14 @@ internal suspend fun loadScanSummary(
         }
         val lookup = lookupJob.await()
         if (net == null && lookup == null && unreachable) return@coroutineScope null
+        // Товар знайшли — ціна й фото з відповіді пошуку вже є, повна картка доповнить їх.
+        lookup?.let { optional { graph.repo.savedDetails(it.urlKey) } }?.let { found ->
+            shown = ScanSummary(
+                found.name, lookup.urlKey, found.price, found.article ?: net?.item?.article?.ifBlank { null }, found.images.firstOrNull() ?: recent?.image,
+                net ?: shown?.net, net?.let { graph.stock.stamp(it.updatedAt) }, loading = true,
+            )
+            onPartial(shown!!)
+        }
         val product = lookup?.let { optional { graph.repo.details(it.urlKey) } }
         ScanSummary(
             title = product?.name ?: net?.item?.name?.ifBlank { null } ?: offline?.name?.ifBlank { null } ?: "Товар за кодом $code",

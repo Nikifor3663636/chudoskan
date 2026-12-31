@@ -43,8 +43,10 @@ import ua.chudo.shared.core.Core
 import ua.chudo.shared.core.ProductDetails
 import ua.chudo.shared.core.ShopAvailability
 import ua.chudo.shared.data.HistoryItem
+import ua.chudo.shared.data.Loaded
 import ua.chudo.shared.data.NetAvailability
 import ua.chudo.shared.data.NetworkAvailability
+import ua.chudo.shared.data.instantThenFresh
 import ua.chudo.shared.data.isNetworkFailure
 import ua.chudo.shared.formatDateTime
 import ua.chudo.shared.res.Res
@@ -80,20 +82,29 @@ fun ProductScreen(urlKey: String, barcode: String?, nav: Navigator, scanned: Str
     var similar by remember(urlKey) { mutableStateOf(emptyList<ua.chudo.shared.core.ProductSummary>()) }
     var printing by remember { mutableStateOf(false) }
 
+    var refreshing by remember { mutableStateOf(true) }
     LaunchedEffect(urlKey, attempt) {
         error = null
+        refreshing = true
         try {
-            val loaded = graph.repo.detailsLoaded(urlKey)
+            // Картка — одразу з того, що вже є на телефоні; залишки, ціни й магазини питаємо одночасно з сайтом, а не після нього.
+            val loaded = instantThenFresh(
+                saved = { if (product == null) graph.repo.savedDetails(urlKey)?.let { Loaded(it) } else null },
+                show = { product = it.value },
+            ) { graph.repo.detailsLoaded(urlKey) }
             product = loaded.value
             savedAt = loaded.savedAt
             loaded.value.let { p -> graph.prefs.addToHistory(HistoryItem(p.urlKey, p.name, p.article, p.images.firstOrNull(), ua.chudo.shared.data.Cart.kop(p.price?.finalPrice), p.id, p.labels, p.price?.discountPercent ?: 0.0)) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            // Товару на сайті вже немає — збереженої картки не лишаємо.
+            if (e is ua.chudo.shared.core.CoreException && "не найден" in e.message.orEmpty()) product = null
             error = if (e.isNetworkFailure()) {
                 UiError("Немає інтернету", "Немає мережі, а цей товар на телефоні ще не відкривали. Знайдіть його в залишках магазину або спробуйте з інтернетом.")
             } else e.toUiError()
         }
+        refreshing = false
     }
     LaunchedEffect(product?.id) {
         val p = product ?: return@LaunchedEffect
@@ -119,7 +130,8 @@ fun ProductScreen(urlKey: String, barcode: String?, nav: Navigator, scanned: Str
     var onlinePrice by remember(urlKey) { mutableStateOf<Double?>(null) }
     LaunchedEffect(code1C) { onlinePrice = code1C?.let { c -> optional { graph.stock.onlinePrice(c) } } }
     // «Схожі товари» — з тієї ж категорії сайту; не вдалось — блоку просто немає.
-    LaunchedEffect(product?.id) {
+    // Категорію знає лише повна картка — у показаній зі списку її ще немає.
+    LaunchedEffect(product?.id, product?.similarUid) {
         val p = product ?: return@LaunchedEffect
         if (!embedded) similar = optional { graph.repo.similar(p) }.orEmpty()
     }
@@ -161,6 +173,7 @@ fun ProductScreen(urlKey: String, barcode: String?, nav: Navigator, scanned: Str
                     p == null -> ProductSkeleton()
                     else -> LazyColumn(Modifier.fillMaxSize().background(m.bg).swipeProducts(previous, next), contentPadding = PaddingValues(bottom = 4.dp)) {
                         item { OfflineBanner() }
+                        if (error != null) item { StaleNote("Сайт не відповів — ціна й наявність на сайті могли змінитися.") { attempt++ } }
                         savedAt?.let { at ->
                             item { Text("Збережена картка від ${formatDateTime(at)} — ціна й наявність на сайті могли змінитися.", Modifier.padding(16.dp), fontSize = 13.sp, color = m.textSecondary) }
                         }
@@ -169,7 +182,7 @@ fun ProductScreen(urlKey: String, barcode: String?, nav: Navigator, scanned: Str
                             ProductGallery(
                                 p.images, p.price?.discountPercent ?: 0.0, ua.chudo.shared.data.cardLabels(p.labels, highlights.any { it.kind == "new" }),
                                 exclusive = badges.isExclusive(p.id), promo = badges.promo(p.id, p.price?.let { it.finalPrice < it.regularPrice } ?: false),
-                                preorder = badges.isPreorder(p.id),
+                                preorder = badges.isPreorder(p.id), preview = graph.repo.listedImage(p.urlKey),
                             )
                         }
                         item {
@@ -212,6 +225,7 @@ fun ProductScreen(urlKey: String, barcode: String?, nav: Navigator, scanned: Str
                         item { Spacer(Modifier.height(16.dp)) }
                     }
                 }
+                if (p != null) RefreshLine(refreshing, Modifier.align(Alignment.TopCenter))
             }
             if (p != null) {
                 val cartCode = scanned ?: barcode ?: net?.barcode

@@ -32,7 +32,14 @@ class SiteClient(
     /** Повна копія каталогу сайту на пристрої: без інтернету відповідає на пошук, каталог і картки. */
     private val copy: () -> SiteCopy? = { null },
 ) {
+    private val recent = RecentAnswers()
+
+    @OptIn(kotlin.time.ExperimentalTime::class)
+    private fun now() = kotlin.time.Clock.System.now().toEpochMilliseconds()
+
     suspend fun graphql(body: String, lang: ua.chudo.shared.core.Lang = ua.chudo.shared.core.Lang.UA): String {
+        val key = "$lang $body"
+        recent.get(key, now())?.let { return it }
         val local = copy()
         // Без мережі — одразу копія сайту; не вміє такий запит — як було (помилка й збережене раніше).
         if (local != null && !deviceOnline()) local.answer(body)?.let { return it }
@@ -44,7 +51,7 @@ class SiteClient(
                 header("User-Agent", UA)
                 setBody(body)
             }
-            checked(r.status, r.bodyAsText())
+            checked(r.status, r.bodyAsText()).also { recent.put(key, it, now()) }
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
             // Мережа «є», але запит не дійшов — теж копія.
@@ -189,6 +196,7 @@ class ChudoRepository(
     // Меню каталогу й товари пунктів меню, які відкривали, — каталог без мережі.
     private val menuPageCache = cache?.let { ResponseCache(it, "menu-page", 2) }
     private val menuListCache = cache?.let { ResponseCache(it, "menu-list", 300) }
+    private val seen = SeenProducts()
     private val listJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
     private fun now() = kotlin.time.Clock.System.now().toEpochMilliseconds()
 
@@ -218,7 +226,7 @@ class ChudoRepository(
     /** Сторінка [page] (з 1) пошуку по [SearchPages.SIZE] і скільки всього знайшов сайт. */
     suspend fun searchPage(query: String, page: Int): Pair<List<ProductSummary>, Int?> {
         val response = client.graphql(SearchPages.body(Core.buildSearchBody(query, SearchPages.SIZE), page))
-        return Core.parseSearch(response, query) to SearchPages.total(response)
+        return Core.parseSearch(response, query).also(seen::add) to SearchPages.total(response)
     }
 
     private var menuCache: List<ua.chudo.shared.core.MenuSection>? = null
@@ -232,17 +240,26 @@ class ChudoRepository(
         menu.also { menuCache = it }
     }
 
+    /** Меню каталогу, збережене раніше, — показати, поки сайт віддає свіже (його головна сторінка велика). */
+    suspend fun savedMenu(): List<ua.chudo.shared.core.MenuSection>? =
+        menuPageCache?.fresh(Core.homeUrl(), now(), INSTANT_MENU_MS)?.let { Core.parseSiteMenu(it.body) }?.takeIf { it.isNotEmpty() }
+
     /**
      * Товари пункту меню, як на сайті: категорія, категорія з фільтрами (`/f/seriya:lego-ninjago`) або бренд.
      * Що не вдалось зіставити — шукаємо за назвою пункту. Друге значення — скільки всього товарів.
      */
     suspend fun menuProducts(path: String, title: String, pageSize: Int = 60): Pair<List<ProductSummary>, Int?> {
-        val c = menuListCache ?: return menuProductsOnline(path, title, pageSize)
+        val c = menuListCache ?: return menuProductsOnline(path, title, pageSize).also { seen.add(it.first) }
         val saved = c.remember("$path#$pageSize", now()) {
             menuProductsOnline(path, title, pageSize).let { (items, total) -> listJson.encodeToString(MenuList.serializer(), MenuList(items, total)) }
         }
-        return listJson.decodeFromString(MenuList.serializer(), saved.body).let { it.items to it.total }
+        return listJson.decodeFromString(MenuList.serializer(), saved.body).let { it.items to it.total }.also { seen.add(it.first) }
     }
+
+    /** Товари пункту меню з минулого разу — показати одразу, поки сайт відповідає. */
+    suspend fun savedMenuProducts(path: String, pageSize: Int = 60): Pair<List<ProductSummary>, Int?>? =
+        menuListCache?.fresh("$path#$pageSize", now(), INSTANT_MS)
+            ?.let { listJson.decodeFromString(MenuList.serializer(), it.body) }?.let { it.items to it.total }?.also { seen.add(it.first) }
 
     private suspend fun menuProductsOnline(path: String, title: String, pageSize: Int): Pair<List<ProductSummary>, Int?> {
         PromoGoods.parse(path)?.let { return promoProducts(it) }
@@ -325,7 +342,7 @@ class ChudoRepository(
         val key = query.trim().lowercase()
         return try {
             val body = client.graphql(Core.buildSearchBody(query, pageSize))
-            val list = Core.parseSearch(body, query)
+            val list = Core.parseSearch(body, query).also(seen::add)
             runCatching { searchCache?.put(key, body, now()) }
             Loaded(list)
         } catch (e: Exception) {
@@ -336,10 +353,17 @@ class ChudoRepository(
 
     suspend fun details(urlKey: String): ProductDetails = detailsLoaded(urlKey).value
 
+    /** Картка одразу, поки сайт відповідає: зі збережених і зі списків, які щойно показували; товар бачимо вперше — null. */
+    suspend fun savedDetails(urlKey: String): ProductDetails? =
+        instantCard(detailsCache?.fresh(urlKey, now(), INSTANT_MS)?.let { Core.parseDetails(it.body) }, seen[urlKey])
+
+    /** Фото товару зі списку: воно вже завантажене — видно в картці, поки вантажиться велике. */
+    fun listedImage(urlKey: String): String? = seen[urlKey]?.image
+
     /** «Схожі товари»: та сама категорія сайту ([ProductDetails.similarUid]), без самого товару. */
     suspend fun similar(p: ProductDetails): List<ProductSummary> = p.similarUid?.let { uid ->
         similarOf(Core.parseSearch(client.graphql(Core.buildCategoryProductsBody(uid, SIMILAR_LIMIT + 1)), ""), p.id)
-    }.orEmpty()
+    }.orEmpty().also(seen::add)
 
     /** Картка товару; немає мережі — збережена картка, якщо товар уже відкривали. */
     suspend fun detailsLoaded(urlKey: String): Loaded<ProductDetails> = try {
@@ -384,10 +408,17 @@ class ChudoRepository(
         barcode?.let { bc -> prefs.rememberedProduct(bc)?.let { return LookupResult.Single(code, bc, it, Via.Remembered) } }
 
         onStep("Шукаємо «$code» на сайті…")
-        pick(code, barcode, search(code), Via.Direct)?.let { return it }
+        val known = articles.map { it.trim() }.filter { it.isNotEmpty() && !it.equals(code, ignoreCase = true) }.distinct()
+        val direct = kotlinx.coroutines.coroutineScope {
+            // Штрихкодів сайт здебільшого не знає — артикул із 1С питаємо одночасно, а не після порожньої відповіді
+            // (вона лишається в пам'яті SiteClient, тож нижче — без другого запиту). Збіг за кодом однаково перший.
+            val ahead = known.firstOrNull()?.takeIf { barcode != null }?.let { a -> async { runCatching { search(a) } } }
+            search(code).also { if (pick(code, barcode, it, Via.Direct) != null) ahead?.cancel() else ahead?.join() }
+        }
+        pick(code, barcode, direct, Via.Direct)?.let { return it }
         if (barcode == null) return LookupResult.NotFound(code, null, emptyList())
 
-        for (article in articles.map { it.trim() }.filter { it.isNotEmpty() && !it.equals(code, ignoreCase = true) }.distinct()) {
+        for (article in known) {
             onStep("Шукаємо за артикулом $article у залишках…")
             pick(code, barcode, search(article), Via.StockArticle(article))?.let { return it }
         }
